@@ -18,7 +18,7 @@ import { categoryOf } from '@mempengy/shared/policy';
 import { emptyQueue, type Queue } from '@mempengy/shared/queue';
 import { api, invokeAtPlace } from './api';
 import { announceSend } from './chat-sends';
-import { clearToolDrafts, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
+import { clearToolDrafts, setWorkspaceStarting, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '@mempengy/themes/active';
 
@@ -111,6 +111,14 @@ function showTransient(delta: ChatDelta) {
     if (ev.phase === 'sent' || ev.phase === 'retry') {
       clearToolDrafts(delta.threadId);
     }
+  }
+
+  if (ev.type === 'workspace_status') {
+    setWorkspaceStarting(delta.threadId, ev.phase === 'starting' ? ev.at : null);
+  }
+
+  if (ev.type === 'run_end' || ev.type === 'error') {
+    setWorkspaceStarting(delta.threadId, null);
   }
 
   if (ev.type === 'tool_draft') {

@@ -6,6 +6,7 @@ import { currentOwnerId } from './ownership';
 export const NOT_SAVED = new Set<AgentEvent['type']>([
   'tool_draft',
   'model_status',
+  'workspace_status',
   'message_draft',
   'artifact_draft',
   'artifact_changed',
@@ -15,7 +16,15 @@ export const NOT_SAVED = new Set<AgentEvent['type']>([
   'title'
 ]);
 /** Not part of the transcript at all: shown once to whoever is looking. */
-export const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'message_draft', 'artifact_draft', 'artifact_changed', 'title']);
+export const TRANSIENT = new Set<AgentEvent['type']>([
+  'tool_draft',
+  'model_status',
+  'workspace_status',
+  'message_draft',
+  'artifact_draft',
+  'artifact_changed',
+  'title'
+]);
 
 /** A feature's event that describes the moment: shown once, kept nowhere. */
 export const isMoment = (event: AgentEvent): boolean => event.type === 'feature' && !!event.isMoment;

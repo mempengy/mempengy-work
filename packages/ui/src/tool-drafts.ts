@@ -60,3 +60,22 @@ export function setModelStatus(threadId: string, st: ModelStatus | null) {
 
   modelStatus.value = next;
 }
+
+/** A computer being started for a chat's call, so the person sees a wait that would otherwise look like a hang. Gone once it has started or failed. */
+export const workspaceStarting = signal<Record<string, { at: number }>>({});
+
+export function setWorkspaceStarting(threadId: string, at: number | null) {
+  const isStarting = threadId in workspaceStarting.value;
+  if (at === null && !isStarting) {
+    return;
+  }
+
+  const next = { ...workspaceStarting.value };
+  if (at === null) {
+    delete next[threadId];
+  } else {
+    next[threadId] = { at };
+  }
+
+  workspaceStarting.value = next;
+}

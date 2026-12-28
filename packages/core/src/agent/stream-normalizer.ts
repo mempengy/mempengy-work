@@ -60,6 +60,10 @@ export class StreamNormalizer {
       this.options.emit({ type: 'compacted', ...this.whose(ns), summary: payload.compacted.summary });
     }
 
+    if (payload?.workspaceStatus) {
+      this.options.emit({ type: 'workspace_status', ...payload.workspaceStatus });
+    }
+
     if (payload?.subChecks) {
       this.options.emit({ type: 'sub_checks', ...payload.subChecks });
     }

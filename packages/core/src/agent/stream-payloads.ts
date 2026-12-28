@@ -60,6 +60,7 @@ export type CustomPayload = {
   subModel?: { task: string; model: string };
   subChecks?: { task: string; checks: ChecksResult };
   compacted?: { summary?: string };
+  workspaceStatus?: { phase: 'starting' | 'ready' | 'failed'; detail?: string; at: number };
 };
 
 export type PendingCall = {

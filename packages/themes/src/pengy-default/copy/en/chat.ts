@@ -123,6 +123,7 @@ export default {
   },
   status: {
     working: 'Working on it',
+    startingComputer: 'Starting a computer for this project',
     writing: 'Writing',
     summarizing: 'Summarizing our conversation',
     stopped: ' Stopped. Send a message to continue.',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { runInChat } from '@mempengy/core/agent/file-stamps';
-import { createCodeAttach, NO_COMPUTER_MESSAGE } from '@mempengy/core/boot/code-attach';
+import { createCodeAttach, NO_COMPUTER_MESSAGE, type StartStatus } from '@mempengy/core/boot/code-attach';
 import { ComputeProvisioning } from '@mempengy/core/provisioning/service';
 import type { ComputeProvisioner } from '@mempengy/core/provisioning/types';
 import { RuntimeRegistry } from '@mempengy/core/workspace/remote';
@@ -108,5 +108,56 @@ describe('starting a computer, over time', () => {
     await runInChat('chat-1', () => Promise.all([attach(), attach(), attach()]));
 
     assert.equal(starts, 1);
+  });
+});
+
+describe('showing that a computer is starting', () => {
+  const slowProvisioner = (ms: number): ComputeProvisioner => ({
+    ...failingProvisioner(''),
+    start: async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    }
+  });
+
+  async function attachWith(provisioner: ComputeProvisioner, showAfterMs = 40) {
+    const told: StartStatus[] = [];
+    const { attach } = createCodeAttach(provisioningWith('always', provisioner), chats('work'), { announce: (status) => told.push(status), showAfterMs });
+    await runInChat('chat-1', async () => void (await attach()));
+
+    return told;
+  }
+
+  it('says so when the start takes a while, and says when it ends', async () => {
+    const told = await attachWith(slowProvisioner(120));
+
+    assert.equal(told[0].phase, 'starting');
+    assert.equal(told.at(-1)?.phase === 'ready' || told.at(-1)?.phase === 'failed', true, 'the line is always ended');
+    assert.equal(told.filter((status) => status.phase === 'starting').length, 1);
+  });
+
+  it('says nothing when the start is quicker than that', async () => {
+    assert.deepEqual(await attachWith({ ...failingProvisioner(''), start: async () => undefined }, 2000), []);
+  });
+
+  it('ends the line with the reason when the start fails', async () => {
+    const failing: ComputeProvisioner = {
+      ...failingProvisioner(''),
+      start: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        throw new Error('pods is forbidden');
+      }
+    };
+    const told = await attachWith(failing);
+
+    assert.deepEqual(
+      told.map((status) => status.phase),
+      ['starting', 'failed']
+    );
+    assert.match(told[1].detail ?? '', /pods is forbidden/);
+  });
+
+  it('shows nothing, and does not fail, outside a run', async () => {
+    const { attach } = createCodeAttach(provisioningWith('always', slowProvisioner(60)), chats('work'), { showAfterMs: 10 });
+    await runInChat('chat-1', async () => void (await attach()));
   });
 });
