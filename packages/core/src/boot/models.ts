@@ -22,6 +22,8 @@ export interface ModelsPlatform {
   cipher: Cipher;
   openExternal(url: string): void;
   providers?: ModelProvider[];
+  /** What the chat being worked on was lent. Every user's settings are given it when they are opened, since each user has their own. */
+  lent?: Pick<Settings, 'sessionModel' | 'sessionVariant'>;
 }
 
 function defaultModelsPlatform(): ModelsPlatform {
@@ -73,13 +75,18 @@ export function createModels(
   // One settings store per user on a Hub; the local user's is the plain config directory.
   const { store: settings } = scopeStoreToOwner(
     paths.config,
-    (dir) =>
-      new Settings(
+    (dir) => {
+      const opened = new Settings(
         dir,
         cipher,
         () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
         () => builtinProviders.map((provider) => provider.meta)
-      ),
+      );
+      opened.sessionModel = platform.lent?.sessionModel;
+      opened.sessionVariant = platform.lent?.sessionVariant;
+
+      return opened;
+    },
     () => new Changed(),
     cluster && { synced: new Synced(cluster, 'settings') }
   );
