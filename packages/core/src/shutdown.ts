@@ -1,6 +1,6 @@
 /** What quitting has to shut down. Each part is added where it is made, so startup that got only halfway shuts down only what it made. */
 /** The longest one step may take. */
-const STEP_TIMEOUT_MS = 5000;
+const STEP_TIMEOUT_MS = 3000;
 
 export class Shutdown {
   private steps: { name: string; run: () => unknown }[] = [];
