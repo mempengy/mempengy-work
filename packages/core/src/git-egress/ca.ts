@@ -1,10 +1,27 @@
-import 'reflect-metadata';
 import { createPrivateKey, webcrypto, X509Certificate } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import * as x509 from '@peculiar/x509';
+import type * as X509Types from '@peculiar/x509';
 
-x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+type X509Library = typeof X509Types;
+
+let library: Promise<X509Library> | undefined;
+
+/**
+ * The certificate library, loaded when the first certificate is made, not when this file is. It needs `reflect-metadata` to be loaded
+ * before it, which a static import cannot promise once a bundler or loader orders the modules: the desktop app failed to start on it.
+ */
+function loadX509(): Promise<X509Library> {
+  library ??= (async () => {
+    await import('reflect-metadata');
+    const x509 = await import('@peculiar/x509');
+    x509.cryptoProvider.set(webcrypto as unknown as Crypto);
+
+    return x509;
+  })();
+
+  return library;
+}
 
 const ALGORITHM = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' } as const;
 const CA_YEARS = 10;
@@ -53,6 +70,7 @@ export class CertificateAuthority {
       return new CertificateAuthority(certificatePem, signingKey as unknown as CryptoKey, new X509Certificate(certificatePem).subject);
     }
 
+    const x509 = await loadX509();
     const keys = (await webcrypto.subtle.generateKey(ALGORITHM, true, ['sign', 'verify'])) as CryptoKeyPair;
     const subject = 'CN=Git credential egress CA';
     const certificate = await x509.X509CertificateGenerator.createSelfSigned({
@@ -90,6 +108,7 @@ export class CertificateAuthority {
   }
 
   private async makeLeaf(host: string): Promise<Leaf> {
+    const x509 = await loadX509();
     const keys = (await webcrypto.subtle.generateKey(ALGORITHM, true, ['sign', 'verify'])) as CryptoKeyPair;
     const isAddress = /^[\d.]+$/.test(host) || host.includes(':');
     const certificate = await x509.X509CertificateGenerator.create({
