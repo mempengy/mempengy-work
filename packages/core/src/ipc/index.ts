@@ -13,6 +13,7 @@ import { computeHandlers } from './compute';
 import { gitCredentialHandlers } from './git-credentials';
 import { settingsHandlers } from './settings';
 import { shellHandlers } from './shell';
+import { forwardWorkspaceChannels } from './workspace-forwarding';
 import { threadsHandlers } from './threads';
 import type { Deps, Handlers } from './types';
 
@@ -63,6 +64,8 @@ export function createHandlers(base: IpcDeps): Record<string, (senderId: string,
       out[ch] = (senderId, ...args) => handle({ sender: senderId }, ...args);
     }
   }
+
+  forwardWorkspaceChannels(deps, out);
 
   return out;
 }

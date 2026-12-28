@@ -539,15 +539,17 @@ With a Postgres `PENGY_DATABASE_URL`, several control processes can run on one d
 - _Plugins_ (`PluginManager.reload`) and _skills_ (read from disk on each use; only the rebuild is passed on).
 - Feature settings were already read from their file on each call.
 
+**Files.** A window's request for a chat's files or repository (`files:read`, `files:upload`, `files:delete`, `files:tree`, `files:changes`, `files:turnChange`, `files:search`, `git:state`, `git:changes`) is passed to the server the owner's computer is connected to when that is not the one it reached, and the answer comes back (`ipc/workspace-forwarding.ts`; bytes are carried as base64). A chat's job list and clear go to the server running the chat, else to that one. Tested with a real computer joined to one of two server processes, asking the other.
+
 **Chart.** `replicas` above 1 needs a Postgres database and `persistence.accessMode: ReadWriteMany`; the chart refuses otherwise, rolls updates instead of recreating, and gives each pod its own name for the leases (`PENGY_NODE_ID`, from the pod name). A name is otherwise kept in the configuration folder, which the pods share.
 
 **Tests.** `tests/main/shared-state.test.ts` and `tests/main/cluster.test.ts` run two sets of stores on a real Postgres; `tests/main/server-replicas.test.ts` starts two real server processes on one database and checks that a change made through one is heard by a window on the other and that the data is one. Each file uses its own database (`rls_shared`, `rls_cluster`, `rls_replicas`), made beside `rls_test` in `.github/workflows/check.yml`.
 
 **Not done, and limits.**
 
-- Background jobs a command started are listed only by the server that started them; a chat's job list on another server does not show them.
+- A job's output and a kill, asked for by the job's id alone, are answered only by the server that started it; the chat's job list and clear are passed on.
 - Chat titles in the cache are not announced; they are shown from the database, and a peer's cached title is updated the next time any other change to that chat is announced.
-- A window on a process that is not connected to the computer cannot list or read the computer's files: only run starts and steering are passed on.
+- A file passed between servers travels as text through the database, so reads and uploads are limited to about 24 MB.
 - A run that needs a BYOK key runs where the key is. If a start is passed to another process, the key is not there and the run fails; BYOK and several processes do not mix yet.
 - Messages sent while a process had lost its database connection are not replayed. A window sees a gap and fetches the chat again; a steering call times out after 30 seconds.
 - `LISTEN` breaks behind a pooler in transaction mode: connect the control process directly or through a session pooler.

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import WebSocket from 'ws';
 import { storageRegistry } from '@mempengy/core/storage';
+import { startComputeRole } from '@mempengy/core/workspace/remote';
 import type { EventFrame, RpcResponse } from '@mempengy/shared/transport';
 import { databaseFor } from '../support/postgres';
 
@@ -76,6 +77,17 @@ async function startReplica(label: string, dataDir: string): Promise<Replica> {
   throw new Error(`The server ${label} did not become ready: ${output.join('')}`);
 }
 
+const waitUntilConnected = async (replica: Replica) => {
+  for (let i = 0; i < 40; i++) {
+    const [listed] = await call<{ isConnected: boolean }[]>(replica, 'compute:list');
+    if (listed?.isConnected) {
+      return;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+};
+
 const call = async <Result>(replica: Replica, channel: string, args: unknown[] = [], clientId = 'caller'): Promise<Result> => {
   const response = await fetch(`${replica.url}/api/rpc`, {
     method: 'POST',
@@ -130,6 +142,21 @@ test('a change made through one server process shows on the other', { skip: !pos
     }
 
     assert.equal(after.instructions, 'Answer in French.');
+
+    // A computer joins the first server. The second has no connection to it, yet its window can still list and read the computer's files.
+    const { joinToken } = await call<{ joinToken: string }>(second, 'compute:join', ['laptop']);
+    const computer = await startComputeRole({ hubUrl: first.url, dataDir: join(dataDir, 'computer'), joinToken });
+    try {
+      await waitUntilConnected(second);
+
+      const chat = await call<{ id: string }>(first, 'threads:create', ['Files']);
+      const viaFirst = await call<unknown>(first, 'files:tree', [chat.id]);
+      const viaSecond = await call<unknown>(second, 'files:tree', [chat.id]);
+      assert.deepEqual(viaSecond, viaFirst, 'the second server answers as the first, which holds the connection');
+    } finally {
+      computer.stop();
+    }
+
     socket.close();
   } finally {
     await first.stop();

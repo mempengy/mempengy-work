@@ -47,7 +47,7 @@ export class Cluster {
   private readonly notices: OverflowChannel;
   private readonly mailbox: OverflowChannel;
   private readonly pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
-  private serving?: (method: string, args: unknown[], ownerId: string) => Promise<unknown>;
+  private readonly servers: { accepts: (method: string) => boolean; handle: (method: string, args: unknown[], ownerId: string) => Promise<unknown> }[] = [];
   private readonly stops: (() => void)[] = [];
   /** Other processes' mailboxes are written to by name; they need no listener here. */
   private readonly otherMailboxes = new Map<string, OverflowChannel>();
@@ -105,9 +105,9 @@ export class Cluster {
     return stop;
   }
 
-  /** Sets how this process answers the calls other processes make to it. */
-  serve(handler: (method: string, args: unknown[], ownerId: string) => Promise<unknown>): void {
-    this.serving = handler;
+  /** Adds how this process answers the calls other processes make to it, for the methods `accepts` says are its. */
+  serve(handle: (method: string, args: unknown[], ownerId: string) => Promise<unknown>, accepts: (method: string) => boolean = () => true): void {
+    this.servers.push({ accepts, handle });
   }
 
   /** Asks the process `nodeId` to do `method` as `ownerId` and returns what it answers. Rejects when it fails or does not answer in time. */
@@ -160,11 +160,12 @@ export class Cluster {
   private async answer(call: Call): Promise<void> {
     let reply: Reply;
     try {
-      if (!this.serving) {
-        throw new Error('This server does not take calls.');
+      const server = this.servers.find((candidate) => candidate.accepts(call.method));
+      if (!server) {
+        throw new Error('This server does not take that call.');
       }
 
-      reply = { kind: 'reply', id: call.id, isOk: true, value: await this.serving(call.method, call.args, call.ownerId) };
+      reply = { kind: 'reply', id: call.id, isOk: true, value: await server.handle(call.method, call.args, call.ownerId) };
     } catch (failure) {
       reply = { kind: 'reply', id: call.id, isOk: false, message: failure instanceof Error ? failure.message : String(failure) };
     }

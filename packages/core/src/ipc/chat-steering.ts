@@ -37,35 +37,45 @@ export function steerChatActions(deps: Deps, local: LocalActions): Record<ChatAc
   }
 
   // Another server asks this one; it runs the action as the same person.
-  cluster.serve(async (method, args, ownerId) => {
-    const handle = local[method as ChatAction | 'chat:snapshot'];
-    if (!handle) {
-      throw new Error(`Unknown call: ${method}`);
-    }
+  cluster.serve(
+    async (method, args, ownerId) => {
+      const handle = local[method as ChatAction | 'chat:snapshot'];
+      if (!handle) {
+        throw new Error(`Unknown call: ${method}`);
+      }
 
-    return runAsOwner(ownerId, () => handle({ sender: '' }, ...args));
-  });
-
-  /** The server the request must go to: the one running the chat, else (for a start) the one the owner's computer is connected to. */
-  const serverFor = async (name: ChatAction, threadId: string): Promise<string | undefined> => {
-    const running = await leases.holderElsewhere(threadId);
-    if (running || !STARTS.has(name)) {
-      return running;
-    }
-
-    const thread = await deps.threads.get(threadId);
-
-    return deps.runtimes.nodeFor(currentOwnerId(), thread?.workspaceId ?? '');
-  };
+      return runAsOwner(ownerId, () => handle({ sender: '' }, ...args));
+    },
+    (method) => method in local
+  );
 
   return Object.fromEntries(
     CHAT_ACTIONS.map((name) => [
       name,
       async (event: unknown, threadId: string, ...rest: unknown[]) => {
-        const server = await serverFor(name, threadId);
+        const server = await serverOfChat(deps, threadId, { isRunningCounted: true, isStart: STARTS.has(name) });
 
         return server ? cluster.call(server, name, [threadId, ...rest], currentOwnerId()) : local[name](event, threadId, ...rest);
       }
     ])
   ) as Record<ChatAction, LocalActions[ChatAction]>;
+}
+
+/**
+ * The server a request about a chat must go to, when it is not this one: the one running the chat (when `isRunningCounted`), else for
+ * something that starts a run or reads the chat's files, the one the owner's computer is connected to.
+ */
+export async function serverOfChat(
+  deps: Deps,
+  threadId: string,
+  { isRunningCounted, isStart = true }: { isRunningCounted: boolean; isStart?: boolean }
+): Promise<string | undefined> {
+  const running = isRunningCounted ? await deps.leases?.holderElsewhere(threadId) : undefined;
+  if (running || !isStart) {
+    return running;
+  }
+
+  const thread = await deps.threads.get(threadId);
+
+  return deps.runtimes.nodeFor(currentOwnerId(), thread?.workspaceId ?? '');
 }

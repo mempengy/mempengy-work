@@ -14,6 +14,7 @@ import { createComputeRuntime, createLinkPair, RuntimeRegistry } from '@mempengy
 import { ThreadStore } from '@mempengy/core/db';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { chatHandlers } from '@mempengy/core/ipc/chat';
+import { forwardWorkspaceChannels } from '@mempengy/core/ipc/workspace-forwarding';
 import type { Deps } from '@mempengy/core/ipc/types';
 import { RunLeases } from '@mempengy/core/run-leases';
 import { SessionStore, type Sink } from '@mempengy/core/sessions';
@@ -243,5 +244,49 @@ test('the chats and settings one server changes are read again by the other', { 
     await first.close();
     await second.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a request for a computer's files is passed to the server that holds the computer, bytes and failures included", { skip: !postgres }, async () => {
+  await storageRegistry.clearDatabase(postgres!);
+  const first = await openServer('node-a');
+  const second = await openServer('node-b');
+  try {
+    const handlers = () => ({
+      'files:read': (_sender: string, path: unknown) => {
+        if (path === 'missing.txt') {
+          throw new Error('No such file');
+        }
+
+        return { name: String(path), size: 3, mtime: 1, bytes: new Uint8Array([1, 2, 255]) };
+      },
+      'files:tree': () => ['a', 'b']
+    });
+    const deps = (server: typeof first, nodeFor: string | undefined) =>
+      ({
+        cluster: server.cluster,
+        leases: server.leases,
+        threads: { get: async () => ({ workspaceId: 'w' }) },
+        runtimes: { nodeFor: () => nodeFor }
+      }) as unknown as Deps;
+    const held = handlers() as Record<string, (sender: string, ...args: unknown[]) => unknown>;
+    forwardWorkspaceChannels(deps(first, undefined), held);
+    const asked = handlers() as Record<string, (sender: string, ...args: unknown[]) => unknown>;
+    forwardWorkspaceChannels(deps(second, 'node-a'), asked);
+
+    // The first call may be sent before the other side listens: ask until it answers.
+    let tree: unknown;
+    for (let i = 0; i < 40 && !tree; i++) {
+      tree = await Promise.race([asked['files:tree']('', 'chat-1'), new Promise((resolve) => setTimeout(resolve, 500))]);
+    }
+
+    assert.deepEqual(tree, ['a', 'b']);
+    const read = (await asked['files:read']('', 'notes.txt', 'chat-1')) as { bytes: Uint8Array };
+    assert.ok(read.bytes instanceof Uint8Array);
+    assert.deepEqual([...read.bytes], [1, 2, 255]);
+    await assert.rejects(Promise.resolve(asked['files:read']('', 'missing.txt', 'chat-1')), /No such file/);
+  } finally {
+    await first.close();
+    await second.close();
   }
 });
