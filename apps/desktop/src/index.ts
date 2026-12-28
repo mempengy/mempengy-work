@@ -143,7 +143,7 @@ const ready = new Promise<void>((resolve) => (booted = resolve));
 ipcMain.handle('app:ready', () => ready);
 const shutdown = new Shutdown();
 /** The longest quitting may take, from the first Cmd+Q to the process ending. */
-const FORCE_QUIT_MS = 8000;
+const FORCE_QUIT_MS = 4000;
 let quitting = false;
 app.on('before-quit', (event) => {
   if (quitting) {
