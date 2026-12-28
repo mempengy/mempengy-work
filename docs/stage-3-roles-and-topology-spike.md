@@ -516,14 +516,31 @@ What now exists, and where the design above was narrowed.
 - The run context does not say "compute: not attached".
 - Not run here: the container-based provisioners, and a server on the `docker` or `kubernetes` presets starting computers for people.
 
-## Step 8 as built (shared state, first part)
+## Step 8 as built (shared state)
 
-With a Postgres `PENGY_DATABASE_URL`, the control process now keeps its sign-in sessions, pairing codes and event bus in the database, so a session made on one server process is valid on another and events reach windows on every process. Any other database keeps the in-memory state.
+With a Postgres `PENGY_DATABASE_URL`, several control processes can run on one database and act as one for sign-in, live chats and runs. Any other database keeps the single-process behaviour; nothing changes there.
 
-- `Notifications` on the database backend (`LISTEN` and `NOTIFY`, `postgres/notifications.ts`). It uses one connection outside the pool, reconnects with a growing wait and listens again to every channel. Messages sent while it was down are not replayed.
-- Tables `server_sessions`, `server_pairing_codes`, `server_bus_overflow` (domain `state`, no owner column, not exported with a person's data).
-- `DatabaseSessionStore`, `DatabasePairingStore` (`take` is one `DELETE ... RETURNING`, so two processes never both get a code) and `DatabaseEventBus` in `apps/server/src/state/shared.ts`. A message over 7000 bytes is written to the overflow table and the notification names the row; each subscriber delivers in publish order. Overflow rows are removed after a minute.
-- BYOK keys stay in memory by design.
-- Tested on a real Postgres (`tests/main/shared-state.test.ts`, set `PENGY_TEST_POSTGRES`): two sets of stores on one database stand for two processes.
+**Messages between processes.** `Notifications` on the database backend (`postgres/notifications.ts`) wraps `LISTEN` and `NOTIFY` on one connection kept outside the pool, reconnects with a growing wait and listens again to every channel. Messages sent while it was down are not replayed. `OverflowChannel` (`cluster/overflow-channel.ts`) carries messages of any length in publish order: over 7000 bytes the body goes to `server_bus_overflow` and the notification names the row.
 
-Not done in this part: the chat `seq` is still a per-process counter, and a chat's live state and its run are still reached only on the process that runs it (sticky routing). A pooler in transaction mode will break `LISTEN`; point the control process at the database directly or through a session pooler. The chart still keeps one replica.
+**Shared tables** (domain `state`, no owner column, never exported with a person's data): `server_sessions`, `server_pairing_codes`, `server_bus_overflow`. `DatabaseSessionStore`, `DatabasePairingStore` (`take` is one `DELETE ... RETURNING`) and `DatabaseEventBus` (`apps/server/src/state/shared.ts`) replace the in-memory ones. BYOK keys stay in memory.
+
+**Chats.** `Cluster` (`cluster/index.ts`) has two jobs.
+
+- _Changes._ Every chat change is published and delivered to the windows attached to the other processes. A process that holds the chat in memory folds the change into its copy and keeps the highest number it has seen. A chat opened on a process that does not run it asks the process that holds its lease for the live state (a run under way, an approval waiting), which is in no log yet.
+- _Sequence numbers._ Taking a chat's lease raises its epoch, and numbers start at `epoch * 2^24`, so a new holder's numbers are always above the old holder's and a window that sees the jump fetches the chat again. Only with a cluster; one process numbers as before.
+- _Steering._ A request that steers a run (send, stop, approve, answer, queue changes, steer, resume, compact) that lands on another process is carried out by the process that holds the lease, as the same person (`runAsOwner`), and its answer comes back. A request that starts a run goes to the process the owner's computer is connected to.
+
+**Computers.** `compute_runtimes.node_id` records which process each computer is connected to (migration `0004_runtime_node`). A process clears its own rows at start, announces changes on `pengy_runtimes`, and the others read the records again. `RuntimeRegistry.nodeFor` names the process to send a run to.
+
+**Chart.** `replicas` above 1 needs a Postgres database and `persistence.accessMode: ReadWriteMany`; the chart refuses otherwise, rolls updates instead of recreating, and gives each pod its own name for the leases (`PENGY_NODE_ID`, from the pod name). A name is otherwise kept in the configuration folder, which the pods share.
+
+**Tests.** `tests/main/shared-state.test.ts` and `tests/main/cluster.test.ts` run two sets of stores on a real Postgres; `tests/main/server-replicas.test.ts` starts two real server processes on one database and checks that a change made through one is heard by a window on the other and that the data is one. Each file uses its own database (`rls_shared`, `rls_cluster`, `rls_replicas`), made beside `rls_test` in `.github/workflows/check.yml`.
+
+**Not done, and limits.**
+
+- Per-user settings, plugins, skills and other stores kept in the data folder are read once and cached in each process. A change made through one pod is not seen by the others until they reload. This is the main thing between this and a replica count that is safe for every feature.
+- A window on a process that is not connected to the computer cannot list or read the computer's files: only run starts and steering are passed on.
+- A run that needs a BYOK key runs where the key is. If a start is passed to another process, the key is not there and the run fails; BYOK and several processes do not mix yet.
+- Messages sent while a process had lost its database connection are not replayed. A window sees a gap and fetches the chat again; a steering call times out after 30 seconds.
+- `LISTEN` breaks behind a pooler in transaction mode: connect the control process directly or through a session pooler.
+- The Helm chart and the smoke script were not run (no Kubernetes or Docker here).

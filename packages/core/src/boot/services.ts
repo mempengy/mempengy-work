@@ -2,6 +2,7 @@ import type { JobInfo } from '@mempengy/shared/ipc/chats';
 import type { RemoteJobSource } from '../jobs';
 import type { RemoteRuntime } from '../workspace/remote';
 import { join } from 'node:path';
+import { OverflowChannel } from '../cluster';
 import { createDatabaseRuntimeStore } from '../compute-store';
 import type { EgressPolicy } from '../git-egress/egress';
 import { ComputeProvisioning } from '../provisioning/service';
@@ -100,6 +101,19 @@ export function createServices(
   sandbox.useEgress(gitServices.localPort);
   const runtimes = new RuntimeRegistry({ egress: gitServices.handler }, createDatabaseRuntimeStore(models.appDb));
   gitServices.onChange = (ownerId) => runtimes.refreshEgress(ownerId);
+  // With several servers on one database, each says which computers are connected to it, and hears when another's change.
+  const cluster = models.cluster;
+  if (cluster) {
+    const notices = new OverflowChannel(models.appDb, cluster.notifications, 'pengy_runtimes');
+    void runtimes.bindNode(cluster.nodeId, () => notices.publish(cluster.nodeId));
+    const stop = notices.subscribe((origin) => {
+      if (origin !== cluster.nodeId) {
+        void runtimes.refresh().catch(() => undefined);
+      }
+    });
+    shutdown.add('runtime notices', stop);
+  }
+
   shutdown.add('runtimes', () => runtimes.revokeAll());
   watchRemoteJobs(runtimes, jobs);
 

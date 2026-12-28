@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { Cluster } from '../cluster';
 import { nodeIdIn, RunLeases } from '../run-leases';
 import type { MainFeature } from '../contrib-host/types';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders, type ModelProvider } from '../agent/providers';
@@ -45,7 +46,7 @@ function defaultModelsPlatform(): ModelsPlatform {
 export function createModels(
   paths: AppPaths,
   shutdown: Shutdown,
-  { estimateDatabaseBytes, openFeature, appDb, threads }: Library,
+  { estimateDatabaseBytes, openFeature, appDb, threads, notifications }: Library,
   mainFeatures: readonly MainFeature[],
   platform: ModelsPlatform = defaultModelsPlatform()
 ) {
@@ -83,9 +84,20 @@ export function createModels(
   usage = usageStore;
 
   // Who runs a chat. The name is kept in the config folder, so a restarted server takes back the chats it was running.
-  const leases = new RunLeases(appDb, { holderId: nodeIdIn(join(paths.config, 'node-id')) });
+  // Servers that share a configuration folder (replicas on one volume) must not share a name: each sets its own.
+  const leases = new RunLeases(appDb, { holderId: process.env['PENGY_NODE_ID']?.trim() || nodeIdIn(join(paths.config, 'node-id')) });
+  // With a database that carries messages between processes, the servers on it show each other's chats and pass requests to whoever runs one.
+  const cluster = notifications
+    ? new Cluster(appDb, notifications, { nodeId: leases.holderId, onFailure: (failure) => console.warn(`[cluster] ${failure.message}`) })
+    : undefined;
+  if (cluster) {
+    shutdown.add('cluster', async () => {
+      await cluster.close();
+      await notifications?.close();
+    });
+  }
 
-  return { cipher, sandbox, settings, providers, providerAuth, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, usageStore, leases };
+  return { cluster, cipher, sandbox, settings, providers, providerAuth, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, usageStore, leases };
 }
 
 export type Models = ReturnType<typeof createModels>;

@@ -53,7 +53,9 @@ jobs:
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE pengy_app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_test OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_super OWNER pengy_app"
-      - run: node --import tsx --test tests/main/row-security.test.ts tests/main/remote-database.test.ts
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_shared OWNER pengy_app"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_cluster OWNER pengy_app"
+      - run: node --import tsx --test tests/main/row-security.test.ts tests/main/remote-database.test.ts tests/main/shared-state.test.ts tests/main/cluster.test.ts
         env:
           PENGY_TEST_POSTGRES: postgres://pengy_app:app@127.0.0.1:5432/rls_test
           PENGY_TEST_POSTGRES_SUPER: postgres://postgres:admin@127.0.0.1:5432/rls_super

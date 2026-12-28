@@ -100,6 +100,24 @@ export class RemoteRuntime {
     return this.isReady;
   }
 
+  private readonly connectionListeners = new Set<(isConnected: boolean) => void>();
+
+  /** Hears when the computer becomes ready or is lost. */
+  onConnectionChange(listener: (isConnected: boolean) => void): void {
+    this.connectionListeners.add(listener);
+  }
+
+  private setReady(isReady: boolean): void {
+    if (this.isReady === isReady) {
+      return;
+    }
+
+    this.isReady = isReady;
+    for (const listener of this.connectionListeners) {
+      listener(isReady);
+    }
+  }
+
   /** Takes a connection a compute runtime opened. A second one replaces the first, as after a reconnect. */
   attach(link: Link): void {
     this.link?.close();
@@ -119,7 +137,7 @@ export class RemoteRuntime {
   close(): void {
     this.link?.close();
     this.link = null;
-    this.isReady = false;
+    this.setReady(false);
     this.failEverything(new ComputeUnavailableError());
   }
 
@@ -206,7 +224,7 @@ export class RemoteRuntime {
   }
 
   private becameReady(): void {
-    this.isReady = true;
+    this.setReady(true);
     if (this.graceTimer) {
       clearTimeout(this.graceTimer);
       this.graceTimer = null;
@@ -227,7 +245,7 @@ export class RemoteRuntime {
 
   private lost(): void {
     this.link = null;
-    this.isReady = false;
+    this.setReady(false);
     this.tunnels.closeAll();
     if (this.pending.size > 0 && !this.graceTimer) {
       this.graceTimer = setTimeout(() => {

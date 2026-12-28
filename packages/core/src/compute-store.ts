@@ -10,8 +10,19 @@ const runtimeOf = (row: Selectable<ComputeRuntimesTable>): StoredRuntime => ({
   label: row.label,
   secretHash: row.secret_hash,
   createdAt: Number(row.created_at),
-  lastSeenAt: row.last_seen_at === null ? null : Number(row.last_seen_at)
+  lastSeenAt: row.last_seen_at === null ? null : Number(row.last_seen_at),
+  nodeId: row.node_id
 });
+
+const setNodeOf = (db: AppDb, runtimeId: string, nodeId: string) =>
+  runUnscoped(() => db.updateTable('compute_runtimes').set({ node_id: nodeId }).where('id', '=', runtimeId).execute()).then(() => undefined);
+
+const clearNodeOf = (db: AppDb, nodeId: string, runtimeId?: string) =>
+  runUnscoped(() => {
+    const query = db.updateTable('compute_runtimes').set({ node_id: '' }).where('node_id', '=', nodeId);
+
+    return (runtimeId ? query.where('id', '=', runtimeId) : query).execute();
+  }).then(() => undefined);
 
 /**
  * The runtime records, in the app database. A runtime opens its channel before any user is signed in, so the door and the routing copy
@@ -83,6 +94,8 @@ export function createDatabaseRuntimeStore(db: AppDb): RuntimeStore {
           expiresAt: Number(row.expires_at)
         };
       }),
+    setNode: (runtimeId, nodeId) => setNodeOf(db, runtimeId, nodeId),
+    clearNode: (nodeId, runtimeId) => clearNodeOf(db, nodeId, runtimeId),
     touch: async (runtimeId, at) => {
       await runUnscoped(() => db.updateTable('compute_runtimes').set({ last_seen_at: at }).where('id', '=', runtimeId).execute());
     }

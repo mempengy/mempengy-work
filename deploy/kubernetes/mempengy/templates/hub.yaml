@@ -3,7 +3,10 @@ kind: PersistentVolumeClaim
 metadata:
   name: {{ .Release.Name }}-data
 spec:
-  accessModes: [ReadWriteOnce]
+  {{- if and (gt (int .Values.replicas) 1) (ne .Values.persistence.accessMode "ReadWriteMany") }}
+  {{- fail "More than one replica needs persistence.accessMode ReadWriteMany, so every pod can write the data volume." }}
+  {{- end }}
+  accessModes: [{{ .Values.persistence.accessMode }}]
   {{- if .Values.persistence.storageClass }}
   storageClassName: {{ .Values.persistence.storageClass | quote }}
   {{- end }}
@@ -28,7 +31,11 @@ metadata:
 spec:
   replicas: {{ .Values.replicas }}
   strategy:
+    {{- if gt (int .Values.replicas) 1 }}
+    type: RollingUpdate
+    {{- else }}
     type: Recreate
+    {{- end }}
   selector:
     matchLabels:
       app: {{ .Release.Name }}-hub
@@ -51,6 +58,11 @@ spec:
           env:
             - name: PENGY_PRESET
               value: kubernetes
+            # Each pod has its own name for the run leases, though they share one data volume.
+            - name: PENGY_NODE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: PENGY_PUBLIC_URL
               value: {{ .Values.publicUrl | quote }}
           envFrom:

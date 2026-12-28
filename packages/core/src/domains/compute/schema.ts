@@ -11,7 +11,9 @@ export const schema = defineSchema({
       label: col.string(191, { notNull: true }),
       secret_hash: col.string(64, { notNull: true }),
       created_at: col.bigint({ notNull: true }),
-      last_seen_at: col.bigint()
+      last_seen_at: col.bigint(),
+      /** The server process this computer is connected to right now, or empty when it is not connected. */
+      node_id: col.string(191, { notNull: true, default: '' })
     },
     indexes: [{ name: 'compute_runtimes_owner', columns: ['owner_id'] }]
   },

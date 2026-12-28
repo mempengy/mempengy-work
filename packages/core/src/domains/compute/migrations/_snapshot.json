@@ -35,6 +35,12 @@
         },
         "last_seen_at": {
           "type": "bigint"
+        },
+        "node_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
         }
       },
       "indexes": [

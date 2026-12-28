@@ -8,6 +8,7 @@ export interface ComputeRuntimesTable {
   secret_hash: string;
   created_at: number;
   last_seen_at: number | null;
+  node_id: Generated<string>;
 }
 
 export interface ComputeJoinTokensTable {

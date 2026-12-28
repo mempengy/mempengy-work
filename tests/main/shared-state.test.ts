@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
+import { databaseFor } from '../support/postgres';
 import { DatabaseEventBus, DatabasePairingStore, DatabaseSessionStore, type BusEnvelope } from '../../apps/server/src/state';
 
-const postgres = process.env.PENGY_TEST_POSTGRES;
+const postgres = databaseFor('shared');
 
 async function openReplica() {
   const backend = await storageRegistry.openDatabase(postgres!);

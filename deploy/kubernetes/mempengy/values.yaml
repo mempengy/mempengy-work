@@ -1,4 +1,7 @@
-# The control image (`docker build --target control`). Replicas need the shared state work that comes later: keep this at 1.
+# The control image (`docker build --target control`).
+# More than one replica needs a Postgres database (PENGY_DATABASE_URL) and a data volume every pod can write (persistence.accessMode
+# ReadWriteMany). Sign-in sessions, pairing codes, chat changes and who runs a chat are shared through the database. See the
+# "Step 8 as built" section of docs/stage-3-roles-and-topology-spike.md for what is still per-process.
 image:
   repository: mempengy-work-control
   tag: latest
@@ -17,6 +20,8 @@ publicUrl: ''
 hubConfig: ''
 
 persistence:
+  # ReadWriteOnce for one replica; ReadWriteMany when `replicas` is more than 1.
+  accessMode: ReadWriteOnce
   size: 5Gi
   storageClass: ''
 

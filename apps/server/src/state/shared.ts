@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { OverflowChannel } from '@mempengy/core/cluster';
 import type { AppDb } from '@mempengy/core/domains';
 import type { Notifications } from '@mempengy/core/storage';
 import { runUnscoped } from '@mempengy/core/ownership';
@@ -74,68 +74,22 @@ export class DatabasePairingStore implements PairingStore {
 }
 
 const BUS_CHANNEL = 'pengy_bus';
-const OVERFLOW_KEEP_MS = 60_000;
 
 /**
- * The event bus on `LISTEN` and `NOTIFY`. A message that fits in a notification goes as it is. A longer one is written to a table and
- * the notification names the row, so what is read is the same either way. Messages leave in the order they were published.
+ * The event bus on `LISTEN` and `NOTIFY`, through a channel that takes messages of any length and delivers them in publish order.
  */
 export class DatabaseEventBus implements EventBus {
-  private queue: Promise<void> = Promise.resolve();
+  private readonly channel: OverflowChannel;
 
-  constructor(
-    private readonly db: AppDb,
-    private readonly notifications: Notifications,
-    private readonly onFailure: (failure: Error) => void = () => undefined
-  ) {}
-
-  publish(envelope: BusEnvelope): void {
-    const text = JSON.stringify(envelope);
-    this.queue = this.queue.then(() => this.send(text)).catch((failure: Error) => this.onFailure(failure));
+  constructor(db: AppDb, notifications: Notifications, onFailure: (failure: Error) => void = () => undefined) {
+    this.channel = new OverflowChannel(db, notifications, BUS_CHANNEL, onFailure);
   }
 
-  private async send(text: string): Promise<void> {
-    if (Buffer.byteLength(text) <= this.notifications.maxPayloadBytes) {
-      await this.notifications.publish(BUS_CHANNEL, text);
-
-      return;
-    }
-
-    const id = randomUUID();
-    await runUnscoped(async () => {
-      await this.db
-        .deleteFrom('server_bus_overflow')
-        .where('created_at', '<', Date.now() - OVERFLOW_KEEP_MS)
-        .execute();
-      await this.db.insertInto('server_bus_overflow').values({ id, payload: text, created_at: Date.now() }).execute();
-    });
-    await this.notifications.publish(BUS_CHANNEL, JSON.stringify({ overflow: id }));
+  publish(envelope: BusEnvelope): void {
+    this.channel.publish(JSON.stringify(envelope));
   }
 
   subscribe(listener: (envelope: BusEnvelope) => void): () => void {
-    // Each message is read before the next is delivered: a long one needs a trip to the table and must not be overtaken.
-    let delivery: Promise<void> = Promise.resolve();
-
-    return this.notifications.subscribe(BUS_CHANNEL, (payload) => {
-      delivery = delivery
-        .then(() => this.read(payload))
-        .then((envelope) => {
-          if (envelope) {
-            listener(envelope);
-          }
-        })
-        .catch((failure: Error) => this.onFailure(failure));
-    });
-  }
-
-  private async read(payload: string): Promise<BusEnvelope | null> {
-    const parsed = JSON.parse(payload) as BusEnvelope | { overflow: string };
-    if (!('overflow' in parsed)) {
-      return parsed;
-    }
-
-    const row = await runUnscoped(() => this.db.selectFrom('server_bus_overflow').select('payload').where('id', '=', parsed.overflow).executeTakeFirst());
-
-    return row ? (JSON.parse(row.payload) as BusEnvelope) : null;
+    return this.channel.subscribe((text) => listener(JSON.parse(text) as BusEnvelope));
   }
 }

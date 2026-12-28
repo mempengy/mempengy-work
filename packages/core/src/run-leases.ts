@@ -69,6 +69,7 @@ export class RunLeases {
   readonly holderId: string;
   private readonly ttlMs: number;
   private readonly now: () => number;
+  private readonly takenListeners: ((threadId: string, epoch: number) => void)[] = [];
 
   constructor(
     private readonly db: AppDb,
@@ -148,6 +149,10 @@ export class RunLeases {
    */
   async hold(threadId: string, onLost: () => void): Promise<HeldLease> {
     const lease = { threadId, epoch: await this.acquire(threadId) };
+    for (const listener of this.takenListeners) {
+      listener(threadId, lease.epoch);
+    }
+
     let isDone = false;
     let lastRenewedAt = this.now();
     const lose = () => {
@@ -191,6 +196,18 @@ export class RunLeases {
         await this.release(lease).catch(() => undefined);
       }
     };
+  }
+
+  /** Calls `listener` each time this process takes a chat's lease, with the new epoch. */
+  onTaken(listener: (threadId: string, epoch: number) => void): void {
+    this.takenListeners.push(listener);
+  }
+
+  /** The process that holds a live lease on the chat, when it is not this one. */
+  async holderElsewhere(threadId: string): Promise<string | undefined> {
+    const row = await this.db.selectFrom('run_leases').selectAll().where('thread_id', '=', threadId).executeTakeFirst();
+
+    return row && row.holder_id !== '' && row.holder_id !== this.holderId && Number(row.expires_at) > this.now() ? row.holder_id : undefined;
   }
 
   /** Whether another process holds a live lease on the chat. */

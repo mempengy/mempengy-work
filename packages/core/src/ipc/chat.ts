@@ -1,22 +1,10 @@
+import { steerChatActions, type LocalActions } from './chat-steering';
 import type { Deps, Handlers } from './types';
 
 /** The `chat` channels. */
-export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps) =>
-  ({
-    'jobs:list': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
-
-      return jobs.list(threadId);
-    },
-    'jobs:output': (_e, id, from) => jobs.read(id, from),
-    'jobs:kill': (_e, id) => jobs.kill(id),
-    'jobs:clear': (_e, threadId) => jobs.clearFinished(threadId),
-    'chat:attach': (e) => {
-      const sink = sinkFor(e.sender);
-      sessions.detach(sink);
-
-      return sessions.attach(sink);
-    },
+export const chatHandlers = (deps: Deps) => {
+  const { jobs, sessions, runs, submission, sinkFor } = deps;
+  const typed = {
     'chat:snapshot': async (_e, id) => {
       await sessions.ensure(id);
 
@@ -65,4 +53,27 @@ export const chatHandlers = ({ jobs, sessions, runs, submission, sinkFor }: Deps
 
       return runs.compact(threadId);
     }
-  }) satisfies Partial<Handlers>;
+  } satisfies Partial<Handlers>;
+  const local = typed as unknown as LocalActions;
+
+  const steered = steerChatActions(deps, local);
+
+  return {
+    'jobs:list': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+
+      return jobs.list(threadId);
+    },
+    'jobs:output': (_e, id, from) => jobs.read(id, from),
+    'jobs:kill': (_e, id) => jobs.kill(id),
+    'jobs:clear': (_e, threadId) => jobs.clearFinished(threadId),
+    'chat:attach': (e) => {
+      const sink = sinkFor(e.sender);
+      sessions.detach(sink);
+
+      return sessions.attach(sink);
+    },
+    'chat:snapshot': typed['chat:snapshot'],
+    ...(steered as unknown as Partial<Handlers>)
+  } satisfies Partial<Handlers>;
+};

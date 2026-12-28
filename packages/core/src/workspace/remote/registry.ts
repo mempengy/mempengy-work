@@ -18,6 +18,8 @@ export interface StoredRuntime extends RuntimeRecord {
   secretHash: string;
   createdAt: number;
   lastSeenAt: number | null;
+  /** The server process the computer is connected to, or empty when it is not. Set by the registry, read by every server on the database. */
+  nodeId?: string;
 }
 
 export interface RuntimeSummary extends RuntimeRecord {
@@ -45,6 +47,10 @@ export interface RuntimeStore {
   /** Every runtime of every owner, for the routing copy. */
   all(): Promise<StoredRuntime[]>;
   touch(runtimeId: string, at: number): Promise<void>;
+  /** Records which server process the computer is connected to. */
+  setNode(runtimeId: string, nodeId: string): Promise<void>;
+  /** Clears the connection of one computer, or of every computer of that server process, when it is still recorded as that process's. */
+  clearNode(nodeId: string, runtimeId?: string): Promise<void>;
   putToken(token: StoredJoinToken): Promise<void>;
   /** Removes the token and returns it, once: of two takers at the same moment, one gets it and the other gets null. */
   takeToken(tokenId: string): Promise<StoredJoinToken | null>;
@@ -70,6 +76,19 @@ export function createMemoryRuntimeStore(): RuntimeStore {
       const row = rows.get(runtimeId);
       if (row) {
         row.lastSeenAt = at;
+      }
+    },
+    setNode: async (runtimeId, nodeId) => {
+      const row = rows.get(runtimeId);
+      if (row) {
+        row.nodeId = nodeId;
+      }
+    },
+    clearNode: async (nodeId, runtimeId) => {
+      for (const row of rows.values()) {
+        if (row.nodeId === nodeId && (!runtimeId || row.runtimeId === runtimeId)) {
+          row.nodeId = '';
+        }
       }
     }
   };
@@ -114,6 +133,10 @@ export class RuntimeRegistry {
       runtime.ownerId = record.ownerId;
       runtime.onEvent((channel, payload) => this.eventListener?.(runtime, this.records.get(record.runtimeId) ?? record, channel, payload));
       runtime.onGaveUp((chatIds) => this.gaveUpListener?.(chatIds));
+      runtime.onConnectionChange((isConnected) => {
+        const saved = isConnected ? this.store.setNode(record.runtimeId, this.nodeId) : this.store.clearNode(this.nodeId, record.runtimeId);
+        void saved.then(this.announce, () => undefined);
+      });
       this.runtimes.set(record.runtimeId, runtime);
     }
   }
@@ -197,6 +220,51 @@ export class RuntimeRegistry {
     void this.store.touch(record.runtimeId, Date.now()).catch(() => undefined);
   }
 
+  private nodeId = '';
+  private announce: () => void = () => undefined;
+
+  /**
+   * Says which server process this is, so the database records which one each computer is connected to, and how to tell the other
+   * servers when that changes. Clears what an earlier run of this process left behind.
+   */
+  async bindNode(nodeId: string, announce: () => void): Promise<void> {
+    this.nodeId = nodeId;
+    this.announce = announce;
+    await this.store.clearNode(nodeId);
+  }
+
+  /** Reads the records again: another server added, removed or connected a computer. */
+  async refresh(): Promise<void> {
+    const stored = await this.store.all();
+    const kept = new Set(stored.map((record) => record.runtimeId));
+    for (const record of stored) {
+      this.remember(record);
+    }
+
+    for (const runtimeId of [...this.records.keys()]) {
+      if (!kept.has(runtimeId)) {
+        this.records.delete(runtimeId);
+        this.runtimes.get(runtimeId)?.close();
+        this.runtimes.delete(runtimeId);
+      }
+    }
+  }
+
+  /**
+   * The server process that holds the connection of the computer that serves this owner's chats, when it is not this one: a run of such
+   * a chat must start there, since the connection is there. Chooses the computer the way `runtimeFor` does.
+   */
+  nodeFor(ownerId: string, workspaceId = ''): string | undefined {
+    const isConnected = (record: StoredRuntime) => !!this.runtimes.get(record.runtimeId)?.isConnected || (!!record.nodeId && record.nodeId !== this.nodeId);
+    const matching = [...this.records.values()].filter(
+      (record) => record.ownerId === ownerId && (record.workspaceId === '' || record.workspaceId === workspaceId)
+    );
+    const rank = (record: StoredRuntime) => (record.workspaceId === '' ? 0 : 2) + (isConnected(record) ? 4 : 0);
+    const best = matching.sort((first, second) => rank(second) - rank(first))[0];
+
+    return best && !this.runtimes.get(best.runtimeId)?.isConnected && best.nodeId && best.nodeId !== this.nodeId ? best.nodeId : undefined;
+  }
+
   /**
    * The runtime that serves this owner's chats in this workspace: one bound to the workspace first, then one that serves all of the
    * owner's workspaces; a connected one over an offline one. An owner who has a matching runtime never falls back to this machine, so a
@@ -236,7 +304,7 @@ export class RuntimeRegistry {
         label,
         createdAt,
         lastSeenAt,
-        isConnected: this.runtimes.get(runtimeId)?.isConnected ?? false
+        isConnected: (this.runtimes.get(runtimeId)?.isConnected ?? false) || !!this.records.get(runtimeId)?.nodeId
       }));
   }
 }

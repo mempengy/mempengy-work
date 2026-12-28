@@ -15,6 +15,8 @@ import type { ProjectStore } from '../projects';
 import type { CommentAsks } from '../comment-asks';
 import type { MessageSubmission } from '../message-submission';
 import type { RunCoordinator } from '../runs';
+import type { Cluster } from '../cluster';
+import type { RunLeases } from '../run-leases';
 import type { SessionStore, Sink } from '../sessions';
 import type { Settings } from '../settings';
 import type { ProviderConnections } from '../provider-connections';
@@ -56,6 +58,9 @@ export interface Deps {
   jobs: JobManager;
   projects: ProjectStore;
   sessions: SessionStore;
+  /** Who runs each chat, and how to reach the other servers when one of them does. Absent on a single server. */
+  leases?: RunLeases;
+  cluster?: Cluster;
   runs: RunCoordinator;
   submission: MessageSubmission;
   commentAsks: CommentAsks;

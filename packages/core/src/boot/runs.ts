@@ -27,6 +27,10 @@ export function createSessions({
   features: Agent['features'];
 }) {
   const sessions = new SessionStore(models.threads, models.transcripts, undefined, models.leases);
+  if (models.cluster) {
+    sessions.joinCluster(models.cluster);
+  }
+
   // Every user's interrupted runs end here, so the start-up sweep sees all of them rather than only the local user's.
   void runUnscoped(() => sessions.recover()); // runs cut short by the last quit end as stopped before any window looks
   // Every change to a document or file tells the window, so an open editor shows what an agent (or a huddle member) wrote.

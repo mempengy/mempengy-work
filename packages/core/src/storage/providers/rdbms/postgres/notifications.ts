@@ -18,6 +18,7 @@ export class PostgresNotifications implements Notifications {
   private readonly listeners = new Map<string, Set<(payload: string) => void>>();
   private client: Client | null = null;
   private isClosed = false;
+  private isConnecting = false;
   private nextWaitMs = RECONNECT_FIRST_MS;
   private reconnect: NodeJS.Timeout | null = null;
   private publisher?: Kysely<unknown>;
@@ -61,13 +62,16 @@ export class PostgresNotifications implements Notifications {
   }
 
   private async connect(): Promise<void> {
-    if (this.isClosed || this.client) {
+    if (this.isClosed || this.client || this.isConnecting) {
       return;
     }
 
+    // Subscriptions made together all ask for a connection: only the first makes one.
+    this.isConnecting = true;
     const { Client: PgClient } = await import('pg');
     const client = new PgClient({ connectionString: this.url });
     this.client = client;
+    this.isConnecting = false;
     const lost = () => {
       if (this.client === client) {
         this.client = null;
@@ -88,6 +92,8 @@ export class PostgresNotifications implements Notifications {
     });
     try {
       await client.connect();
+      // Listening must not keep a process alive that has nothing else to do.
+      (client as unknown as { connection?: { stream?: { unref?: () => void } } }).connection?.stream?.unref?.();
       for (const channel of this.listeners.keys()) {
         await client.query(`LISTEN ${channel}`);
       }

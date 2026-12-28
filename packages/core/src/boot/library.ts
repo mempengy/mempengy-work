@@ -35,7 +35,15 @@ export async function openLibrary(paths: AppPaths, shutdown: Shutdown, backend?:
   const projects = new ProjectStore(appDb, paths.workspaces, [paths.root, paths.cache]);
   const onboarded = readStored(join(paths.config, 'settings.json')).onboarded;
 
-  return { appDb, openFeature: selected.openFeature, estimateDatabaseBytes: selected.estimateDatabaseBytes, threads, projects, onboarded };
+  return {
+    appDb,
+    notifications: selected.notifications,
+    openFeature: selected.openFeature,
+    estimateDatabaseBytes: selected.estimateDatabaseBytes,
+    threads,
+    projects,
+    onboarded
+  };
 }
 
 export type Library = Awaited<ReturnType<typeof openLibrary>>;

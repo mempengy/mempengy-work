@@ -1,3 +1,4 @@
+import { liveChatFrom, SEQ_PER_EPOCH, type Cluster } from './cluster';
 import { LeaseLostError, type RunLeases } from './run-leases';
 import { recoverLostRuns } from './session-recovery';
 import type { Attachment } from '@mempengy/shared/attachments';
@@ -9,45 +10,12 @@ import { fromItems, type Status, type TState } from '@mempengy/shared/transcript
 import { randomUUID } from 'node:crypto';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
+import { ChatSession, isMoment, NOT_SAVED, TRANSIENT } from './session-events';
 
 /** Somewhere to send deltas: a window. Kept abstract so sessions can be tested without Electron. */
 export interface Sink {
   send(delta: ChatDelta): void;
   alive(): boolean;
-}
-
-/** Not saved: they describe the moment, and a chat rebuilt from its log goes without them. */
-const NOT_SAVED = new Set<AgentEvent['type']>([
-  'tool_draft',
-  'model_status',
-  'message_draft',
-  'artifact_draft',
-  'artifact_changed',
-  'usage',
-  'compacting',
-  'summary_token',
-  'title'
-]);
-/** Not part of the transcript at all: shown once to whoever is looking. */
-const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'message_draft', 'artifact_draft', 'artifact_changed', 'title']);
-
-/** A feature's event that describes the moment: shown once, kept nowhere. */
-const isMoment = (event: AgentEvent): boolean => event.type === 'feature' && !!event.isMoment;
-
-/** One chat's live state, owned by the main process. Windows only ever see copies of it. */
-class ChatSession {
-  lastUsed = Date.now();
-  /** Whose chat this is, taken from the request that opened it. Nobody else can read, drive or watch it. */
-  readonly ownerId = currentOwnerId();
-  constructor(
-    public state: TState,
-    public seq: number
-  ) {}
-
-  /** Working, or waiting on the user: its state exists nowhere else, so it stays in memory. */
-  get busy() {
-    return this.state.status === 'running' || this.state.status === 'approval';
-  }
 }
 
 /** Idle chats kept in memory; older ones are rebuilt from the log when next looked at. */
@@ -76,6 +44,38 @@ export class SessionStore {
     private maxIdle = MAX_IDLE,
     private leases?: RunLeases
   ) {}
+
+  private cluster?: Cluster;
+
+  /**
+   * Joins the other servers on this database: their changes to a chat reach the windows here, and numbers keep rising when one takes
+   * a chat over (the lease epoch sets the floor; a jump makes a window fetch the chat again).
+   */
+  joinCluster(cluster: Cluster): void {
+    this.cluster = cluster;
+    cluster.onDelta((ownerId, delta) => this.receive(ownerId, delta));
+    this.leases?.onTaken((threadId, epoch) => this.raiseSeq(threadId, epoch * SEQ_PER_EPOCH));
+  }
+
+  private raiseSeq(threadId: string, floor: number) {
+    this.highest = Math.max(this.highest, floor);
+    const session = this.sessions.get(threadId);
+    if (session) {
+      session.seq = Math.max(session.seq, floor);
+    }
+  }
+
+  /** Another process changed a chat: keep this copy (if any) current and show the change to the windows here. */
+  private receive(ownerId: string, delta: ChatDelta) {
+    this.highest = Math.max(this.highest, delta.seq);
+    const session = this.sessions.get(delta.threadId);
+    if (session && !delta.transient) {
+      session.state = foldItem(session.state, delta.item, delta.at);
+      session.seq = Math.max(session.seq, delta.seq);
+    }
+
+    this.deliver(ownerId, delta);
+  }
 
   private enqueueWrite(threadId: string, fn: () => Promise<void>): void {
     const prev = this.writeChains.get(threadId) ?? Promise.resolve();
@@ -137,13 +137,20 @@ export class SessionStore {
         throw new Error('Chat not found');
       }
 
+      // A chat another server runs has live state that is in no log yet: ask that server.
+      const live = this.cluster && this.leases ? await liveChatFrom(this.cluster, this.leases, threadId) : undefined;
+      session = this.sessions.get(threadId);
+      if (!session && live) {
+        session = this.adopt(threadId, live.state, live.seq);
+      }
+    }
+
+    if (!session) {
       const [{ queue, usage }, items] = await Promise.all([this.threads.meta(threadId), this.transcripts.load(threadId)]);
       // Re-check in case a live event created the session while awaiting.
       session = this.sessions.get(threadId);
       if (!session) {
-        session = new ChatSession({ ...fromItems(items), queue, usage }, this.highest);
-        this.sessions.set(threadId, session);
-        this.evict(threadId);
+        session = this.adopt(threadId, { ...fromItems(items), queue, usage }, this.highest);
       }
     }
 
@@ -320,6 +327,14 @@ export class SessionStore {
     return isUnscopedNow() || session.ownerId === currentOwnerId();
   }
 
+  private adopt(threadId: string, state: TState, seq: number): ChatSession {
+    const session = new ChatSession(state, seq);
+    this.sessions.set(threadId, session);
+    this.evict(threadId);
+
+    return session;
+  }
+
   private session(threadId: string): ChatSession {
     let session = this.sessions.get(threadId);
     if (session && !this.canSee(session)) {
@@ -327,9 +342,7 @@ export class SessionStore {
     }
 
     if (!session) {
-      session = new ChatSession(fromItems([]), this.highest);
-      this.sessions.set(threadId, session);
-      this.evict(threadId);
+      session = this.adopt(threadId, fromItems([]), this.highest);
     }
 
     session.lastUsed = Date.now();
@@ -356,6 +369,12 @@ export class SessionStore {
   private broadcast(delta: ChatDelta) {
     // A delta goes to the windows of the chat's owner only.
     const owner = this.sessions.get(delta.threadId)?.ownerId ?? currentOwnerId();
+    this.deliver(owner, delta);
+    this.cluster?.publishDelta(owner, delta);
+  }
+
+  /** To the windows attached to this process. */
+  private deliver(owner: string, delta: ChatDelta) {
     for (const sink of [...this.sinks]) {
       if (!sink.alive()) {
         this.sinks.delete(sink);
