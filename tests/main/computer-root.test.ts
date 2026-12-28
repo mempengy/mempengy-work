@@ -104,6 +104,22 @@ describe('where a computer keeps projects', () => {
     registry.revokeAll();
   });
 
+  it('says whether the computer that serves a person is one the server started or one they joined', async () => {
+    const registry = new RuntimeRegistry();
+    assert.equal(registry.isStartedFor('gus'), false, 'no computer at all');
+    await connect(registry, { ownerId: 'gus', workspaceId: 'w1', label: STARTED_LABEL });
+    await connect(registry, { ownerId: 'hal', workspaceId: '', label: 'laptop' });
+    await connect(registry, { ownerId: 'ida', workspaceId: '', label: 'laptop' });
+    await connect(registry, { ownerId: 'ida', workspaceId: 'w2', label: STARTED_LABEL });
+
+    assert.equal(registry.isStartedFor('gus', 'w1'), true);
+    assert.equal(registry.isStartedFor('gus', 'w2'), false, 'not the workspace it was started for');
+    assert.equal(registry.isStartedFor('hal', 'w1'), false, 'one a person joined is theirs, and keeps its files');
+    assert.equal(registry.isStartedFor('ida', 'w2'), true, 'the one bound to the workspace serves it');
+    assert.equal(registry.isStartedFor('ida', 'w3'), false, 'the person’s own serves the rest');
+    registry.revokeAll();
+  });
+
   it('is nothing for a computer that has not said, such as an older one', async () => {
     const registry = new RuntimeRegistry();
     await registry.issue('frank', 'never connected');

@@ -11,6 +11,7 @@ import type { RunOptions } from '@mempengy/shared/events';
 import type { HelperModels, Orchestrator, Profile } from '@mempengy/shared/ipc';
 import { type AgentBlueprint } from './agent-factory';
 import type { AgentExtension } from './extension';
+import type { UnsavedWorkChecker } from '../unsaved-work';
 import type { Workspace } from '../workspace';
 import { type ThreadCheckpointer } from './checkpointer';
 import { type ModelProfile } from './profiles';
@@ -54,6 +55,8 @@ export interface AgentDeps {
   diagnostics?: AgentBlueprint['diagnostics'];
   /** Whether a chat is in plan mode. */
   isPlanning?: (threadId: string) => boolean;
+  /** Asks the computer of a chat that is temporary what it holds that is not saved. Undefined for a chat whose computer keeps its files. */
+  unsavedWork?: (threadId: string) => UnsavedWorkChecker | undefined;
   /** Tells which files a delegated edit changed; without it, or where a folder has no snapshots, its checks run anyway. */
   snapshots?: FolderSnapshots;
   /** Command prefixes always allowed in the project of a chat. */
@@ -128,6 +131,7 @@ export type PassedThroughDeps = Pick<
   | 'allowedCommands'
   | 'networkApprovals'
   | 'isPlanning'
+  | 'unsavedWork'
   | 'snapshots'
   | 'diagnostics'
   | 'runBudget'

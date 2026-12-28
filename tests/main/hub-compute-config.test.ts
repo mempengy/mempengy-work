@@ -28,6 +28,11 @@ test('the compute and git sections have safe defaults and refuse what they do no
   );
   assert.deepEqual(set.git, { allowUserCredentials: true, allowedHosts: ['github.com'], requireApproval: false });
 
+  assert.equal(parseHubConfig(`${BASE}git: { pushBranchPrefix: 'team-x/' }\n`, '/tmp').git.pushBranchPrefix, 'team-x/');
+  for (const bad of ['main', '/', 'a b/', '5']) {
+    assert.throws(() => parseHubConfig(`${BASE}git: { pushBranchPrefix: '${bad}' }\n`, '/tmp'), /pushBranchPrefix/, bad);
+  }
+
   assert.throws(() => parseHubConfig(`${BASE}compute: { provisioner: nomad }\n`, '/tmp'), /compute\.provisioner/);
   assert.throws(() => parseHubConfig(`${BASE}compute: { agentMayProvision: sometimes }\n`, '/tmp'), /agentMayProvision/);
   assert.throws(() => parseHubConfig(`${BASE}compute: { maxRuntimesPerUser: 0 }\n`, '/tmp'), /maxRuntimesPerUser/);

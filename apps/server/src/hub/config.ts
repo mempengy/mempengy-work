@@ -90,6 +90,8 @@ export interface GitPolicy {
   allowedHosts: string[];
   /** False lets a credential be used without the person's yes in each chat. */
   requireApproval: boolean;
+  /** When set, a push may only touch branches whose names start with this, such as `pengy/`. */
+  pushBranchPrefix?: string;
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -148,6 +150,11 @@ function parseGit(value: unknown): GitPolicy {
 
     return raw;
   };
+  const pushBranchPrefix = git.pushBranchPrefix;
+  if (pushBranchPrefix !== undefined && (typeof pushBranchPrefix !== 'string' || !/^[A-Za-z0-9._-]+\/$/.test(pushBranchPrefix))) {
+    throw new Error('Invalid git.pushBranchPrefix: a branch name ending in a slash, such as pengy/');
+  }
+
   const hosts = git.allowedHosts ?? [];
   if (!Array.isArray(hosts) || hosts.some((host) => typeof host !== 'string' || !host.trim())) {
     throw new Error('Invalid git.allowedHosts');
@@ -156,7 +163,8 @@ function parseGit(value: unknown): GitPolicy {
   return {
     allowUserCredentials: flag('allowUserCredentials', true),
     allowedHosts: (hosts as string[]).map((host) => host.trim().toLowerCase()),
-    requireApproval: flag('requireApproval', true)
+    requireApproval: flag('requireApproval', true),
+    ...(pushBranchPrefix ? { pushBranchPrefix } : {})
   };
 }
 

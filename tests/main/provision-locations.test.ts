@@ -351,4 +351,28 @@ describe('the server giving a person their locations', () => {
     const result = await provisioning.provision({ ownerId: 'x', workspaceId: '', startedBy: 'model' });
     assert.deepEqual(result, { status: 'failed', code: 'invalid_identity', message: 'Your account has no group id.' });
   });
+
+  it('knows whether a person’s projects survive their computer: only on storage the administrator named', () => {
+    const keeps = (places: { locations?: LocationConfig[]; keepsWorkspace?: boolean }, root?: string, groups: string[] = []) => {
+      const provisioning = new ComputeProvisioning(new RuntimeRegistry());
+      provisioning.identities = new PersonIdentities();
+      provisioning.identities.note('ldap:ada', { groups, attributes: { username: 'ada' } });
+      provisioning.use(recording(everything), 'http://hub', root ? { workspaceRoot: root } : {}, { ...places, knownAttributes: new Set(['username']) });
+
+      return provisioning.keepsFilesOf('ldap:ada');
+    };
+
+    const home = place('home', { path: '/homes/{identity.username}', access: 'read-write' });
+
+    assert.equal(keeps({}), false, 'scratch space');
+    assert.equal(keeps({ keepsWorkspace: true }), true, 'a backing for projects, or a process on the server’s disk');
+    assert.equal(keeps({ locations: [home] }, '/homes/{identity.username}/pengy'), true, 'the root is inside their home');
+    assert.equal(keeps({ locations: [home] }, '/workspace'), false, 'the root is somewhere else');
+    assert.equal(
+      keeps({ locations: [{ ...home, visibleTo: ['group:staff'] }] }, '/homes/{identity.username}/pengy', ['guests']),
+      false,
+      'a location they cannot see'
+    );
+    assert.equal(keeps({ locations: [{ ...home, visibleTo: ['group:staff'] }] }, '/homes/{identity.username}/pengy', ['staff']), true);
+  });
 });

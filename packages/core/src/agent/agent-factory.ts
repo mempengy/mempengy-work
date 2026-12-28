@@ -42,6 +42,8 @@ import { callGate } from './call-gate';
 import { toolImages, type ImageSupport } from './tool-images';
 import { toolResultOrder } from './tool-results';
 import type { AgentExtension } from './extension';
+import type { UnsavedWorkChecker } from '../unsaved-work';
+import { unsavedWorkGuard } from './unsaved-work-guard';
 import { codeGuidanceMiddleware, codingPrompt, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
 import { streamSummaries } from './summaries';
@@ -96,6 +98,8 @@ export interface AgentBlueprint {
   snapshots?: Pick<SnapshotStore, 'track' | 'diff'>;
   /** Whether a chat is in plan mode right now, read on every tool call. */
   isPlanning?: (threadId: string) => boolean;
+  /** Asks the computer of a chat that is temporary what it holds that is not saved; a model about to finish is sent back to save it. */
+  unsavedWork?: (threadId: string) => UnsavedWorkChecker | undefined;
   /** Orchestrator's hold on the editing helpers, set when the builder is offered. */
   delegation?: { state: DelegationState; snapshots?: FolderSnapshots };
   /** The user's standing instructions, project notes and memory, as they go into the prompt. */
@@ -295,6 +299,18 @@ function historyLimits(build: Build, backend: ReturnType<typeof backendFor>) {
   ];
 }
 
+/** What a feature adds to the agent, and what a code chat adds to itself: instructions in the folders, verification, edited lines, saving work. */
+function featureGuards(blueprint: AgentBlueprint, mode: ThreadMode, toolNames: Set<string>) {
+  return [
+    ...(blueprint.extension?.middleware?.(toolNames) ?? []),
+    ...(mode === 'code'
+      ? [scopedInstructionsMiddleware(blueprint.isPlanning, blueprint.context), verificationMiddleware(blueprint.snapshots), showEditedLines(blueprint.files)]
+      : []),
+    // A chat on a temporary computer is sent back to commit and push before it finishes.
+    ...(mode === 'code' && blueprint.unsavedWork ? [unsavedWorkGuard(blueprint.unsavedWork)] : [])
+  ];
+}
+
 /** Builds the deep agent for one set of inputs: its files, tools, planning, summarizing, researcher and permissions. */
 export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const backend = backendFor(blueprint);
@@ -304,12 +320,7 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const tools = groupCatalogTools({ ...blueprint, mode }, mode, tuning, offeredTools);
   const model = streamSummaries(blueprint.model);
   const toolNames = new Set(tools.map((tool) => tool.name));
-  const guards = [
-    ...(blueprint.extension?.middleware?.(toolNames) ?? []),
-    ...(mode === 'code'
-      ? [scopedInstructionsMiddleware(blueprint.isPlanning, blueprint.context), verificationMiddleware(blueprint.snapshots), showEditedLines(blueprint.files)]
-      : [])
-  ];
+  const guards = featureGuards(blueprint, mode, toolNames);
   const nudges = blueprint.extension?.nudges?.(toolNames) ?? [];
   const build: Build = { blueprint, mode, tuning, model, guards, nudges };
   const interruptOn = interruptFor(blueprint.permission, {

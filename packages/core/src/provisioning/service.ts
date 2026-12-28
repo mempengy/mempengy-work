@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { RuntimeRegistry } from '../workspace/remote';
 import { STARTED_LABEL } from '../workspace/remote/registry';
 import type { PersonIdentities } from './identities';
+import { isRootInLocations } from './mounts';
 import { checkLocations, IdentityMissing, mountedFor, NO_IDENTITY, renderTemplate, templateNames, type LocationConfig } from './locations';
 import {
   DEFAULT_PROVISIONING_LIMITS,
@@ -24,6 +25,7 @@ export class ComputeProvisioning {
   private hubUrl = '';
   private limits: ProvisioningLimits;
   private locations: LocationConfig[] = [];
+  private keepsWorkspace = false;
   /** What the sign-in said about each person; the server tells it on every request that carries a session. */
   identities?: PersonIdentities;
   private readonly starting = new Map<string, Promise<ProvisionResult>>();
@@ -46,7 +48,7 @@ export class ComputeProvisioning {
     provisioner: ComputeProvisioner,
     hubUrl: string,
     limits: Partial<ProvisioningLimits> = {},
-    places: { locations?: LocationConfig[]; knownAttributes?: ReadonlySet<string> } = {}
+    places: { locations?: LocationConfig[]; knownAttributes?: ReadonlySet<string>; keepsWorkspace?: boolean } = {}
   ): void {
     const locations = places.locations ?? [];
     const merged = { ...this.limits, ...limits };
@@ -57,6 +59,7 @@ export class ComputeProvisioning {
     this.hubUrl = hubUrl;
     this.limits = merged;
     this.locations = locations;
+    this.keepsWorkspace = places.keepsWorkspace ?? false;
   }
 
   private checkRoot(root: string, knownAttributes: ReadonlySet<string>): void {
@@ -100,6 +103,24 @@ export class ComputeProvisioning {
       return renderTemplate(this.limits.workspaceRoot, { attributes: this.identities?.peek(ownerId)?.attributes ?? {} });
     } catch {
       return undefined;
+    }
+  }
+
+  /**
+   * Whether a computer the server starts for this person keeps their projects after it stops: the administrator named storage for them,
+   * or their projects' root is inside a location they can see. Otherwise the files are scratch space and go with the computer.
+   */
+  keepsFilesOf(ownerId: string): boolean {
+    if (this.keepsWorkspace) {
+      return true;
+    }
+
+    try {
+      const person = this.identities?.peek(ownerId) ?? NO_IDENTITY;
+
+      return isRootInLocations(renderTemplate(this.limits.workspaceRoot, { attributes: person.attributes }), mountedFor(this.locations, person));
+    } catch {
+      return false;
     }
   }
 

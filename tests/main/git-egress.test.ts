@@ -187,4 +187,75 @@ describe('the git egress', () => {
 
     assert.deepEqual(statuses, [200, 200, 429, 429]);
   });
+
+  describe('with a prefix every push must keep to', () => {
+    const line = (text: string) => `${(text.length + 4).toString(16).padStart(4, '0')}${text}`;
+    const command = (ref: string, newId = 'a'.repeat(40)) => line(`${'0'.repeat(40)} ${newId} ${ref}\0 report-status agent=git/2.43\n`);
+    const push = (...refs: string[]) =>
+      `${refs.map((ref, i) => (i === 0 ? command(ref) : line(`${'0'.repeat(40)} ${'b'.repeat(40)} ${ref}\n`))).join('')}0000PACKDATA`;
+    const policy: EgressPolicy = { allowUserCredentials: true, allowedHosts: [], requireApproval: false, pushBranchPrefix: 'pengy/' };
+
+    const pushAs = async (owner: string, body: string, headers: Record<string, string> = {}) => {
+      const added = await credentials().add(owner, { label: 'x', kind: 'github', host: 'github.com', secret: 'ghp_push' });
+      await credentials().setAutoApproved(owner, added.id, true);
+      const before = seen.length;
+      const reply = await send(egressWith(new GitApprovals(), policy), tunnelFor(owner), '/acme/app.git/git-receive-pack', { body, headers });
+
+      return { reply, wentUpstream: seen.length > before };
+    };
+
+    it('lets a push to a branch under the prefix through, whole, with the credential', async () => {
+      const body = push('refs/heads/pengy/3f2a9c1e');
+      const { reply, wentUpstream } = await pushAs('pushy1', body);
+
+      assert.equal(reply.status, 200);
+      assert.equal(reply.text, `echo:${body}`, 'the commands and the pack reach the host as sent');
+      assert.equal(wentUpstream, true);
+      assert.match(seen.at(-1)?.authorization ?? '', /^Basic /);
+    });
+
+    it('stops a push to any other branch, a tag, or a deletion of one, before the credential is used', async () => {
+      for (const [owner, refs] of [
+        ['pushy2', ['refs/heads/main']],
+        ['pushy3', ['refs/tags/v1']],
+        ['pushy4', ['refs/heads/pengy/ok', 'refs/heads/release']],
+        ['pushy5', ['refs/heads/pengy/../main']],
+        ['pushy6', ['refs/heads/pengyx/other']]
+      ] as const) {
+        const { reply, wentUpstream } = await pushAs(owner, push(...refs));
+
+        assert.equal(reply.status, 403, refs.join());
+        assert.match(reply.text, /may only change branches named pengy\//);
+        assert.equal(wentUpstream, false);
+      }
+
+      assert.equal(
+        uses.some((use) => use.outcome === 'rejected' && use.status === 403),
+        true,
+        'it is in the record'
+      );
+    });
+
+    it('stops a push it cannot read, and one that names nothing', async () => {
+      const unreadable = await pushAs('pushy7', 'not a push at all');
+      const empty = await pushAs('pushy8', '0000PACKDATA');
+      assert.equal(unreadable.reply.status, 403);
+      assert.equal(empty.reply.status, 403);
+      const compressed = await pushAs('pushy9', push('refs/heads/pengy/x'), { 'content-encoding': 'gzip' });
+
+      assert.equal(compressed.reply.status, 403);
+      assert.match(compressed.reply.text, /compressed/);
+    });
+
+    it('does not touch reads: a fetch and the ref discovery go through', async () => {
+      const added = await credentials().add('pushy10', { label: 'x', kind: 'github', host: 'github.com', secret: 's' });
+      await credentials().setAutoApproved('pushy10', added.id, true);
+      const egress = egressWith(new GitApprovals(), policy);
+
+      const discovery = await send(egress, tunnelFor('pushy10'), '/acme/app.git/info/refs?service=git-receive-pack');
+      const fetched = await send(egress, tunnelFor('pushy10'), '/acme/app.git/git-upload-pack', { body: '0000' });
+      assert.equal(discovery.status, 200);
+      assert.equal(fetched.status, 200);
+    });
+  });
 });

@@ -64,7 +64,12 @@ function startProvisioning(
       workspaceRoot: settings.workspaceRoot ?? DEFAULT_WORKSPACE_ROOT,
       idleExitMinutes: settings.idleExitMinutes ?? 30
     },
-    { locations: hubConfig?.locations, knownAttributes: attributeNamesOf(hubConfig) }
+    {
+      locations: hubConfig?.locations,
+      knownAttributes: attributeNamesOf(hubConfig),
+      // A process on the server's own disk keeps its files; a pod or container does unless the administrator names storage for them.
+      keepsWorkspace: kind === 'process' || !!settings.backing?.['workspace']
+    }
   );
   console.log(`[mempengy-server] Chats may start a computer (${policy}), ${where}.`);
 }

@@ -319,6 +319,16 @@ export class RuntimeRegistry {
     return best ? this.runtimes.get(best.runtimeId) : undefined;
   }
 
+  /** Whether the computer that serves this owner's chats in this workspace is one the server started for them, not one they joined themselves. */
+  isStartedFor(ownerId: string, workspaceId = ''): boolean {
+    const matching = [...this.records.values()].filter(
+      (record) => record.ownerId === ownerId && (record.workspaceId === '' || record.workspaceId === workspaceId)
+    );
+    const rank = (record: StoredRuntime) => (record.workspaceId === '' ? 0 : 2) + (this.runtimes.get(record.runtimeId)?.isConnected ? 4 : 0);
+
+    return matching.sort((first, second) => rank(second) - rank(first))[0]?.label === STARTED_LABEL;
+  }
+
   /**
    * The folder on the computer where this owner's projects live in this workspace, when a computer is known (connected or not: the folder
    * stays where it was while the computer is away). Chooses the computer the way `runtimeFor` does.

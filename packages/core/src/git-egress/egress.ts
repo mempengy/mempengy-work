@@ -5,6 +5,7 @@ import { TLSSocket, createSecureContext } from 'node:tls';
 import type { GitCredential, GitCredentials } from '../git-credentials';
 import type { CertificateAuthority } from './ca';
 import type { GitApprovals } from './approvals';
+import { pushRefusal, readPushCommands } from './push-refs';
 
 /** What the administrator allows. Left out of the Hub configuration, credentials are allowed for every host and each chat is asked. */
 export interface EgressPolicy {
@@ -12,6 +13,8 @@ export interface EgressPolicy {
   /** When not empty, the only hosts a credential may be sent to. */
   allowedHosts: string[];
   requireApproval: boolean;
+  /** When set, a push may only create, move or delete branches whose names start with this (`pengy/`). Without it, a credential's own rights decide. */
+  pushBranchPrefix?: string;
 }
 
 export const DEFAULT_EGRESS_POLICY: EgressPolicy = { allowUserCredentials: true, allowedHosts: [], requireApproval: true };
@@ -154,6 +157,12 @@ export class GitEgress {
         return stop(held.status, held.outcome, credential.id, held.message);
       }
 
+      // A push is read as far as its commands, and stopped before the credential is used when it changes a branch it may not.
+      const push = await this.readPush(incoming, method, pathOnly);
+      if (push?.refusal) {
+        return stop(403, 'rejected', credential?.id ?? null, `${push.refusal}\n`);
+      }
+
       const secret = credential ? await this.options.credentials.use(tunnel.ownerId, credential.id) : null;
       const headers = Object.fromEntries(Object.entries(incoming.headers).filter(([name]) => !HOP_BY_HOP.has(name)));
       if (credential && secret) {
@@ -181,10 +190,26 @@ export class GitEgress {
         response.end(`Could not reach ${tunnel.host}: ${failure.message}\n`);
       });
       response.on('close', () => upstream.destroy());
+      if (push) {
+        upstream.write(push.buffered);
+      }
+
       incoming.pipe(upstream);
     } catch (failure) {
       stop(502, 'failed', null, `The server could not complete the request: ${(failure as Error).message}\n`);
     }
+  }
+
+  /** The start of a push, read and checked against the branch prefix, when there is a prefix and this is a push. Nothing for any other request. */
+  private async readPush(incoming: IncomingMessage, method: string, path: string): Promise<{ buffered: Buffer; refusal: string | null } | null> {
+    const prefix = this.policy.pushBranchPrefix;
+    if (!prefix || method !== 'POST' || !path.endsWith('/git-receive-pack')) {
+      return null;
+    }
+
+    const { buffered, refs } = await readPushCommands(incoming);
+
+    return { buffered, refusal: incoming.headers['content-encoding'] ? 'A push cannot be checked when it is compressed.' : pushRefusal(refs, prefix) };
   }
 
   /** Why a request with this credential may not go yet, if so: too many of them, or this chat was not allowed to use it. */

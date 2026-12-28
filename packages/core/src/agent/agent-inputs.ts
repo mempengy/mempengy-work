@@ -10,6 +10,7 @@ import { agentKey, profileFingerprint } from './agent-key';
 import type { ThreadCheckpointer } from './checkpointer';
 import { projectNotesOf, promptContext } from './prompt-context';
 import { localContext } from '../workspace';
+import { unsavedWorkInstructions } from '../unsaved-work';
 
 /** The kinds of model an agent is given beside the chat's own. */
 const MODEL_ROLES = [...HELPER_ROLES, 'build'] as const;
@@ -19,7 +20,14 @@ export async function personalInputs(deps: ServiceDeps, options: RunOptions, map
   const projectNotes = await projectNotesOf(deps.context ?? localContext, options);
   const aboutUser = deps.personal?.aboutUser?.() ?? '';
   const profile = deps.personal?.profile ? profileBlock(deps.personal.profile()) : '';
-  const instructions = promptContext(options, { profile, standing: deps.personal?.instructions() ?? '', map, aboutUser, projectNotes });
+  const temporary = options.mode === 'code' && options.threadId ? deps.unsavedWork?.(options.threadId) : undefined;
+  const instructions = promptContext(options, {
+    profile,
+    standing: [deps.personal?.instructions() ?? '', temporary ? unsavedWorkInstructions(temporary.branch) : ''].filter(Boolean).join('\n\n'),
+    map,
+    aboutUser,
+    projectNotes
+  });
 
   return { instructions, skillSources: (await deps.personal?.skillSources(options.workspace)) ?? [] };
 }
@@ -144,6 +152,7 @@ export function blueprintFor(
     allowedCommands: deps.allowedCommands,
     networkApprovals: deps.networkApprovals,
     isPlanning: deps.isPlanning,
+    unsavedWork: deps.unsavedWork,
     diagnostics: deps.diagnostics,
     snapshots: deps.snapshots,
     delegation: parts.hasBuilder ? { state: kept.delegations, snapshots: deps.snapshots } : undefined,
