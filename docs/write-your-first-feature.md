@@ -232,7 +232,7 @@ export const diceMain: MainFeature = {
 };
 ```
 
-`setup` runs once, before the window can call anything, and what it returns is the feature's `FeatureRuntime`. Everything in it is optional. These are the hooks a feature with data of its own should fill:
+`setup` runs once for each user, before that user's window can call anything, and what it returns is the feature's `FeatureRuntime` for that user. On a server with many users it runs many times in one process. Everything in the runtime is optional. These are the hooks a feature with data of its own should fill:
 
 | Member                              | When it runs                                                                                      |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -241,8 +241,21 @@ export const diceMain: MainFeature = {
 | `onThreadDeleted`, `onThreadForked` | a chat is deleted, or copied by a fork                                                            |
 | `sweepOrphans`                      | once at start, for what a crash left behind                                                       |
 | `exportData`, `importData`          | an export is made, or one is imported; check every row, because a file may come from someone else |
+| `isBusy`                            | before an idle user is closed: say true while closing would lose work                             |
+| `onQuit`                            | the user is closed, or the app quits: stop timers, child processes and listeners                  |
 
 Check each id that comes from the window with `context.chat(id)` before you use it, and never build a file path from an id first.
+
+### One setup for each user
+
+Everything the context gives (settings, secrets, folders, the database, `push`) belongs to one user, and the feature is never told which. You write no code to keep users apart, as long as you keep these rules (the whole design is in [user-scopes.md](user-scopes.md)):
+
+1. Keep state in what `setup` makes, never at module level. A variable outside `setup` is shared by every user.
+2. `setup` must not assume it is the only one, bind a fixed port or path, or reset rows that another live process owns. It may also run again for the same user, after their idle feature was closed.
+3. `onQuit` stops timers, child processes and listeners. `isBusy` says when closing would lose work.
+4. Do not import from `ownership`. In a timer or a listener that acts on a chat, use `context.runForChat`.
+
+What is code and holds nothing, `providers`, `fileEngines` and `partRules`, goes on the `MainFeature` object beside `setup`, and is registered once per process.
 
 ## 6. Write the window half
 
@@ -340,7 +353,7 @@ To remove a feature, delete its folder and its three lines.
 
 ## 8. Test it
 
-A feature runs without Electron: `createFeatureHost([feature], deps)` sets it up with temporary folders, and the test calls its tools, channels and hooks directly.
+A feature runs without Electron: `createFeatureHost([feature], deps)` sets it up for one user (`local`, unless `deps.ownerId` says another) with temporary folders, and the test calls its tools, channels and hooks directly.
 
 ```ts
 // tests/main/dice.test.ts
