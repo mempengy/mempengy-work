@@ -63,7 +63,19 @@ export interface RowSecurityReport {
   bypasses: boolean;
 }
 
+/** Messages between the processes that share one database: a name, a short text, and everyone listening on the name hears it. */
+export interface Notifications {
+  /** `channel` is a lowercase name of letters, digits and underscores. A payload is at most `maxPayloadBytes` bytes. */
+  publish(channel: string, payload: string): Promise<void>;
+  /** Calls `listener` for each message on the channel, from this process too. Reconnects by itself. Returns how to stop. */
+  subscribe(channel: string, listener: (payload: string) => void): () => void;
+  readonly maxPayloadBytes: number;
+  close(): Promise<void>;
+}
+
 export interface DatabaseBackend {
+  /** What carries messages between processes on this database. Engines that are one process's own leave it out. */
+  readonly notifications?: Notifications;
   readonly dialect: Dialect;
   readonly primitives: QueryPrimitives;
   readonly compiler: SchemaCompiler;

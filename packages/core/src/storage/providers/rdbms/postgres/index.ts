@@ -5,6 +5,7 @@ import type { NamedMigrations } from '../../../contracts/migration';
 import { runNamedMigrations } from '../../../migrator';
 import { runUnscoped, scopeSettings } from '../../../../ownership';
 import { postgresCompiler, postgresPrimitives } from './capabilities';
+import { PostgresNotifications } from './notifications';
 import { enforcePostgresRowSecurity } from './row-security';
 
 function featureSchemaName(featureId: string): string {
@@ -64,6 +65,7 @@ export class PostgresProvider implements RdbmsProvider {
 
     return {
       dialect: makeDialect(),
+      notifications: new PostgresNotifications(url, () => makeDialect()),
       primitives: postgresPrimitives,
       compiler: postgresCompiler,
       enforceRowSecurity: enforcePostgresRowSecurity,

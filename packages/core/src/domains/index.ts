@@ -6,6 +6,9 @@ import { migrations as artifactsMigrations } from './artifacts/migrations';
 import { schema as artifactsSchema } from './artifacts/schema';
 import type { ArtifactsTables } from './artifacts/tables';
 import { migrations as leasesMigrations } from './leases/migrations';
+import { migrations as stateMigrations } from './state/migrations';
+import { schema as stateSchema } from './state/schema';
+import type { StateTables } from './state/tables';
 import { schema as leasesSchema } from './leases/schema';
 import type { LeasesTables } from './leases/tables';
 import { migrations as computeMigrations } from './compute/migrations';
@@ -44,7 +47,15 @@ export type { BlobUsageTable, TokenUsageTable } from './usage/tables';
 export type { ProjectsTable, WorkspacesTable } from './workspaces/tables';
 
 /** Union of all core domain tables. Each domain owns its own schema and migrations. */
-export type AppDatabase = WorkspacesTables & ThreadsTables & ArtifactsTables & CommentsTables & CheckpointsTables & UsageTables & ComputeTables & LeasesTables;
+export type AppDatabase = WorkspacesTables &
+  ThreadsTables &
+  ArtifactsTables &
+  CommentsTables &
+  CheckpointsTables &
+  UsageTables &
+  ComputeTables &
+  LeasesTables &
+  StateTables;
 
 export type AppDb = DatabaseHandle<AppDatabase> & {
   /** What the database did to keep users apart, on engines that can. A `bypasses` of true means the connection skips it. */
@@ -60,7 +71,8 @@ export const DOMAIN_SCHEMAS: readonly { readonly id: string; readonly schema: Sc
   { id: 'checkpoints', schema: checkpointsSchema },
   { id: 'usage', schema: usageSchema },
   { id: 'compute', schema: computeSchema },
-  { id: 'leases', schema: leasesSchema }
+  { id: 'leases', schema: leasesSchema },
+  { id: 'state', schema: stateSchema }
 ];
 
 /**
@@ -69,11 +81,14 @@ export const DOMAIN_SCHEMAS: readonly { readonly id: string; readonly schema: Sc
  */
 const CHECKPOINT_TABLES = ['lg_checkpoints', 'lg_writes'];
 
+/** What the server processes share (sessions, pairing codes, bus overflow): the server's own, with no user's row in them. */
+const SERVER_TABLES = ['server_sessions', 'server_pairing_codes', 'server_bus_overflow'];
+
 /** Which core tables belong to a user, and how. Every query on them is narrowed to the current owner. */
 export const APP_OWNERSHIP = deriveOwnership(
   DOMAIN_SCHEMAS.map((domain) => domain.schema),
   {},
-  CHECKPOINT_TABLES
+  [...CHECKPOINT_TABLES, ...SERVER_TABLES]
 );
 
 /** Ordered core domain migrations (FK parents before children). Each domain maintains its own migration table. */
@@ -85,7 +100,8 @@ export const DOMAIN_MIGRATIONS: readonly DomainMigrationSpec[] = [
   { id: 'checkpoints', migrations: checkpointsMigrations },
   { id: 'usage', migrations: usageMigrations },
   { id: 'compute', migrations: computeMigrations },
-  { id: 'leases', migrations: leasesMigrations }
+  { id: 'leases', migrations: leasesMigrations },
+  { id: 'state', migrations: stateMigrations }
 ];
 
 /** Opens the application database and runs every domain's own migrations. */

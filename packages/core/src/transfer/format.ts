@@ -69,7 +69,13 @@ export const NOT_EXPORTED: readonly string[] = [
   // Who is running each chat right now: a fact about this server and this moment, not data to move.
   'run_leases',
   'migrations_leases',
-  'migrations_leases_lock'
+  'migrations_leases_lock',
+  // What the server processes share: sign-in sessions, pairing codes, bus overflow. A fact about this deployment, never a person's data.
+  'server_sessions',
+  'server_pairing_codes',
+  'server_bus_overflow',
+  'migrations_state',
+  'migrations_state_lock'
 ];
 export type TableName = (typeof TABLES)[number];
 

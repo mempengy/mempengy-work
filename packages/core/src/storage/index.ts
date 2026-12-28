@@ -7,6 +7,7 @@ export {
   type FeatureDb,
   type FullTextSearchTarget,
   type LibraryBackend,
+  type Notifications,
   type OpenFeatureDatabase,
   type QueryPrimitives,
   type RdbmsOpenOptions,

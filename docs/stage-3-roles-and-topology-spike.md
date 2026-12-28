@@ -515,3 +515,15 @@ What now exists, and where the design above was narrowed.
 - No idle stop, no awake-time limit (decision 5) and no per-user count of concurrent running computers, only the count of computers a person has.
 - The run context does not say "compute: not attached".
 - Not run here: the container-based provisioners, and a server on the `docker` or `kubernetes` presets starting computers for people.
+
+## Step 8 as built (shared state, first part)
+
+With a Postgres `PENGY_DATABASE_URL`, the control process now keeps its sign-in sessions, pairing codes and event bus in the database, so a session made on one server process is valid on another and events reach windows on every process. Any other database keeps the in-memory state.
+
+- `Notifications` on the database backend (`LISTEN` and `NOTIFY`, `postgres/notifications.ts`). It uses one connection outside the pool, reconnects with a growing wait and listens again to every channel. Messages sent while it was down are not replayed.
+- Tables `server_sessions`, `server_pairing_codes`, `server_bus_overflow` (domain `state`, no owner column, not exported with a person's data).
+- `DatabaseSessionStore`, `DatabasePairingStore` (`take` is one `DELETE ... RETURNING`, so two processes never both get a code) and `DatabaseEventBus` in `apps/server/src/state/shared.ts`. A message over 7000 bytes is written to the overflow table and the notification names the row; each subscriber delivers in publish order. Overflow rows are removed after a minute.
+- BYOK keys stay in memory by design.
+- Tested on a real Postgres (`tests/main/shared-state.test.ts`, set `PENGY_TEST_POSTGRES`): two sets of stores on one database stand for two processes.
+
+Not done in this part: the chat `seq` is still a per-process counter, and a chat's live state and its run are still reached only on the process that runs it (sticky routing). A pooler in transaction mode will break `LISTEN`; point the control process at the database directly or through a session pooler. The chart still keeps one replica.

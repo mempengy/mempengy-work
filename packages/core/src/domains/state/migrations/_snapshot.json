@@ -1,0 +1,73 @@
+{
+  "tables": {
+    "server_sessions": {
+      "columns": {
+        "session_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "record": {
+          "type": "text",
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "server_sessions_expiry",
+          "columns": ["expires_at"]
+        }
+      ]
+    },
+    "server_pairing_codes": {
+      "columns": {
+        "code": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "entry": {
+          "type": "text",
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "server_pairing_expiry",
+          "columns": ["expires_at"]
+        }
+      ]
+    },
+    "server_bus_overflow": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "payload": {
+          "type": "text",
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "server_bus_overflow_created",
+          "columns": ["created_at"]
+        }
+      ]
+    }
+  }
+}
