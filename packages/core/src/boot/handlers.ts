@@ -1,6 +1,7 @@
 import type { WebFrameMain } from 'electron';
 import { serveCapture } from '../capture';
-import { createHandlers, registerIpc } from '../ipc';
+import { createHandlers, createWindowHandlers, type WindowHandler } from '../ipc';
+import type { RemoteAnswer } from '../ipc/remote-calls';
 import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import { ProviderConnections } from '../provider-connections';
@@ -146,22 +147,30 @@ async function buildIpcDeps(parts: HandlerParts) {
   return { ipcDeps, privilegedIpc, features };
 }
 
-/** Registers the window's handlers in Electron. */
-export async function registerHandlers(parts: HandlerParts) {
-  const { ipcDeps, privilegedIpc, features } = await buildIpcDeps(parts);
-  const electron = tryElectron();
-  if (!electron) {
-    throw new Error('registerHandlers requires Electron. Use createHeadlessHandlers in Node.js.');
-  }
+/** How this user's handlers are joined to the app's: what it shares between users, and where it collects what they answer. */
+export interface HandlerWiring {
+  sinkFor?: Parameters<typeof createHandlers>[1];
+  remoteAnswers?: RemoteAnswer[];
+}
 
-  registerIpc(ipcDeps);
-  features.registerIpc((channel, listener) => electron.ipcMain.handle(channel, listener), privilegedIpc);
+/** One user's handlers as Electron's `ipcMain` calls them. */
+export async function createElectronHandlers(parts: HandlerParts, sinkFor: Parameters<typeof createWindowHandlers>[1]): Promise<Record<string, WindowHandler>> {
+  const { ipcDeps, privilegedIpc, features } = await buildIpcDeps(parts);
+  const map = createWindowHandlers(ipcDeps, sinkFor);
+  features.registerIpc((channel, listener) => {
+    map[channel] = listener;
+  }, privilegedIpc);
+
+  return map;
 }
 
 /** Returns all core + headless contrib handlers as a flat map keyed by channel name (for `mempengy-server`). */
-export async function createHeadlessHandlers(parts: HandlerParts): Promise<Record<string, (senderId: string, ...args: unknown[]) => unknown>> {
+export async function createHeadlessHandlers(
+  parts: HandlerParts,
+  { sinkFor, remoteAnswers }: HandlerWiring = {}
+): Promise<Record<string, (senderId: string, ...args: unknown[]) => unknown>> {
   const { ipcDeps, privilegedIpc, features } = await buildIpcDeps(parts);
-  const map: Record<string, (senderId: string, ...args: unknown[]) => unknown> = createHandlers(ipcDeps);
+  const map: Record<string, (senderId: string, ...args: unknown[]) => unknown> = createHandlers({ ...ipcDeps, remoteAnswers }, sinkFor);
   features.registerIpc((channel, listener) => {
     map[channel] = (senderId, ...args) => listener({ sender: senderId }, ...args);
   }, privilegedIpc);

@@ -58,15 +58,34 @@ export const chatHandlers = (deps: Deps) => {
 
   const steered = steerChatActions(deps, local);
 
+  /** A job that is not there is left to the call itself to answer. */
+  const assertOwnedJob = async (jobId: string) => {
+    const job = jobs.get(jobId);
+    if (job) {
+      await sessions.assertOwned(job.threadId);
+    }
+  };
+
   return {
     'jobs:list': async (_e, threadId) => {
       await sessions.assertOwned(threadId);
 
       return jobs.list(threadId);
     },
-    'jobs:output': (_e, id, from) => jobs.read(id, from),
-    'jobs:kill': (_e, id) => jobs.kill(id),
-    'jobs:clear': (_e, threadId) => jobs.clearFinished(threadId),
+    // Jobs are one list for everyone, so each call is held to the chat the job is in.
+    'jobs:output': async (_e, id, from) => {
+      await assertOwnedJob(id);
+
+      return jobs.read(id, from);
+    },
+    'jobs:kill': async (_e, id) => {
+      await assertOwnedJob(id);
+      jobs.kill(id);
+    },
+    'jobs:clear': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+      jobs.clearFinished(threadId);
+    },
     'chat:attach': (e) => {
       const sink = sinkFor(e.sender);
       sessions.detach(sink);

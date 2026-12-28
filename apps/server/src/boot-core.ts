@@ -5,33 +5,32 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mainFeatures } from '@mempengy/features/main';
-import { CONTRIB_EVENT } from '@mempengy/shared/contrib';
 import type { HostCapability } from '@mempengy/shared/places';
 import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
-import { createAgent } from '@mempengy/core/boot/agent';
-import { createExtensions } from '@mempengy/core/boot/extensions';
-import { createHeadlessHandlers } from '@mempengy/core/boot/handlers';
+import { openAgentState } from '@mempengy/core/boot/agent';
+import { createProcessExtensions } from '@mempengy/core/boot/extensions';
 import { openLibrary, type LibraryBackend } from '@mempengy/core/boot/library';
-import { createModels } from '@mempengy/core/boot/models';
-import { createRuns, createSessions, type Runs } from '@mempengy/core/boot/runs';
+import { createProcessModels } from '@mempengy/core/boot/models';
+import { createUserSync, routeToUsers } from '@mempengy/core/boot/routing';
+import { createSessions } from '@mempengy/core/boot/runs';
+import { UserContainers } from '@mempengy/core/boot/user-containers';
+import type { ProcessScope } from '@mempengy/core/boot/user';
 import type { ComputeEndpoint } from '@mempengy/core/workspace/remote';
 import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
 import type { EgressPolicy } from '@mempengy/core/git-egress/egress';
 import { createServices } from '@mempengy/core/boot/services';
-import { createStores } from '@mempengy/core/boot/stores';
-import { currentOwnerId } from '@mempengy/core/ownership';
+import { createProcessStores } from '@mempengy/core/boot/stores';
+import { currentOwnerId, LOCAL_OWNER_ID, runAsOwner } from '@mempengy/core/ownership';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
-import { createHeadlessFrameServer } from '@mempengy/core/frame-scheme';
+import { nodeSinkRegistry } from '@mempengy/core/ipc';
 import { initializeOAuthThemeTokens } from '@mempengy/core/oauth-page';
-import { appPaths } from '@mempengy/core/paths';
+import { appPaths, type AppPaths } from '@mempengy/core/paths';
 import { isDatabaseReady, type BlobStore } from '@mempengy/core/storage';
 import type { EventHub, HostPlatform } from '@mempengy/core/platform/types';
 import { setEventHub } from '@mempengy/core/push';
-import type { SessionStore } from '@mempengy/core/sessions';
 import { Shutdown } from '@mempengy/core/shutdown';
-import { WorkspaceFiles } from '@mempengy/core/workspace-files';
 import { theme } from '@mempengy/themes/active';
-import { cloneRemoteRepo, isRemoteGitUrl, provisionCloudFolder } from './cloud-workspace';
+import { openServerUser, type ManagedProviders, type ServerUserContainer, type ServerUserParts } from './boot-user';
 import { loadManagedModels } from './managed-models';
 
 export interface CoreRuntime {
@@ -91,25 +90,74 @@ function loadOAuthThemeCss(appPath?: string): string {
     .replace(/\.dark\s*\{([\s\S]*?)\}/, '@media (prefers-color-scheme: dark) { :root { $1 } }');
 }
 
-function wrapDesktopKeySettingsHandlers(
-  handlers: CoreRuntime['handlers'],
-  desktopKeys: DesktopKeys,
-  getPublicSettings: () => ReturnType<DesktopKeys['publicSettings']>
-) {
-  const wrap = (channel: 'settings:update' | 'settings:setVariant' | 'settings:selectModelVariant', handle: (...args: unknown[]) => boolean) => {
-    const base = handlers[channel];
-    handlers[channel] = (senderId, ...args) => {
-      if (!handle(...args)) {
-        base(senderId, ...args);
-      }
+/** How long a user with nothing under way and no calls keeps their container. */
+const IDLE_CLOSE_MS = 30 * 60_000;
 
-      return desktopKeys.publicSettings(getPublicSettings());
-    };
+interface ServerKeys {
+  managedProviders: ManagedProviders;
+  turnKeys: TurnKeys;
+  desktopKeys?: DesktopKeys;
+  oauthCallbackHub: OAuthCallbackHub;
+}
+
+/** Everything the server makes once, for all of its users. */
+async function bootProcess(
+  options: BootCoreOptions,
+  paths: AppPaths,
+  shutdown: Shutdown,
+  { managedProviders, turnKeys, desktopKeys, oauthCallbackHub }: ServerKeys
+): Promise<ProcessScope> {
+  const { platform } = options;
+  // What was saved before there were users is the local user's, and so is the set-up of a new database.
+  const library = await runAsOwner(LOCAL_OWNER_ID, async () => {
+    const opened = await openLibrary(paths, shutdown, options.database, options.databaseUrl, options.blobUrl);
+    await opened.projects.ready();
+
+    return opened;
+  });
+  const models = createProcessModels(paths, shutdown, library, {
+    cipher: platform.cipher,
+    openExternal: (url) => void platform.openExternal(url),
+    providers: desktopKeys ? [...managedProviders, ...desktopKeys.providers] : managedProviders,
+    // A chat's model and variant are the ones its lent key came with, read in the chat the call is made for.
+    lent: desktopKeys && {
+      sessionModel: () => turnKeys.modelOf(getCurrentThreadId()),
+      sessionVariant: (model) => turnKeys.variantOf(getCurrentThreadId(), model)
+    }
+  });
+  if (desktopKeys) {
+    shutdown.add('desktop keys', () => {
+      turnKeys.clear();
+      desktopKeys.clearCache();
+    });
+  }
+
+  for (const provider of managedProviders) {
+    shutdown.add(`managed-provider:${provider.meta.id}`, () => provider.clearCache());
+  }
+
+  const stores = createProcessStores(paths, models, { blobs: options.blobs, blobUrl: options.blobUrl, limits: () => options.storageLimits ?? {} });
+  const extensions = createProcessExtensions(paths, models, shutdown, {
+    isPackaged: platform.isPackaged,
+    appPath: options.appPath ?? process.cwd(),
+    openExternal: (url) => void platform.openExternal(url),
+    oauthCallbackUrl: connectorCallbackUrl(options.publicUrl),
+    oauthCallbackHub
+  });
+  const services = createServices(models, shutdown, { paths, policy: options.gitPolicy }, (title, body) => platform.notify(title(), body));
+  const agentState = await openAgentState({ models, stores, services, hasLocalCompute: options.hasLocalCompute }, shutdown);
+
+  return {
+    paths,
+    mainFeatures,
+    models,
+    stores,
+    extensions,
+    services,
+    sessions: createSessions(models),
+    agentState,
+    synced: createUserSync(models)
   };
-
-  wrap('settings:update', (patch) => desktopKeys.select(patch as Parameters<DesktopKeys['select']>[0]));
-  wrap('settings:setVariant', (model, variant) => desktopKeys.setVariant(model as string, variant as string));
-  wrap('settings:selectModelVariant', (model, variant) => desktopKeys.selectVariant(model as string, variant as string));
 }
 
 /**
@@ -132,46 +180,9 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   const managedProviders = options.providersFile ? await loadManagedModels(options.providersFile) : [];
   const turnKeys = new TurnKeys();
   const desktopKeys = options.allowByok ? new DesktopKeys(turnKeys) : undefined;
-  const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl, options.blobUrl);
-  const models = createModels(paths, shutdown, library, mainFeatures, {
-    cipher: platform.cipher,
-    openExternal: (url) => void platform.openExternal(url),
-    providers: desktopKeys ? [...managedProviders, ...desktopKeys.providers] : managedProviders,
-    // A chat's model and variant are the ones its lent key came with, read in the chat the call is made for.
-    lent: desktopKeys && {
-      sessionModel: () => turnKeys.modelOf(getCurrentThreadId()),
-      sessionVariant: (model) => turnKeys.variantOf(getCurrentThreadId(), model)
-    }
-  });
-  if (desktopKeys) {
-    shutdown.add('desktop keys', () => {
-      turnKeys.clear();
-      desktopKeys.clearCache();
-    });
-  }
-
-  for (const provider of managedProviders) {
-    models.settings.setProviderModels(provider.meta.id, await provider.listModels());
-    shutdown.add(`managed-provider:${provider.meta.id}`, () => provider.clearCache());
-  }
-
-  const frames = createHeadlessFrameServer();
-  const stores = createStores(paths, models, library.projects, {
-    frames,
-    blobs: options.blobs,
-    blobUrl: options.blobUrl,
-    limits: () => options.storageLimits ?? {}
-  });
   const oauthCallbackHub = new OAuthCallbackHub();
-  const oauthCallbackUrl = connectorCallbackUrl(options.publicUrl);
-  const extensions = createExtensions(paths, models, shutdown, {
-    isPackaged: platform.isPackaged,
-    appPath: options.appPath ?? process.cwd(),
-    openExternal: (url) => void platform.openExternal(url),
-    oauthCallbackUrl,
-    oauthCallbackHub
-  });
-  const services = createServices(models, shutdown, { paths, policy: options.gitPolicy }, (title, body) => platform.notify(title(), body));
+  const processScope = await bootProcess(options, paths, shutdown, { managedProviders, turnKeys, desktopKeys, oauthCallbackHub });
+  const { models, stores, services } = processScope;
 
   const headlessFeatures = mainFeatures.filter((feature) => {
     const envs = feature.manifest.environments;
@@ -181,95 +192,32 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
 
     return !feature.manifest.requiresWindow;
   });
-
-  // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
-  let runs: Runs | undefined;
-  // oxlint-disable-next-line prefer-const -- referenced by chat tools before assignment
-  let sessions: SessionStore | undefined;
-
-  const agent = await createAgent({
-    mainFeatures,
-    paths,
-    models,
-    stores,
-    extensions,
-    services,
-    startRun: (id, text) => runs!.runs.start(id, text),
-    stopRun: (id) => runs!.runs.stop(id),
-    canWake: (id) => runs!.runs.canWake(id),
-    sessionStatus: (id) => sessions?.statusOf(id) ?? null,
-    shutdown,
-    hasLocalCompute: options.hasLocalCompute,
-    platform: {
-      featureList: headlessFeatures,
-      windowOfSender: () => undefined,
-      send: (event) => events.broadcast(CONTRIB_EVENT, event),
-      notifyWhenAway: (title, body) => platform.notify(title(), body),
-      openExternal: (url) => void platform.openExternal(url)
-    }
-  });
-
-  sessions = createSessions({ models, stores, extensions, agent: agent.agent, features: agent.features });
-  const access = desktopKeys
-    ? chatAccessFor(turnKeys, { lastModelOf: (threadId) => models.threads.cached(threadId)?.model, isLentModel: (model) => desktopKeys.isDesktopModel(model) })
-    : undefined;
-  runs = createRuns({ paths, models, stores, services, agent, sessions, access });
-
-  const handlers = await createHeadlessHandlers({
-    paths,
-    models,
-    stores,
-    extensions,
-    services,
-    agent,
-    sessions,
-    runs,
-    appVersion: platform.appVersion
-  });
-
-  if (desktopKeys) {
-    wrapDesktopKeySettingsHandlers(handlers, desktopKeys, () => models.settings.public());
-  }
-
-  const getSettings = handlers['settings:get'];
-  const activate = handlers['projects:activate'];
-  handlers['projects:activate'] = async (senderId, ...args) => {
-    const result = await activate(senderId, ...args);
-
-    return desktopKeys ? desktopKeys.publicSettings(models.settings.public()) : result;
+  const server: ServerUserParts = {
+    processScope,
+    managedProviders,
+    desktopKeys,
+    access: desktopKeys
+      ? chatAccessFor(turnKeys, {
+          lastModelOf: (threadId) => models.threads.cached(threadId)?.model,
+          isLentModel: (model) => desktopKeys.isDesktopModel(model)
+        })
+      : undefined,
+    sinkFor: nodeSinkRegistry(),
+    events,
+    platform,
+    headlessFeatures,
+    hasLocalCompute: options.hasLocalCompute
   };
 
-  handlers['settings:get'] = async (senderId, ...args) => {
-    for (const provider of managedProviders) {
-      const available = await provider.listModels();
-      const current = models.settings
-        .public()
-        .models.filter((model) => model.provider === provider.meta.id)
-        .map(({ id, name, contextWindow, modalities }) => ({ id, name, contextWindow, modalities }));
-      const normalized = available.map(({ id, name, contextWindow, modalities }) => ({ id, name, contextWindow, modalities }));
-      if (JSON.stringify(current) !== JSON.stringify(normalized)) {
-        models.settings.setProviderModels(provider.meta.id, available);
-      }
-    }
-
-    return desktopKeys ? desktopKeys.publicSettings(models.settings.public()) : getSettings(senderId, ...args);
-  };
-
-  const managedIds = new Set(managedProviders.map((provider) => provider.meta.id));
-  if (desktopKeys) {
-    managedIds.add(desktopKeys.meta.id);
-  }
-
-  for (const channel of ['settings:setKey', 'settings:clearKey', 'providers:startDeviceAuth']) {
-    const handler = handlers[channel];
-    handlers[channel] = (senderId, provider, ...args) => {
-      if (managedIds.has(String(provider))) {
-        throw new Error('This provider is managed by the server.');
-      }
-
-      return handler(senderId, provider, ...args);
-    };
-  }
+  const containers = new UserContainers<ServerUserContainer>((ownerId) => runAsOwner(ownerId, () => openServerUser(server, ownerId)), {
+    idleMs: IDLE_CLOSE_MS,
+    keptOpen: [LOCAL_OWNER_ID]
+  });
+  routeToUsers(processScope, containers, shutdown);
+  // Added last, so that users close first: what they are built on is still there.
+  shutdown.add('users', () => containers.closeAll());
+  // The local user's is opened now: it gives the list of channels, and a broken set-up is heard of at start.
+  const local = await containers.of(LOCAL_OWNER_ID);
 
   const capabilities: HostCapability[] = [
     ...new Set<HostCapability>([
@@ -279,58 +227,15 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     ])
   ].filter((capability) => capability !== 'nativeBrowser');
 
-  const workspaceFiles = new WorkspaceFiles({
-    projects: stores.projects,
-    snapshots: runs.snapshots,
-    workspace: agent.workspace,
-    openFolder: () => models.settings.workspace
-  });
-
-  // Cloud projects: auto-provision a cloud folder for Work projects, and clone remote Git URLs for Code projects.
-  const isOnComputer = (workspaceId: unknown) => !!stores.projects.computer.rootOf(currentOwnerId(), typeof workspaceId === 'string' ? workspaceId : '');
-  const workspaceOfProject = async (projectId: unknown) => (await stores.projects.getProject(String(projectId)))?.workspaceId ?? '';
-  const baseCreateProject = handlers['projects:create'];
-  handlers['projects:create'] = async (senderId, workspaceId, name, instructions, folderPath, mode, extraFolders) => {
-    const projectMode = mode === 'code' ? 'code' : 'work';
-    let resolvedFolder = typeof folderPath === 'string' && folderPath.trim() ? folderPath.trim() : null;
-    if (isOnComputer(workspaceId)) {
-      // The files are on the person's computer: a project with no folder gets one there, and a repository is cloned there.
-      if (projectMode === 'code' && isRemoteGitUrl(resolvedFolder)) {
-        resolvedFolder = ((await handlers['compute:clone'](senderId, resolvedFolder, workspaceId)) as { folder: string }).folder;
-      }
-    } else if (projectMode === 'work' && !resolvedFolder) {
-      resolvedFolder = provisionCloudFolder(paths.workspaces, String(name ?? 'project'));
-    } else if (projectMode === 'code' && isRemoteGitUrl(resolvedFolder)) {
-      resolvedFolder = await cloneRemoteRepo(paths.workspaces, String(name ?? 'project'), resolvedFolder);
-    }
-
-    return baseCreateProject(senderId, workspaceId, name, instructions, resolvedFolder, projectMode, extraFolders);
-  };
-
-  const baseUpdateProject = handlers['projects:update'];
-  handlers['projects:update'] = async (senderId, projectId, patch) => {
-    if (patch && typeof patch === 'object' && 'folderPath' in patch) {
-      const candidate = (patch as { folderPath?: unknown; name?: unknown }).folderPath;
-      if (typeof candidate === 'string' && isRemoteGitUrl(candidate) && isOnComputer(await workspaceOfProject(projectId))) {
-        const cloned = ((await handlers['compute:clone'](senderId, candidate, await workspaceOfProject(projectId))) as { folder: string }).folder;
-
-        return baseUpdateProject(senderId, projectId, { ...(patch as Record<string, unknown>), folderPath: cloned });
-      }
-
-      if (typeof candidate === 'string' && isRemoteGitUrl(candidate)) {
-        const cloned = await cloneRemoteRepo(paths.workspaces, String((patch as { name?: unknown }).name ?? projectId), candidate);
-
-        return baseUpdateProject(senderId, projectId, { ...(patch as Record<string, unknown>), folderPath: cloned });
-      }
-    }
-
-    return baseUpdateProject(senderId, projectId, patch);
-  };
-
-  // Expose lightweight server health ping and environment metadata alongside all real IPC channels.
+  const handlers: CoreRuntime['handlers'] = Object.fromEntries(
+    Object.keys(local.handlers).map((channel) => [
+      channel,
+      async (senderId: string, ...args: unknown[]) => containers.use(currentOwnerId(), (container) => container.handlers[channel](senderId, ...args))
+    ])
+  );
+  // Expose lightweight server health ping and environment metadata alongside all real IPC channels. These are nobody's.
   handlers['server:ping'] = () => ({ ok: true, surface: platform.surface, version: platform.appVersion });
   handlers['app:ready'] = () => undefined;
-  handlers['app:library'] = async () => ({ tree: await library.projects.tree(), page: await library.threads.page(0, 50) });
   handlers['app:environment'] = () => ({
     surface: platform.surface,
     platform: 'server',
@@ -342,8 +247,8 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     handlers,
     capabilities,
     blobs: stores.blobs,
-    handleFrameRequest: frames.handleRequest,
-    locateWorkspaceFile: (path, threadId) => workspaceFiles.locate(path, threadId),
+    handleFrameRequest: async (pathname, search) => containers.use(currentOwnerId(), (container) => container.frames.handleRequest(pathname, search)),
+    locateWorkspaceFile: async (path, threadId) => containers.use(currentOwnerId(), (container) => container.locateWorkspaceFile(path, threadId)),
     handleOAuthCallback: (url) => oauthCallbackHub.handleCallback(url),
     desktopKeys,
     compute: services.runtimes,

@@ -32,6 +32,7 @@ import type { GitServices } from '../git-egress/services';
 import type { RuntimeRegistry } from '../workspace/remote';
 import type { RemoteManager } from '../remote/manager';
 import type { ComputerProjects } from '../computer-projects';
+import type { RemoteAnswer } from './remote-calls';
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
 export interface Deps {
@@ -64,6 +65,8 @@ export interface Deps {
   /** Who runs each chat, and how to reach the other servers when one of them does. Absent on a single server. */
   leases?: RunLeases;
   cluster?: Cluster;
+  /** Where to put what this user answers to other servers, when the app serves the cluster itself. */
+  remoteAnswers?: RemoteAnswer[];
   runs: RunCoordinator;
   submission: MessageSubmission;
   commentAsks: CommentAsks;

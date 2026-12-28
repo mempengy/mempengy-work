@@ -6,8 +6,7 @@ import { test } from 'node:test';
 import { createFeatureHost, type HostDeps } from '@mempengy/core/contrib-host/host';
 import type { FeatureContext, MainFeature } from '@mempengy/core/contrib-host/types';
 import { channelOf } from '@mempengy/shared/contrib';
-import { Changed } from '@mempengy/core/changes';
-import { scopeStoreToOwner } from '@mempengy/core/owned-stores';
+import { ownerDirectory } from '@mempengy/core/owned-stores';
 import { currentOwnerId, runAsOwner } from '@mempengy/core/ownership';
 import { Settings } from '@mempengy/core/settings';
 import { openFeatureDatabases } from '../support/db-fixture';
@@ -28,17 +27,19 @@ async function startHost(withSecretStore: boolean) {
       return { ipc: [], hooks: { onTurnEnd: () => void heardBy.push(currentOwnerId()), notes: () => [currentOwnerId()] } };
     }
   } as unknown as MainFeature;
-  const { store: settings } = scopeStoreToOwner(
-    join(dir, 'app'),
-    (own) => new Settings(own, cipher),
-    () => new Changed()
-  );
+  const settingsByOwner = new Map<string, Settings>();
+  const settingsOfCaller = () => {
+    const own = settingsByOwner.get(currentOwnerId()) ?? new Settings(ownerDirectory(join(dir, 'app'), currentOwnerId()), cipher);
+    settingsByOwner.set(currentOwnerId(), own);
+
+    return own;
+  };
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),
     cacheDir: join(dir, 'cache'),
     openDatabase: openFeatureDatabases(join(dir, 'databases')),
-    ...(withSecretStore ? { secretsOf: (id: string) => settings.featureSecrets(id) } : {}),
+    ...(withSecretStore ? { secretsOf: (id: string) => settingsOfCaller().featureSecrets(id) } : {}),
     chat: () => undefined,
     resourceIdOf: (id) => id,
     rootOf: () => null,

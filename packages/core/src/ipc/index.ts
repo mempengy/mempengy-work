@@ -19,15 +19,8 @@ import type { Deps, Handlers } from './types';
 
 export type IpcDeps = Omit<Deps, 'rootIfAny' | 'sinkFor'>;
 
-/** Builds the complete channel handler map without binding Electron's `ipcMain` (shared by Electron and `mempengy-server`). */
-export function createHandlers(base: IpcDeps): Record<string, (senderId: string, ...args: unknown[]) => unknown> {
-  const deps: Deps = {
-    ...base,
-    rootIfAny: (threadId) => base.files.root(threadId),
-    sinkFor: nodeSinkRegistry()
-  };
-
-  const handlers = {
+function domainHandlers(deps: Deps): Handlers {
+  return {
     ...chatHandlers(deps),
     ...settingsHandlers(deps),
     ...computeHandlers(deps),
@@ -39,6 +32,20 @@ export function createHandlers(base: IpcDeps): Record<string, (senderId: string,
     ...threadsHandlers(deps),
     ...captureHandlers(deps)
   } as Handlers;
+}
+
+/**
+ * Builds the complete channel handler map without binding Electron's `ipcMain` (shared by Electron and `mempengy-server`).
+ * The sinks are the app's, not the user's: a window that stays connected is one sink however often its user's handlers are built.
+ */
+export function createHandlers(base: IpcDeps, sinkFor = nodeSinkRegistry()): Record<string, (senderId: string, ...args: unknown[]) => unknown> {
+  const deps: Deps = {
+    ...base,
+    rootIfAny: (threadId) => base.files.root(threadId),
+    sinkFor
+  };
+
+  const handlers = domainHandlers(deps);
 
   const out: Record<string, (senderId: string, ...args: unknown[]) => unknown> = {};
   for (const ch of Object.keys(handlers) as Channel[]) {
@@ -70,42 +77,35 @@ export function createHandlers(base: IpcDeps): Record<string, (senderId: string,
   return out;
 }
 
-/** Registers every channel in the contract on Electron's `ipcMain`. */
-export function registerIpc(base: IpcDeps) {
+export type WindowHandler = (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
+
+/** Every channel in the contract as `ipcMain` calls it. The app registers them once, and each call goes to its user's. */
+export function createWindowHandlers(base: IpcDeps, sinkFor: Deps['sinkFor'] = electronSinkRegistry()): Record<string, WindowHandler> {
   const electron = tryElectron();
   if (!electron) {
-    throw new Error('registerIpc requires Electron. Use createHandlers in Node.js.');
+    throw new Error('createWindowHandlers requires Electron. Use createHandlers in Node.js.');
   }
 
-  const { BrowserWindow, ipcMain } = electron;
+  const { BrowserWindow } = electron;
   const deps: Deps = {
     ...base,
     rootIfAny: (threadId) => base.files.root(threadId),
-    sinkFor: electronSinkRegistry()
+    sinkFor
   };
 
-  const handlers = {
-    ...chatHandlers(deps),
-    ...settingsHandlers(deps),
-    ...computeHandlers(deps),
-    ...gitCredentialHandlers(deps),
-    ...shellHandlers(deps),
-    ...dataHandlers(deps),
-    ...extensionsHandlers(deps),
-    ...filesHandlers(deps),
-    ...threadsHandlers(deps),
-    ...captureHandlers(deps)
-  } as Handlers;
-
+  const handlers = domainHandlers(deps);
+  const out: Record<string, WindowHandler> = {};
   for (const ch of Object.keys(handlers) as Channel[]) {
-    const handle = handlers[ch] as (e: IpcMainInvokeEvent, ...rest: unknown[]) => unknown;
+    const handle = handlers[ch] as WindowHandler;
     const change = changeOf(ch);
     if (DOC_SAVES.has(ch)) {
-      ipcMain.handle(ch, async (e, ...args) => tellDocSaved(BrowserWindow, e.sender, args[0], args[1], await handle(e, ...args)));
+      out[ch] = async (e, ...args) => tellDocSaved(BrowserWindow, e.sender, args[0], args[1], await handle(e, ...args));
     } else {
-      ipcMain.handle(ch, change ? async (e, ...args) => tellOtherWindows(BrowserWindow, e.sender, change, await handle(e, ...args)) : handle);
+      out[ch] = change ? async (e, ...args) => tellOtherWindows(BrowserWindow, e.sender, change, await handle(e, ...args)) : handle;
     }
   }
+
+  return out;
 }
 
 /** The user's own saves of a document. Another window showing it reloads it, or says it changed when it has unsaved edits. */
@@ -149,7 +149,7 @@ function tellOtherWindows<Result>(
 }
 
 /** A window is one sink for as long as it lives. A reload keeps the window, and the page attaches again on load. */
-function electronSinkRegistry() {
+export function electronSinkRegistry() {
   const sinks = new WeakMap<WebContents, Sink>();
 
   return (wc: WebContents): Sink => {
@@ -164,7 +164,7 @@ function electronSinkRegistry() {
 }
 
 /** WebSocket client sink keyed by client ID string, cleaned up on socket disconnect. */
-function nodeSinkRegistry() {
+export function nodeSinkRegistry() {
   const sinks = new Map<string, Sink>();
   getEventHub()?.onDisconnect((id) => {
     sinks.delete(id);

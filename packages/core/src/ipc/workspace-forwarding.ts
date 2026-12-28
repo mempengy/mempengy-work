@@ -1,4 +1,5 @@
-import { currentOwnerId, runAsOwner } from '../ownership';
+import { currentOwnerId } from '../ownership';
+import { answerRemoteCalls } from './remote-calls';
 import { decodeBytes, encodeBytes } from '../cluster/bytes';
 import { serverOfChat } from './chat-steering';
 import type { Deps } from './types';
@@ -27,6 +28,11 @@ const PREFIX = 'workspace:';
 /** Files travel as text between servers: past this a read or an upload is refused rather than filling the database. */
 const MAX_BYTES = 24 * 1024 * 1024;
 
+/** Whether a call from another server is for one of these channels. */
+export function isWorkspaceCall(method: string): boolean {
+  return method.startsWith(PREFIX) && method.slice(PREFIX.length) in WORKSPACE_CHANNELS;
+}
+
 type Handler = (senderId: string, ...args: unknown[]) => unknown;
 
 /**
@@ -40,11 +46,10 @@ export function forwardWorkspaceChannels(deps: Deps, handlers: Record<string, Ha
   }
 
   const local = { ...handlers };
-  cluster.serve(
-    async (method, args, ownerId) =>
-      runAsOwner(ownerId, async () => encodeBytes(await local[method.slice(PREFIX.length)]('', ...(decodeBytes(args) as unknown[])))),
-    (method) => method.startsWith(PREFIX) && method.slice(PREFIX.length) in local
-  );
+  answerRemoteCalls(deps, {
+    accepts: (method) => method.startsWith(PREFIX) && method.slice(PREFIX.length) in local,
+    handle: async (method, args) => encodeBytes(await local[method.slice(PREFIX.length)]('', ...(decodeBytes(args) as unknown[])))
+  });
 
   for (const [channel, { threadAt, runningFirst }] of Object.entries(WORKSPACE_CHANNELS)) {
     const own = local[channel];

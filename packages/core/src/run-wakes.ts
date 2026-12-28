@@ -44,6 +44,10 @@ export class Wakes {
     this.timers.set(threadId, timer);
   }
 
+  hasPending(): boolean {
+    return this.timers.size > 0;
+  }
+
   cancel(threadId: string) {
     clearTimeout(this.timers.get(threadId));
     this.timers.delete(threadId);
