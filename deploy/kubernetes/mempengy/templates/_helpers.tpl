@@ -112,6 +112,7 @@ true
 {{- if $compute -}}
 {{- if ne (include "mempengy.provisioner" .) "none" -}}
 {{- if not $compute.image -}}{{- $_ := set $compute "image" (printf "%s:%s" .Values.computeImage.repository .Values.computeImage.tag) -}}{{- end -}}
+{{- if and (eq (include "mempengy.provisioner" .) "kubernetes") (not $compute.imagePullPolicy) -}}{{- $_ := set $compute "imagePullPolicy" .Values.computeImage.pullPolicy -}}{{- end -}}
 {{- if not $compute.hubUrl -}}{{- $_ := set $compute "hubUrl" (include "mempengy.hubUrl" .) -}}{{- end -}}
 {{- end -}}
 {{- if and (eq (include "mempengy.provisioner" .) "kubernetes") (not $compute.namespace) -}}{{- $_ := set $compute "namespace" .Release.Namespace -}}{{- end -}}

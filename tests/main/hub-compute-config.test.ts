@@ -33,6 +33,9 @@ test('the compute and git sections have safe defaults and refuse what they do no
     assert.throws(() => parseHubConfig(`${BASE}git: { pushBranchPrefix: '${bad}' }\n`, '/tmp'), /pushBranchPrefix/, bad);
   }
 
+  assert.equal(plain.compute.imagePullPolicy, undefined);
+  assert.equal(parseHubConfig(`${BASE}compute: { provisioner: kubernetes, imagePullPolicy: Never }\n`, '/tmp').compute.imagePullPolicy, 'Never');
+  assert.throws(() => parseHubConfig(`${BASE}compute: { imagePullPolicy: Sometimes }\n`, '/tmp'), /imagePullPolicy/);
   assert.throws(() => parseHubConfig(`${BASE}compute: { provisioner: nomad }\n`, '/tmp'), /compute\.provisioner/);
   assert.throws(() => parseHubConfig(`${BASE}compute: { agentMayProvision: sometimes }\n`, '/tmp'), /agentMayProvision/);
   assert.throws(() => parseHubConfig(`${BASE}compute: { maxRuntimesPerUser: 0 }\n`, '/tmp'), /maxRuntimesPerUser/);

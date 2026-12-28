@@ -6,8 +6,12 @@ import type { LocationConfig, LocationService } from './locations';
 import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSource, type ResolvedSource, type RunAs } from './mounts';
 import { ProvisionRefused, type ComputeProvisioner, type ProvisionStart } from './types';
 
+export type ImagePullPolicy = 'Always' | 'IfNotPresent' | 'Never';
+
 export interface KubernetesProvisionerOptions {
   image: string;
+  /** When the node pulls the image. Left out, Kubernetes decides: `Always` for the tag `latest`, `IfNotPresent` for any other. */
+  imagePullPolicy?: ImagePullPolicy;
   namespace: string;
   /** The API server, such as `https://kubernetes.default.svc`. */
   baseUrl: string;
@@ -168,6 +172,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
           {
             name: 'compute',
             image: this.options.image,
+            ...(this.options.imagePullPolicy ? { imagePullPolicy: this.options.imagePullPolicy } : {}),
             env: Object.entries(computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home })).map(([variable, value]) => ({
               name: variable,
               value

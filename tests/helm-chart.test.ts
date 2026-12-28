@@ -159,6 +159,35 @@ test('limiting who reaches the server still lets in computers and helm test, and
   assert.ok(canReachServer(open, 'anywhere', {}));
 });
 
+test('pull policy defaults to Always, reaches the started pods, and can be changed', { skip }, () => {
+  const provisioned = render(['-f', join(chart, 'examples/topology-hub-provisioned.yaml')]).manifests;
+  const deployment = field<{ template: { spec: { containers: { imagePullPolicy: string }[] } } }>(
+    provisioned.find((manifest) => manifest.kind === 'Deployment'),
+    'spec'
+  );
+  assert.equal(deployment.template.spec.containers[0].imagePullPolicy, 'Always');
+  assert.equal(parse(hubConfigOf(provisioned) ?? '').compute.imagePullPolicy, 'Always');
+
+  const local = render([
+    '-f',
+    join(chart, 'examples/topology-hub-provisioned.yaml'),
+    '--set',
+    'computeImage.pullPolicy=Never',
+    '--set',
+    'image.pullPolicy=IfNotPresent'
+  ]).manifests;
+  assert.equal(parse(hubConfigOf(local) ?? '').compute.imagePullPolicy, 'Never');
+  assert.equal(
+    field<{ template: { spec: { containers: { imagePullPolicy: string }[] } } }>(
+      local.find((manifest) => manifest.kind === 'Deployment'),
+      'spec'
+    ).template.spec.containers[0].imagePullPolicy,
+    'IfNotPresent'
+  );
+
+  assert.match(render(['--set', 'image.pullPolicy=Sometimes']).error, /pullPolicy/);
+});
+
 test('without a provisioner there is no Role and the pod gets no cluster credentials', { skip }, () => {
   const { manifests } = render(['-f', join(chart, 'examples/auth-oidc.yaml')]);
   assert.equal(

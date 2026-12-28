@@ -19,14 +19,18 @@ acknowledgeSharedTrust: false
 image:
   repository: ghcr.io/mempengy/mempengy-work-control
   tag: latest
-  pullPolicy: IfNotPresent
+  # Always | IfNotPresent | Never. Always, so `latest` and a re-pushed tag are picked up; use IfNotPresent for a pinned tag you want cached, or
+  # Never for an image you built into the node (Rancher Desktop, kind).
+  pullPolicy: Always
 imagePullSecrets: []
 
 # The compute image (`docker build --target compute`): used for the pods the provisioner starts and for joinedCompute.
 computeImage:
   repository: ghcr.io/mempengy/mempengy-work-compute
   tag: latest
-  pullPolicy: IfNotPresent
+  # The same choice, for joinedCompute and, with provisioner: kubernetes, for the pods the server starts (the chart sets
+  # hub.compute.imagePullPolicy from it unless you set that yourself).
+  pullPolicy: Always
 
 # More than one server needs `database`, ReadWriteMany `persistence`, and preset: kubernetes. SAML needs one.
 replicas: 1

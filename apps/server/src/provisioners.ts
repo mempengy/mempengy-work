@@ -65,6 +65,7 @@ export function createProvisioner(
     provisioner: new KubernetesProvisioner(
       inClusterOptions({
         image: settings.image,
+        imagePullPolicy: settings.imagePullPolicy,
         namespace: settings.namespace,
         profiles: settings.profiles,
         nodeSelector: settings.nodeSelector,

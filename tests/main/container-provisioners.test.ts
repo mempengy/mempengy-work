@@ -133,6 +133,7 @@ describe('the Kubernetes provisioner', () => {
       token: 'service-account-token',
       profiles: [{ id: 'large', label: 'Large', memoryMb: 2048, cpus: 2 }],
       imagePullSecrets: ['registry'],
+      imagePullPolicy: 'Always',
       nodeSelector: { pool: 'compute' }
     });
 
@@ -148,7 +149,7 @@ describe('the Kubernetes provisioner', () => {
         automountServiceAccountToken: boolean;
         nodeSelector: unknown;
         imagePullSecrets: unknown;
-        containers: { env: { name: string; value: string }[]; resources: unknown }[];
+        containers: { image: string; imagePullPolicy?: string; env: { name: string; value: string }[]; resources: unknown }[];
       };
     };
     assert.match(pod.metadata.name, /^pengy-compute-[0-9a-f]{12}-[0-9a-f]{6}$/);
@@ -157,6 +158,7 @@ describe('the Kubernetes provisioner', () => {
     assert.equal(pod.spec.automountServiceAccountToken, false, 'the pod does not get the permission to make more pods');
     assert.deepEqual(pod.spec.nodeSelector, { pool: 'compute' });
     assert.deepEqual(pod.spec.imagePullSecrets, [{ name: 'registry' }]);
+    assert.equal(pod.spec.containers[0].imagePullPolicy, 'Always');
     assert.deepEqual(pod.spec.containers[0].resources, { limits: { memory: '2048Mi', cpu: '2' }, requests: { memory: '2048Mi', cpu: '2' } });
     assert.deepEqual(pod.spec.containers[0].env.map(({ name }) => name).sort(), ['PENGY_HUB_URL', 'PENGY_JOIN_TOKEN', 'PENGY_ROLES', 'PENGY_WORKSPACE_ROOT']);
 

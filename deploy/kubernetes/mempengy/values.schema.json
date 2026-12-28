@@ -6,7 +6,22 @@
     "replicas": { "type": "integer", "minimum": 1 },
     "acknowledgeSharedTrust": { "type": "boolean" },
     "publicUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
-    "image": { "type": "object", "properties": { "repository": { "type": "string", "minLength": 1 }, "tag": { "type": ["string", "number"] } } },
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": ["string", "number"] },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "computeImage": {
+      "type": "object",
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": ["string", "number"] },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
     "secrets": {
       "type": "object",
       "properties": { "existingSecret": { "type": "string" }, "create": { "type": "boolean" }, "extra": { "type": "object" } }

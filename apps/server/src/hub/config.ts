@@ -61,6 +61,8 @@ export interface ComputeStartConfig {
   namespace?: string;
   nodeSelector?: Record<string, string>;
   imagePullSecrets?: string[];
+  /** Kubernetes: when a node pulls the compute image (`Always`, `IfNotPresent`, `Never`). Left out, Kubernetes decides from the tag. */
+  imagePullPolicy?: 'Always' | 'IfNotPresent' | 'Never';
   /** Where a started computer keeps projects (default `/workspace`). It is scratch space that goes with the computer unless `backing.workspace` or a location holds it. */
   workspaceRoot?: string;
   /**
@@ -195,6 +197,14 @@ function parseProfiles(value: unknown): ComputeStartConfig['profiles'] {
   });
 }
 
+function parsePullPolicy(raw: string | undefined): ComputeStartConfig['imagePullPolicy'] {
+  if (raw !== undefined && raw !== 'Always' && raw !== 'IfNotPresent' && raw !== 'Never') {
+    throw new Error('Invalid compute.imagePullPolicy');
+  }
+
+  return raw;
+}
+
 function parseCompute(value: unknown): ComputeStartConfig {
   const compute = value === undefined ? {} : record(value, 'compute');
   for (const removed of ['persistWorkspace', 'volumeSize', 'storageClass']) {
@@ -266,6 +276,7 @@ function parseCompute(value: unknown): ComputeStartConfig {
     namespace: text('namespace'),
     nodeSelector: labels('nodeSelector'),
     imagePullSecrets: strings('imagePullSecrets'),
+    imagePullPolicy: parsePullPolicy(text('imagePullPolicy')),
     workspaceRoot: text('workspaceRoot'),
     backing: parseBacking(compute.backing),
     homeLocation: text('homeLocation'),
