@@ -1,9 +1,8 @@
 /** What quitting has to shut down. Each part is added where it is made, so startup that got only halfway shuts down only what it made. */
-/** The longest one step may take. */
-const STEP_TIMEOUT_MS = 3000;
-
 export class Shutdown {
   private steps: { name: string; run: () => unknown }[] = [];
+
+  constructor(private readonly stepTimeoutMs = 3000) {}
 
   add(name: string, run: () => unknown) {
     this.steps.push({ name, run });
@@ -28,9 +27,9 @@ export class Shutdown {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<void>((resolve) => {
       timer = setTimeout(() => {
-        console.warn(`[shutdown] ${name} took longer than ${STEP_TIMEOUT_MS} ms; carrying on without it.`);
+        console.warn(`[shutdown] ${name} took longer than ${this.stepTimeoutMs} ms; carrying on without it.`);
         resolve();
-      }, STEP_TIMEOUT_MS);
+      }, this.stepTimeoutMs);
     });
 
     try {

@@ -141,16 +141,21 @@ function compileOnAnotherThread(): Promise<void> {
 let booted: () => void;
 const ready = new Promise<void>((resolve) => (booted = resolve));
 ipcMain.handle('app:ready', () => ready);
-const shutdown = new Shutdown();
-/** The longest quitting may take, from the first Cmd+Q to the process ending. */
-const FORCE_QUIT_MS = 4000;
+// Leave time for transcript and database writes even if a connector stalls while closing.
+const shutdown = new Shutdown(250);
+const FORCE_QUIT_MS = 850;
 let quitting = false;
+let isCleanupComplete = false;
 app.on('before-quit', (event) => {
-  if (quitting) {
+  if (isCleanupComplete) {
     return;
   }
 
   event.preventDefault();
+  if (quitting) {
+    return;
+  }
+
   quitting = true;
   // Whatever keeps the process alive after the shutdown steps (a window, a helper process, a native addon) must not leave the icon in the Dock.
   const forceQuit = setTimeout(() => {
@@ -159,6 +164,7 @@ app.on('before-quit', (event) => {
   }, FORCE_QUIT_MS);
   void shutdown.run().finally(() => {
     console.log('[shutdown] done; quitting');
+    isCleanupComplete = true;
     app.quit();
   });
   forceQuit.unref();
