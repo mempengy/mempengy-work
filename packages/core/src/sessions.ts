@@ -373,7 +373,7 @@ export class SessionStore {
 
   private broadcast(delta: ChatDelta) {
     // A delta goes to the windows of the chat's owner only.
-    const owner = this.sessions.get(delta.threadId)?.ownerId ?? currentOwnerId();
+    const owner = this.sessions.get(delta.threadId)?.ownerId ?? this.threads.ownerOf?.(delta.threadId) ?? currentOwnerId();
     this.deliver(owner, delta);
     this.cluster?.publishDelta(owner, delta);
   }

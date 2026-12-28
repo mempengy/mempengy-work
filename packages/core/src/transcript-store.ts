@@ -8,6 +8,7 @@ import { listedSql, userChatsOnlySql, type ThreadStore } from './db';
 import type { AppDb, ThreadKind } from './domains';
 import { buildSearchSnippet } from './storage';
 import type { TurnRecord } from './snapshots';
+import { runUnscoped } from './ownership';
 
 /** What is kept of a message the user sent. */
 interface SavedUserMessage {
@@ -424,7 +425,8 @@ export class TranscriptStore {
 
   async flushAll(): Promise<void> {
     for (const id of [...this.pending.keys()]) {
-      await this.flush(id);
+      // What waits belongs to the chats it was said in, not to whoever asks for it to be saved: shutdown, say, is nobody.
+      await runUnscoped(() => this.flush(id));
     }
   }
 

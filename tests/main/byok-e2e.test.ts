@@ -10,6 +10,7 @@ import { OpenAIProvider } from '@mempengy/core/agent/providers/openai';
 import { RemoteManager } from '@mempengy/core/remote/manager';
 import { RemoteHosts } from '@mempengy/core/remote/hosts';
 import { SecretStore } from '@mempengy/core/settings/secrets';
+import { TurnRecorder } from '@mempengy/core/turn-recorder';
 
 /** Stands in for the provider: it takes the request and never answers, so the turn stays running until it is stopped. */
 function holdProviderRequests() {
@@ -32,7 +33,7 @@ function holdProviderRequests() {
   });
 }
 
-/** Waits for the stopped run to end, so that nothing of it is still being written when the folder is removed. */
+/** Waits for the stopped run to read as ended. What it changed is still being recorded then. */
 async function waitForRunToEnd(readSnapshot: () => Promise<unknown>): Promise<void> {
   for (let attempt = 0; attempt < 400; attempt++) {
     const snapshot = (await readSnapshot()) as { state: { status: string } };
@@ -51,6 +52,7 @@ it('a message sent from a desktop with a lent model reaches the real engine with
   const { platform, events } = createNodePlatform({ appVersion: 'test' });
   // Before the server starts, which keeps the `fetch` it finds.
   holdProviderRequests();
+  const turnRecordings = mock.method(TurnRecorder.prototype, 'end');
   const core = await bootCore({ dataDir: join(dir, 'data'), platform, events, allowByok: true });
   const server = await startHttpServer({
     token: 'private-credential',
@@ -98,6 +100,8 @@ it('a message sent from a desktop with a lent model reaches the real engine with
     const cloud = manager;
     await cloud.invokeScoped(place.id, 'agent:stop', [threadId]);
     await waitForRunToEnd(() => cloud.invokeScoped(place.id, 'chat:snapshot', [threadId]));
+    // Shutting the server down does not wait for this, and it writes to the database and the folder that are about to go.
+    await Promise.all(turnRecordings.mock.calls.map((call) => call.result));
   } finally {
     // The app's connection to the server reconnects for as long as it is open, which would keep the test running for ever.
     manager?.close();
