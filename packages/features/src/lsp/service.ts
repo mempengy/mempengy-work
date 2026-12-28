@@ -31,6 +31,9 @@ export interface LspDeps {
 export class LspService {
   private sessions = new Map<string, Promise<Session | null>>();
   private failed = new Map<string, number>();
+  /** Every server still running, those still starting among them, so that disposing ends them without waiting for their answers. */
+  private running = new Set<Session>();
+  private isDisposed = false;
 
   constructor(private deps: LspDeps) {}
 
@@ -46,6 +49,10 @@ export class LspService {
   }
 
   private async session(root: string, lang: LangId): Promise<Session | null> {
+    if (this.isDisposed) {
+      return null;
+    }
+
     const key = `${root}\0${lang}`;
     const failedAt = this.failed.get(key);
     if (failedAt && Date.now() - failedAt < RETRY_AFTER_MS) {
@@ -99,6 +106,7 @@ export class LspService {
       kill: () => handle.kill()
     });
     const session: Session = { client, handle, open: new Map(), refreshedAt: Date.now(), timer: null };
+    this.running.add(session);
     try {
       await client.request(
         'initialize',
@@ -115,8 +123,12 @@ export class LspService {
       );
       client.notify('initialized', {});
     } catch {
-      client.close();
+      this.end(session);
 
+      return null;
+    }
+
+    if (this.isDisposed) {
       return null;
     }
 
@@ -131,7 +143,7 @@ export class LspService {
     }
 
     session.timer = setTimeout(() => {
-      session.client.close();
+      this.end(session);
       this.sessions.delete(`${root}\0${lang}`);
     }, IDLE_MS);
     session.timer.unref?.();
@@ -343,11 +355,27 @@ export class LspService {
     return (out ?? []).map((location) => this.place(root, location)).filter((place): place is Place => !!place && !place.path.includes('node_modules'));
   }
 
+  private end(session: Session): void {
+    if (session.timer) {
+      clearTimeout(session.timer);
+    }
+
+    if (!this.running.delete(session)) {
+      return;
+    }
+
+
+    session.client.close();
+  }
+
+  /** Ends every server, for good. */
   dispose() {
-    for (const pending of this.sessions.values()) {
-      void pending.then((session) => session?.client.close());
+    this.isDisposed = true;
+    for (const session of this.running) {
+      this.end(session);
     }
 
     this.sessions.clear();
+    this.failed.clear();
   }
 }

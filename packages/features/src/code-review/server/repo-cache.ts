@@ -98,6 +98,8 @@ export class RepoCacheManager {
   private readonly refCounts = new Map<string, number>();
   private pruning: Promise<void> | null = null;
   private pruneRequested = false;
+  private readonly metaWrites = new Set<Promise<void>>();
+  private isDisposed = false;
 
   constructor(cacheDir: string, options: RepoCacheOptions = {}) {
     this.rootDir = join(cacheDir, 'repos');
@@ -137,13 +139,19 @@ export class RepoCacheManager {
   }
 
   async ensureSnapshot(request: SnapshotRequest): Promise<SnapshotResult> {
+    if (this.isDisposed) {
+      throw new Error('Cancelled');
+    }
+
     const safeSha = assertSafeRef(request.headSha);
     const hash = hashRepoKey(request.repoKey);
     const bareRepoPath = join(this.rootDir, `${hash}.git`);
     const flightKey = `${hash}:${safeSha}`;
 
     if (existsSync(bareRepoPath) && (await hasCommit(bareRepoPath, safeSha))) {
-      void this.touchEntry(request.repoKey, hash, bareRepoPath);
+      const write = this.touchEntry(request.repoKey, hash, bareRepoPath);
+      this.metaWrites.add(write);
+      void write.finally(() => this.metaWrites.delete(write));
 
       return { bareRepoPath, commitSha: safeSha };
     }
@@ -166,12 +174,16 @@ export class RepoCacheManager {
     return this.raceAbort(pending, request.signal);
   }
 
-  dispose(): void {
+  /** Stops every fetch, and waits for them, for the pruning and for the metadata to be written. Nothing is fetched afterwards. */
+  async dispose(): Promise<void> {
+    this.isDisposed = true;
     for (const controller of this.activeControllers.values()) {
       controller.abort();
     }
 
     this.activeControllers.clear();
+    await Promise.allSettled([...this.inflight.values(), ...this.metaWrites]);
+    await this.pruning;
   }
 
   private async raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {

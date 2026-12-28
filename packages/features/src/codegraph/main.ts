@@ -1,4 +1,4 @@
-import { implement, type MainFeature } from '@mempengy/feature-api/main';
+import { implement, type FeatureRuntime, type MainFeature } from '@mempengy/feature-api/main';
 import { CodeGraphService, loadGraphLib } from './service';
 import { codegraph, codegraphContract, DEFAULT_DIR_NAME, isValidDirName, type CodeGraphSettingsState } from '@mempengy/shared/features/codegraph/shared';
 import { codegraphTools } from './tools';
@@ -27,7 +27,10 @@ export const codegraphMain: MainFeature = {
 
     const service = new CodeGraphService(() => loadGraphLib(read().dirName));
 
-    return {
+    const runtime: FeatureRuntime & { isBusy(): boolean } = {
+      // MERGE: `isBusy` is not in FeatureRuntime here yet.
+      // Busy while an index is being built.
+      isBusy: () => service.isBusy(),
       tools: () => (read().enabled ? codegraphTools(service) : []),
       ipc: implement(codegraphContract, {
         getSettings: state,
@@ -35,7 +38,7 @@ export const codegraphMain: MainFeature = {
           const enabled = !!on;
           context.settings.write({ ...read(), enabled });
           if (!enabled) {
-            service.dispose();
+            void service.releaseAll();
           }
 
           context.invalidateAgents();
@@ -54,5 +57,7 @@ export const codegraphMain: MainFeature = {
       }),
       onQuit: () => service.dispose()
     };
+
+    return runtime;
   }
 };

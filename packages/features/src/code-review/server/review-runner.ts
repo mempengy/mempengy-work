@@ -9,6 +9,7 @@ import type { CommentThread, DiffFile, DiffSide, FindingSeverity, LoadedReview, 
 import { codeReviewContract } from '@mempengy/shared/features/code-review/shared';
 import type { CodeLookup } from './code-lookup';
 import { blameLocalFile, readLocalFileRange, searchLocalRepo } from './git-provider';
+import { settleWithin } from './settle';
 import type { CodeReviewStore } from './store';
 
 export interface ActiveReviewContext {
@@ -105,6 +106,9 @@ function groupFilesForMapReduce(files: readonly DiffFile[]): DiffFile[][] {
 
 export class ReviewRunner {
   private activeRuns = new Map<string, AbortController>();
+  /** Everything under way, from the first write of a run to its last. */
+  private unfinished = new Set<Promise<unknown>>();
+  private isDisposed = false;
 
   constructor(
     private context: Pick<FeatureContext, 'createChatModel' | 'skills' | 'push'>,
@@ -119,16 +123,49 @@ export class ReviewRunner {
     }
   }
 
-  dispose(): void {
+  /** Whether a review or a question is being answered. */
+  isBusy(): boolean {
+    return this.unfinished.size > 0;
+  }
+
+  /** Stops every run and waits for each to write how it ended. None starts afterwards. */
+  async dispose(): Promise<void> {
+    this.isDisposed = true;
     for (const controller of this.activeRuns.values()) {
       controller.abort();
     }
 
     this.activeRuns.clear();
+    await settleWithin(this.unfinished);
+  }
+
+  private track<Result>(work: Promise<Result>): Promise<Result> {
+    this.unfinished.add(work);
+    const forget = () => void this.unfinished.delete(work);
+    void work.then(forget, forget);
+
+    return work;
+  }
+
+  private assertOpen(): void {
+    if (this.isDisposed) {
+      throw new Error('Code review has closed.');
+    }
+  }
+
+  /** The controller of a new run. One made while closing is stopped already. */
+  private controllerFor(runId: string): AbortController {
+    const controller = new AbortController();
+    this.activeRuns.set(runId, controller);
+    if (this.isDisposed) {
+      controller.abort();
+    }
+
+    return controller;
   }
 
   /** Runs a private multi-turn AI Q&A attached to a remote PR/MR thread or diff line. */
-  async startPrivateQuestion(input: {
+  startPrivateQuestion(input: {
     active: ActiveReviewContext;
     remoteThreadId?: string;
     parentNoteId?: string;
@@ -138,6 +175,11 @@ export class ReviewRunner {
     question: string;
     modelRef?: string | null;
   }): Promise<{ runId: string; userNote: PrivateNote }> {
+    return this.track(this.askPrivately(input));
+  }
+
+  private async askPrivately(input: Parameters<ReviewRunner['startPrivateQuestion']>[0]): Promise<{ runId: string; userNote: PrivateNote }> {
+    this.assertOpen();
     const { active } = input;
     const sessionId = active.review.session.id;
     const runId = `qa-${randomUUID()}`;
@@ -163,10 +205,9 @@ export class ReviewRunner {
       body: ''
     });
 
-    const controller = new AbortController();
-    this.activeRuns.set(runId, controller);
+    const controller = this.controllerFor(runId);
 
-    void this.runPrivateQa(runId, active, input, assistantNote, controller.signal)
+    const answering = this.runPrivateQa(runId, active, input, assistantNote, controller.signal)
       .catch(async (e) => {
         if (!controller.signal.aborted) {
           const message = e instanceof Error ? e.message : String(e);
@@ -177,15 +218,23 @@ export class ReviewRunner {
       .finally(() => {
         this.activeRuns.delete(runId);
       });
+    void this.track(answering);
 
     return { runId, userNote };
   }
 
   /** Runs an inline AI reply on a Local Git thread when the user mentions `@<persona>`. */
-  async answerLocalMention(input: { active: ActiveReviewContext; thread: CommentThread; question: string; modelRef?: string | null }): Promise<void> {
+  answerLocalMention(input: { active: ActiveReviewContext; thread: CommentThread; question: string; modelRef?: string | null }): Promise<void> {
+    return this.track(this.answerMention(input));
+  }
+
+  private async answerMention(input: Parameters<ReviewRunner['answerLocalMention']>[0]): Promise<void> {
+    if (this.isDisposed) {
+      return;
+    }
+
     const runId = `local-qa-${randomUUID()}`;
-    const controller = new AbortController();
-    this.activeRuns.set(runId, controller);
+    const controller = this.controllerFor(runId);
 
     try {
       const model = await this.context.createChatModel(input.modelRef);
@@ -224,18 +273,22 @@ export class ReviewRunner {
   }
 
   /** Triggers an adaptive Full Diff Review (single-trace for <= 8 files / <= 10k tokens; parallel map-reduce for larger diffs). */
-  async startFullDiffReview(input: {
+  startFullDiffReview(input: {
     active: ActiveReviewContext;
     modelRef?: string | null;
     skillIds?: string[];
     instructions?: string;
   }): Promise<{ runId: string }> {
+    return this.track(this.beginFullDiffReview(input));
+  }
+
+  private async beginFullDiffReview(input: Parameters<ReviewRunner['startFullDiffReview']>[0]): Promise<{ runId: string }> {
+    this.assertOpen();
     const sessionId = input.active.review.session.id;
     const run = await this.store.createReviewRun(sessionId);
-    const controller = new AbortController();
-    this.activeRuns.set(run.id, controller);
+    const controller = this.controllerFor(run.id);
 
-    void this.executeFullReview(run.id, input, controller.signal)
+    const reviewing = this.executeFullReview(run.id, input, controller.signal)
       .catch(async (e) => {
         const isCancelled = controller.signal.aborted;
         const message = e instanceof Error ? e.message : String(e);
@@ -248,6 +301,7 @@ export class ReviewRunner {
       .finally(() => {
         this.activeRuns.delete(run.id);
       });
+    void this.track(reviewing);
 
     return { runId: run.id };
   }

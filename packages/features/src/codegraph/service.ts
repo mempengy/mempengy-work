@@ -4,6 +4,8 @@ import { sep } from 'node:path';
 
 const IDLE_MS = 10 * 60_000;
 const RETRY_AFTER_MS = 2 * 60_000;
+/** How long closing waits for an index that was told to stop. */
+const STOP_WAIT_MS = 5000;
 
 /**
  * How long a question waits for an index that is still being built. Most projects index well within it, so the first question is
@@ -24,7 +26,7 @@ export interface GraphLib {
 }
 
 export interface GraphHandle {
-  indexAll(options?: { onProgress?: (progress: { phase: string; current: number; total: number }) => void }): Promise<unknown>;
+  indexAll(options?: { onProgress?: (progress: { phase: string; current: number; total: number }) => void; signal?: AbortSignal }): Promise<unknown>;
   watch(): void;
   unwatch(): void;
   close(): void;
@@ -40,6 +42,8 @@ interface Entry {
   timer: ReturnType<typeof setTimeout> | null;
   failedAt: number;
   ready: Promise<void>;
+  /** Aborted when the entry is released: stops a build under way, and keeps its watcher from starting. */
+  stopping: AbortController;
 }
 
 /** Where a platform package keeps its compiled library: inside an asar archive it cannot run, so electron-builder unpacks it next to it. */
@@ -50,12 +54,18 @@ export function loadGraphLib(dirName?: string): GraphLib {
   // CodeGraph reports anonymous usage unless told not to, and this app never sends any.
   process.env.CODEGRAPH_TELEMETRY = '0';
   process.env.DO_NOT_TRACK = '1';
+  // The library takes the folder's name from the process's environment, which every user of this process shares. So it is set again
+  // before each call that works out where a project's index is, in case another user's name was set since.
   const customDir = dirName?.trim();
-  if (customDir && customDir !== '.codegraph') {
-    process.env.CODEGRAPH_DIR = customDir;
-  } else {
-    delete process.env.CODEGRAPH_DIR;
-  }
+  const useDirName = () => {
+    if (customDir && customDir !== '.codegraph') {
+      process.env.CODEGRAPH_DIR = customDir;
+    } else {
+      delete process.env.CODEGRAPH_DIR;
+    }
+  };
+
+  useDirName();
 
   const req = createRequire(import.meta.url);
   const base = `@colbymchenry/codegraph-${process.platform}-${process.arch}/lib/dist`;
@@ -70,10 +80,11 @@ export function loadGraphLib(dirName?: string): GraphLib {
   const { ToolHandler } = req(path('mcp/tools.js'));
 
   return {
-    open: (root, options) => CodeGraph.open(root, options),
-    init: (root, options) => CodeGraph.init(root, options),
-    isInitialized: (root) => CodeGraph.isInitialized(root),
+    open: (root, options) => (useDirName(), CodeGraph.open(root, options)),
+    init: (root, options) => (useDirName(), CodeGraph.init(root, options)),
+    isInitialized: (root) => (useDirName(), CodeGraph.isInitialized(root)),
     explore: async (cg, query) => {
+      useDirName();
       const result = await new ToolHandler(cg).execute('codegraph_explore', { query });
 
       return { text: (result.content as { text?: string }[]).map((part) => part.text ?? '').join('\n'), isError: !!result.isError };
@@ -88,6 +99,7 @@ export function loadGraphLib(dirName?: string): GraphLib {
 export class CodeGraphService {
   private entries = new Map<string, Entry>();
   private lib: GraphLib | null = null;
+  private isDisposed = false;
 
   constructor(
     private load: () => GraphLib = loadGraphLib,
@@ -98,8 +110,17 @@ export class CodeGraphService {
     return this.entries.get(root)?.status ?? null;
   }
 
+  /** Whether an index is being built, which closing would throw away. */
+  isBusy(): boolean {
+    return [...this.entries.values()].some((entry) => entry.status.state === 'indexing');
+  }
+
   /** Answers a question about the project from its graph, starting the index when there is none yet and waiting a while for it. */
   async explore(root: string, query: string): Promise<string> {
+    if (this.isDisposed) {
+      return 'CodeGraph is not available here: it has closed. Use search, ast_search and symbols instead.';
+    }
+
     const e = this.entry(root);
     this.touch(root, e);
     if (e.status.state === 'indexing') {
@@ -138,11 +159,22 @@ export class CodeGraphService {
     }
   }
 
-  /** Deletes nothing: closes every watcher and database. */
-  dispose(): void {
-    for (const [root, e] of this.entries) {
-      this.release(root, e);
-    }
+  /** Deletes nothing: stops every build and closes every watcher and database. A later question opens them again. */
+  async releaseAll(): Promise<void> {
+    const released = [...this.entries].map(([root, e]) => this.release(root, e));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeUp = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, STOP_WAIT_MS);
+    });
+    await Promise.race([Promise.all(released), timeUp]);
+    clearTimeout(timer);
+  }
+
+  /** `releaseAll` for good: nothing opens again. */
+  dispose(): Promise<void> {
+    this.isDisposed = true;
+
+    return this.releaseAll();
   }
 
   private entry(root: string): Entry {
@@ -157,7 +189,8 @@ export class CodeGraphService {
       readOnly: false,
       timer: null,
       failedAt: 0,
-      ready: Promise.resolve()
+      ready: Promise.resolve(),
+      stopping: new AbortController()
     };
     this.entries.set(root, e);
     e.ready = this.start(root, e).catch((err) => {
@@ -184,6 +217,7 @@ export class CodeGraphService {
     } else {
       e.cg = await lib.init(root, { index: false });
       await e.cg.indexAll({
+        signal: e.stopping.signal,
         onProgress: (progress) => {
           e.status = { state: 'indexing', phase: progress.phase, current: progress.current, total: progress.total };
         }
@@ -191,7 +225,7 @@ export class CodeGraphService {
       e.status = { state: 'ready', readOnly: false };
     }
 
-    if (!e.readOnly) {
+    if (!e.readOnly && !e.stopping.signal.aborted) {
       e.cg.watch();
     }
   }
@@ -205,13 +239,15 @@ export class CodeGraphService {
     e.timer.unref?.();
   }
 
-  private release(root: string, e: Entry): void {
+  private release(root: string, e: Entry): Promise<void> {
     if (e.timer) {
       clearTimeout(e.timer);
     }
 
     this.entries.delete(root);
-    void e.ready.then(() => {
+    e.stopping.abort();
+
+    return e.ready.then(() => {
       try {
         e.cg?.unwatch();
         e.cg?.close();
