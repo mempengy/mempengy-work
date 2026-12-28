@@ -136,12 +136,14 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   const models = createModels(paths, shutdown, library, mainFeatures, {
     cipher: platform.cipher,
     openExternal: (url) => void platform.openExternal(url),
-    providers: desktopKeys ? [...managedProviders, ...desktopKeys.providers] : managedProviders
+    providers: desktopKeys ? [...managedProviders, ...desktopKeys.providers] : managedProviders,
+    // A chat's model and variant are the ones its lent key came with, read in the chat the call is made for.
+    lent: desktopKeys && {
+      sessionModel: () => turnKeys.modelOf(getCurrentThreadId()),
+      sessionVariant: (model) => turnKeys.variantOf(getCurrentThreadId(), model)
+    }
   });
   if (desktopKeys) {
-    // A chat's model and variant are the ones its lent key came with, read in the chat the call is made for.
-    models.settings.sessionModel = () => turnKeys.modelOf(getCurrentThreadId());
-    models.settings.sessionVariant = (model) => turnKeys.variantOf(getCurrentThreadId(), model);
     shutdown.add('desktop keys', () => {
       turnKeys.clear();
       desktopKeys.clearCache();
