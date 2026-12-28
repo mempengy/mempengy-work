@@ -17,14 +17,14 @@ acknowledgeSharedTrust: false
 
 # The server's image. `control` target for preset: kubernetes, `runtime` (the default target) for solo and team.
 image:
-  repository: mempengy-work-control
+  repository: ghcr.io/mempengy/mempengy-work-control
   tag: latest
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
 # The compute image (`docker build --target compute`): used for the pods the provisioner starts and for joinedCompute.
 computeImage:
-  repository: mempengy-work-compute
+  repository: ghcr.io/mempengy/mempengy-work-compute
   tag: latest
   pullPolicy: IfNotPresent
 

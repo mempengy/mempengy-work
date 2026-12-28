@@ -4,7 +4,7 @@
 preset: team
 acknowledgeSharedTrust: true
 image:
-  repository: mempengy-work-runtime
+  repository: ghcr.io/mempengy/mempengy-work-server
   tag: latest
 replicas: 1
 publicUrl: https://pengy.example.com
