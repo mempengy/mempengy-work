@@ -66,15 +66,21 @@ export class WorkerStore {
   private readonly cache = new Map<string, WorkerRow & { notified: number }>();
   private writeQueue: Promise<unknown> = Promise.resolve();
   private readonly readyPromise: Promise<void>;
+  private pendingWrites = 0;
+  private isClosed = false;
+  /** Workers found running under another server when this was opened: they are that server's, not this one's to wait for. */
+  private readonly elsewhere = new Set<string>();
 
   constructor(
     database: FeatureDb<WorkerDatabase>,
-    private dataDir: string
+    private dataDir: string,
+    /** Whether another live process is running a chat. Nothing is, unless the host can say otherwise. */
+    isRunningElsewhere: (threadId: string) => Promise<boolean> = async () => false
   ) {
     this.db = database.kysely;
-    // Load existing rows and mark any workers left 'running' from a previous process as 'interrupted'.
+    // Load existing rows and mark as 'interrupted' those left 'running' that no live process runs any more.
     this.readyPromise = this.enqueue(async () => {
-      await this.db.updateTable('workers').set({ status: 'interrupted' }).where('status', '=', 'running').execute();
+      await this.interruptAbandoned(isRunningElsewhere);
       const rows = await this.db.selectFrom('workers').selectAll().execute();
       this.cache.clear();
       for (const row of rows) {
@@ -88,14 +94,48 @@ export class WorkerStore {
     this.readyPromise.catch(() => undefined);
   }
 
+  private async interruptAbandoned(isRunningElsewhere: (threadId: string) => Promise<boolean>) {
+    const running = await this.db.selectFrom('workers').select('thread_id').where('status', '=', 'running').execute();
+    const abandoned: string[] = [];
+    for (const { thread_id: threadId } of running) {
+      // Unknown counts as running: a live worker must not be interrupted.
+      if (await isRunningElsewhere(threadId).catch(() => true)) {
+        this.elsewhere.add(threadId);
+      } else {
+        abandoned.push(threadId);
+      }
+    }
+
+    if (abandoned.length) {
+      await this.db.updateTable('workers').set({ status: 'interrupted' }).where('thread_id', 'in', abandoned).where('status', '=', 'running').execute();
+    }
+  }
+
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    if (this.isClosed) {
+      return Promise.resolve(undefined as T);
+    }
+
+    this.pendingWrites += 1;
     const next = this.writeQueue.then(work, work);
-    this.writeQueue = next.then(
-      () => undefined,
-      () => undefined
-    );
+    const settled = () => {
+      this.pendingWrites -= 1;
+    };
+
+    this.writeQueue = next.then(settled, settled);
 
     return next;
+  }
+
+  /** Whether a worker of this process is running or a write has not reached the database yet. */
+  isBusy(): boolean {
+    return this.pendingWrites > 0 || [...this.cache.values()].some((worker) => worker.status === 'running' && !this.elsewhere.has(worker.threadId));
+  }
+
+  /** Writes out what waits and takes no more: the user's container is closing. */
+  async close() {
+    this.isClosed = true;
+    await this.writeQueue;
   }
 
   whenReady(): Promise<void> {
@@ -262,6 +302,7 @@ export class WorkerStore {
   }
 
   async setStatus(threadId: string, status: WorkerStatus, summary?: string) {
+    this.elsewhere.delete(threadId);
     const existing = this.cache.get(threadId);
     if (existing) {
       this.cache.set(threadId, { ...existing, status, ...(summary !== undefined ? { summary } : {}) });
@@ -327,6 +368,7 @@ export class WorkerStore {
       return undefined;
     }
 
+    this.elsewhere.delete(threadId);
     const text = summary.trim().slice(0, 1500);
     const note = text + (await this.save(worker, text.split('\n')[0]));
     // Tell the parent again only when this is the first end after a run, not a repeat of a finished one.
