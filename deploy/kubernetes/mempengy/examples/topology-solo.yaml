@@ -6,7 +6,7 @@
 #   helm install pengy deploy/kubernetes/mempengy -f deploy/kubernetes/mempengy/examples/topology-solo.yaml
 preset: solo
 image:
-  repository: mempengy-work-runtime
+  repository: ghcr.io/mempengy/mempengy-work-server
   tag: latest
 replicas: 1
 secrets:
