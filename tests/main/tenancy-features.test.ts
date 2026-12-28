@@ -34,6 +34,7 @@ async function startHost(withSecretStore: boolean) {
 
     return own;
   };
+
   const deps: HostDeps = {
     settingsDir: join(dir, 'config'),
     dataDir: join(dir, 'data'),

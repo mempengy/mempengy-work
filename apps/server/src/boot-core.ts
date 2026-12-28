@@ -160,6 +160,42 @@ async function bootProcess(
   };
 }
 
+function capabilitiesOf(features: typeof mainFeatures, isByokAllowed: boolean): HostCapability[] {
+  return [
+    ...new Set<HostCapability>([
+      'livestreamBrowser',
+      ...(isByokAllowed ? (['byok'] as const) : []),
+      ...features.flatMap((feature) => feature.manifest.hostCapabilities ?? [])
+    ])
+  ].filter((capability) => capability !== 'nativeBrowser');
+}
+
+/** Every channel the local user's container has, answered by the container of whoever calls. */
+function createServerHandlers(
+  containers: UserContainers<ServerUserContainer>,
+  local: ServerUserContainer,
+  platform: HostPlatform,
+  capabilities: HostCapability[]
+): CoreRuntime['handlers'] {
+  const handlers: CoreRuntime['handlers'] = Object.fromEntries(
+    Object.keys(local.handlers).map((channel) => [
+      channel,
+      async (senderId: string, ...args: unknown[]) => containers.use(currentOwnerId(), (container) => container.handlers[channel](senderId, ...args))
+    ])
+  );
+  // Expose lightweight server health ping and environment metadata alongside all real IPC channels. These are nobody's.
+  handlers['server:ping'] = () => ({ ok: true, surface: platform.surface, version: platform.appVersion });
+  handlers['app:ready'] = () => undefined;
+  handlers['app:environment'] = () => ({
+    surface: platform.surface,
+    platform: 'server',
+    capabilities,
+    appVersion: platform.appVersion
+  });
+
+  return handlers;
+}
+
 /**
  * Boots the full Mempengy Work engine in plain Node.js with zero Electron imports.
  * Skips desktop-only features (`environments: ['desktop']` or `requiresWindow: true`).
@@ -219,29 +255,8 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   // The local user's is opened now: it gives the list of channels, and a broken set-up is heard of at start.
   const local = await containers.of(LOCAL_OWNER_ID);
 
-  const capabilities: HostCapability[] = [
-    ...new Set<HostCapability>([
-      'livestreamBrowser',
-      ...(desktopKeys ? (['byok'] as const) : []),
-      ...headlessFeatures.flatMap((feature) => feature.manifest.hostCapabilities ?? [])
-    ])
-  ].filter((capability) => capability !== 'nativeBrowser');
-
-  const handlers: CoreRuntime['handlers'] = Object.fromEntries(
-    Object.keys(local.handlers).map((channel) => [
-      channel,
-      async (senderId: string, ...args: unknown[]) => containers.use(currentOwnerId(), (container) => container.handlers[channel](senderId, ...args))
-    ])
-  );
-  // Expose lightweight server health ping and environment metadata alongside all real IPC channels. These are nobody's.
-  handlers['server:ping'] = () => ({ ok: true, surface: platform.surface, version: platform.appVersion });
-  handlers['app:ready'] = () => undefined;
-  handlers['app:environment'] = () => ({
-    surface: platform.surface,
-    platform: 'server',
-    capabilities,
-    appVersion: platform.appVersion
-  });
+  const capabilities = capabilitiesOf(headlessFeatures, !!desktopKeys);
+  const handlers = createServerHandlers(containers, local, platform, capabilities);
 
   return {
     handlers,

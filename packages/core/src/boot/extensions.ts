@@ -53,6 +53,7 @@ export function createProcessExtensions(
   const needsUser = (): never => {
     throw new Error('Read skills through a user’s view of them.');
   };
+
   const sharedSkills = new SkillStore(join(paths.user, 'skills'), {
     builtinDir,
     getWorkspace: needsUser,
@@ -85,8 +86,7 @@ export function createUserExtensions(
   paths: AppPaths,
   { plugins, sharedSkills, skillMirror, platform }: ProcessExtensions,
   { settings, cipher }: Pick<Models, 'settings' | 'cipher'>,
-  ownerId: string,
-  cleanup: Shutdown
+  { ownerId, cleanup }: { ownerId: string; cleanup: Shutdown }
 ) {
   const skills = skillsForUser(sharedSkills, {
     getWorkspace: () => settings.workspace,

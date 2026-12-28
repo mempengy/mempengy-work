@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { Cluster, Synced } from '../cluster';
+import { Cluster } from '../cluster';
 import { nodeIdIn, RunLeases } from '../run-leases';
 import type { MainFeature } from '../contrib-host/types';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders, type ModelProvider } from '../agent/providers';
@@ -95,7 +95,11 @@ function openSettings(paths: AppPaths, { cipher, sandbox, platform }: ProcessMod
 }
 
 /** One user's settings, model providers and sign-ins. */
-export function createUserModels(paths: AppPaths, processModels: ProcessModels, ownerId: string, mainFeatures: readonly MainFeature[], cleanup: Shutdown) {
+export function createUserModels(
+  paths: AppPaths,
+  processModels: ProcessModels,
+  { ownerId, mainFeatures, cleanup }: { ownerId: string; mainFeatures: readonly MainFeature[]; cleanup: Shutdown }
+) {
   const { platform, usageStore } = processModels;
   // Built-in and feature providers keep what they last heard of an account, so each user gets their own. Managed ones are shared.
   const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? []), ...(platform.providers ?? [])];

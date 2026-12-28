@@ -2,7 +2,7 @@
 import type { ProviderAuthManager, ProviderRegistry } from '../agent/providers';
 import { createFeatureHost, type HostDeps } from '../contrib-host/host';
 import type { MainFeature } from '../contrib-host/types';
-import { Settings } from '../settings';
+import type { Settings } from '../settings';
 import type { SkillStore } from '../skills';
 import type { FeatureDb, FeatureMigrations, OpenFeatureDatabase } from '../contrib-host/feature-database';
 

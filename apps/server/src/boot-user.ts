@@ -17,6 +17,7 @@ import { cloneRemoteRepo, isRemoteGitUrl, provisionCloudFolder } from './cloud-w
 import type { loadManagedModels } from './managed-models';
 
 type Handlers = AppUserContainer['handlers'];
+
 export type ManagedProviders = Awaited<ReturnType<typeof loadManagedModels>>;
 
 export interface ServerUserContainer extends AppUserContainer {
@@ -109,15 +110,22 @@ function wrapSettingsHandlers(handlers: Handlers, settings: Settings, { managedP
 /** Cloud projects: auto-provision a cloud folder for Work projects, and clone remote Git URLs for Code projects. */
 function wrapCloudProjectHandlers(handlers: Handlers, { parts: { paths, stores } }: UserScope) {
   const isOnComputer = (workspaceId: unknown) => !!stores.projects.computer.rootOf(currentOwnerId(), typeof workspaceId === 'string' ? workspaceId : '');
-  const workspaceOfProject = async (projectId: unknown) => (await stores.projects.getProject(String(projectId)))?.workspaceId ?? '';
+  const workspaceOfProject = async (projectId: unknown) => {
+    const project = await stores.projects.getProject(String(projectId));
+
+    return project?.workspaceId ?? '';
+  };
+
   const baseCreateProject = handlers['projects:create'];
-  handlers['projects:create'] = async (senderId, workspaceId, name, instructions, folderPath, mode, extraFolders) => {
+  handlers['projects:create'] = async (senderId, ...args) => {
+    const [workspaceId, name, instructions, folderPath, mode, extraFolders] = args;
     const projectMode = mode === 'code' ? 'code' : 'work';
     let resolvedFolder = typeof folderPath === 'string' && folderPath.trim() ? folderPath.trim() : null;
     if (isOnComputer(workspaceId)) {
       // The files are on the person's computer: a project with no folder gets one there, and a repository is cloned there.
       if (projectMode === 'code' && isRemoteGitUrl(resolvedFolder)) {
-        resolvedFolder = ((await handlers['compute:clone'](senderId, resolvedFolder, workspaceId)) as { folder: string }).folder;
+        const clone = (await handlers['compute:clone'](senderId, resolvedFolder, workspaceId)) as { folder: string };
+        resolvedFolder = clone.folder;
       }
     } else if (projectMode === 'work' && !resolvedFolder) {
       resolvedFolder = provisionCloudFolder(paths.workspaces, String(name ?? 'project'));
@@ -133,7 +141,8 @@ function wrapCloudProjectHandlers(handlers: Handlers, { parts: { paths, stores }
     if (patch && typeof patch === 'object' && 'folderPath' in patch) {
       const candidate = (patch as { folderPath?: unknown; name?: unknown }).folderPath;
       if (typeof candidate === 'string' && isRemoteGitUrl(candidate) && isOnComputer(await workspaceOfProject(projectId))) {
-        const cloned = ((await handlers['compute:clone'](senderId, candidate, await workspaceOfProject(projectId))) as { folder: string }).folder;
+        const clone = (await handlers['compute:clone'](senderId, candidate, await workspaceOfProject(projectId))) as { folder: string };
+        const cloned = clone.folder;
 
         return baseUpdateProject(senderId, projectId, { ...(patch as Record<string, unknown>), folderPath: cloned });
       }

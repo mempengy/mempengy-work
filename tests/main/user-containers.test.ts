@@ -74,7 +74,8 @@ describe('user containers', () => {
     assert.deepEqual(containers.all(), []);
 
     state.shouldFail = false;
-    assert.equal((await containers.of('a')).ownerId, 'a#1');
+    const reopened = await containers.of('a');
+    assert.equal(reopened.ownerId, 'a#1');
   });
 
   it('closes a container left idle, but not one that is busy or kept open', async () => {
@@ -162,6 +163,18 @@ async function startServer(dir: string) {
   return { core, toldTo: (ownerId: string) => told.get(ownerId)! };
 }
 
+const isHuddleOn = async (core: CoreRuntime, ownerId: string) => {
+  const settings = await call<{ isEnabled: boolean }>(core, ownerId, huddle('settings'));
+
+  return settings.isEnabled;
+};
+
+const isExpertOf = async (core: CoreRuntime, ownerId: string, name: string) => {
+  const experts = await call<{ name: string }[]>(core, ownerId, huddle('listHats'));
+
+  return experts.some((expert) => expert.name === name);
+};
+
 const call = <Result>(core: CoreRuntime, ownerId: string, channel: string, ...args: unknown[]) =>
   runAsOwner(ownerId, async () => (await core.handlers[channel](ownerId, ...args)) as Result);
 
@@ -171,7 +184,6 @@ describe('two users of one server', () => {
   it('keeps settings, huddle settings and experts apart, through a restart', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pengy-users-'));
     const hat = { name: 'Alice’s expert', color: 2, short: 'Hers alone', prompt: 'Help Alice.' };
-    const namesOf = async (core: CoreRuntime, ownerId: string) => (await call<{ name: string }[]>(core, ownerId, huddle('listHats'))).map((each) => each.name);
     let server = await startServer(dir);
     try {
       let { core } = server;
@@ -180,19 +192,19 @@ describe('two users of one server', () => {
       assert.doesNotMatch(JSON.stringify(bobs), /as Alice likes/);
 
       await call(core, ALICE, huddle('updateSettings'), { isEnabled: true });
-      assert.equal((await call<{ isEnabled: boolean }>(core, BOB, huddle('settings'))).isEnabled, false);
+      assert.equal(await isHuddleOn(core, BOB), false);
 
       await call(core, ALICE, huddle('saveHat'), hat);
-      assert.ok((await namesOf(core, ALICE)).includes(hat.name));
-      assert.ok(!(await namesOf(core, BOB)).includes(hat.name));
+      assert.ok(await isExpertOf(core, ALICE, hat.name));
+      assert.ok(!(await isExpertOf(core, BOB, hat.name)));
 
       await core.shutdown();
       server = await startServer(dir);
       core = server.core;
-      assert.ok((await namesOf(core, ALICE)).includes(hat.name), 'her expert is still there after a restart');
-      assert.ok(!(await namesOf(core, BOB)).includes(hat.name));
-      assert.ok(!(await namesOf(core, 'local')).includes(hat.name));
-      assert.equal((await call<{ isEnabled: boolean }>(core, ALICE, huddle('settings'))).isEnabled, true);
+      assert.ok(await isExpertOf(core, ALICE, hat.name), 'her expert is still there after a restart');
+      assert.ok(!(await isExpertOf(core, BOB, hat.name)));
+      assert.ok(!(await isExpertOf(core, 'local', hat.name)));
+      assert.equal(await isHuddleOn(core, ALICE), true);
     } finally {
       await server.core.shutdown();
       rmSync(dir, { recursive: true, force: true });
@@ -306,7 +318,8 @@ describe('two users of one server', () => {
       await assert.rejects(call(core, BOB, 'jobs:output', job.id));
       await assert.rejects(call(core, BOB, 'jobs:kill', job.id));
       await assert.rejects(call(core, BOB, 'jobs:clear', thread.id));
-      assert.match((await call<{ text: string }>(core, ALICE, 'jobs:output', job.id)).text, /hello/);
+      const output = await call<{ text: string }>(core, ALICE, 'jobs:output', job.id);
+      assert.match(output.text, /hello/);
     } finally {
       compute.runtime.stop();
       compute.jobs.killAll();

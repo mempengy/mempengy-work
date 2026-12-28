@@ -94,11 +94,11 @@ export function announceChanges(
 
 async function buildUserScope(processScope: ProcessScope, ownerId: string, options: UserOptions, cleanup: Shutdown): Promise<UserScope> {
   const { paths, mainFeatures, services, sessions, agentState } = processScope;
-  const userModels = createUserModels(paths, processScope.models, ownerId, mainFeatures, cleanup);
+  const userModels = createUserModels(paths, processScope.models, { ownerId, mainFeatures, cleanup });
   const models = { ...processScope.models, ...userModels };
   await options.prepareSettings?.(models.settings);
   const stores = { ...processScope.stores, ...createUserStores(processScope.stores, models, options) };
-  const extensions = { ...processScope.extensions, ...createUserExtensions(paths, processScope.extensions, models, ownerId, cleanup) };
+  const extensions = { ...processScope.extensions, ...createUserExtensions(paths, processScope.extensions, models, { ownerId, cleanup }) };
 
   // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
   let runs: Runs | undefined;
