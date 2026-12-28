@@ -1,6 +1,23 @@
 # Stage 3: Mempengy Hub
 
-Stage 3 turns the single-user server into a multi-user Hub: a Control Plane that owns identity, durable state and proxies, and ephemeral headless Compute Plane runtimes that run the agent loop. See [stage 2](./stage-2-remote-plan.md) for the host, pairing and managed-model foundations this builds on.
+Stage 3 turns the single-user server into a multi-user Hub: a Control Plane that owns identity, durable state and proxies, and ephemeral headless Compute Plane runtimes that run the agent loop. The host, pairing and managed-model foundations it builds on are described in [self-hosting.md](./self-hosting.md) and `packages/hub-sdk/README.md`.
+
+## Status
+
+This file is the original plan plus "As built" notes. Read the plan text as the intent, and the table below for what exists. Where the plan and the code differ, the code and [stage-3-roles-and-topology.md](./stage-3-roles-and-topology.md) win. Administrators should read [provisioning-guide.md](./provisioning-guide.md) instead.
+
+| Step | Topic                          | State                                                                                                                                                                                                                 |
+| ---- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3.0  | Modules and packaging          | Built. Authenticators and model authorizers are loaded modules. **Provisioners are not**: Docker, Kubernetes and process are bundled code (`packages/core/src/provisioning/`), chosen by `compute.provisioner`.       |
+| 3.1  | Authentication and tenancy     | Built (token, OIDC, OAuth2, SAML), with row-level security on Postgres. See [hub-authentication.md](./hub-authentication.md) and [hub-tenancy.md](./hub-tenancy.md).                                                  |
+| 3.2  | Storage and quotas             | Built. Gaps: no one-off reconcile of blobs saved before the ledger, no per-group quota.                                                                                                                               |
+| 3.3  | Control and compute split      | Built as a **workspace executor** (compute holds files, commands, jobs, search), not as a separate agent loop. A separate `loop` role, LLM proxy and MCP gateway are not built.                                       |
+| 3.4  | Provisioner and lifecycle      | Built for process, Docker and Kubernetes, with leases, fencing and resume. Not built: sleeping and waking with kept files, `allowedFor` on profiles, crash cleanup, an awake-time limit. Never run on a real cluster. |
+| 3.5  | Org policy and admin           | Partly built: storage limits, git policy, provisioning policy. The other flags and the connector catalog in 3.5 were not checked when this table was written.                                                         |
+| 3.6  | Locations and home directories | Built for Docker and Kubernetes with `mount` delivery. Not built: `stage` delivery, per-project locations, the browse check in the interface.                                                                         |
+|      | Shared state, replicas         | Built on Postgres (`LISTEN`/`NOTIFY`), tested with two real processes.                                                                                                                                                |
+|      | Git credentials                | Built as an injecting egress proxy. Not built: device-flow sign-in, a credential helper, SSH.                                                                                                                         |
+|      | Temporary computers            | Built: scratch space only, unsaved-work guard, `outputs/` sync, fresh-computer note, progress line.                                                                                                                   |
 
 ## Starting point
 
@@ -181,7 +198,7 @@ Each is its own package under `@mempengy/`, bundled with the Hub, using the cont
 
 Highest-risk step. **Start with a design spike** before building.
 
-- **Spike:** list every store and service call the agent loop makes in-process (artifacts, transcripts, usage, checkpointer, settings, MCP, models). Classify each as control-plane client call, local to compute, or needs redesign. Output: a short design note and an effort estimate. Do not start the rest of 3.3 until it is reviewed. The spike is written up in [stage-3-compute-split-spike.md](./stage-3-compute-split-spike.md). A revised design, with three roles (`control`, `loop`, `compute`), the workspace executor as the seam, leases and fencing, and deployment presets, is in [stage-3-roles-and-topology-spike.md](./stage-3-roles-and-topology-spike.md); it is a proposal and changes the run token, the LLM proxy and the estimate described here.
+- **Spike:** list every store and service call the agent loop makes in-process (artifacts, transcripts, usage, checkpointer, settings, MCP, models). Classify each as control-plane client call, local to compute, or needs redesign. Output: a short design note and an effort estimate. Do not start the rest of 3.3 until it is reviewed. The design that was built is in [stage-3-roles-and-topology.md](./stage-3-roles-and-topology.md): three roles (`control`, `loop`, `compute`), the workspace executor as the seam, leases and fencing, and deployment presets. It replaced the run token, the LLM proxy and the Control Plane clients described below, which compute does not need because it never calls the Control Plane for data.
 - **Split `bootCore`:** the Control Plane serves the UI, auth, stores and proxies. A headless agent runtime runs the loop, shell, git, LSP, the headless browser and optional stdio MCPs.
 - **Run token:** short-lived and scoped to `runId`, the user and the project. It authorizes only the LLM proxy, the MCP gateway and the artifact API. Org keys, BYOK keys and MCP OAuth tokens never enter compute.
 - **Client implementations:** compute talks to the Control Plane over the Stage 2 transport for artifacts (keeping `holdCursor` locking and versions), transcripts, usage and checkpoints.
@@ -211,7 +228,7 @@ Highest-risk step. **Start with a design spike** before building.
 
 ## 3.6 Server locations (shared mounts and home directories)
 
-> **Built for the Docker and Kubernetes provisioners** (not `stage` delivery, per-project locations or the browse check); see "Locations and the person's own identity" in [the topology spike](stage-3-roles-and-topology-spike.md) for what exists and where it differs.
+> **Built for the Docker and Kubernetes provisioners** (not `stage` delivery, per-project locations or the browse check); see "Locations and the person's own identity" in [stage-3-roles-and-topology.md](./stage-3-roles-and-topology.md) for what exists and where it differs.
 
 Lets users use files that already live on the server, such as large datasets on a cluster's shared mounts or home directories, without downloading and re-uploading. The main use is reading and analysis; writing is supported but not the focus. Files are used **in place**; there is no import-and-index path in 1.0. A project that uses a location stores the location ID plus a relative path, never an absolute path.
 
@@ -325,6 +342,8 @@ A location may set `isolation: scoped`. The Hub then picks `mount` only on a pro
 - Run the checks in `CLAUDE.md`. Test Postgres, MinIO, Keycloak and Kubernetes (kind) in an environment that permits local listeners. Record existing lint failures separately and add none.
 
 ## Appendix A: Kubernetes with NFS home directories and OAuth2
+
+> **Design exercise, not what shipped.** It was written against the module-based provisioner of 3.4. The built Kubernetes provisioner takes the same ideas through `compute.*` keys (`backing`, `nodeSelector`, `imagePullSecrets`, `profiles`) instead of a `provisioners/kubernetes.mjs` module and a pod template file. For a working configuration, use the example in [provisioning-guide.md](./provisioning-guide.md); keep this appendix for the network policy and RBAC thinking and for what the exercise found.
 
 A sketch of what an administrator writes. The contract and config keys above are proposed, not built, and the module code is untested. Scenario: sign-in through a plain OAuth2 server (no OIDC), where the user-info endpoint returns `sub`, `uid` and `gid`. Each user's home is `/export/homes/<sub>` on an NFS server, mounted at `/homes/<sub>`, and the workspace runs as the user's own uid and gid.
 

@@ -72,7 +72,7 @@ export interface ComputeStartConfig {
   homeLocation?: string;
   /** Computers run as the person's own `uid` and `gid` from the sign-in; ids below this are refused (default 1000). */
   minUid?: number;
-  /** Minutes without a request after which a started computer stops, to be started again when needed (default 30, 0 for never; its files stay). */
+  /** Minutes without a request after which a started computer stops, to be started again when needed (default 30, 0 for never; its files go with it unless they are on storage the administrator named). */
   idleExitMinutes?: number;
   /** The kinds of computer people may ask for by name. */
   profiles?: { id: string; label: string; memoryMb?: number; cpus?: number }[];

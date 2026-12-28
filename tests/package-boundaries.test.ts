@@ -1,8 +1,8 @@
 // Which package may import which. The repository is a set of workspace packages (`packages/*`, `apps/*`, `modules/*`); a package reaches
 // another only by its name (`@mempengy/<name>/...`), and only along the arrows below. A package that is meant to run in the window or on
 // any host (shared, ui, themes, hub-sdk) also imports nothing from Node or Electron, and the engine (core) and the features import
-// Electron only from the files listed here. This test is the guardrail of the repository reorganization: see
-// docs/repo-reorganization-plan.md. The two lists of accepted debt (KNOWN_VIOLATIONS and ELECTRON_IN_*) may only shrink.
+// Electron only from the files listed here. This test is the guardrail of the repository layout: see
+// ARCHITECTURE.md, "Repository layout". The two lists of accepted debt (KNOWN_VIOLATIONS and ELECTRON_IN_*) may only shrink.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { builtinModules } from 'node:module';

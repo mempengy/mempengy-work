@@ -6,31 +6,31 @@ Mempengy Work is an Electron app: a main process that runs the agent and owns th
 
 The repository is an npm workspace. Code lives in packages (libraries) and apps (things you run); `modules/` holds bundled admin-pluggable modules.
 
-| Folder | What it is | May import |
-| --- | --- | --- |
-| `packages/shared` | Pure types and logic, the IPC contract, feature manifests (`features/<id>/`) | themes |
-| `packages/themes` | Theme tokens, copy and assets | nothing |
-| `packages/core` | The engine: agent, runs, stores, tools, MCP, IPC handlers | shared, themes |
-| `packages/ui` | The Preact window | shared, themes |
-| `packages/feature-api` | The facade features import | shared, themes, core, ui |
-| `packages/features` | The features (`<id>/main.ts`, `renderer.ts`, `server/`, `window/`) | the above |
-| `packages/hub-sdk` | Contracts and helpers for authenticators, provisioners, model authorizers | nothing |
-| `apps/desktop` | Electron main, preload, dev tools | core, features, server |
-| `apps/server` | Headless HTTP server and module loader | core, features |
-| `apps/web` | Renderer entry (`index.html`, `main.tsx`) | ui, features |
-| `apps/cli` | The `mempengy` command | core, features |
-| `modules/*` | Bundled modules, published as `@mempengy/*` | hub-sdk only |
-| `tools/` | `build` (Vite aliases), `scripts`, `evals`, `bench` | |
+| Folder                 | What it is                                                                   | May import               |
+| ---------------------- | ---------------------------------------------------------------------------- | ------------------------ |
+| `packages/shared`      | Pure types and logic, the IPC contract, feature manifests (`features/<id>/`) | themes                   |
+| `packages/themes`      | Theme tokens, copy and assets                                                | nothing                  |
+| `packages/core`        | The engine: agent, runs, stores, tools, MCP, IPC handlers                    | shared, themes           |
+| `packages/ui`          | The Preact window                                                            | shared, themes           |
+| `packages/feature-api` | The facade features import                                                   | shared, themes, core, ui |
+| `packages/features`    | The features (`<id>/main.ts`, `renderer.ts`, `server/`, `window/`)           | the above                |
+| `packages/hub-sdk`     | Contracts and helpers for authenticators, provisioners, model authorizers    | nothing                  |
+| `apps/desktop`         | Electron main, preload, dev tools                                            | core, features, server   |
+| `apps/server`          | Headless HTTP server and module loader                                       | core, features           |
+| `apps/web`             | Renderer entry (`index.html`, `main.tsx`)                                    | ui, features             |
+| `apps/cli`             | The `mempengy` command                                                       | core, features           |
+| `modules/*`            | Bundled modules, published as `@mempengy/*`                                  | hub-sdk only             |
+| `tools/`               | `build` (Vite aliases), `scripts`, `evals`, `bench`                          |                          |
 
 Imports between packages use `@mempengy/<name>/<path>`, resolved through `tsconfig.json` `paths`. `tests/package-boundaries.test.ts` enforces the table above.
 
 ## The three processes
 
-| Folder          | Runs in               | Has                                             | Does not have             |
-| --------------- | --------------------- | ----------------------------------------------- | ------------------------- |
-| `packages/core/src/`     | Electron main process | Node, the file system, database adapters, the agent, tools | the DOM                   |
-| `apps/web/` | The window            | the DOM, Preact, signals                        | Node                      |
-| `packages/shared/src/`   | Both                  | pure types and logic                            | anything process-specific |
+| Folder                 | Runs in               | Has                                                        | Does not have             |
+| ---------------------- | --------------------- | ---------------------------------------------------------- | ------------------------- |
+| `packages/core/src/`   | Electron main process | Node, the file system, database adapters, the agent, tools | the DOM                   |
+| `apps/web/`            | The window            | the DOM, Preact, signals                                   | Node                      |
+| `packages/shared/src/` | Both                  | pure types and logic                                       | anything process-specific |
 
 `apps/desktop/src/preload/` is the only bridge. `packages/themes/src/` holds branding, colors and all text people read.
 
@@ -63,7 +63,7 @@ packages/features/src/<id>/
   window/         what renderer.ts uses
 ```
 
-`packages/features/src/shared.ts`, `packages/features/src/main.ts` and `packages/features/src/renderer.ts` list every feature. They are the only files the core imports from `packages/features/`. [`packages/features/src/README.md`](packages/features/src/README.md) is the reference, and [`docs/write-your-first-feature.md`](docs/write-your-first-feature.md) builds one from nothing.
+`packages/features/src/shared.ts`, `packages/features/src/main.ts` and `packages/features/src/renderer.ts` list every feature. They are the only files the core imports from `packages/features/`. [`packages/features/README.md`](packages/features/README.md) is the reference, and [`docs/write-your-first-feature.md`](docs/write-your-first-feature.md) builds one from nothing.
 
 ### What the core gives a feature
 
@@ -104,20 +104,59 @@ The browser page is a native `WebContentsView` laid over a slot in the window, a
 
 ## Where things live
 
-| Looking for                               | Go to                                                                                                             |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Start-up order and what depends on what   | `packages/core/src/boot/`                                                                                                  |
-| Storage providers, contracts, and migrator | `packages/core/src/storage/` (`contracts/`, `providers/{rdbms,blob}/`, `registry.ts`)                                      |
-| Core domain schemas and migrations        | `packages/core/src/domains/<domain>/` (`schema.ts`, `tables.ts`, `migrations/`)                                            |
-| Agent tools                               | `packages/core/src/agent/tools/`, `packages/features/src/*/server/tools.ts`                                                              |
-| Model providers and per-model tuning      | `packages/core/src/agent/providers/`, `packages/core/src/agent/profiles/`                                                           |
-| Documents, comments and claims            | `packages/core/src/artifacts.ts` and the `artifact-*`, `comment-*`, `claim*` files beside it                               |
-| Artifact types (what each kind brings)    | `packages/shared/src/artifact-kinds.ts`, `packages/ui/src/contrib-host/artifact-types.ts`, each feature's `artifactTypes` |
-| Window state                              | `packages/ui/src/state/`                                                                                         |
-| Split panes and the right pane            | `packages/ui/src/components/PaneWorkspace.tsx`, `rightpane/`                                                     |
-| Text people read                          | `packages/themes/src/pengy-default/copy/` (features keep their own `copy.ts`)                                              |
-| A feature                                 | `packages/features/src/<id>/`; the registries are `packages/features/src/shared.ts`, `main.ts`, `renderer.ts`                                 |
-| Startup order, window show, compile cache | `packages/core/src/index.ts`, `packages/core/src/window.ts`                                                                         |
+| Looking for                                | Go to                                                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Start-up order and what depends on what    | `packages/core/src/boot/`                                                                                                 |
+| Storage providers, contracts, and migrator | `packages/core/src/storage/` (`contracts/`, `providers/{rdbms,blob}/`, `registry.ts`)                                     |
+| Core domain schemas and migrations         | `packages/core/src/domains/<domain>/` (`schema.ts`, `tables.ts`, `migrations/`)                                           |
+| Agent tools                                | `packages/core/src/agent/tools/`, `packages/features/src/*/server/tools.ts`                                               |
+| Model providers and per-model tuning       | `packages/core/src/agent/providers/`, `packages/core/src/agent/profiles/`                                                 |
+| Documents, comments and claims             | `packages/core/src/artifacts.ts` and the `artifact-*`, `comment-*`, `claim*` files beside it                              |
+| Artifact types (what each kind brings)     | `packages/shared/src/artifact-kinds.ts`, `packages/ui/src/contrib-host/artifact-types.ts`, each feature's `artifactTypes` |
+| Window state                               | `packages/ui/src/state/`                                                                                                  |
+| Split panes and the right pane             | `packages/ui/src/components/PaneWorkspace.tsx`, `rightpane/`                                                              |
+| Text people read                           | `packages/themes/src/pengy-default/copy/` (features keep their own `copy.ts`)                                             |
+| A feature                                  | `packages/features/src/<id>/`; the registries are `packages/features/src/shared.ts`, `main.ts`, `renderer.ts`             |
+| Startup order, window show, compile cache  | `packages/core/src/index.ts`, `packages/core/src/window.ts`                                                               |
+
+## Servers, roles and computers
+
+The same code runs as Desktop, as one server, or as a Hub with computers that run people's commands. A process runs one or more **roles** (`all`, `control`, `compute`; `--roles` or `PENGY_ROLES`), and a **preset** (`solo`, `team`, `docker`, `kubernetes`) only fills in defaults. Admins read [docs/provisioning-guide.md](docs/provisioning-guide.md); this section is for people changing the code.
+
+- **The seam is the `Workspace` interface** (`packages/core/src/workspace/`). Every tool reaches files, commands, search, jobs, git and the file tree through its ten families (`exec`, `files`, `search`, `jobs`, `panel`, `context`, `snapshots`, `tracker`, `git`, `tree`). `ops.ts` is the operation table; a missing or stale entry fails the build. `local.ts` runs in process; `workspace/remote/` sends the same calls over one WebSocket that the computer dials out (`client.ts` on the server, `server.ts` and `compute-main.ts` on the computer, `frames.ts` the protocol, `registry.ts` which computer belongs to whom). `routed.ts` chooses the computer for a call. A tool never knows whether the workspace is local or remote, and a new tool must not add dispatch.
+- **Roles live in `apps/server/src/`**: `roles.ts` (parse and presets), `control.ts` (the control role, imported lazily so a compute process loads none of it), `doctor.ts`, `provisioners.ts`, `hub/` (the Hub config, sign-in, identity attributes, storage backing), `state/` (sessions, pairing codes, event bus, keys: in memory, or shared through Postgres).
+- **Starting computers** is `packages/core/src/provisioning/`: `service.ts` (`ComputeProvisioning`, idempotent per person and workspace, typed failures), one file per provisioner (`process-provisioner.ts`, `docker-provisioner.ts`, `kubernetes-provisioner.ts`), `locations.ts` and `mounts.ts` (shared storage, `serves()`), `identities.ts` (who the person is). The gate that starts a computer on the first call that needs one is `boot/code-attach.ts` plus `workspace/routed.ts`; the tool is `provision_compute`.
+- **Temporary computers** (files are scratch): `boot/temporary-chats.ts` decides which chats are on one; `unsaved-work.ts` and `agent/unsaved-work-guard.ts` keep work in git; `outputs-sync.ts` and `agent/outputs-guard.ts` turn `outputs/` files into artifacts; `outputs-guard.ts` also holds the fresh-computer note (`freshComputerGuard`, wired in `agent/agent-factory.ts`). These are middleware and tools, not special cases in the loop.
+- **Git credentials** never reach a computer: `git-egress/` (proxy, CA, tunnel over the channel, policy, `push-refs.ts`), `git-credentials.ts` (storage), the `credential_access` tool in `agent/tools/`.
+- **Runs survive a lost server or computer** through `run-leases.ts` (one lease and epoch per chat), fenced writes in the stores, and `cluster/` (several servers on Postgres). A write on behalf of a run carries the epoch; do not add a store write that skips the fence.
+- **Sandbox** engines (`sandbox/`: Seatbelt, bubblewrap, container) sit behind `SandboxProvider`; add an engine there, not in a tool.
+- **Secrets stay out of computers**: model keys, BYOK keys, connector tokens and git tokens are never sent over the executor channel. Compute credentials and join codes go in environment variables, never command lines; only their hashes are stored.
+
+## Changing things properly
+
+Pick the row, put the change where the row says, and run the test named. Do not add a flag or a special case in a place the table does not name; if nothing fits, extend the seam and say so in the commit.
+
+| To do this                                        | Change                                                                                                                                                                                                        | Guardrail                                           |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Add a feature (tool, tab, artifact kind, setting) | `packages/features/src/<id>/` and its manifest; see [docs/write-your-first-feature.md](docs/write-your-first-feature.md)                                                                                      | `architecture`, `feature-names`, `feature-removal`  |
+| Add an agent tool that touches files or commands  | Build it on the `Workspace` families; add an op to `workspace/ops.ts` only if no family fits (types force the compute side)                                                                                   | `workspace-boundary`                                |
+| Change what a model sees or does in every chat    | Middleware in `packages/core/src/agent/`, wired in `agent/agent-factory.ts` (see `unsaved-work-guard.ts` for the shape)                                                                                       | unit tests beside it                                |
+| Add a way to start computers                      | Implement `ComputeProvisioner` (`provisioning/types.ts`), add it to `createProvisioner` in `apps/server/src/provisioners.ts`, add its config keys in `hub/config.ts`, add a section to the provisioning guide | `hub-compute-config`, `provision-locations`         |
+| Add a sign-in method or a model rule              | A module in `modules/` against `packages/hub-sdk` (`authenticator`, `model-authorizer`), loaded by name from the Hub config                                                                                   | `package-boundaries`, the SDK conformance checks    |
+| Add a store, a table or a column                  | A domain under `packages/core/src/domains/<domain>/` with a migration; tables that belong to a person go in the ownership map; list new tables in `transfer.test.ts` `NOT_EXPORTED` if they are not exported  | `database-boundary`, `transfer`, row-security tests |
+| Write on behalf of a run                          | Through the run's fenced store write (`run-leases.ts`, `fenced()`); never a raw write                                                                                                                         | `run-leases`, `run-failover`                        |
+| Add a server setting for admins                   | `apps/server/src/hub/config.ts` (validate, default, document the key in the provisioning guide)                                                                                                               | `hub-compute-config`                                |
+| Change text people read                           | `packages/themes/src/pengy-default/copy/` (features keep their own `copy.ts`)                                                                                                                                 | `copy`, `fresh-words`, `feature-copy`               |
+| Add an interactive UI surface                     | Reuse `packages/ui/src/components/ui/` (`Menu`, `Modal`, `Tip`) with motion                                                                                                                                   | review                                              |
+| Add an event the window shows                     | `packages/shared/src/events.ts`, the normalizer in `agent/stream-normalizer.ts`, a signal in `packages/ui/src/tool-drafts.ts` or `agent.ts`; decide whether `session-events.ts` saves it                      | event and renderer tests                            |
+
+Rules that are easy to break:
+
+- The core never names a feature (no `git_*` tool names, no feature words in core event names): `tests/feature-names.test.ts`.
+- Spell words out (`message`, not `msg`; `config`, not `cfg`), no `any`, no `data` identifiers, booleans start with `is`/`has`/`can`/`should`, braces on every block: `tests/short-names.test.ts`, `tests/no-any.test.ts`, [CLAUDE.md](CLAUDE.md).
+- A package imports only along the table in "Repository layout": `tests/package-boundaries.test.ts`. A compute process must not load control code: `tests/role-boundary.test.ts`.
+- A file over the lint line limit is split by moving a cohesive piece out (as `boot/temporary-chats.ts` came out of `boot/agent.ts`), not by trimming comments.
+- A fix that works around the seam (a path check in the loop, a special case for one provisioner in a tool, a secret passed through the channel) is a bug in the design. Fix the seam.
 
 ## Rules that keep it changeable
 
@@ -128,4 +167,4 @@ The browser page is a native `WebContentsView` laid over a slot in the window, a
 - Heavy packages load on first use (`import()`), never into the first bundle.
 - Performance is a requirement. `npm run bench` measures the paths that matter; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-See `docs/` for the plans behind individual features.
+The documents behind each area are indexed in [docs/README.md](docs/README.md).

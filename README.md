@@ -102,6 +102,10 @@ Moving the app to the Trash does not delete its data. To remove that too, quit t
 - `~/Library/Application Support/com.mempengy.work`
 - `~/Library/Caches/com.mempengy.work`
 
+## Run it for a team
+
+Mempengy can also run as a server that several people sign in to, with a computer for each person that runs their commands (on the same host, in Docker, or in Kubernetes). Start with [docs/self-hosting.md](docs/self-hosting.md), then [docs/provisioning-guide.md](docs/provisioning-guide.md). The index of all design notes is [docs/README.md](docs/README.md).
+
 ## Privacy and safety
 
 - API keys are encrypted with Electron's `safeStorage` and are not sent to the app's window.
@@ -148,7 +152,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code fits together and [CONTR
 
 ### Adding a feature
 
-Everything beyond the plain chat is a feature in [`packages/features/`](packages/features/src/README.md): the browser, computer use, Office files, diagrams, git and the huddle. A feature can add agent tools, tabs, settings pages, kinds of artifact, chat cards and model providers without changing `src/`. [Write your first feature](docs/write-your-first-feature.md) is a step-by-step guide, and `packages/features/src/README.md` is the reference.
+Everything beyond the plain chat is a feature in [`packages/features/`](packages/features/README.md): the browser, computer use, Office files, diagrams, git and the huddle. A feature can add agent tools, tabs, settings pages, kinds of artifact, chat cards and model providers without changing `src/`. [Write your first feature](docs/write-your-first-feature.md) is a step-by-step guide, and `packages/features/README.md` is the reference.
 
 ### File names
 

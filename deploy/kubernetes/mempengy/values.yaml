@@ -1,7 +1,7 @@
 # The control image (`docker build --target control`).
 # More than one replica needs a Postgres database (PENGY_DATABASE_URL) and a data volume every pod can write (persistence.accessMode
 # ReadWriteMany). Sign-in sessions, pairing codes, chat changes and who runs a chat are shared through the database. See the
-# "Step 8 as built" section of docs/stage-3-roles-and-topology-spike.md for what is still per-process.
+# "Step 8 as built" section of docs/stage-3-roles-and-topology.md for what is still per-process.
 image:
   repository: mempengy-work-control
   tag: latest
@@ -36,8 +36,9 @@ provisioner:
   # The service account the server runs as. Left empty, the namespace's default one.
   serviceAccount: ''
 
-# Compute that joins this server from inside the cluster, started by hand until the provisioner exists: one Deployment per computer, given
-# a join code from Settings. Leave off to run computers anywhere that can reach the server.
+# A computer you start by hand that joins this server from inside the cluster: one Deployment, given a join code from Settings. Most
+# installs leave this off and let the server start one pod per person (`provisioner.enabled`, see docs/provisioning-guide.md). Leave off
+# to run computers anywhere that can reach the server.
 compute:
   enabled: false
   image:

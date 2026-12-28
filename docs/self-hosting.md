@@ -1,6 +1,6 @@
 # Self-Hosting Mempengy Server
 
-Mempengy Server lets you run Mempengy Work on your own machine, VPS, or homelab and access it from any browser (or connect the Desktop app in Stage 2).
+Mempengy Server lets you run Mempengy Work on your own machine, VPS, or homelab and access it from any browser (or connect the Desktop app). To run people's commands on computers the server starts for them (Docker or Kubernetes), read the [provisioning guide](./provisioning-guide.md).
 
 ## Quick start with Docker Compose
 

@@ -1,6 +1,36 @@
-# Stage 3.3 revised design spike: roles, the workspace executor and deployment
+# Stage 3: roles, the workspace executor and deployment
 
-This revises the cut line of the [first 3.3 spike](./stage-3-compute-split-spike.md). It was written after a design discussion that proposed one artifact with several roles, a tool executor as the seam to the sandbox, and high availability built from shared state, run leases and replayable events. This note checks that against the code and turns it into a plan. It is a proposal, not a decision. It is a survey of the code at commit `1056ee5`: names and counts were read from the source, and what was not read is listed at the end.
+How the server splits into roles, how a computer joins and is started, and what each step of Stage 3 built. It began as a design spike and was kept up to date as each step was built, so it has two layers: the design sections (Summary to Decisions) explain why, and the "as built" sections say what exists and what was left out. Administrators should start with [provisioning-guide.md](./provisioning-guide.md). The plan it grew from is [stage-3-hub-plan.md](./stage-3-hub-plan.md).
+
+## Status
+
+| Area                                                  | State                                                                          | Where to read                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------- |
+| Executor seam (`Workspace` families and op table)     | Built                                                                          | Step 1 as built                             |
+| Remote executor, `compute` role, join tokens          | Built                                                                          | Steps 2 and 4 as built                      |
+| Leases, fencing, cut-off runs and resume              | Built                                                                          | Step 3 as built                             |
+| Roles, presets, `doctor`, health, images, CI smoke    | Built                                                                          | Step 4 as built                             |
+| Linux sandbox (bubblewrap, container isolation)       | Built; no Landlock fallback                                                    | Step 5 as built                             |
+| Git credentials (egress proxy, audit, policy)         | Built; no device-flow sign-in, helper or SSH                                   | Step 6 as built                             |
+| On-demand compute (`provision_compute`, gate)         | Built                                                                          | Step 7 as built, "The gate"                 |
+| Docker and Kubernetes provisioners                    | Built, never run against a real engine or cluster                              | Step 4 as built, "Projects on the computer" |
+| Shared state and replicas on Postgres                 | Built, tested with two real processes                                          | Step 8 as built                             |
+| Projects on the computer                              | Built                                                                          | Projects on the computer                    |
+| Locations, identity attributes, running as the person | Built for `mount` delivery                                                     | Locations and the person's own identity     |
+| Temporary computers (scratch only)                    | Built: unsaved-work guard, `outputs/` sync, fresh-computer note, progress line | Projects on the computer, "Scratch space"   |
+| Separate `loop` role, LLM proxy, MCP gateway          | Not built. `control` runs the loop.                                            | Roles, Estimate and order                   |
+| `stage` delivery of locations                         | Not built                                                                      | Locations, "Not done"                       |
+| Awake-time limit (decision 5), profile `allowedFor`   | Not built                                                                      | Step 7, "Not done"                          |
+| Crash cleanup of started containers and pods          | Not built; labels let an administrator do it by hand                           | Step 4, "Provisioners: not done"            |
+| `migrate` command, protocol skew tolerance            | Not built                                                                      | Step 4, "Not verified here"                 |
+| Compute `/healthz`                                    | Not built; a supervisor watches the exit code                                  | Step 4, "Not verified here"                 |
+| Job output and kill across servers by job id          | Not built                                                                      | Step 8, "Not done"                          |
+| BYOK with several servers                             | Not built; a run needs the server holding the key                              | Step 8, "Not done"                          |
+| Quota reconcile, SAML replay memory across servers    | Not built                                                                      | Hub plan, "As built"                        |
+| Unsaved-work card, secrets check before a push        | Not built                                                                      | Projects on the computer                    |
+| Run on a real cluster, NFS, Docker engine, git host   | Never done. Pod and container requests are checked as data against a fake API. | Each "Not run here" line                    |
+
+Wording used below: "Not done" lists were true when each step was written; the table above is the current state, and the later sections correct earlier ones.
 
 ## Summary
 
@@ -42,21 +72,9 @@ Further provisioners (SLURM, MicroVM) are admin or community modules, as the pla
 
 **Trust rule for the `local` profile.** With `local`, users' commands run as child processes in the Hub's own container, inside its trust domain: a command could read the Hub's environment, keys and database, and other users' workspaces. So `local` (the `solo` and `team` presets) is for one user, or a trusted group in one organization. A Hub with more than one user and a `local` profile refuses to start unless the config says `acknowledgeSharedTrust: true`, and `doctor` explains why. Untrusted users need a container provisioner. The Linux sandbox below narrows what a command can reach, but it is not a boundary between users.
 
-Configuration sketch (key names are proposals):
+The real keys are in [provisioning-guide.md](./provisioning-guide.md). In short, roles and the preset come from `--roles` and `--preset` (or `PENGY_ROLES` and `PENGY_PRESET`), and everything about starting computers sits under `compute:` in the Hub config. The module-based `profiles` with `module: '@mempengy/provisioner-docker'` that an earlier draft showed here was not built: the provisioners are bundled and chosen with `compute.provisioner`.
 
-```yaml
-roles: [control, loop] # or all, which adds the local compute profile; a compute-only process is [compute]
-preset: team # fills defaults; every key below overrides it
-state: { driver: postgres, url: env:PENGY_DATABASE_URL } # sessions, pairing, events, leases
-compute:
-  hubUrl: http://hub:47800 # how compute reaches the Hub; often internal, not the public sign-in URL
-  defaultProfile: standard
-  profiles:
-    local: { module: builtin:local } # compute in this process or as child processes
-    standard: { module: '@mempengy/provisioner-docker', options: { image: 'ghcr.io/…/compute', network: pengy } }
-```
-
-A compute runtime started by hand joins a Hub: `pengy-server --roles compute --join https://hub.example --token <single-use token>`. This is the same path a provisioner uses to start one, which keeps bring-your-own-machine and managed compute on one code path.
+A compute runtime started by hand joins a Hub: `PENGY_JOIN_TOKEN=<single-use token> mempengy-server --roles compute --join https://hub.example`. This is the same path a provisioner uses to start one, which keeps bring-your-own-machine and managed compute on one code path.
 
 ### What a deployment looks like
 
@@ -433,7 +451,7 @@ What now exists, and where the design above was narrowed.
 
 **Provisioners (3.4).** `compute.provisioner` (or `PENGY_PROVISIONER`) can now be `docker` or `kubernetes` beside `process`. Each computer is one container or pod of `compute.image`, which gets `PENGY_ROLES=compute`, the server's address (`compute.hubUrl`, the name a computer reaches it by, never the public sign-in address) and a single-use join token in its environment. The Docker one talks to the engine's API over its socket, or an http address for a socket proxy (`compute.dockerUrl`), on `compute.network`, with `AutoRemove`. The Kubernetes one uses the server's own service account (token and certificate read from the pod) to create pods in `compute.namespace` (default: the server's own), with `restartPolicy: Never`, no service account token in the pod, dropped capabilities, `nodeSelector` and `imagePullSecrets`. `compute.profiles` names kinds of computer with `memoryMb` and `cpus`, which become limits. Names and labels carry a digest of the owner, never the owner's id. The chart's `provisioner.enabled` adds the Role that allows create, get, list and delete on pods in the release's namespace and nothing else. Shutting the server down stops or deletes what it started. Tested against a fake engine on a unix socket and a fake API server (the requests sent, a refused start cleaned up, a refusal's message passed on); config parsing and refusals are tested too.
 
-**Provisioners: not done.** No Docker daemon or cluster was here, so neither provisioner has started a real container or pod, and the Role in the chart was not applied. A container or pod left behind by a server that crashed is not found and removed (the labels `mempengy.compute` and `app.kubernetes.io/name=mempengy-compute` let an administrator do it). A computer's credential still lives in the container and goes with it. Projects now live on a volume (see "Projects on the computer" below). The join token is in the container's environment, so `docker inspect` or `kubectl get pod -o yaml` shows it: it works once and expires with the start request.
+**Provisioners: not done.** No Docker daemon or cluster was here, so neither provisioner has started a real container or pod, and the Role in the chart was not applied. A container or pod left behind by a server that crashed is not found and removed (the labels `mempengy.compute` and `app.kubernetes.io/name=mempengy-compute` let an administrator do it). A computer's credential still lives in the container and goes with it. A started computer's files are scratch space (see "Projects on the computer"). The join token is in the container's environment, so `docker inspect` or `kubectl get pod -o yaml` shows it: it works once and expires with the start request.
 
 **Not verified here, on purpose.** There was no Docker daemon, Helm or Kubernetes in this environment, so the images were never built, `deploy/smoke.sh` was never run, the chart was never linted or installed, and the compose files were only parsed (`docker compose config`). The `containers` job is the first real run of all of that and may need fixes. Also not done:
 
@@ -512,14 +530,14 @@ What now exists, and where the design above was narrowed.
 
 **Not done, said plainly.**
 
-- Docker and Kubernetes provisioners (3.4): the interface is what they implement, with one `start`. Sleeping and waking are done through the idle stop and the forgetting of a started computer that stays away; the files do not survive them ("Projects on the computer").
+- Docker and Kubernetes provisioners: built later (Step 4 as built). Sleeping and waking are done through the idle stop and the forgetting of a started computer that stays away; the files do not survive them ("Projects on the computer").
 - Profiles: `profiles()` and the tool's `profile` argument exist; no provisioner defines any, and `allowedFor` is not implemented.
-- A start through the tool shows no progress line of its own (a start by the harness does, see "The gate"); the shared transcript card for a harness start is not built, and the model learns of it only because calls work.
+- A start through the `provision_compute` tool shows no progress line of its own (a start by the gate does, see above); the shared transcript card for a gate start is not built, and the model learns of it only because calls work.
 - No approval for the harness start under `ask` (it does not start one).
-- No scratch workspace per chat: a chat with no project uses the person's computer for the workspace `''`, which serves all of their workspaces.
-- No idle stop, no awake-time limit (decision 5) and no per-user count of concurrent running computers, only the count of computers a person has.
+- A chat with no project uses a scratch folder per chat on the person's computer (`<root>/scratch/<chat id>`), under the workspace `''`, which serves all of their workspaces.
+- The idle stop exists (`compute.idleExitMinutes`). There is no awake-time limit (decision 5) and no per-user count of concurrent running computers, only the count of computers a person has (`maxRuntimesPerUser`).
 - The run context does not say "compute: not attached".
-- Not run here: the container-based provisioners, and a server on the `docker` or `kubernetes` presets starting computers for people.
+- Not run here: the container-based provisioners against a real engine or cluster.
 
 ## Step 8 as built (shared state)
 

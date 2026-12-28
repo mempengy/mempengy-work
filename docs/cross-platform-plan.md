@@ -44,7 +44,7 @@ Also needed:
 
 ### Sandbox
 
-- **Linux (done in stage 3, step 5; see `docs/stage-3-roles-and-topology-spike.md`):** add a bubblewrap `SandboxProvider` with the same rules as Seatbelt. Two catches: some distributions (Ubuntu 23.10 and later) restrict the user namespaces it needs, so `isAvailable()` must try a real run; and a network-off sandbox cannot reach the registry proxy on the host's loopback, so package installs need either a socket bridge or network approval.
+- **Linux (done in stage 3, step 5; see `docs/stage-3-roles-and-topology.md`):** add a bubblewrap `SandboxProvider` with the same rules as Seatbelt. Two catches: some distributions (Ubuntu 23.10 and later) restrict the user namespaces it needs, so `isAvailable()` must try a real run; and a network-off sandbox cannot reach the registry proxy on the host's loopback, so package installs need either a socket bridge or network approval.
 - **Windows:** ship without one. Default the setting to off where no engine exists, and say plainly that commands are not confined.
 - **Without a sandbox**, Ask and Auto-edit modes ask before every command, which is safe. **Auto mode runs any command, unconfined, without asking.** Recommended: keep the mode and show a warning when it is chosen on a system with no sandbox.
 - Extend the hidden paths (`defaultDenyReadPaths`) with Linux keyrings and browser profiles.

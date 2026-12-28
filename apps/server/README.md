@@ -15,7 +15,7 @@ One process runs one or more **roles**. `--roles` (or `PENGY_ROLES`) takes `all`
 | `docker`     | control + loop | on computers that join the server          |
 | `kubernetes` | control + loop | on computers that join the server          |
 
-The `docker` and `kubernetes` presets do not start compute for users yet. A person adds a computer in **Settings > Advanced > Your computers**, which shows a join code that works once, for 15 minutes. On the computer:
+With `compute.provisioner: docker` or `kubernetes` in the Hub config the server starts a computer for each person when a chat first needs one (see [the provisioning guide](../../docs/provisioning-guide.md)). A person can also add a computer in **Settings > Advanced > Your computers**, which shows a join code that works once, for 15 minutes. On the computer:
 
 ```sh
 PENGY_JOIN_TOKEN=pgj_… mempengy-server --roles compute --join https://server.example.com
