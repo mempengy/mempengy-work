@@ -1,8 +1,8 @@
 import type { ImportShift } from '../transfer/shift';
 import { createClosableFeatureDatabases, type FeatureDatabases } from './feature-databases';
+import { blobsOfOwner, boundParts, boundTo, secretsInMemory, secretsOfOwner, withBoundMethods, type RunAsHostOwner } from './owner-binding';
 import { ownerDirectory } from '../owned-stores';
 import { currentAudience, currentOwnerId, LOCAL_OWNER_ID, runAsOwner } from '../ownership';
-import type { AppEvents, EventBus } from '../event-bus';
 import { join } from 'node:path';
 import type { FeatureDb, FeatureMigrations, OpenFeatureDatabase } from './feature-database';
 import { storageRegistry, type BlobStore } from '../storage';
@@ -11,7 +11,7 @@ import { channelOf, type ContribChannel, type ContribEvent } from '@mempengy/sha
 import type { ContentHit } from '@mempengy/shared/ipc/chats';
 import { createSettingsFile } from '../settings-file';
 import type { RunHooks, RunOverrides } from '../run-hooks';
-import { joinFirstParty, type FirstPartyFeature } from '../first-party';
+import { joinFirstParty } from '../first-party';
 import { theme } from '@mempengy/themes/active';
 import { grantedParts } from './privileged';
 import type { BrowserWindow } from 'electron';
@@ -61,68 +61,6 @@ export function assertSeen(canSee: (threadId: string) => boolean, threadId: stri
   if (!canSee(threadId)) {
     throw new Error('Chat not found');
   }
-}
-
-/** Runs work as the host's owner. */
-type RunAsHostOwner = <Result>(work: () => Result) => Result;
-
-/** The same function, run as the host's owner whoever or nothing is calling. */
-const boundTo =
-  <Args extends unknown[], Result>(run: RunAsHostOwner, call: (...args: Args) => Result): ((...args: Args) => Result) =>
-  (...args) =>
-    run(() => call(...args));
-
-/** The same object, with each of its methods run as the host's owner. */
-function withBoundMethods<Part extends object>(run: RunAsHostOwner, part: Part): Part {
-  return new Proxy(part, {
-    get: (target, property) => {
-      const value: unknown = Reflect.get(target, property);
-
-      return typeof value === 'function' ? (...args: unknown[]) => run(() => value.apply(target, args) as unknown) : value;
-    }
-  });
-}
-
-/** Keys that last until the app quits, for a host made without a secret store. A host is one user's, so these are theirs. */
-function secretsInMemory(): FeatureContext['secrets'] {
-  const keys = new Map<string, string>();
-
-  return {
-    get: (name) => keys.get(name),
-    has: (name) => keys.has(name),
-    set: (name, value) => {
-      keys.set(name, value.trim());
-    },
-    remove: (name) => {
-      keys.delete(name);
-    }
-  };
-}
-
-/** The owner's keys, from a store taken once, when the host is made. */
-function secretsOfOwner(run: RunAsHostOwner, id: string, open: (feature: string) => FeatureContext['secrets']): FeatureContext['secrets'] {
-  const secrets = run(() => open(id));
-
-  return {
-    get: boundTo(run, (name: string) => secrets.get(name)),
-    has: boundTo(run, (name: string) => secrets.has(name)),
-    set: boundTo(run, (name: string, value: string) => secrets.set(name, value)),
-    remove: boundTo(run, (name: string) => secrets.remove(name))
-  };
-}
-
-/** A blob store that stores and reads as the owner, also from a timer or a listener with nobody behind it. */
-function blobsOfOwner(run: RunAsHostOwner, store: BlobStore): BlobStore {
-  return {
-    put: boundTo(run, (...args: Parameters<BlobStore['put']>) => store.put(...args)),
-    get: boundTo(run, (key: string) => store.get(key)),
-    stream: boundTo(run, (key: string) => store.stream(key)),
-    meta: boundTo(run, (key: string) => store.meta(key)),
-    delete: boundTo(run, (key: string) => store.delete(key)),
-    size: boundTo(run, () => store.size()),
-    clear: boundTo(run, () => store.clear()),
-    scope: (namespace) => blobsOfOwner(run, store.scope(namespace))
-  };
 }
 
 /** What one user's host shares among the contexts of its features. */
@@ -184,44 +122,6 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, hasCoreStores: 
     ),
     openExternal: boundTo(run, deps.openExternal ?? (() => undefined)),
     personaName: boundTo(run, deps.personaName ?? (() => theme.brand.persona))
-  };
-}
-
-/** The bus as a feature hears it: its listeners run as the host's owner, and are not told of another user's chat. */
-function busOfOwner(host: OwnerHost, bus: EventBus): EventBus {
-  const on: EventBus['on'] = <Name extends keyof AppEvents>(name: Name, listener: (event: AppEvents[Name]) => void) =>
-    bus.on(name, (event) => {
-      const acting = currentAudience();
-      if (!acting || acting.ownerId === host.ownerId) {
-        host.run(() => listener(event));
-      }
-    });
-
-  return { on, emit: bus.emit.bind(bus) } as unknown as EventBus;
-}
-
-/** A feature's parts that the core calls directly, each made to run as the host's owner. */
-function boundParts(host: OwnerHost, parts: Omit<FirstPartyFeature, 'id'>): Omit<FirstPartyFeature, 'id'> {
-  const { run } = host;
-  const { actorOf, people, claiming, changed, tools, hooks, agentExtension, threadHooks } = parts;
-  const { workingWindowId, workingTabFrame, workspaceOf, isNameTaken, describeChat, listen, start } = parts;
-
-  return {
-    ...(actorOf ? { actorOf: boundTo(run, actorOf) } : {}),
-    ...(people ? { people: withBoundMethods(run, people) } : {}),
-    ...(claiming ? { claiming: withBoundMethods(run, claiming) } : {}),
-    ...(changed ? { changed } : {}),
-    ...(tools ? { tools: boundTo(run, tools) } : {}),
-    ...(hooks ? { hooks: withBoundMethods(run, hooks) } : {}),
-    ...(agentExtension ? { agentExtension: withBoundMethods(run, agentExtension) } : {}),
-    ...(threadHooks ? { threadHooks: withBoundMethods(run, threadHooks) } : {}),
-    ...(workingWindowId ? { workingWindowId: boundTo(run, workingWindowId) } : {}),
-    ...(workingTabFrame ? { workingTabFrame: boundTo(run, workingTabFrame) } : {}),
-    ...(workspaceOf ? { workspaceOf: boundTo(run, workspaceOf) } : {}),
-    ...(isNameTaken ? { isNameTaken: boundTo(run, isNameTaken) } : {}),
-    ...(describeChat ? { describeChat: boundTo(run, describeChat) } : {}),
-    ...(listen ? { listen: boundTo(run, (bus: EventBus) => listen(busOfOwner(host, bus))) } : {}),
-    ...(start ? { start: boundTo(run, start) } : {})
   };
 }
 
@@ -357,7 +257,7 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
         console.warn(`[contrib] ${id}: not granted ${refused.join(', ')}; it has to declare the capability.`);
       }
 
-      return Object.keys(granted).length ? [{ id, ...boundParts(host, granted) }] : [];
+      return Object.keys(granted).length ? [{ id, ...boundParts(ownerId, granted) }] : [];
     })
   );
   /** One feature at a time; one that fails does not stop the rest. */

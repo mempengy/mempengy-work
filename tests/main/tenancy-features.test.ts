@@ -161,6 +161,7 @@ test('a call that names another user’s chat is refused before the feature’s 
 
     return { host, handlers, call, context };
   };
+
   const alice = await startFor('hub:alice');
   const bob = await startFor('hub:bob');
 

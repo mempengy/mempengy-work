@@ -105,9 +105,9 @@ function createProbe() {
               remembered,
               settings: context.settings.read({ last: '' }).last,
               secret: context.secrets.get('key'),
-              data: readIfThere(join(context.dataDir(), 'data.txt')),
-              cache: readIfThere(join(context.cacheDir(), 'cache.txt')),
-              rows: (await database.all(database.kysely.selectFrom('entry').select('body').orderBy('id'))).map((row) => row.body)
+              dataFile: readIfThere(join(context.dataDir(), 'data.txt')),
+              cacheFile: readIfThere(join(context.cacheDir(), 'cache.txt')),
+              rows: await bodiesIn(database)
             })
           }
         }
@@ -118,9 +118,15 @@ function createProbe() {
   return { probe, feature };
 }
 
+const bodiesIn = async (database: FeatureDb<Entries>) => {
+  const rows = await database.all(database.kysely.selectFrom('entry').select('body').orderBy('id'));
+
+  return rows.map((row) => row.body);
+};
+
 const readIfThere = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined);
 
-const everything = (value: string) => ({ remembered: [value], settings: value, secret: value, data: value, cache: value, rows: [value] });
+const everything = (value: string) => ({ remembered: [value], settings: value, secret: value, dataFile: value, cacheFile: value, rows: [value] });
 
 test('nothing of one user’s reaches another’s host, while both work at once', async () => {
   const { startHost, opened } = startProcess();

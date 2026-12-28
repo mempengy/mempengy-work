@@ -85,7 +85,9 @@ export function createClosableFeatureDatabases(open: OpenFeatureDatabase): Closa
         throw new Error('The feature databases are closed.');
       }
 
-      return createOwnerView<Schema>(await openingOf(featureId, migrations), ownerId);
+      const opened = await openingOf(featureId, migrations);
+
+      return createOwnerView<Schema>(opened, ownerId);
     },
     async closeFeature(featureId) {
       const opening = openings.get(featureId);
@@ -98,7 +100,8 @@ export function createClosableFeatureDatabases(open: OpenFeatureDatabase): Closa
       isClosed = true;
       const closing = [...openings.values()].map(closeOpening);
       openings.clear();
-      const failed = (await Promise.allSettled(closing)).find((result) => result.status === 'rejected');
+      const results = await Promise.allSettled(closing);
+      const failed = results.find((result) => result.status === 'rejected');
       if (failed) {
         throw failed.reason;
       }
