@@ -132,6 +132,8 @@ The same code runs as Desktop, as one server, or as a Hub with computers that ru
 - **Sandbox** engines (`sandbox/`: Seatbelt, bubblewrap, container) sit behind `SandboxProvider`; add an engine there, not in a tool.
 - **Secrets stay out of computers**: model keys, BYOK keys, connector tokens and git tokens are never sent over the executor channel. Compute credentials and join codes go in environment variables, never command lines; only their hashes are stored.
 
+Desktop reaches a server as a **place**: the window calls `places:invoke`, the main process (`packages/core/src/remote/`) sends the same channel to `POST /api/rpc` and relays events from `/api/events`, with identifiers wrapped per place. See [docs/desktop-cloud-integration.md](docs/desktop-cloud-integration.md).
+
 ## Changing things properly
 
 Pick the row, put the change where the row says, and run the test named. Do not add a flag or a special case in a place the table does not name; if nothing fits, extend the seam and say so in the commit.
