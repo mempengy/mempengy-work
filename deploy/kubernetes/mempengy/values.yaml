@@ -153,7 +153,8 @@ rbac:
 # Limits what can talk to the server and to computers. Needs a network plugin that enforces NetworkPolicy.
 networkPolicy:
   enabled: false
-  # Who may reach the server: peers as in a NetworkPolicy `from`. Empty means anyone who can reach the pod.
+  # Who may reach the server: peers as in a NetworkPolicy `from`. Empty means anyone who can reach the pod. Computers and `helm test` are
+  # always let in, except computers that hub.rawConfig puts in another namespace: name those here.
   serverIngressFrom: []
   computers:
     # Let computers reach the public internet (package registries, git hosts), but not private ranges.

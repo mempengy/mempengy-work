@@ -22,6 +22,13 @@ app.kubernetes.io/component: hub
 app.kubernetes.io/name: mempengy-compute
 {{- end -}}
 
+{{/* The pod `helm test` runs, which the network policy lets reach the server. */}}
+{{- define "mempengy.testSelector" -}}
+app.kubernetes.io/name: mempengy
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: test
+{{- end -}}
+
 {{- define "mempengy.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create -}}
 {{- default (include "mempengy.fullname" .) .Values.serviceAccount.name -}}

@@ -1,5 +1,5 @@
 {{- if .Values.networkPolicy.enabled }}
-# The server: reachable on its port by the ingress or whoever `serverIngressFrom` names, and by computers.
+# The server: reachable on its port by the ingress or whoever `serverIngressFrom` names, and always by computers and `helm test`.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -14,6 +14,20 @@ spec:
         - { port: 47800, protocol: TCP }
       {{- with .Values.networkPolicy.serverIngressFrom }}
       from: {{- toYaml . | nindent 8 }}
+    - ports:
+        - { port: 47800, protocol: TCP }
+      from:
+        - podSelector:
+            matchLabels: {{- include "mempengy.computerSelector" $ | nindent 14 }}
+        {{- if ne (include "mempengy.computeNamespace" $) $.Release.Namespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ include "mempengy.computeNamespace" $ }}
+          podSelector:
+            matchLabels: {{- include "mempengy.computerSelector" $ | nindent 14 }}
+        {{- end }}
+        - podSelector:
+            matchLabels: {{- include "mempengy.testSelector" $ | nindent 14 }}
       {{- end }}
 ---
 # Computers (pods the provisioner starts, and joinedCompute): nothing may connect in; they may reach the server, DNS and, if allowed, the

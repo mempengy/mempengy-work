@@ -116,6 +116,49 @@ test('the provisioner example fills in what the server needs to start a computer
   assert.equal(manifests.filter((manifest) => manifest.kind === 'NetworkPolicy').length, 2);
 });
 
+interface NetworkPeer {
+  namespaceSelector?: { matchLabels: Record<string, string> };
+  podSelector?: { matchLabels: Record<string, string> };
+}
+
+/** Whether the server's network policy lets in a pod with these labels from this namespace. The release is in `pengy`. */
+function canReachServer(manifests: Manifest[], namespace: string, labels: Record<string, string>): boolean {
+  const policy = manifests.find((manifest) => manifest.kind === 'NetworkPolicy' && manifest.metadata.name === 'release-hub');
+  const rules = field<{ ingress: { from?: NetworkPeer[] }[] }>(policy, 'spec').ingress;
+
+  return rules.some(
+    (rule) =>
+      !rule.from ||
+      rule.from.some((peer) => {
+        const isNamespaceAllowed = peer.namespaceSelector
+          ? peer.namespaceSelector.matchLabels['kubernetes.io/metadata.name'] === namespace
+          : namespace === 'pengy';
+
+        return isNamespaceAllowed && Object.entries(peer.podSelector?.matchLabels ?? {}).every(([key, value]) => labels[key] === value);
+      })
+  );
+}
+
+test('limiting who reaches the server still lets in computers and helm test, and nobody else', { skip }, () => {
+  const provisioned = ['-f', join(chart, 'examples/topology-hub-provisioned.yaml')];
+  const computer = { 'app.kubernetes.io/name': 'mempengy-compute' };
+  const { manifests } = render(provisioned);
+  const testPod = manifests.find((manifest) => manifest.metadata.name === 'release-test');
+  const testLabels = field<{ labels: Record<string, string> }>(testPod, 'metadata').labels;
+  assert.ok(canReachServer(manifests, 'ingress-nginx', {}));
+  assert.ok(canReachServer(manifests, 'pengy', computer));
+  assert.ok(canReachServer(manifests, 'pengy', testLabels));
+  assert.equal(canReachServer(manifests, 'pengy', { app: 'other' }), false);
+  assert.equal(canReachServer(manifests, 'computers', computer), false);
+
+  const elsewhere = render([...provisioned, '--set', 'hub.compute.namespace=computers']).manifests;
+  assert.ok(canReachServer(elsewhere, 'computers', computer));
+  assert.equal(canReachServer(elsewhere, 'computers', { app: 'other' }), false);
+
+  const open = render([...provisioned, '--set-json', 'networkPolicy.serverIngressFrom=[]']).manifests;
+  assert.ok(canReachServer(open, 'anywhere', {}));
+});
+
 test('without a provisioner there is no Role and the pod gets no cluster credentials', { skip }, () => {
   const { manifests } = render(['-f', join(chart, 'examples/auth-oidc.yaml')]);
   assert.equal(
