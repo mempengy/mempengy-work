@@ -39,7 +39,7 @@ export class SessionStore {
   private writeChains = new Map<string, Promise<void>>();
 
   constructor(
-    private threads: Pick<ThreadStore, 'get' | 'meta' | 'setQueue' | 'setUsage' | 'cachedResourceThreadId'>,
+    private threads: Pick<ThreadStore, 'get' | 'meta' | 'setQueue' | 'setUsage' | 'cachedResourceThreadId'> & Partial<Pick<ThreadStore, 'ownerOf'>>,
     private transcripts: Pick<TranscriptStore, 'orphanedRuns' | 'appendEvent' | 'appendUser' | 'load' | 'forget'>,
     private maxIdle = MAX_IDLE,
     private leases?: RunLeases
@@ -328,7 +328,8 @@ export class SessionStore {
   }
 
   private adopt(threadId: string, state: TState, seq: number): ChatSession {
-    const session = new ChatSession(state, seq);
+    // The chat's own owner where it is known: what brings a chat into memory may be work that sees every user, such as a sweep.
+    const session = new ChatSession(state, seq, this.threads.ownerOf?.(threadId) ?? currentOwnerId());
     this.sessions.set(threadId, session);
     this.evict(threadId);
 
@@ -343,6 +344,10 @@ export class SessionStore {
 
     if (!session) {
       session = this.adopt(threadId, fromItems([]), this.highest);
+      if (!this.canSee(session)) {
+        this.sessions.delete(threadId);
+        throw new Error('Chat not found');
+      }
     }
 
     session.lastUsed = Date.now();

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { loadManagedModels } from '@mempengy/server/managed-models';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from '@mempengy/server/boot-core';
+import { runAsLocalUser } from '../support/as-user';
 
 describe('server managed models', () => {
   it('loads a YAML catalog, filters denied models and applies hook headers to model calls', async () => {
@@ -120,7 +121,7 @@ providers:
       const { platform, events } = createNodePlatform({ appVersion: 'test' });
       const core = await bootCore({ dataDir: join(dir, 'data'), platform, events, providersFile: file });
       try {
-        const settings = await core.handlers['settings:get']('test');
+        const settings = await runAsLocalUser(() => core.handlers['settings:get']('test'));
         assert.match(JSON.stringify(settings), /Example Model/);
         assert.doesNotMatch(JSON.stringify(settings), /private-value/);
         assert.match(JSON.stringify(settings), /"source":"server"/);

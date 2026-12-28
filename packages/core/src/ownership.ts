@@ -40,6 +40,49 @@ type Scope = { ownerId: string } | { isUnscoped: true };
 
 const scope = new AsyncLocalStorage<Scope>();
 
+/** What work with no user does. 'single-user' (Desktop, CLI, unit tests): it is `local`'s. 'log': as that, with one warning per place. 'refuse': it throws. */
+export type MissingOwnerPolicy = 'single-user' | 'log' | 'refuse';
+
+let missingOwnerPolicy: MissingOwnerPolicy = 'single-user';
+/** The places already warned about. */
+const warnedPlaces = new Set<string>();
+
+/** Set by the program that starts the app, in code: nothing a person can set from outside, such as an environment variable, changes it. */
+export function setMissingOwnerPolicy(policy: MissingOwnerPolicy): void {
+  missingOwnerPolicy = policy;
+  warnedPlaces.clear();
+}
+
+/** The first stack frame that is the app's own code and not this file: a file, a line and a function name, nothing of the user's data. */
+function findCallSite(): string {
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 40;
+  const frames = new Error().stack?.split('\n').slice(1) ?? [];
+  Error.stackTraceLimit = limit;
+  const isOwnCode = (frame: string) => !/[\\/]ownership\.[tj]s:|[\\/]node_modules[\\/]|node:/.test(frame);
+
+  return frames.find(isOwnCode)?.trim() ?? 'an unknown place';
+}
+
+/** The owner of work that named none, as far as the policy allows there to be one. */
+function ownerWhenMissing(): string {
+  if (missingOwnerPolicy === 'refuse') {
+    throw new Error(
+      'No user is behind this work. Enter one with runAsOwner, or ask for every user explicitly with runUnscoped (work that did has no single owner to name).'
+    );
+  }
+
+  if (missingOwnerPolicy === 'log') {
+    const place = findCallSite();
+    if (!warnedPlaces.has(place)) {
+      warnedPlaces.add(place);
+      console.warn(`[owner] Work with no user behind it was taken as the local user's ${place}`);
+    }
+  }
+
+  return LOCAL_OWNER_ID;
+}
+
 /** Runs `work` so that every database query inside it, however deep, sees only `ownerId`'s rows and writes rows as them. */
 export function runAsOwner<Result>(ownerId: string, work: () => Result): Result {
   if (!ownerId) {
@@ -76,14 +119,15 @@ export function currentAudience(): { ownerId: string } | undefined {
 
 /** What the database should be told about who is asking: an owner, or that the caller may see every owner's rows. */
 export function scopeSettings(): { ownerId: string; isUnscoped: boolean } {
-  return { ownerId: currentOwnerId(), isUnscoped: isUnscopedNow() };
+  // Work that sees every row names no owner: the database's rule lets it through on `isUnscoped` alone.
+  return isUnscopedNow() ? { ownerId: '', isUnscoped: true } : { ownerId: currentOwnerId(), isUnscoped: false };
 }
 
-/** The owner of the current request, or `local` when nothing set one. */
+/** The owner of the current request. With none, what happens is the {@link MissingOwnerPolicy}'s to say. */
 export function currentOwnerId(): string {
   const current = scope.getStore();
 
-  return current && 'ownerId' in current ? current.ownerId : LOCAL_OWNER_ID;
+  return current && 'ownerId' in current ? current.ownerId : ownerWhenMissing();
 }
 
 /** How a table is tied to a user: it has an `owner_id` column, or it points at a row that does. */
@@ -321,9 +365,15 @@ export class OwnerScopeTransformer extends OperationNodeTransformer {
   }
 }
 
-/** Applies {@link OwnerScopeTransformer} to every query, using whoever {@link runAsOwner} says is asking. */
+/**
+ * Applies {@link OwnerScopeTransformer} to every query, using whoever {@link runAsOwner} says is asking. A plugin that is bound to an owner
+ * belongs to them: a query made while acting for someone else is refused, and with nobody acting it is the bound owner's.
+ */
 export class OwnerScopePlugin implements KyselyPlugin {
-  constructor(private readonly map: OwnershipMap) {}
+  constructor(
+    private readonly map: OwnershipMap,
+    private readonly options: { boundTo?: string } = {}
+  ) {}
 
   transformQuery({ node }: PluginTransformQueryArgs): RootOperationNode {
     const current = scope.getStore();
@@ -331,7 +381,13 @@ export class OwnerScopePlugin implements KyselyPlugin {
       return node;
     }
 
-    const ownerId = current && 'ownerId' in current ? current.ownerId : LOCAL_OWNER_ID;
+    const actingFor = current && 'ownerId' in current ? current.ownerId : undefined;
+    const { boundTo } = this.options;
+    if (boundTo !== undefined && actingFor !== undefined && actingFor !== boundTo) {
+      throw new Error('This database belongs to another user');
+    }
+
+    const ownerId = boundTo ?? actingFor ?? ownerWhenMissing();
 
     return new OwnerScopeTransformer(this.map, ownerId).transformNode(node) as RootOperationNode;
   }

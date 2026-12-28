@@ -19,7 +19,7 @@ import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
 import type { EgressPolicy } from '@mempengy/core/git-egress/egress';
 import { createServices } from '@mempengy/core/boot/services';
 import { createStores } from '@mempengy/core/boot/stores';
-import { currentOwnerId } from '@mempengy/core/ownership';
+import { currentOwnerId, setMissingOwnerPolicy } from '@mempengy/core/ownership';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
 import { createHeadlessFrameServer } from '@mempengy/core/frame-scheme';
 import { initializeOAuthThemeTokens } from '@mempengy/core/oauth-page';
@@ -337,6 +337,9 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     capabilities,
     appVersion: platform.appVersion
   });
+
+  // A server has many users: from here on, work with no user behind it fails instead of becoming the local user's.
+  setMissingOwnerPolicy('refuse');
 
   return {
     handlers,
