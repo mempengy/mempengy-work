@@ -1,11 +1,15 @@
 /* How the mascot moves. */
+/* Four poses, held by `step-end`: each frame that moves the eye repaints much of the window. */
 @keyframes mark-blink {
   0%,
-  94%,
   100% {
     transform: scaleY(1);
   }
-  97% {
+  20%,
+  75% {
+    transform: scaleY(0.5);
+  }
+  40% {
     transform: scaleY(0.12);
   }
 }

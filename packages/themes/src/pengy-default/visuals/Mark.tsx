@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'preact/hooks';
+
 /** Joins the class names that are set; a theme cannot reach the UI package's `cn`. */
 const cn = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ');
 
@@ -8,6 +10,36 @@ export const PENGY_PATHS = {
   ground: 'M8.8 26.2H23.2',
   beak: 'M22.5 8.8L27.4 10.2L22.5 11.7Z'
 };
+
+const BLINK_EVERY_MS = 5500;
+
+/**
+ * The eye, which blinks now and then. A timer starts each blink: an endless CSS animation has the window redrawn on every frame, even
+ * while the eye is still.
+ */
+function Eye({ blink }: { blink: boolean }) {
+  const [isBlinking, setIsBlinking] = useState(false);
+  useEffect(() => {
+    if (!blink) {
+      return;
+    }
+
+    const timer = setInterval(() => setIsBlinking(true), BLINK_EVERY_MS);
+
+    return () => clearInterval(timer);
+  }, [blink]);
+
+  return (
+    <circle
+      cx="19.2"
+      cy="9.3"
+      r="1.25"
+      fill="currentColor"
+      class={cn('origin-[19.2px_9.3px]', blink && isBlinking && 'animate-[mark-blink_0.2s_step-end]')}
+      onAnimationEnd={() => setIsBlinking(false)}
+    />
+  );
+}
 
 export function Mark({ size = 56, hop = false, blink = true }: { size?: number; hop?: boolean; blink?: boolean }) {
   return (
@@ -29,7 +61,7 @@ export function Mark({ size = 56, hop = false, blink = true }: { size?: number; 
         fill="var(--primary)"
         class="origin-[22.5px_10.2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover/mark:scale-110"
       />
-      <circle cx="19.2" cy="9.3" r="1.25" fill="currentColor" class={cn('origin-[19.2px_9.3px]', blink && 'animate-[mark-blink_5.5s_ease-in-out_infinite]')} />
+      <Eye blink={blink} />
     </svg>
   );
 }
