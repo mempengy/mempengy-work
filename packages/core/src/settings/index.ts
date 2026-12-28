@@ -20,6 +20,8 @@ export type { Cipher, OAuthRegistration, ProviderCredential } from './secrets';
 export class Settings {
   /** Credentials, providers and model lists: what the agent's models are made from. */
   readonly changed = new Changed();
+  /** Anything was written to the settings or secrets files, whether or not what the agent is built from changed. */
+  readonly persisted = new Changed();
 
   private file: string;
   private stored: Stored;
@@ -37,6 +39,7 @@ export class Settings {
     this.file = join(dir, 'settings.json');
     this.stored = readStored(this.file);
     this.secrets = new SecretStore(join(dir, 'secrets.json'), cipher);
+    this.secrets.onSaved = () => this.persisted.emit();
     this.catalog = new ProviderCatalog(this.stored, this.secrets, providersMeta);
     this.preferences = new Preferences(this.stored);
     this.catalog.normalize();
@@ -48,6 +51,7 @@ export class Settings {
 
   private save(): PublicSettings {
     writeAtomic(this.file, JSON.stringify(this.stored, null, 2));
+    this.persisted.emit();
 
     return this.public();
   }

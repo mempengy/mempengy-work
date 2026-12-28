@@ -532,13 +532,21 @@ With a Postgres `PENGY_DATABASE_URL`, several control processes can run on one d
 
 **Computers.** `compute_runtimes.node_id` records which process each computer is connected to (migration `0004_runtime_node`). A process clears its own rows at start, announces changes on `pengy_runtimes`, and the others read the records again. `RuntimeRegistry.nodeFor` names the process to send a run to.
 
+**Copies kept in each process.** A change one server makes is announced (`Synced`, over `pengy_notice`) and the others read it again, so what each holds is current within a moment. The servers must share the data folder (`ReadWriteMany`); the notice says what to read, the files hold the data.
+
+- _Chats' cache_ (`ThreadStore.metaCache`: owner, model, mode, sandbox, workspace): every write announces the chat, and the others read its row and modes again, or forget it when it is gone.
+- _Each user's settings and secrets_ and _each user's connectors_ (`scopeStoreToOwner`): a write to their files announces the owner. Settings are dropped and opened again on next use; connectors are reloaded, which reconnects their clients. What is built from them (agents) is told to rebuild.
+- _Plugins_ (`PluginManager.reload`) and _skills_ (read from disk on each use; only the rebuild is passed on).
+- Feature settings were already read from their file on each call.
+
 **Chart.** `replicas` above 1 needs a Postgres database and `persistence.accessMode: ReadWriteMany`; the chart refuses otherwise, rolls updates instead of recreating, and gives each pod its own name for the leases (`PENGY_NODE_ID`, from the pod name). A name is otherwise kept in the configuration folder, which the pods share.
 
 **Tests.** `tests/main/shared-state.test.ts` and `tests/main/cluster.test.ts` run two sets of stores on a real Postgres; `tests/main/server-replicas.test.ts` starts two real server processes on one database and checks that a change made through one is heard by a window on the other and that the data is one. Each file uses its own database (`rls_shared`, `rls_cluster`, `rls_replicas`), made beside `rls_test` in `.github/workflows/check.yml`.
 
 **Not done, and limits.**
 
-- Per-user settings, plugins, skills and other stores kept in the data folder are read once and cached in each process. A change made through one pod is not seen by the others until they reload. This is the main thing between this and a replica count that is safe for every feature.
+- Background jobs a command started are listed only by the server that started them; a chat's job list on another server does not show them.
+- Chat titles in the cache are not announced; they are shown from the database, and a peer's cached title is updated the next time any other change to that chat is announced.
 - A window on a process that is not connected to the computer cannot list or read the computer's files: only run starts and steering are passed on.
 - A run that needs a BYOK key runs where the key is. If a start is passed to another process, the key is not there and the run fails; BYOK and several processes do not mix yet.
 - Messages sent while a process had lost its database connection are not replayed. A window sees a gap and fetches the chat again; a steering call times out after 30 seconds.

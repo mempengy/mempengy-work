@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { Synced } from '../cluster';
 import { Changed } from '../changes';
 import { scopeStoreToOwner } from '../owned-stores';
 import { McpManager } from '../agent/mcp';
@@ -36,7 +37,7 @@ function defaultExtensionsPlatform(): ExtensionsPlatform {
 /** Plugins, skills and MCP connectors. */
 export function createExtensions(
   paths: AppPaths,
-  { settings, cipher }: Models,
+  { settings, cipher, cluster }: Models,
   shutdown: Shutdown,
   platform: ExtensionsPlatform = defaultExtensionsPlatform()
 ) {
@@ -83,10 +84,24 @@ export function createExtensions(
         callbackHub: platform.oauthCallbackHub,
         extra: () => plugins.connectors()
       }),
-    () => new Changed()
+    () => new Changed(),
+    cluster && { synced: new Synced(cluster, 'connectors'), refresh: (manager) => manager.reload() }
   );
   shutdown.add('connectors', () => Promise.all(allMcp().map((manager) => manager.close())));
   plugins.changed.on(() => void Promise.all(allMcp().map((manager) => manager.reload()))); // a plugin brings connectors
+
+  // With several servers on shared files: what one changes, the others read again. Skills are read from disk on each use, so they need
+  // only the rebuild of what is made from them.
+  if (cluster) {
+    for (const [topic, store, refresh] of [
+      ['plugins', plugins, () => plugins.reload()],
+      ['skills', skills, () => skills.changed.emit()]
+    ] as const) {
+      const synced = new Synced(cluster, topic);
+      store.changed.on(() => synced.announce());
+      shutdown.add(`${topic} sync`, synced.listen(refresh));
+    }
+  }
 
   return { plugins, skills, skillSources, mcp };
 }

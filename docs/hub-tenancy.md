@@ -25,4 +25,4 @@ On a Hub every request runs **as a user**, and the data layer narrows what that 
 - **Features** (their databases, settings, secrets, caches, chat arguments) are covered in [hub-tenancy-features.md](hub-tenancy-features.md).
 - **Plugins, user skills, snapshots and workspace folders on disk** are still shared. Workspace folders move to the Compute Plane in 3.3, where each run gets its own volume.
 - **Raw SQL** (`sql` templates) bypasses the plugin. None touches an owned table today; review any that is added.
-- **Several Hub replicas:** sessions, pairing codes, chat changes and who runs a chat are shared through Postgres (see "Step 8 as built" in the Stage 3 spike). Per-user stores kept in the data folder are still cached per process.
+- **Several Hub replicas:** sessions, pairing codes, chat changes and who runs a chat are shared through Postgres (see "Step 8 as built" in the Stage 3 spike). Per-user stores and the chats' cache are announced to the other servers, which read them again; they must share the data folder.

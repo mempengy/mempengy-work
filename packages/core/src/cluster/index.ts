@@ -7,6 +7,7 @@ import type { Notifications } from '../storage';
 import { OverflowChannel } from './overflow-channel';
 
 export { OverflowChannel } from './overflow-channel';
+export { Synced } from './synced';
 
 /** What a process asks of another: a name, its arguments (JSON), and whose request it is, so it runs as that person. */
 type Call = { kind: 'call'; id: string; from: string; method: string; args: unknown[]; ownerId: string };
@@ -43,6 +44,7 @@ export class Cluster {
   private readonly onFailure: (failure: Error) => void;
   private readonly callTimeoutMs: number;
   private readonly deltas: OverflowChannel;
+  private readonly notices: OverflowChannel;
   private readonly mailbox: OverflowChannel;
   private readonly pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
   private serving?: (method: string, args: unknown[], ownerId: string) => Promise<unknown>;
@@ -61,6 +63,7 @@ export class Cluster {
     const { onFailure } = this;
     const { nodeId } = this;
     this.deltas = new OverflowChannel(db, notifications, 'pengy_chat', onFailure);
+    this.notices = new OverflowChannel(db, notifications, 'pengy_notice', onFailure);
     this.mailbox = new OverflowChannel(db, notifications, nodeChannel(nodeId), onFailure);
     this.stops.push(this.mailbox.subscribe((text) => this.receive(JSON.parse(text) as Call | Reply)));
   }
@@ -77,6 +80,24 @@ export class Cluster {
       const message = JSON.parse(text) as DeltaMessage;
       if (message.origin !== this.nodeId) {
         listener(message.ownerId, message.delta);
+      }
+    });
+    this.stops.push(stop);
+
+    return stop;
+  }
+
+  /** Tells the other processes that something they keep a copy of changed (`topic` says what; `body` is JSON). */
+  publishNotice(topic: string, body: unknown): void {
+    this.notices.publish(JSON.stringify({ origin: this.nodeId, topic, body }));
+  }
+
+  /** Calls `listener` for each notice another process sent on `topic`. Returns how to stop. */
+  onNotice(topic: string, listener: (body: unknown) => void): () => void {
+    const stop = this.notices.subscribe((text) => {
+      const notice = JSON.parse(text) as { origin: string; topic: string; body: unknown };
+      if (notice.origin !== this.nodeId && notice.topic === topic) {
+        listener(notice.body);
       }
     });
     this.stops.push(stop);
@@ -162,7 +183,12 @@ export class Cluster {
     }
 
     this.pending.clear();
-    await Promise.all([this.deltas.flush(), this.mailbox.flush(), ...[...this.otherMailboxes.values()].map((mailbox) => mailbox.flush())]);
+    await Promise.all([
+      this.deltas.flush(),
+      this.notices.flush(),
+      this.mailbox.flush(),
+      ...[...this.otherMailboxes.values()].map((mailbox) => mailbox.flush())
+    ]);
   }
 }
 

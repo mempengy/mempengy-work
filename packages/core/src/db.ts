@@ -7,6 +7,7 @@ import { OWNED_KINDS, ownerChatOfAsync } from './chat-owner';
 import { kindsWith } from '@mempengy/shared/thread-kinds';
 import type { AppDb, ThreadKind, ThreadsTable, TitleSource } from './domains';
 import { copy } from '@mempengy/themes/active';
+import { Synced, type Cluster } from './cluster';
 import { currentOwnerId, isUnscopedNow, LOCAL_OWNER_ID, runAsOwner, runUnscoped } from './ownership';
 
 /** What a chat summary row carries for cross-chat inspection. */
@@ -88,6 +89,40 @@ export class ThreadStore {
   private readonly metaCache = new Map<string, CachedThreadMeta>();
 
   constructor(private readonly db: AppDb) {}
+
+  private synced?: Synced;
+
+  /**
+   * Keeps the chats' cache in step with the other servers on this database: a change made here is announced, and a change announced by
+   * another is read from the database into this cache.
+   */
+  joinCluster(cluster: Cluster): void {
+    const synced = new Synced(cluster, 'threads');
+    this.synced = synced;
+    synced.listen((id) => this.reloadCached(id as string));
+  }
+
+  private announce(id: string): void {
+    this.synced?.announce(id);
+  }
+
+  /** Reads one chat's row (and its modes) again, or forgets the chat when it is gone. */
+  private async reloadCached(id: string): Promise<void> {
+    const [row, modes] = await runUnscoped(() =>
+      Promise.all([
+        this.db.selectFrom('threads').selectAll().where('id', '=', id).executeTakeFirst(),
+        this.db.selectFrom('chat_modes').select('feature').where('thread_id', '=', id).execute()
+      ])
+    );
+    if (row) {
+      this.cacheRow(
+        row,
+        modes.map((mode) => mode.feature)
+      );
+    } else {
+      this.metaCache.delete(id);
+    }
+  }
 
   private cacheRow(row: Selectable<ThreadsTable>, modes?: Iterable<string>) {
     const existing = this.metaCache.get(row.id);
@@ -310,6 +345,7 @@ export class ThreadStore {
       model,
       modes: new Set()
     });
+    this.announce(id);
 
     return { id, title: shownTitle, workspace, workspaceId, projectId, parentId, model, mode, plan: false, modes: [], permission, sandbox, updatedAt: now };
   }
@@ -481,6 +517,8 @@ export class ThreadStore {
     } else {
       await this.db.updateTable('threads').set({ project_id: null }).where('id', '=', id).execute();
     }
+
+    this.announce(id);
   }
 
   async moveWorkspace(id: string, workspaceId: string | null): Promise<void> {
@@ -489,6 +527,8 @@ export class ThreadStore {
     if (cached) {
       cached.workspaceId = workspaceId;
     }
+
+    this.announce(id);
   }
 
   async setPlan(id: string, on: boolean): Promise<void> {
@@ -501,6 +541,8 @@ export class ThreadStore {
     if (cached) {
       cached.plan = on;
     }
+
+    this.announce(id);
   }
 
   /** A feature switches one of its modes on or off for a chat. */
@@ -512,9 +554,11 @@ export class ThreadStore {
         .onConflict((oc) => oc.doNothing())
         .execute();
       this.metaCache.get(id)?.modes.add(feature);
+      this.announce(id);
     } else {
       await this.db.deleteFrom('chat_modes').where('thread_id', '=', id).where('feature', '=', feature).execute();
       this.metaCache.get(id)?.modes.delete(feature);
+      this.announce(id);
     }
   }
 
@@ -530,6 +574,8 @@ export class ThreadStore {
     if (cached) {
       cached.permission = permission;
     }
+
+    this.announce(id);
   }
 
   async setSandbox(id: string, isEnabled: boolean): Promise<void> {
@@ -542,6 +588,8 @@ export class ThreadStore {
     if (cached) {
       cached.sandbox = isEnabled;
     }
+
+    this.announce(id);
   }
 
   /**
@@ -600,6 +648,8 @@ export class ThreadStore {
     if (cached) {
       cached.model = model;
     }
+
+    this.announce(id);
   }
 
   /** Whether a generated title may still replace this one: nobody chose it, and none was written yet. */
@@ -655,6 +705,7 @@ export class ThreadStore {
   async delete(id: string): Promise<void> {
     await this.db.deleteFrom('threads').where('id', '=', id).execute();
     this.metaCache.delete(id);
+    this.announce(id);
   }
 
   /** A new thread set up like `sourceId`, with nothing said in it yet: `TranscriptStore.copy` brings the messages. */
@@ -686,6 +737,8 @@ export class ThreadStore {
     if (cached) {
       cached.kind = kind;
     }
+
+    this.announce(threadId);
   }
 
   async markSideChat(threadId: string, source: SideChatSource): Promise<void> {
@@ -697,6 +750,8 @@ export class ThreadStore {
     if (cached) {
       cached.kind = 'side';
     }
+
+    this.announce(threadId);
   }
 
   async sideChats(parentId: string): Promise<SideChatInfo[]> {

@@ -2,10 +2,13 @@
 // disposable database (PENGY_TEST_POSTGRES).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Cluster } from '@mempengy/core/cluster';
+import { Changed } from '@mempengy/core/changes';
+import { Cluster, Synced } from '@mempengy/core/cluster';
+import { scopeStoreToOwner } from '@mempengy/core/owned-stores';
+import { Settings } from '@mempengy/core/settings';
 import { createDatabaseRuntimeStore } from '@mempengy/core/compute-store';
 import { createComputeRuntime, createLinkPair, RuntimeRegistry } from '@mempengy/core/workspace/remote';
 import { ThreadStore } from '@mempengy/core/db';
@@ -191,5 +194,54 @@ test('a computer connected to one server is known to the other, and the run of i
     second.revokeAll();
     await dbA.destroy();
     await dbB.destroy();
+  }
+});
+
+test('the chats and settings one server changes are read again by the other', { skip: !postgres }, async () => {
+  await storageRegistry.clearDatabase(postgres!);
+  const first = await openServer('node-a');
+  const second = await openServer('node-b');
+  const dir = mkdtempSync(join(tmpdir(), 'cluster-settings-'));
+  try {
+    first.threads.joinCluster(first.cluster);
+    second.threads.joinCluster(second.cluster);
+    const settingsOf = (server: typeof first) => {
+      const changes: number[] = [];
+      const { store } = scopeStoreToOwner(
+        dir,
+        (folder) => new Settings(folder, { available: () => false, encrypt: (text) => text, decrypt: (text) => text }),
+        () => new Changed(),
+        { synced: new Synced(server.cluster, 'settings') }
+      );
+      store.changed.on(() => changes.push(Date.now()));
+
+      return { store, changes };
+    };
+
+    const one = settingsOf(first);
+    const two = settingsOf(second);
+    // Listening starts in the background: wait for one change to get through.
+    const thread = await first.threads.create(null, 'm');
+    await waitFor(() => second.threads.cached(thread.id) !== null);
+    assert.equal(second.threads.cached(thread.id)?.model, 'm');
+
+    await first.threads.setModel(thread.id, 'other-model');
+    await waitFor(() => second.threads.cached(thread.id)?.model === 'other-model');
+    assert.equal(second.threads.cached(thread.id)?.model, 'other-model');
+    await first.threads.delete(thread.id);
+    await waitFor(() => second.threads.cached(thread.id) === null);
+    assert.equal(second.threads.cached(thread.id), null);
+
+    // A user's settings: the second server has them open, the first changes them, and the second sees the new value.
+    assert.deepEqual(two.store.disabledSkills, []);
+    one.store.setDisabledSkills(['skill-a']);
+    await waitFor(() => two.store.disabledSkills.length > 0);
+    assert.deepEqual(two.store.disabledSkills, ['skill-a']);
+    assert.ok(two.changes.length >= 1, 'what is built from the settings is told to rebuild');
+    assert.equal(one.changes.length, 0, 'the change is not sent back to the server that made it');
+  } finally {
+    await first.close();
+    await second.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });

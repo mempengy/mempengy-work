@@ -59,6 +59,13 @@ export class PluginManager {
     this.state = { marketplaces: [], installed: [], ...(readOptionalJson(this.file) ?? {}) };
   }
 
+  /** Reads the state file again: another server on shared files installed, removed or switched something. */
+  reload(): void {
+    this.state = { marketplaces: [], installed: [], ...(readOptionalJson(this.file) ?? {}) };
+    this.catalogCache.clear();
+    this.changed.emit();
+  }
+
   get installedRoot() {
     return this.installedDir;
   }
@@ -67,7 +74,6 @@ export class PluginManager {
     writeJson(this.file, this.state, { pretty: true });
   }
 
-  // ---------- marketplaces ----------
   private async load(src: MarketplaceRecord['source']): Promise<{ cat: Catalog; tree?: { root: string; cleanup: () => void } }> {
     if (src.type === 'url') {
       return { cat: validCatalog(JSON.parse(await this.net.text(src.url, 5 * 1024 * 1024))) };
@@ -133,7 +139,7 @@ export class PluginManager {
       added.add('mempengy/mempengy-official-plugins');
     }
 
-    let changed = false;
+    const alreadyAdded = added.size;
     const failures: unknown[] = [];
 
     for (const repo of BUILTIN_MARKETPLACES) {
@@ -141,8 +147,7 @@ export class PluginManager {
         continue;
       }
 
-      const isListed = this.state.marketplaces.some((marketplace) => marketplace.source.type === 'github' && marketplace.source.repo === repo);
-      if (!isListed) {
+      if (!this.state.marketplaces.some((marketplace) => marketplace.source.type === 'github' && marketplace.source.repo === repo)) {
         try {
           await this.addMarketplace(repo);
         } catch (e) {
@@ -152,10 +157,9 @@ export class PluginManager {
       }
 
       added.add(repo);
-      changed = true;
     }
 
-    if (changed) {
+    if (added.size > alreadyAdded) {
       this.state.addedBuiltins = [...added];
       this.save();
       this.marketplacesAdded.emit();
@@ -207,7 +211,6 @@ export class PluginManager {
     return entries;
   }
 
-  // ---------- state for the interface ----------
   snapshot(): PluginsState {
     const marketplaces: MarketplaceInfo[] = this.state.marketplaces.map((marketplace) => {
       const listed = readOptionalJson(join(this.mpDir, marketplace.name, 'marketplace.json'));
@@ -223,7 +226,6 @@ export class PluginManager {
     return { marketplaces, catalog, installed: list };
   }
 
-  // ---------- inspect and install ----------
   async inspect(key: string): Promise<PluginPreview> {
     this.sweep();
     const old = this.staged.get(key);
@@ -367,7 +369,6 @@ export class PluginManager {
     return `${marketplaceName}__${pluginName}`;
   }
 
-  // ---------- what enabled plugins give the agent ----------
   private connectorsOf(record: InstalledRecord): Record<string, McpServerConfig> {
     const dir = join(this.installedDir, record.folder);
     if (!existsSync(dir)) {

@@ -28,15 +28,21 @@ interface Replica {
   stop: () => Promise<void>;
 }
 
-async function startReplica(label: string): Promise<Replica> {
-  const dataDir = mkdtempSync(join(tmpdir(), `pengy-replica-${label}-`));
+/** The data folder is shared, as one volume is by the pods of a deployment; each process still has its own name. */
+async function startReplica(label: string, dataDir: string): Promise<Replica> {
   const port = await freePort();
   const output: string[] = [];
   const child: ChildProcess = spawn(
     process.execPath,
     ['--import', 'tsx', 'apps/server/src/index.ts', '--port', String(port), '--data-dir', dataDir, '--token', token],
     {
-      env: { ...process.env, PENGY_DATABASE_URL: postgres, PENGY_BLOB_URL: `file:${join(dataDir, 'blobs')}`, PENGY_SECRET_KEY: 'replicas-secret' },
+      env: {
+        ...process.env,
+        PENGY_DATABASE_URL: postgres,
+        PENGY_BLOB_URL: `file:${join(dataDir, 'blobs')}`,
+        PENGY_SECRET_KEY: 'replicas-secret',
+        PENGY_NODE_ID: `replica-${label}`
+      },
       stdio: ['ignore', 'pipe', 'pipe']
     }
   );
@@ -56,7 +62,6 @@ async function startReplica(label: string): Promise<Replica> {
           stop: async () => {
             child.kill('SIGTERM');
             await new Promise((resolve) => child.once('exit', resolve));
-            rmSync(dataDir, { recursive: true, force: true });
           }
         };
       }
@@ -85,8 +90,9 @@ const call = async <Result>(replica: Replica, channel: string, args: unknown[] =
 
 test('a change made through one server process shows on the other', { skip: !postgres, timeout: 120_000 }, async () => {
   await storageRegistry.clearDatabase(postgres!);
-  const first = await startReplica('a');
-  const second = await startReplica('b');
+  const dataDir = mkdtempSync(join(tmpdir(), 'pengy-replicas-'));
+  const first = await startReplica('a', dataDir);
+  const second = await startReplica('b', dataDir);
   try {
     // A window connected to the second server hears what the first one does.
     const events: EventFrame[] = [];
@@ -112,9 +118,22 @@ test('a change made through one server process shows on the other', { skip: !pos
     const tree = await call<{ workspaces: { name: string }[] }>(second, 'workspaces:create', ['From the second']);
     assert.ok(tree.workspaces.some((workspace) => workspace.name === 'Shared 0'));
     assert.ok(tree.workspaces.some((workspace) => workspace.name === 'From the second'));
+
+    // A setting kept in files is read again: the second server has read it once, the first changes it, and the second shows the new text.
+    const before = await call<{ instructions: string }>(second, 'settings:get');
+    assert.notEqual(before.instructions, 'Answer in French.');
+    await call(first, 'instructions:setGlobal', ['Answer in French.']);
+    let after = before;
+    for (let i = 0; i < 40 && after.instructions !== 'Answer in French.'; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      after = await call<{ instructions: string }>(second, 'settings:get');
+    }
+
+    assert.equal(after.instructions, 'Answer in French.');
     socket.close();
   } finally {
     await first.stop();
     await second.stop();
+    rmSync(dataDir, { recursive: true, force: true });
   }
 });

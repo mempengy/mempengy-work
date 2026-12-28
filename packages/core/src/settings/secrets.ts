@@ -122,8 +122,12 @@ export class SecretStore {
     this.save();
   }
 
+  /** Called after each write to the file, so another server sharing it can be told. */
+  onSaved?: () => void;
+
   private save() {
     writeAtomic(this.file, JSON.stringify(this.encrypted), 0o600);
+    this.onSaved?.();
   }
 
   /** A key exactly as it was stored. */

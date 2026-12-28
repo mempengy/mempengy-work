@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { Cluster } from '../cluster';
+import { Cluster, Synced } from '../cluster';
 import { nodeIdIn, RunLeases } from '../run-leases';
 import type { MainFeature } from '../contrib-host/types';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders, type ModelProvider } from '../agent/providers';
@@ -51,6 +51,21 @@ export function createModels(
   platform: ModelsPlatform = defaultModelsPlatform()
 ) {
   const { cipher, openExternal } = platform;
+  // Who runs a chat. The name is kept in the config folder, so a restarted server takes back the chats it was running.
+  // Servers that share a configuration folder (replicas on one volume) must not share a name: each sets its own.
+  const leases = new RunLeases(appDb, { holderId: process.env['PENGY_NODE_ID']?.trim() || nodeIdIn(join(paths.config, 'node-id')) });
+  // With a database that carries messages between processes, the servers on it show each other's chats and pass requests to whoever runs one.
+  const cluster = notifications
+    ? new Cluster(appDb, notifications, { nodeId: leases.holderId, onFailure: (failure) => console.warn(`[cluster] ${failure.message}`) })
+    : undefined;
+  if (cluster) {
+    threads.joinCluster(cluster);
+    shutdown.add('cluster', async () => {
+      await cluster.close();
+      await notifications?.close();
+    });
+  }
+
   // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
   const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
@@ -65,7 +80,8 @@ export function createModels(
         () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
         () => builtinProviders.map((provider) => provider.meta)
       ),
-    () => new Changed()
+    () => new Changed(),
+    cluster && { synced: new Synced(cluster, 'settings') }
   );
   // oxlint-disable-next-line prefer-const -- read by a callback that may run before the store exists, which a const would not allow
   let usage: UsageStore | undefined;
@@ -82,20 +98,6 @@ export function createModels(
   shutdown.add('transcripts', () => transcripts.flushAll());
   const usageStore = new UsageStore(appDb);
   usage = usageStore;
-
-  // Who runs a chat. The name is kept in the config folder, so a restarted server takes back the chats it was running.
-  // Servers that share a configuration folder (replicas on one volume) must not share a name: each sets its own.
-  const leases = new RunLeases(appDb, { holderId: process.env['PENGY_NODE_ID']?.trim() || nodeIdIn(join(paths.config, 'node-id')) });
-  // With a database that carries messages between processes, the servers on it show each other's chats and pass requests to whoever runs one.
-  const cluster = notifications
-    ? new Cluster(appDb, notifications, { nodeId: leases.holderId, onFailure: (failure) => console.warn(`[cluster] ${failure.message}`) })
-    : undefined;
-  if (cluster) {
-    shutdown.add('cluster', async () => {
-      await cluster.close();
-      await notifications?.close();
-    });
-  }
 
   return { cluster, cipher, sandbox, settings, providers, providerAuth, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, usageStore, leases };
 }
