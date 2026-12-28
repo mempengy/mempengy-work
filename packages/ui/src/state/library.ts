@@ -138,6 +138,7 @@ export async function refreshPlaces() {
   }
 
   places.value = hosts;
+  hostCapabilities.value = capabilitiesForPlace(currentPlace.peek()) ?? hostCapabilities.peek();
   const isRemoved = (placeId: string | null) => !!placeId && !hosts.some((host) => host.id === placeId);
   if (isRemoved(placeFilter.peek()) || isRemoved(currentPlace.peek())) {
     // The host the user was on is gone, so everything about where they are goes back to this computer together.

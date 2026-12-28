@@ -6,6 +6,7 @@ import { scopeThread, scopeWorkspaceTree } from '@mempengy/shared/place-library'
 import type { RemoteHosts } from './hosts';
 import { RemoteTransport } from './transport';
 import { routingOf } from '@mempengy/shared/place-rpc';
+import { discoverRemoteHost } from './pair';
 import { remoteArguments, remoteResult, scopeRemoteEvent } from './scoped-rpc';
 
 /** Owns remote connections in the main process, keeping credentials out of windows. */
@@ -21,6 +22,22 @@ export class RemoteManager {
 
   list(): Place[] {
     return this.hosts.list();
+  }
+
+  /** Asks the server what it can do now and saves it, since an admin can turn a capability (BYOK, say) off after pairing. True when it changed; a server that is down keeps the saved list. */
+  async refreshCapabilities(id: string, discover: (url: string) => Promise<HostDiscovery> = discoverRemoteHost): Promise<boolean> {
+    const host = this.hosts.list().find((candidate) => candidate.id === id);
+    if (!host) {
+      return false;
+    }
+
+    try {
+      const discovery = await discover(host.url);
+
+      return this.hosts.setCapabilities(id, discovery.capabilities);
+    } catch {
+      return false;
+    }
   }
 
   saveConnection(url: string, discovery: HostDiscovery, credential: string) {

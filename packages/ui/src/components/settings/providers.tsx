@@ -1,4 +1,5 @@
 import { places } from '../../state/library';
+import { canLendKeyTo } from '../../state/key-sharing';
 import { KeyRound, Plug, Plus, ShieldCheck } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProviderMeta } from '@mempengy/shared/ipc';
@@ -355,7 +356,7 @@ export function Providers() {
           })}
         </section>
       )}
-      {host?.capabilities.includes('byok') && (
+      {canLendKeyTo(places.value, placeId) && (
         <div class="rounded-lg border bg-sidebar px-3.5 py-2.5 text-xs text-muted-foreground">{copy.model.useDesktopKeyHint}</div>
       )}
       {!current.encryptionAvailable && (

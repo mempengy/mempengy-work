@@ -63,3 +63,24 @@ describe('remote hosts', () => {
     }
   });
 });
+
+describe('remote host capabilities', () => {
+  it('records a changed capability list and reports whether it changed', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pengy-hosts-'));
+    try {
+      const cipher = {
+        available: () => true,
+        encrypt: (plain: string) => Buffer.from(plain).toString('base64'),
+        decrypt: (encrypted: string) => Buffer.from(encrypted, 'base64').toString()
+      };
+      const hosts = new RemoteHosts(join(dir, 'hosts.json'), new SecretStore(join(dir, 'secrets.json'), cipher));
+      const host = hosts.add('https://example.com', { name: 'Example', mode: 'server', auth: 'token', version: '1', capabilities: ['byok'] }, 'token');
+      assert.equal(hosts.setCapabilities(host.id, ['byok']), false);
+      assert.equal(hosts.setCapabilities(host.id, []), true);
+      assert.deepEqual(new RemoteHosts(join(dir, 'hosts.json'), new SecretStore(join(dir, 'secrets.json'), cipher)).list()[0].capabilities, []);
+      assert.equal(hosts.setCapabilities('missing', []), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

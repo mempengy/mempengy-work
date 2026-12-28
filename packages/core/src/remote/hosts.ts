@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readJson, writeJson } from '../json-file';
 import type { SecretStore } from '../settings/secrets';
 import type { HostDiscovery } from '@mempengy/shared/transport';
-import type { Place } from '@mempengy/shared/places';
+import type { HostCapability, Place } from '@mempengy/shared/places';
 
 /** Public information about a connected server. Credentials stay in SecretStore. */
 export type RemoteHost = Place;
@@ -92,6 +92,24 @@ export class RemoteHosts {
       Object.assign(host, { name: discovery.name, mode: discovery.mode, auth: discovery.auth, capabilities: [...discovery.capabilities] });
       writeJson(this.file, this.hosts, { mode: 0o600 });
     }
+  }
+
+  /** Records what the server says it can do now, since an admin can turn a capability (such as BYOK) off after pairing. True when the list changed. */
+  setCapabilities(id: string, capabilities: HostCapability[]): boolean {
+    const host = this.hosts.find((item) => item.id === id);
+    if (!host) {
+      return false;
+    }
+
+    const isSame = host.capabilities.length === capabilities.length && capabilities.every((capability) => host.capabilities.includes(capability));
+    if (isSame) {
+      return false;
+    }
+
+    host.capabilities = [...capabilities];
+    writeJson(this.file, this.hosts, { mode: 0o600 });
+
+    return true;
   }
 
   remove(id: string): void {

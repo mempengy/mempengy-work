@@ -249,7 +249,12 @@ app.whenReady().then(async () => {
   remoteManager = new RemoteManager(
     remoteHosts,
     (placeId, channel, payload) => broadcast('places:event', { placeId, channel, payload }),
-    (placeId, status) => broadcast('places:status', { placeId, status }),
+    (placeId, status) => {
+      broadcast('places:status', { placeId, status });
+      if (status === 'connected') {
+        void remoteManager?.refreshCapabilities(placeId).then((isChanged) => isChanged && broadcast('places:changed', null));
+      }
+    },
     (url) => void shell.openExternal(url)
   );
   shutdown.add('remote', () => remoteManager?.close());

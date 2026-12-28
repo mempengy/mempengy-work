@@ -127,3 +127,37 @@ it('ensureSession connects before it attaches to chats, so a sign-in on the clou
     await server.close();
   }
 });
+
+it('refreshes the saved capabilities when asked, so a server that turned BYOK off stops offering it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-remote-capabilities-'));
+  const server = await startHttpServer({
+    token: 'private-credential',
+    events: new EventHub(),
+    blobs: storageRegistry.createLazyBlobStore('memory:'),
+    handlers: { 'chat:attach': () => [], 'workspaces:list': () => ({ workspaces: [], projects: [] }), 'threads:list': () => [] }
+  });
+  const cipher = {
+    available: () => true,
+    encrypt: (value: string) => Buffer.from(value).toString('base64'),
+    decrypt: (value: string) => Buffer.from(value, 'base64').toString()
+  };
+  const hosts = new RemoteHosts(join(dir, 'hosts.json'), new SecretStore(join(dir, 'secrets.json'), cipher));
+  const place = hosts.add(server.url, { name: 'Cloud', auth: 'token', mode: 'server', version: '1', capabilities: ['byok', 'byokHttp'] }, 'private-credential');
+  const manager = new RemoteManager(
+    hosts,
+    () => undefined,
+    () => undefined
+  );
+  try {
+    const discover = async () => ({ name: 'Cloud', auth: 'token' as const, mode: 'server' as const, version: '1', capabilities: ['byokHttp' as const] });
+    assert.equal(await manager.refreshCapabilities(place.id, discover), true);
+    assert.deepEqual(manager.list()[0].capabilities, ['byokHttp']);
+    assert.equal(await manager.refreshCapabilities(place.id, discover), false);
+    assert.equal(await manager.refreshCapabilities(place.id, () => Promise.reject(new Error('down'))), false);
+    assert.deepEqual(manager.list()[0].capabilities, ['byokHttp']);
+  } finally {
+    manager.close();
+    await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

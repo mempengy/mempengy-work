@@ -1,5 +1,6 @@
 import { useSettingsScope, type SettingsScope } from '../state/settings-scope';
-import { capabilitiesForPlace } from '../state/library';
+import { places } from '../state/library';
+import { canLendKeyTo } from '../state/key-sharing';
 import { DesktopKeyShare } from './DesktopKeyShare';
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact';
 import type { HelperRole } from '@mempengy/shared/ipc';
@@ -259,7 +260,7 @@ function PickerPanel({ settings: appSettings, view, canOrchestrate, current, isP
   const singleModel = canOrchestrate && view.orchestrator.isOn ? '' : current;
 
   const { placeId } = useSettingsScope();
-  const isCloudByok = !!placeId && !!capabilitiesForPlace(placeId)?.includes('byok');
+  const isCloudByok = canLendKeyTo(places.value, placeId);
   let footer: ComponentChildren = undefined;
   if (role) {
     footer = role === 'design' ? <></> : <SameAsDesignItem view={view} role={role} />;
