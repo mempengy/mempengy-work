@@ -39,16 +39,17 @@ describe('starting a computer for a Code chat', () => {
     await runInChat('chat-2', async () => assert.equal(unavailableMessage(), NO_COMPUTER_MESSAGE, "another chat is not told of the first one's failure"));
   });
 
-  it('does not start one for a chat that is not a Code chat, or when the policy asks first', async () => {
+  it('starts one for any kind of chat on its first workspace call, and not when the policy asks first', async () => {
     let starts = 0;
     const counting: ComputeProvisioner = { ...failingProvisioner(''), start: async () => void starts++ };
 
     await runInChat('chat-1', async () => {
-      assert.equal(await createCodeAttach(provisioningWith('always', counting), chats('work')).attach(), false);
+      await createCodeAttach(provisioningWith('always', counting), chats('work')).attach();
+      assert.equal(starts, 1, 'a Work chat too');
       assert.equal(await createCodeAttach(provisioningWith('ask', counting), chats('code')).attach(), false);
     });
-    assert.equal(starts, 0);
-    assert.equal(createCodeAttach(provisioningWith('always', counting), chats('work')).unavailableMessage(), NO_COMPUTER_MESSAGE);
+    assert.equal(starts, 1, 'nothing started under ask');
+    assert.equal(createCodeAttach(provisioningWith('ask', counting), chats('work')).unavailableMessage(), NO_COMPUTER_MESSAGE);
   });
 
   it('says nothing about a tool when the server cannot start computers at all', () => {

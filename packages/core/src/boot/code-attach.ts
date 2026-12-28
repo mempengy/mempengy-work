@@ -8,9 +8,9 @@ export const NO_COMPUTER_MESSAGE = 'No computer is attached to this project. Cal
 type ChatScopes = Pick<ThreadStore, 'cached'>;
 
 /**
- * A Code chat exists to run commands, so its first workspace call starts the computer without asking the model, when the administrator
- * lets chats start one without asking. With `ask`, or in another kind of chat, the call fails and names the tool, so the model or the
- * person decides. When the start itself fails, the call says why (and the server logs it), instead of sending the model to a tool that
+ * A chat's first workspace call (a command, a file, a search) starts its computer without asking the model, when the administrator lets
+ * chats start one without asking. A chat that never touches the workspace never starts one. With `ask` the call fails and names the
+ * tool, so the person sees the question. When the start itself fails, the call says why (and the server logs it), instead of sending the model to a tool that
  * would only fail the same way without the reason being seen.
  */
 export function createCodeAttach(provisioning: ComputeProvisioning, threads: ChatScopes) {
@@ -19,7 +19,7 @@ export function createCodeAttach(provisioning: ComputeProvisioning, threads: Cha
   const attach = async (): Promise<boolean> => {
     const chatId = currentChatId();
     const chat = chatId ? threads.cached(chatId) : null;
-    if (!chatId || !chat || chat.mode !== 'code' || !provisioning.isAvailable() || provisioning.policy !== 'always') {
+    if (!chatId || !chat || !provisioning.isAvailable() || provisioning.policy !== 'always') {
       return false;
     }
 

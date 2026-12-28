@@ -1,4 +1,5 @@
 import { DRAFT_EVERY_MS, HEAD_CHARS, TOOL_DRAFT_EVERY_MS } from './stream-payloads';
+import { showsAsFailed } from './shell-failure';
 import type * as Payloads from './stream-payloads';
 import { viewOf } from '@mempengy/shared/tool-views';
 import { partialString } from '@mempengy/shared/partial';
@@ -355,7 +356,7 @@ export class StreamNormalizer {
       id: message.tool_call_id,
       name: message.name!,
       output: out,
-      error: message.status === 'error',
+      error: showsAsFailed(message.status, message.artifact),
       ...image,
       ...files
     });

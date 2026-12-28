@@ -7,6 +7,7 @@ import { operationNames, splitOperation, type OperationName } from '../ops';
 import type { Workspace } from '../types';
 import { API_VERSION, parseFrame, type ComputeFrame, type ControlFrame, type RequestFrame, type ResponseFrame } from './frames';
 import type { Link } from './link';
+import { ensureWorkspaceFolder, folderOfCall } from './workspace-folder';
 import type { ComputeEgress } from '../../git-egress/compute-egress';
 
 export interface ComputeRuntimeOptions {
@@ -233,6 +234,7 @@ export class ComputeRuntime {
         (args[0] as { signal?: AbortSignal }).signal = signal;
       }
 
+      ensureWorkspaceFolder(folderOfCall(operation, args, frame.scope));
       let target: unknown;
       if (family === 'files') {
         target = this.local.files(frame.scope ?? { workspace: '' });
