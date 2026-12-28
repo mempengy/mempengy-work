@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ServerAuth } from '@mempengy/server/auth';
 import { PairingCodes } from '@mempengy/server/pairing';
-import { BusEventHub, InMemoryEventBus, InMemoryKeyStore, InMemoryPairingStore, InMemorySessionStore } from '@mempengy/server/state';
+import { BusEventHub, InMemoryEventBus, InMemoryPairingStore, InMemorySessionStore } from '@mempengy/server/state';
 
 describe('session store', () => {
   it('serves a session created through one ServerAuth to another that shares the store', async () => {
@@ -49,19 +49,6 @@ describe('pairing store', () => {
     assert.equal(await codes.consume(await codes.create(challenge), 'wrong'), false);
     assert.equal(await codes.consume(await codes.create(challenge), 'secret'), true);
     assert.equal(await codes.consume(await codes.create(), undefined, true), false);
-  });
-});
-
-describe('key store', () => {
-  it('keeps lent providers per generation and removes one generation at a time', () => {
-    const store = new InMemoryKeyStore<{ name: string }>();
-    store.setEntry('g1', 'openai', { name: 'one' });
-    store.setEntry('g2', 'openai', { name: 'two' });
-    store.removeSession('g1');
-    assert.equal(store.getEntry('g1', 'openai'), undefined);
-    assert.deepEqual(store.entriesFor('g2'), [{ name: 'two' }]);
-    store.clear();
-    assert.deepEqual(store.entriesFor('g2'), []);
   });
 });
 

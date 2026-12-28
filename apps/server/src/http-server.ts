@@ -110,8 +110,6 @@ function sendJson(response: ServerResponse, status: number, body: unknown, extra
 }
 
 const MAX_AUTH_BYTES = 64 * 1024;
-/** A provider's list of models: a few hundred entries with their names. */
-const MAX_MODEL_LIST_BYTES = 1024 * 1024;
 const MAX_RPC_BYTES = 16 * 1024 * 1024;
 const MAX_BLOB_BYTES = 100 * 1024 * 1024;
 
@@ -313,8 +311,7 @@ function lendOfCall(body: RpcRequest, { isPrivate, canLend }: { isPrivate: boole
 function createAuthServices(options: HttpServerOptions): { auth: ServerAuth; pairing: PairingCodes } {
   const auth = new ServerAuth(
     options.token,
-    (generation) => {
-      options.desktopKeys?.remove(generation, 'sign-out or session expiry');
+    () => {
       options.onLogout?.();
     },
     options.state?.sessions,
@@ -575,37 +572,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         return;
       }
 
-      const generation = session?.generation;
       const user = gate.userOf(session);
-      // The models a person's desktop listed for a provider they lend. No key is in it: the key goes with the calls that use it.
-      if (pathname === '/api/byok' && request.method === 'POST') {
-        const client = request.headers['x-pengy-client-id'];
-        if (!options.desktopKeys || !generation || !bearer || !client || !sessionSockets.get(bearer)?.size) {
-          debugKeySharing('models refused', {
-            isEnabled: !!options.desktopKeys,
-            hasSession: !!generation,
-            hasBearer: !!bearer,
-            hasClientId: !!client,
-            hasOpenSocket: !!(bearer && sessionSockets.get(bearer)?.size)
-          });
-          sendJson(response, 403, { error: 'Lending a model requires an active desktop session.' });
-
-          return;
-        }
-
-        try {
-          const raw = await readBody(request, MAX_MODEL_LIST_BYTES);
-          const body = JSON.parse(raw.toString('utf8')) as { providerId?: unknown; models?: unknown };
-          const providerId = typeof body.providerId === 'string' && body.providerId.trim() ? body.providerId.trim() : 'openai';
-          const keys = options.desktopKeys;
-          runAsUser(user, () => keys.accept(providerId, body.models));
-          sendJson(response, 200, { ok: true }, { 'cache-control': 'no-store' });
-        } catch {
-          sendJson(response, 400, { error: "Could not use that provider's models." });
-        }
-
-        return;
-      }
 
       if (request.method === 'POST' && pathname === '/api/pairing/code') {
         const challenge = url.searchParams.get('challenge') ?? undefined;
@@ -876,9 +843,6 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           sockets.delete(ws);
           if (!sockets.size) {
             sessionSockets.delete(sessionId);
-            if (generation) {
-              options.desktopKeys?.remove(generation, 'last socket of the session closed');
-            }
           }
         });
       }

@@ -33,10 +33,7 @@ export class RemoteManager {
     private readonly onStatus: (placeId: string, status: 'connected' | 'disconnected' | 'sign-in-required') => void,
     private readonly onOpenExternal: (url: string) => void = () => undefined
   ) {
-    this.keyLender = new KeyLender(
-      (id, providerId) => this.shareKey(id, providerId),
-      (providerId) => this.localKeys(providerId)
-    );
+    this.keyLender = new KeyLender((providerId) => this.localKeys(providerId));
   }
 
   /** Where a lent key is read from when it has to be lent again. Set by the app, which owns the local settings. */
@@ -45,10 +42,6 @@ export class RemoteManager {
   }
 
   /** Shows the cloud the models of the provider the person lent a key to again: it forgets them when it restarts or the connection drops. */
-  offerModelsAgain(id: string): Promise<void> {
-    return this.keyLender.offerAgain(id);
-  }
-
   list(): Place[] {
     return this.hosts.list();
   }
@@ -192,8 +185,8 @@ export class RemoteManager {
   }
 
   /**
-   * Lends a provider to a cloud: lists its models here, with the key on this computer, and tells the cloud which they are. The key
-   * stays here until a message that uses a model carries it.
+   * Lends a provider to a cloud: lists its models here, with the key on this computer, and shows them in this app's picker. The cloud is
+   * told nothing: the key goes to it only with a message that uses a model.
    */
   async shareKey(id: string, providerId = 'openai') {
     const host = this.list().find((place) => place.id === id);
@@ -217,10 +210,7 @@ export class RemoteManager {
         )
       })
       .catch(() => Promise.reject(new Error('Could not connect your API key. Check your settings.')));
-    const connection = this.ensureConnection(id);
-    await connection.ensureSession();
-    await connection.offerModels(providerId, models);
-    this.keyLender.noteOffered(id, providerId);
+    this.keyLender.noteOffered(id, source.meta, models);
   }
 
   async remove(id: string): Promise<void> {

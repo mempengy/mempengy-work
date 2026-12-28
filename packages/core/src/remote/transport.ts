@@ -210,21 +210,6 @@ export class RemoteTransport {
     return decodeRpcValue(result.result);
   }
 
-  /** Tells the cloud which models the person's provider offers, so the picker lists them. The key is not in it. */
-  async offerModels(providerId: string, models: unknown[]) {
-    await this.connect();
-    const response = await cloudFetch(`${this.baseUrl}/api/byok`, {
-      method: 'POST',
-      redirect: 'error',
-      headers: { ...this.authHeaders(), 'content-type': 'application/json' },
-      body: JSON.stringify({ providerId, models }),
-      signal: AbortSignal.timeout(30000)
-    });
-    if (!response.ok) {
-      throw new Error('Could not use your models in this cloud.');
-    }
-  }
-
   /** A key may go to a cloud over HTTPS, or over HTTP only where the server says it allows that, checked live each time. */
   private async assertKeyMayTravel() {
     if (!this.baseUrl.startsWith('http:')) {

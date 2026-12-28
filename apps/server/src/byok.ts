@@ -2,23 +2,12 @@ import { createLentSourceProviders, lentFetch } from '@mempengy/core/agent/provi
 import type { ModelProvider, ProviderRequestContext } from '@mempengy/core/agent/providers/types';
 import type { ModelEntry, PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { parseModelRef } from '@mempengy/shared/model-ref';
-import { parseLentModels } from '@mempengy/shared/model-lend';
-import { debugKeySharing, shortId } from '@mempengy/core/debug-key-sharing';
+import { debugKeySharing } from '@mempengy/core/debug-key-sharing';
 import { getCurrentThreadId } from '@mempengy/core/agent/providers/thread-context';
-import { getUser } from './identity';
 import { NO_LENT_KEY, type TurnKeys } from './turn-keys';
-import { InMemoryKeyStore, type KeyStore } from './state/key-store';
-
-const EXPIRED_MESSAGE = 'Reconnect your desktop API key in the model picker and send your message again.';
 
 export function desktopProviderId(sourceProviderId: string): string {
   return `desktop-${sourceProviderId}`;
-}
-
-/** What the server knows of a provider a person lent a key to: the models their desktop listed. Never the key, which only lives with a turn (`TurnKeys`). */
-export interface LentProvider {
-  sourceProviderId: string;
-  models: ModelEntry[];
 }
 
 /** Stands in for the key where a client wants one when the model is built. The real key is put on each request, from the turn that made it. */
@@ -43,7 +32,7 @@ class DesktopProviderAdapter implements ModelProvider {
     };
   }
 
-  /** The models come from the person's desktop and are kept per session, not asked of the provider. */
+  /** The cloud lists no lent models: the person's desktop does, with the key on their own computer. */
   async listModels(): Promise<ModelEntry[]> {
     return [];
   }
@@ -75,16 +64,15 @@ class DesktopProviderAdapter implements ModelProvider {
 }
 
 /**
- * The providers a session lent a key to, and the models they offer, so the picker can list them. The key itself is not kept: it is read
- * once to list the models, then dropped. A turn brings its own (`TurnKeys`), and each request takes it from there.
+ * The providers a person can lend a key to. The cloud keeps no key and no list of models: the desktop lists the models itself and shows
+ * them in its picker, and each call that uses one carries the key (`TurnKeys`), which each request takes from the turn that makes it.
  */
 export class DesktopKeys {
   private readonly adapters: Map<string, DesktopProviderAdapter>;
 
   constructor(
     private readonly turnKeys: TurnKeys,
-    private readonly send: typeof fetch = fetch,
-    private readonly store: KeyStore<LentProvider> = new InMemoryKeyStore<LentProvider>()
+    private readonly send: typeof fetch = fetch
   ) {
     this.adapters = new Map();
     for (const provider of createLentSourceProviders()) {
@@ -102,29 +90,7 @@ export class DesktopKeys {
     return this.adapters.get('openai')!.meta;
   }
 
-  /**
-   * Keeps the models a person's desktop listed for a provider they lend, so the picker can show them. The desktop lists them with the
-   * key on their own computer; no key reaches the cloud here.
-   */
-  accept(sourceProviderId: string, models: unknown) {
-    const adapter = this.adapters.get(sourceProviderId);
-    if (!adapter) {
-      throw new Error('This provider cannot be shared yet.');
-    }
-
-    const generation = getUser().sessionGeneration;
-    const listed = parseLentModels(models, adapter.meta.id).map((model) => ({ ...model, source: 'byok' as const }));
-    this.store.setEntry(generation, sourceProviderId, { sourceProviderId, models: listed });
-    debugKeySharing('models offered by the desktop', { session: shortId(generation), user: getUser().id, provider: sourceProviderId, models: listed.length });
-  }
-
-  remove(session: string, reason = 'session ended') {
-    debugKeySharing('lent providers dropped', { session: shortId(session), reason });
-    this.store.removeSession(session);
-  }
-
   clearCache() {
-    this.store.clear();
     for (const adapter of this.adapters.values()) {
       adapter.clearCache();
     }
@@ -137,56 +103,17 @@ export class DesktopKeys {
     return [...this.adapters.values()].some((adapter) => adapter.meta.id === provider && adapter.meta.source === 'byok');
   }
 
-  private findSessionModel(generation: string, modelRef: string): ModelEntry | undefined {
-    for (const entry of this.store.entriesFor(generation)) {
-      const prefix = desktopProviderId(entry.sourceProviderId);
-      const found = entry.models.find((model) => `${prefix}:${model.id}` === modelRef);
-      if (found) {
-        return found;
-      }
-    }
-
-    return undefined;
-  }
-
-  /** A lent model the session listed, or a refusal that tells the person to lend their key again. */
-  private requireSessionModel(modelRef: string): ModelEntry {
-    const model = this.findSessionModel(getUser().sessionGeneration, modelRef);
-    if (!model) {
-      debugKeySharing('model refused: the session lists no such lent model', { session: shortId(getUser().sessionGeneration), model: modelRef });
-
-      throw new Error(EXPIRED_MESSAGE);
-    }
-
-    return model;
-  }
-
   /**
-   * A choice of a lent model is the app's to keep, and goes with each message (`RpcRequest.lend`): the cloud only checks that it exists.
-   * True when the model is lent, so the stored settings are left as they are.
+   * A choice of a lent model is the app's to keep, and goes with each message (`RpcRequest.lend`): the cloud stores none. True when the
+   * model is lent, so the stored settings are left as they are.
    */
   select(patch: SettingsPatch): boolean {
-    if (!patch.activeModel || !this.isDesktopModel(patch.activeModel)) {
-      return false;
-    }
-
-    this.requireSessionModel(patch.activeModel);
-
-    return true;
+    return !!patch.activeModel && this.isDesktopModel(patch.activeModel);
   }
 
   /** As `select`, for a variant of a lent model. */
-  setVariant(modelRef: string, variant: string): boolean {
-    if (!this.isDesktopModel(modelRef)) {
-      return false;
-    }
-
-    const model = this.requireSessionModel(modelRef);
-    if (variant && !model.variants?.includes(variant)) {
-      throw new Error(`Model "${modelRef}" does not support variant "${variant}".`);
-    }
-
-    return true;
+  setVariant(modelRef: string, _variant: string): boolean {
+    return this.isDesktopModel(modelRef);
   }
 
   /** As `select`, for a model and its variant together. */
@@ -194,21 +121,12 @@ export class DesktopKeys {
     return this.setVariant(modelRef, variant);
   }
 
-  /** The settings with the lent providers' models in them, for the picker. Which model is chosen is the app's to say. */
+  /** The settings without the lent providers: they are the person's, and their desktop shows them. */
   publicSettings(settings: PublicSettings): PublicSettings {
-    const activeDesktopIds = new Set<string>();
-    const extraModels: ModelEntry[] = [];
-    for (const entry of this.store.entriesFor(getUser().sessionGeneration)) {
-      if (entry.models.length > 0) {
-        activeDesktopIds.add(desktopProviderId(entry.sourceProviderId));
-        extraModels.push(...entry.models);
-      }
-    }
-
     return {
       ...settings,
-      providers: settings.providers.filter((provider) => provider.source !== 'byok' || activeDesktopIds.has(provider.id)),
-      models: [...settings.models, ...extraModels]
+      providers: settings.providers.filter((provider) => provider.source !== 'byok'),
+      models: settings.models.filter((model) => model.source !== 'byok')
     };
   }
 

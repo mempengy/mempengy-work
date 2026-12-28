@@ -1,5 +1,8 @@
 import { debugKeySharing } from '../debug-key-sharing';
-import { lentProviderOf, type ModelLend } from '@mempengy/shared/model-lend';
+import type { ModelEntry } from '@mempengy/shared/ipc';
+import { LENT_PROVIDER_PREFIX, lentProviderOf, type ModelLend } from '@mempengy/shared/model-lend';
+import type { ProviderMeta } from '@mempengy/shared/provider';
+import type { ProviderModelEntry } from '../agent/providers/types';
 
 export interface LocalKey {
   key: string;
@@ -18,31 +21,43 @@ interface ChosenSettings {
   activeModel: string;
   activeVariants: Record<string, string>;
   orchestrator: { isOn: boolean };
-  models: unknown[];
+  providers: ProviderMeta[];
+  models: ModelEntry[];
+}
+
+/** A provider a person lent to a cloud, as the picker shows it, with the models it offers. */
+interface Offer {
+  provider: ProviderMeta;
+  models: ModelEntry[];
 }
 
 const isSettings = (value: unknown): value is ChosenSettings =>
-  typeof value === 'object' && value !== null && 'activeModel' in value && 'models' in value && Array.isArray((value as { models: unknown }).models);
+  typeof value === 'object' &&
+  value !== null &&
+  'activeModel' in value &&
+  'models' in value &&
+  Array.isArray(value.models) &&
+  'providers' in value &&
+  Array.isArray(value.providers);
 
 /**
- * Lends a person's provider key to a cloud one call at a time. A cloud keeps no key: it is told the models the provider offers (`offer`, listed
- * here with the key), and
- * each call that makes it use a model carries the key, read from the local settings just then, which it holds until the chat's turn
- * ends. What this keeps is only which provider was offered and which model was chosen, since the cloud does not keep that either.
+ * Lends a person's provider key to a cloud one call at a time. A cloud keeps no key and no list of models: this lists the provider's models
+ * and shows them in the picker, and each call that makes the cloud use a model carries the key, read from the local settings just then,
+ * which the cloud holds until the chat's turn ends. What this keeps is which provider was lent, its models and which was chosen.
  */
 export class KeyLender {
-  private readonly offered = new Map<string, string>();
+  private readonly offered = new Map<string, Offer>();
   private readonly choices = new Map<string, Choice>();
-  private readonly offering = new Map<string, Promise<void>>();
 
-  constructor(
-    private readonly offer: (placeId: string, providerId: string) => Promise<void>,
-    private readonly readLocalKey: (providerId: string) => LocalKey | undefined
-  ) {}
+  constructor(private readonly readLocalKey: (providerId: string) => LocalKey | undefined) {}
 
-  /** The cloud was shown a provider's models, so the picker lists them. */
-  noteOffered(placeId: string, providerId: string): void {
-    this.offered.set(placeId, providerId);
+  /** A provider was lent to a cloud, and these are the models it offers: the picker for that cloud lists them. */
+  noteOffered(placeId: string, source: ProviderMeta, models: ProviderModelEntry[]): void {
+    const providerId = `${LENT_PROVIDER_PREFIX}${source.id}`;
+    this.offered.set(placeId, {
+      provider: { ...source, id: providerId, source: 'byok', supportsUsageLimits: false },
+      models: models.map((model) => ({ ...model, provider: providerId, source: 'byok' as const }))
+    });
   }
 
   /** A model the person chose on that cloud: kept if it comes from a lent provider, forgotten if it does not. */
@@ -70,7 +85,6 @@ export class KeyLender {
   forget(placeId: string): void {
     this.offered.delete(placeId);
     this.choices.delete(placeId);
-    this.offering.delete(placeId);
   }
 
   /**
@@ -94,45 +108,27 @@ export class KeyLender {
     return { providerId: choice.providerId, key: local.key, kind: local.kind, model: choice.model, ...(choice.variant ? { variant: choice.variant } : {}) };
   }
 
-  /** The cloud's settings as this person sees them: the lent model they chose is the active one, since the cloud does not know it. */
+  /**
+   * The cloud's settings as this person sees them: the provider they lent and its models are in the picker, and the lent model they chose
+   * is the active one, since the cloud knows neither.
+   */
   apply<Value>(placeId: string, settings: Value): Value {
+    const offer = this.offered.get(placeId);
     const choice = this.choices.get(placeId);
-    if (!choice || !isSettings(settings)) {
+    if ((!offer && !choice) || !isSettings(settings)) {
       return settings;
     }
 
+    const lent = offer ? { ...settings, providers: [...settings.providers, offer.provider], models: [...settings.models, ...offer.models] } : settings;
+    if (!choice) {
+      return lent as Value;
+    }
+
     return {
-      ...settings,
+      ...lent,
       activeModel: choice.model,
       activeVariants: choice.variant ? { ...settings.activeVariants, [choice.model]: choice.variant } : settings.activeVariants,
       orchestrator: { ...settings.orchestrator, isOn: false }
     };
-  }
-
-  /** Tells the cloud the provider's models again (listed here, with the local key): it forgets them when it restarts or the connection drops. Never throws. */
-  offerAgain(placeId: string): Promise<void> {
-    const providerId = this.offered.get(placeId);
-    if (!providerId) {
-      return Promise.resolve();
-    }
-
-    const running = this.offering.get(placeId);
-    if (running) {
-      return running;
-    }
-
-    const work = this.offerNow(placeId, providerId).finally(() => this.offering.delete(placeId));
-    this.offering.set(placeId, work);
-
-    return work;
-  }
-
-  private async offerNow(placeId: string, providerId: string): Promise<void> {
-    try {
-      await this.offer(placeId, providerId);
-      debugKeySharing('models offered again', { place: placeId, provider: providerId });
-    } catch (e) {
-      debugKeySharing('offering models again failed', { place: placeId, provider: providerId, reason: e instanceof Error ? e.message : 'unknown' });
-    }
   }
 }

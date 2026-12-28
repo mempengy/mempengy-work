@@ -16,7 +16,7 @@ export interface SessionUser {
 export interface SessionRecord {
   /** Epoch milliseconds. */
   expiresAt: number;
-  /** Names the keys and choices this session owns (see `KeyStore`). */
+  /** Names this sign-in, so what is tied to it can be dropped when it ends. */
   generation: string;
   /** Set for a Hub sign-in. Absent for the single-user token. */
   user?: SessionUser;

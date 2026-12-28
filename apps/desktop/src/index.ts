@@ -253,10 +253,7 @@ app.whenReady().then(async () => {
       broadcast('places:status', { placeId, status });
       if (status === 'connected') {
         // Capabilities first: a cloud that no longer allows lent keys must not be sent one.
-        void remoteManager
-          ?.refreshCapabilities(placeId)
-          .then((isChanged) => isChanged && broadcast('places:changed', null))
-          .then(() => remoteManager?.offerModelsAgain(placeId));
+        void remoteManager?.refreshCapabilities(placeId).then((isChanged) => isChanged && broadcast('places:changed', null));
       }
     },
     (url) => void shell.openExternal(url)

@@ -60,10 +60,7 @@ test('desktop browser login binds a token-server session to the initiating deskt
   }
 });
 
-test('offering models needs a live paired session, and a key travels only over a connection the server allows', async () => {
-  const keys = new DesktopKeys(new TurnKeys());
-  const models = [{ id: 'claude-test', name: 'Claude' }];
-
+test('a key travels only over a connection the server allows', async () => {
   for (const [allowByok, allowByokHttp] of [
     [false, true],
     [true, false],
@@ -74,34 +71,13 @@ test('offering models needs a live paired session, and a key travels only over a
       events: new EventHub(),
       blobs: storageRegistry.createLazyBlobStore('memory:'),
       handlers: { 'chat:submit': () => 'sent' },
-      desktopKeys: allowByok ? keys : undefined,
+      desktopKeys: allowByok ? new DesktopKeys(new TurnKeys()) : undefined,
       allowByokHttp
     });
     const session = await pairDesktop(server.url);
     const transport = new RemoteTransport(server.url, () => session);
-    const offer = (token: string, body: unknown = { providerId: 'anthropic', models }) =>
-      fetch(`${server.url}/api/byok`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}`, 'x-pengy-client-id': 'test', 'content-type': 'application/json' },
-        body: JSON.stringify(body)
-      });
     try {
-      const disconnected = await offer(session);
-      assert.equal(disconnected.status, 403);
       await transport.connect();
-      const unpaired = await offer('access-code');
-      assert.equal(unpaired.status, 403);
-      if (allowByok) {
-        await transport.offerModels('anthropic', models);
-        const malformed = await offer(session, { providerId: 'anthropic', models: 'not a list' });
-        const unknown = await offer(session, { providerId: 'nobody', models });
-        assert.deepEqual([malformed.status, unknown.status], [400, 400]);
-      } else {
-        const refused = await offer(session);
-        assert.equal(refused.status, 403);
-        await assert.rejects(transport.offerModels('anthropic', models), /Could not use your models/);
-      }
-
       if (allowByok && allowByokHttp) {
         assert.equal(await transport.call('chat:submit', ['chat-1', 'hi'], LEND), 'sent');
       } else {
@@ -139,49 +115,36 @@ test('a remote connector opens the browser only for the initiating client', asyn
   }
 });
 
-test('the cloud keeps the models a desktop listed, never the key, and a key lives only with the chat it was lent for', async () => {
+test('a lent key lives only with the chat it was lent for, and the cloud lists no lent models', async () => {
   const observed: string[] = [];
   const turnKeys = new TurnKeys();
   const keys = new DesktopKeys(turnKeys, async (request) => {
     observed.push(`${(request as Request).url} ${(request as Request).headers.get('authorization')}`);
 
-    // oxlint-disable-next-line id-denylist -- OpenAI's model list uses the data field.
-    return Response.json({ data: [{ id: 'gpt-test' }] });
+    return Response.json({ ok: true });
   });
-  const first = serverUser('first');
-  const second = serverUser('second');
-  requestIdentity.run(first, () =>
-    keys.accept('openai', [{ id: 'gpt-test', name: 'GPT', contextWindow: 1000, bogus: 'dropped' }, { id: 5 }, 'junk', { id: 'x'.repeat(500) }])
-  );
-  assert.throws(() => requestIdentity.run(first, () => keys.accept('openai', 'not a list')), /Invalid model list/);
-  assert.throws(() => requestIdentity.run(first, () => keys.accept('nobody', [])), /cannot be shared/);
-  assert.deepEqual(observed, [], 'the cloud asked the provider for nothing: the desktop listed the models');
   const model = 'desktop-openai:gpt-test';
-  // What marks a model as one run with a shared key is the field it carries, and the providers the sharing made.
-  const settings = { providers: keys.providers.map((provider) => provider.meta), models: [], activeVariants: {}, orchestrator: {}, activeModel: '' };
-  const shared = requestIdentity.run(first, () => keys.publicSettings(settings as never));
+  // The cloud knows the lent providers (it needs them to run a turn) but shows none: the person's desktop lists and shows them.
+  const settings = {
+    providers: keys.providers.map((provider) => provider.meta),
+    models: [
+      { provider: 'desktop-openai', id: 'gpt-test', source: 'byok' },
+      { provider: 'openai', id: 'own' }
+    ],
+    activeVariants: {},
+    orchestrator: {},
+    activeModel: ''
+  };
+  const shown = keys.publicSettings(settings as never);
+  assert.deepEqual(shown.providers, []);
   assert.deepEqual(
-    shared.models.map((entry) => [entry.provider, entry.id, entry.name, entry.contextWindow, entry.source, Object.hasOwn(entry, 'bogus')]),
-    [['desktop-openai', 'gpt-test', 'GPT', 1000, 'byok', false]]
-  );
-  assert.deepEqual(
-    shared.providers.map((provider) => provider.id),
-    ['desktop-openai']
-  );
-  assert.equal(shared.activeModel, '', "which model is chosen is the app's to say, not the cloud's");
-  assert.deepEqual(
-    requestIdentity.run(second, () => keys.publicSettings(settings as never).models),
-    [],
-    'another session lists nothing'
+    shown.models.map((entry) => entry.id),
+    ['own']
   );
   // A provider that merely has the prefix in its name is not one of the adapters.
-  assert.equal(
-    requestIdentity.run(first, () => keys.select({ activeModel: 'desktop-lookalike:model' })),
-    false
-  );
-  assert.ok(requestIdentity.run(first, () => keys.select({ activeModel: model })));
-  assert.throws(() => requestIdentity.run(second, () => keys.select({ activeModel: model })), /Reconnect/);
-  assert.throws(() => requestIdentity.run(first, () => keys.select({ activeModel: 'desktop-openai:unknown' })), /Reconnect/);
+  assert.equal(keys.select({ activeModel: 'desktop-lookalike:model' }), false);
+  assert.equal(keys.select({ activeModel: model }), true, "a lent model is the app's to keep, so the cloud stores none");
+  assert.equal(keys.select({ activeModel: 'openai:own' }), false);
 
   // A request takes the key of the chat it is made for, so a chat with none, or another chat's, gets nothing.
   const send = keys.turnFetch('openai');
@@ -198,9 +161,6 @@ test('the cloud keeps the models a desktop listed, never the key, and a key live
   );
   turnKeys.release('chat-1');
   await assert.rejects(runInThread('chat-1', modelRequest), /your own model key/);
-
-  keys.remove('first');
-  assert.throws(() => requestIdentity.run(first, () => keys.select({ activeModel: model })), /Reconnect/);
 });
 
 test('authorizer access is scoped to verified identity and explicitly granted tokens', async () => {

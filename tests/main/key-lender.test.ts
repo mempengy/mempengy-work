@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { storageRegistry } from '@mempengy/core/storage';
 import { EventHub } from '@mempengy/core/platform';
-import { RemoteTransport } from '@mempengy/core/remote/transport';
 import { startHttpServer } from '@mempengy/server/http-server';
 import { KeyLender, type LocalKey } from '@mempengy/core/remote/key-lender';
 import { RemoteManager } from '@mempengy/core/remote/manager';
@@ -19,20 +18,11 @@ import type { DesktopKeys } from '@mempengy/server/byok';
 const LOCAL_KEY: LocalKey = { key: 'local-secret', kind: 'apiKey' };
 const MODEL = 'desktop-openai:gpt-5';
 
-function createLender(options: { localKey?: LocalKey; offerError?: Error } = {}) {
-  const calls: string[] = [];
+function createLender(options: { localKey?: LocalKey } = {}) {
   let localKey: LocalKey | undefined = 'localKey' in options ? options.localKey : LOCAL_KEY;
-  const lender = new KeyLender(
-    async (placeId, providerId) => {
-      calls.push(`offer ${placeId} ${providerId}`);
-      if (options.offerError) {
-        throw options.offerError;
-      }
-    },
-    () => localKey
-  );
+  const lender = new KeyLender(() => localKey);
 
-  return { lender, calls, setLocalKey: (key: LocalKey | undefined) => void (localKey = key) };
+  return { lender, setLocalKey: (key: LocalKey | undefined) => void (localKey = key) };
 }
 
 it('a call carries nothing until the person chooses a lent model, and then the key as it is on this computer at that moment', () => {
@@ -82,7 +72,14 @@ it('a variant goes with the model it was chosen for, and is kept while the same 
 
 it("the cloud's settings show the model the person chose, since the cloud does not keep it", () => {
   const { lender } = createLender();
-  const settings = { activeModel: 'cloud:default', activeVariants: { 'cloud:default': 'x' }, orchestrator: { isOn: true }, models: [], theme: 'dark' };
+  const settings = {
+    activeModel: 'cloud:default',
+    activeVariants: { 'cloud:default': 'x' },
+    orchestrator: { isOn: true },
+    providers: [],
+    models: [],
+    theme: 'dark'
+  };
   assert.deepEqual(lender.apply('cloud', settings), settings, 'nothing chosen: untouched');
 
   lender.noteSelection('cloud', MODEL, 'high');
@@ -97,29 +94,42 @@ it("the cloud's settings show the model the person chose, since the cloud does n
   assert.deepEqual(lender.apply('other-cloud', settings), settings);
 });
 
-it('shows the models again from the local key, once at a time, and never throws', async () => {
-  const { lender, calls } = createLender();
-  await lender.offerAgain('cloud');
-  assert.deepEqual(calls, [], 'nothing was offered to this cloud');
+it('the picker lists the provider the person lent and its models, and they leave with the cloud', () => {
+  const { lender } = createLender();
+  const settings = {
+    activeModel: 'cloud:default',
+    activeVariants: {},
+    orchestrator: { isOn: true },
+    providers: [{ id: 'cloud' }],
+    models: [{ provider: 'cloud', id: 'default' }]
+  };
+  lender.noteOffered('cloud', { id: 'openai', label: 'OpenAI', supportsUsageLimits: true } as never, [
+    { id: 'gpt-5', name: 'GPT-5', source: 'server' } as never
+  ]);
 
-  lender.noteOffered('cloud', 'openai');
-  await Promise.all([lender.offerAgain('cloud'), lender.offerAgain('cloud'), lender.offerAgain('cloud')]);
-  assert.deepEqual(calls, ['offer cloud openai']);
+  const shown = lender.apply('cloud', settings) as unknown as {
+    providers: { id: string; source?: string; supportsUsageLimits?: boolean }[];
+    models: { provider: string; id: string; source?: string }[];
+  };
+  assert.deepEqual(
+    shown.providers.map((provider) => [provider.id, provider.source, provider.supportsUsageLimits]),
+    [
+      ['cloud', undefined, undefined],
+      ['desktop-openai', 'byok', false]
+    ]
+  );
+  assert.deepEqual(
+    shown.models.map((model) => [model.provider, model.id, model.source]),
+    [
+      ['cloud', 'default', undefined],
+      ['desktop-openai', 'gpt-5', 'byok']
+    ],
+    "the models are the cloud's plus the lent ones, marked as lent whatever the provider said"
+  );
+  assert.deepEqual(lender.apply('other-cloud', settings), settings, 'another cloud lists none');
 
-  const failing = createLender({ offerError: new Error('offline') });
-  failing.lender.noteOffered('cloud', 'openai');
-  await failing.lender.offerAgain('cloud');
-  assert.equal(failing.calls.length, 1);
-});
-
-it('forgetting a cloud forgets what was offered and chosen for it', async () => {
-  const { lender, calls } = createLender();
-  lender.noteOffered('cloud', 'openai');
-  lender.noteSelection('cloud', MODEL);
   lender.forget('cloud');
-  await lender.offerAgain('cloud');
-  assert.equal(lender.lendFor('cloud'), undefined);
-  assert.deepEqual(calls, []);
+  assert.deepEqual(lender.apply('cloud', settings), settings);
 });
 
 async function serverWithTurnKeys() {
@@ -145,8 +155,9 @@ async function serverWithTurnKeys() {
       'settings:update': (_sender, patch) => {
         received.push(`select ${(patch as { activeModel?: string }).activeModel}`);
 
-        return { activeModel: 'cloud:default', activeVariants: {}, orchestrator: { isOn: true }, models: [] };
+        return { activeModel: 'cloud:default', activeVariants: {}, orchestrator: { isOn: true }, providers: [], models: [] };
       },
+      'settings:get': () => ({ activeModel: 'cloud:default', activeVariants: {}, orchestrator: { isOn: true }, providers: [], models: [] }),
       'threads:list': () => []
     }
   });
@@ -182,16 +193,20 @@ it("a message carries the chosen model's key to the cloud, other calls carry non
 
     return [{ provider: 'openai', id: 'gpt-5' }];
   });
-  const offered = mock.method(RemoteTransport.prototype, 'offerModels', async () => undefined);
   try {
     const threadId = encodePlaceId({ placeId: place.id, id: 'chat-1' });
     await manager.invokeScoped(place.id, 'chat:submit', [threadId, 'no choice yet']);
     assert.deepEqual(received.splice(0), ['submit chat-1 no choice yet no key']);
 
     await manager.shareKey(place.id, 'openai');
-    assert.equal(offered.mock.callCount(), 1);
     assert.deepEqual(listed, [{ apiKey: 'local-secret' }], 'the models are listed here, with the key on this computer');
-    assert.deepEqual(offered.mock.calls[0].arguments, ['openai', [{ provider: 'openai', id: 'gpt-5' }]], 'the cloud is told the models, not the key');
+    assert.deepEqual(received, [], 'the cloud is told nothing');
+    const shownBefore = (await manager.invokeScoped(place.id, 'settings:get', [])) as { models: { provider: string; id: string }[] };
+    assert.ok(
+      shownBefore.models.some((model) => model.provider === 'desktop-openai' && model.id === 'gpt-5'),
+      'the picker lists the lent models'
+    );
+    received.length = 0;
     const settings = (await manager.invokeScoped(place.id, 'settings:update', [{ activeModel: MODEL }])) as {
       activeModel: string;
       orchestrator: { isOn: boolean };
@@ -199,7 +214,6 @@ it("a message carries the chosen model's key to the cloud, other calls carry non
     assert.deepEqual(received.splice(0), [`select ${MODEL}`]);
     assert.equal(settings.activeModel, MODEL, 'what the person sees is what will run');
     assert.equal(settings.orchestrator.isOn, false);
-    assert.equal(offered.mock.callCount(), 1, 'choosing a model does not send the key');
 
     await manager.invokeScoped(place.id, 'chat:submit', [threadId, 'hello']);
     assert.deepEqual(received.splice(0), [`submit chat-1 hello ${MODEL} local-secret -`]);
@@ -218,9 +232,6 @@ it("a message carries the chosen model's key to the cloud, other calls carry non
     received.length = 0;
     await manager.invokeScoped(place.id, 'chat:submit', [threadId, "on the cloud's own model"]);
     assert.deepEqual(received.splice(0), ["submit chat-1 on the cloud's own model no key"]);
-
-    await manager.offerModelsAgain(place.id);
-    assert.equal(offered.mock.callCount(), 2, 'a connection that comes back shows the models again');
   } finally {
     mock.restoreAll();
     manager.close();
