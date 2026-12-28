@@ -23,6 +23,16 @@ export interface McpStatus {
   needsSignIn?: boolean;
 }
 
+/** A connector an installed plugin brings. `revision` changes when the plugin's files do, so its server is started again. */
+type PluginConnector = McpServerConfig & { plugin: string; revision?: number };
+
+/** What a live connection was made from, so a reload can tell whether it still holds. */
+interface Connected {
+  name: string;
+  fingerprint: string;
+  tools: StructuredToolInterface[];
+}
+
 /** What to tell the user to check, by how the server signs in. */
 function refusedCheck(cfg: Extract<McpServerConfig, { url: string }>) {
   if (cfg.auth?.type === 'client_credentials') {
@@ -76,7 +86,7 @@ export class McpManager {
   private port: number;
   private callbackUrl?: string;
   private callbackHub?: OAuthCallbackHub;
-  private extra: () => Record<string, McpServerConfig & { plugin: string }>;
+  private extra: () => Record<string, PluginConnector>;
   private readonly signIns = new ConnectorSignIn();
   private flows = new Map<string, () => void>();
 
@@ -89,7 +99,7 @@ export class McpManager {
       port?: number;
       callbackUrl?: string;
       callbackHub?: OAuthCallbackHub;
-      /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, McpServerConfig & { plugin: string }>;
+      /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, PluginConnector>;
     } = {}
   ) {
     this.oauth = new OAuthStore(
@@ -157,6 +167,13 @@ export class McpManager {
     const all: StructuredToolInterface[] = [];
     this.status = [];
     for (const [name, cfg] of Object.entries(servers)) {
+      const held = this.heldConnection(name, cfg);
+      if (held) {
+        all.push(...held.tools);
+        this.status.push({ server: name, ok: true, tools: held.tools.map((tool) => tool.name) });
+        continue;
+      }
+
       // One client per server, so one failure cannot hide the others.
       const { conn, provider } = this.connection(name, cfg);
       const client = new MultiServerMCPClient({
@@ -177,6 +194,8 @@ export class McpManager {
         all.push(...loadedTools);
         this.status.push({ server: name, ok: true, tools: loadedTools.map((tool) => tool.name) });
         (this.clients ??= []).push(client);
+        // Taken now, not before: connecting may itself have refreshed the sign-in.
+        this.connections.set(client, { name, fingerprint: this.fingerprint(name, cfg), tools: loadedTools });
       } catch (e) {
         if (provider?.needsSignIn) {
           this.status.push({ server: name, ok: false, tools: [], needsSignIn: true });
@@ -194,6 +213,20 @@ export class McpManager {
   }
 
   private clients?: MultiServerMCPClient[];
+  private readonly connections = new WeakMap<MultiServerMCPClient, Connected>();
+
+  private fingerprint(name: string, cfg: McpServerConfig): string {
+    return JSON.stringify([cfg, this.extra()[name]?.revision, this.oauth.get(name)]);
+  }
+
+  private heldConnection(name: string, cfg: McpServerConfig): Connected | undefined {
+    const fingerprint = this.fingerprint(name, cfg);
+
+    return (this.clients ?? [])
+      .map((client) => this.connections.get(client))
+      .find((connection) => connection?.name === name && connection.fingerprint === fingerprint);
+  }
+
   /** Connections that a reload replaced while runs still had their tools. */
   private retired: MultiServerMCPClient[] = [];
   private holds = 0;
@@ -222,15 +255,40 @@ export class McpManager {
     await Promise.all(retired.map((client) => client.close().catch(() => {})));
   }
 
+  /** Whether mcp.json has been there: from then on its absence is a file being replaced, not a user with no connectors. */
+  private hasSeenFile = false;
+
+  /** False while mcp.json is half written, or gone after having been there: what it holds then says nothing about what is wanted. */
+  private isFileWhole(): boolean {
+    if (!existsSync(this.file)) {
+      return !this.hasSeenFile;
+    }
+
+    this.hasSeenFile = true;
+    try {
+      JSON.parse(readFileSync(this.file, 'utf8'));
+
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Only what the user added by hand: this is what gets written back to mcp.json. */
   private fileConfig(): Record<string, McpServerConfig> {
-    return existsSync(this.file) ? parseMcpConfig(readFileSync(this.file, 'utf8')) : {};
+    if (!existsSync(this.file)) {
+      return {};
+    }
+
+    this.hasSeenFile = true;
+
+    return parseMcpConfig(readFileSync(this.file, 'utf8'));
   }
 
   /** Everything in use: the user's own, then those from enabled plugins (a plugin never replaces one of the user's). */
   private config(): Record<string, McpServerConfig> {
     const plugins = Object.fromEntries(
-      Object.entries(this.extra()).map(([serverName, { plugin: _p, ...serverConfig }]) => [serverName, serverConfig as McpServerConfig])
+      Object.entries(this.extra()).map(([serverName, { plugin: _p, revision: _r, ...serverConfig }]) => [serverName, serverConfig as McpServerConfig])
     );
 
     return { ...plugins, ...this.fileConfig() };
@@ -393,12 +451,47 @@ export class McpManager {
     return this.list();
   }
 
-  /** Forget what was loaded; the next run reconnects (after editing mcp.json). */
+  /**
+   * Reads mcp.json, the plugins' connectors and the sign-ins again. A connection made from what is still there stays; the next run makes
+   * the others. A mcp.json that is missing or half written leaves everything as it is.
+   */
   async reload() {
+    this.oauth.reload();
+    if (!this.isFileWhole()) {
+      return;
+    }
+
+    const servers = this.config();
+    const keptNames = new Set<string>();
+    await this.replace((connection) => {
+      const cfg = servers[connection.name];
+      if (!cfg || keptNames.has(connection.name) || connection.fingerprint !== this.fingerprint(connection.name, cfg)) {
+        return false;
+      }
+
+      keptNames.add(connection.name);
+
+      return true;
+    });
+  }
+
+  /** Drops every connection, so the next run makes them all again: what the user asks for when a server has restarted or changed its tools. */
+  async reconnect() {
+    this.oauth.reload();
+    await this.replace(() => false);
+  }
+
+  private async replace(isKept: (connection: Connected) => boolean) {
     this.loaded = undefined;
     // Taken first, so a load that starts meanwhile keeps the clients it opens.
-    this.retired.push(...(this.clients ?? []));
-    this.clients = undefined;
+    const clients = this.clients ?? [];
+    const kept = clients.filter((client) => {
+      const connection = this.connections.get(client);
+
+      return !!connection && isKept(connection);
+    });
+    this.retired.push(...clients.filter((client) => !kept.includes(client)));
+    this.clients = kept.length ? kept : undefined;
     if (!this.holds) {
       await this.closeRetired();
     }
