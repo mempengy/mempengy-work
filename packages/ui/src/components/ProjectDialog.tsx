@@ -12,6 +12,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from './ui/menu';
 import { Select } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { api } from '@/api';
+import { chooseComputerFolder } from '../state/computer-folders';
 import { copy } from '@mempengy/themes/active';
 import { renderSurface } from '../surface';
 import { useProjectFolders, FolderField, AllowedCommands } from './project-folders';
@@ -217,14 +218,23 @@ export function ProjectDialog({
           code ? (
             <div class="space-y-1.5">
               <Label>{copy.dialogs.project.cloudCodeFolder}</Label>
-              <Input
-                placeholder={copy.dialogs.project.cloudCodePlaceholder}
-                value={folderPath ?? ''}
-                onInput={(event) => {
-                  const next = (event.target as HTMLInputElement).value;
-                  setFolders(next.trim() ? [next] : []);
-                }}
-              />
+              <div class="flex items-center gap-2">
+                <Input
+                  placeholder={copy.dialogs.project.cloudCodePlaceholder}
+                  value={folderPath ?? ''}
+                  onInput={(event) => {
+                    const next = (event.target as HTMLInputElement).value;
+                    setFolders(next.trim() ? [next] : []);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void chooseComputerFolder(wsId).then((chosen) => chosen && setFolders([chosen, ...folders.slice(1)]))}
+                >
+                  {copy.dialogs.project.browseComputer}
+                </Button>
+              </div>
               <p class="text-xs text-muted-foreground">{copy.dialogs.project.cloudCodeHint}</p>
             </div>
           ) : (

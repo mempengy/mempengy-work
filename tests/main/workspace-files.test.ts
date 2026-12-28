@@ -38,7 +38,11 @@ function setup() {
     files: new WorkspaceFiles({
       projects,
       snapshots: { readAt: async () => null },
-      workspace: { tree: { list: async (root) => listTree(root) }, panel: localPanel, git: { changes: async (root) => gitChanges(root) } },
+      workspace: {
+        tree: { list: async (root) => listTree(root), folders: async () => ({ path: '/', parent: null, folders: [] }) },
+        panel: localPanel,
+        git: { changes: async (root) => gitChanges(root) }
+      },
       openFolder: () => null
     })
   };

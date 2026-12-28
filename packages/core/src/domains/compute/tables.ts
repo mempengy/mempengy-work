@@ -9,6 +9,7 @@ export interface ComputeRuntimesTable {
   created_at: number;
   last_seen_at: number | null;
   node_id: Generated<string>;
+  workspace_root: Generated<string>;
 }
 
 export interface ComputeJoinTokensTable {

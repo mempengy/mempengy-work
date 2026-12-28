@@ -15,10 +15,13 @@ spec:
       labels:
         app: {{ .Release.Name }}-compute
     spec:
+      securityContext: { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 }
       containers:
         - name: compute
           image: "{{ .Values.compute.image.repository }}:{{ .Values.compute.image.tag }}"
           env:
+            - name: PENGY_WORKSPACE_ROOT
+              value: /workspace
             - name: PENGY_HUB_URL
               value: "http://{{ .Release.Name }}-hub:{{ .Values.service.port }}"
             {{- if .Values.compute.joinTokenSecret }}

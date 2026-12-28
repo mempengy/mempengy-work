@@ -17,7 +17,8 @@ export function provisionerSettings(
     image: settings?.image ?? environment['PENGY_COMPUTE_IMAGE'],
     hubUrl: settings?.hubUrl ?? environment['PENGY_COMPUTE_HUB_URL'],
     network: settings?.network ?? environment['PENGY_COMPUTE_NETWORK'],
-    namespace: settings?.namespace ?? environment['PENGY_COMPUTE_NAMESPACE']
+    namespace: settings?.namespace ?? environment['PENGY_COMPUTE_NAMESPACE'],
+    workspaceRoot: settings?.workspaceRoot ?? environment['PENGY_COMPUTE_WORKSPACE_ROOT']
   };
 }
 
@@ -50,7 +51,8 @@ export function createProvisioner(
         network: settings.network,
         socketPath: settings.socketPath,
         baseUrl: settings.dockerUrl,
-        profiles: settings.profiles
+        profiles: settings.profiles,
+        persistWorkspace: settings.persistWorkspace
       }),
       hubUrl: settings.hubUrl,
       where: `as a Docker container of ${settings.image}`
@@ -64,7 +66,10 @@ export function createProvisioner(
         namespace: settings.namespace,
         profiles: settings.profiles,
         nodeSelector: settings.nodeSelector,
-        imagePullSecrets: settings.imagePullSecrets
+        imagePullSecrets: settings.imagePullSecrets,
+        persistWorkspace: settings.persistWorkspace,
+        volumeSize: settings.volumeSize,
+        storageClass: settings.storageClass
       })
     ),
     hubUrl: settings.hubUrl,

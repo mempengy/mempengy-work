@@ -48,6 +48,13 @@ export interface ComputeStartConfig {
   namespace?: string;
   nodeSelector?: Record<string, string>;
   imagePullSecrets?: string[];
+  /** Where a started computer keeps projects (default `/workspace`), and whether they stay on a volume when it stops (default yes; kubernetes: size and class). */
+  workspaceRoot?: string;
+  persistWorkspace?: boolean;
+  volumeSize?: string;
+  storageClass?: string;
+  /** Minutes without a request after which a started computer stops, to be started again when needed (default 30, 0 for never; its files stay). */
+  idleExitMinutes?: number;
   /** The kinds of computer people may ask for by name. */
   profiles?: { id: string; label: string; memoryMb?: number; cpus?: number }[];
   /** Whether a chat may start a computer: `always`, `ask` (the person says yes first), `never`. */
@@ -194,6 +201,14 @@ function parseCompute(value: unknown): ComputeStartConfig {
 
     return raw as string | undefined;
   };
+  const flag = (name: string) => {
+    const raw = compute[name];
+    if (raw !== undefined && typeof raw !== 'boolean') {
+      throw new Error(`Invalid compute.${name}`);
+    }
+
+    return raw as boolean | undefined;
+  };
   const strings = (name: string) => {
     const raw = compute[name];
     if (raw !== undefined && (!Array.isArray(raw) || raw.some((entry) => typeof entry !== 'string'))) {
@@ -224,6 +239,11 @@ function parseCompute(value: unknown): ComputeStartConfig {
     namespace: text('namespace'),
     nodeSelector: labels('nodeSelector'),
     imagePullSecrets: strings('imagePullSecrets'),
+    workspaceRoot: text('workspaceRoot'),
+    persistWorkspace: flag('persistWorkspace'),
+    volumeSize: text('volumeSize'),
+    storageClass: text('storageClass'),
+    idleExitMinutes: compute.idleExitMinutes === 0 ? 0 : count('idleExitMinutes', 30),
     profiles: parseProfiles(compute.profiles)
   };
 }

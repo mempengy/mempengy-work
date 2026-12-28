@@ -52,6 +52,7 @@ async function runCompute() {
     hubUrl,
     dataDir: computeDataDir(),
     credential: process.env['PENGY_COMPUTE_CREDENTIAL'],
+    idleExitMs: Number(process.env['PENGY_IDLE_EXIT_MINUTES'] ?? 0) * 60_000 || undefined,
     joinToken: argValue('--token') ?? process.env['PENGY_JOIN_TOKEN'],
     agent: await proxyAgentFor(hubUrl),
     onStatus: (status) => console.log(`[mempengy-compute] ${status}`),

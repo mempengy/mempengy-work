@@ -287,6 +287,8 @@ export const coreRouting: { [Name in Channel]: ChannelRouting } = {
   'threads:setSandbox': { destination: 'byId', ids: [0], changes: 'library' },
   'threads:titles': { destination: 'byId', result: scopeThreadsResult },
   'compute:join': { destination: 'currentHost' },
+  'compute:clone': { destination: 'currentHost' },
+  'compute:folders': { destination: 'currentHost' },
   'compute:list': { destination: 'currentHost' },
   'compute:remove': { destination: 'currentHost' },
   'gitCredentials:list': { destination: 'currentHost' },

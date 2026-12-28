@@ -62,8 +62,8 @@ export interface RemoteRuntimeOptions {
 export class RemoteRuntime {
   readonly workspace: Workspace;
   runtimeId: string | null = null;
-  /** Whose runtime this is, set when the registry makes it. */
-  ownerId = '';
+  workspaceRoot: string | null = null;
+  /** Whose runtime this is, set when the registry makes it. */ ownerId = '';
   private link: Link | null = null;
   private isReady = false;
   private readonly pending = new Map<string, Pending>();
@@ -163,7 +163,7 @@ export class RemoteRuntime {
           return;
         }
 
-        this.runtimeId = frame.runtimeId;
+        Object.assign(this, { runtimeId: frame.runtimeId, workspaceRoot: frame.workspaceRoot ?? null });
         this.send({ type: 'welcome', apiVersion: API_VERSION });
         this.becameReady();
         void this.sendConfig();

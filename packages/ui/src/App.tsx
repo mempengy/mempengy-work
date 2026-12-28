@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { featurePageById } from './contrib-host/registry';
 import type { FeaturePage } from './contrib-host/types';
+import { ComputerFolderDialog } from './components/ComputerFolderDialog';
 import { Sidebar } from './components/Sidebar';
 import { TitleBarControls } from './components/TitleBarControls';
 import { Toast } from './components/ui/toast';
@@ -260,6 +261,7 @@ export function App() {
   return (
     <div class="flex h-full overflow-hidden">
       {narrow && sidebarOpen.value && <div class="enter-soft fixed inset-0 z-30 bg-scrim/30" onClick={() => setSidebarOpen(false)} />}
+      <ComputerFolderDialog />
       <Sidebar dark={dark} open={sidebarOpen.value} onToggleTheme={() => setDark((isDark) => !isDark)} />
       <div class="relative flex min-w-0 flex-1">
         {/* The chats stay in place behind full-page overlays: taking them down would lose how the window is split. */}

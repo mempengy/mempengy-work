@@ -1,7 +1,7 @@
 // The workspace of the machine the loop runs on: the sandbox, the job manager, the search service and the file backend, as they are today.
 import { realpath } from 'node:fs/promises';
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve, sep } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { inWorkspace as inFolder } from '../agent/folder-paths';
 import { rootFor } from '../agent/roots';
 import { GuardedFilesystemBackend } from '../agent/guarded-backend';
@@ -19,7 +19,7 @@ import type { SnapshotStore } from '../snapshots';
 import { readProject } from '../instructions';
 import { repoMap } from '../repo-map';
 import { resolveScopedInstructions } from './scoped-lookup';
-import type { FilesScope, Workspace, WorkspaceContext, WorkspacePanel, WorkspaceFiles, WorkspaceSearch } from './types';
+import type { FilesScope, FolderListing, Workspace, WorkspaceContext, WorkspacePanel, WorkspaceFiles, WorkspaceSearch } from './types';
 
 export interface LocalWorkspaceParts {
   sandbox: SandboxManager;
@@ -134,6 +134,32 @@ export function localSearch(search: SearchService): WorkspaceSearch {
   };
 }
 
+/** The folders directly inside `path`, sorted; a folder that cannot be read lists as empty. */
+export function listFolders(path: string): FolderListing {
+  const resolved = resolve(path);
+  let folders: string[] = [];
+  try {
+    folders = readdirSync(resolved, { withFileTypes: true })
+      .filter((entry) => !entry.name.startsWith('.') && (entry.isDirectory() || (entry.isSymbolicLink() && isFolderLink(join(resolved, entry.name)))))
+      .map((entry) => entry.name)
+      .sort((first, second) => first.localeCompare(second));
+  } catch {
+    // Not readable: nothing to list.
+  }
+
+  const parent = dirname(resolved);
+
+  return { path: resolved, parent: parent === resolved ? null : parent, folders };
+}
+
+const isFolderLink = (path: string) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
 export function createLocalWorkspace({ sandbox, jobs, search, snapshots, tracker = new ChangeTracker() }: LocalWorkspaceParts): Workspace {
   return {
     context: localContext,
@@ -145,7 +171,7 @@ export function createLocalWorkspace({ sandbox, jobs, search, snapshots, tracker
       changes: async (threadId, root) => tracker.changes(threadId, root),
       forget: async (threadId) => tracker.forget(threadId)
     },
-    tree: { list: async (root) => listTree(root) },
+    tree: { list: async (root) => listTree(root), folders: async (path) => listFolders(path) },
     exec: {
       execute: (request, workspace, settings, call) => sandbox.execute(request, workspace, settings, call)
     },

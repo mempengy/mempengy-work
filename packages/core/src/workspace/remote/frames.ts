@@ -15,6 +15,8 @@ export interface HelloFrame {
   runtimeId: string;
   /** The families of operations this runtime offers, so an older image keeps working with a newer control. */
   families: string[];
+  /** The folder on this computer where projects live. Older computers do not say. */
+  workspaceRoot?: string;
 }
 
 export interface WelcomeFrame {

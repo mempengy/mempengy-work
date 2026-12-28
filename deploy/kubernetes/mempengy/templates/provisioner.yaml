@@ -8,6 +8,10 @@ rules:
   - apiGroups: ['']
     resources: [pods]
     verbs: [create, get, list, delete]
+  # One volume for each person's projects, made the first time their computer starts and kept after the pod ends.
+  - apiGroups: ['']
+    resources: [persistentvolumeclaims]
+    verbs: [create, get, list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

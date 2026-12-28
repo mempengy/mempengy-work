@@ -11,11 +11,18 @@ const runtimeOf = (row: Selectable<ComputeRuntimesTable>): StoredRuntime => ({
   secretHash: row.secret_hash,
   createdAt: Number(row.created_at),
   lastSeenAt: row.last_seen_at === null ? null : Number(row.last_seen_at),
-  nodeId: row.node_id
+  nodeId: row.node_id,
+  workspaceRoot: row.workspace_root
 });
 
-const setNodeOf = (db: AppDb, runtimeId: string, nodeId: string) =>
-  runUnscoped(() => db.updateTable('compute_runtimes').set({ node_id: nodeId }).where('id', '=', runtimeId).execute()).then(() => undefined);
+const setNodeOf = (db: AppDb, runtimeId: string, nodeId: string, workspaceRoot?: string) =>
+  runUnscoped(() =>
+    db
+      .updateTable('compute_runtimes')
+      .set({ node_id: nodeId, ...(workspaceRoot ? { workspace_root: workspaceRoot } : {}) })
+      .where('id', '=', runtimeId)
+      .execute()
+  ).then(() => undefined);
 
 const clearNodeOf = (db: AppDb, nodeId: string, runtimeId?: string) =>
   runUnscoped(() => {
@@ -94,7 +101,7 @@ export function createDatabaseRuntimeStore(db: AppDb): RuntimeStore {
           expiresAt: Number(row.expires_at)
         };
       }),
-    setNode: (runtimeId, nodeId) => setNodeOf(db, runtimeId, nodeId),
+    setNode: (runtimeId, nodeId, workspaceRoot) => setNodeOf(db, runtimeId, nodeId, workspaceRoot),
     clearNode: (nodeId, runtimeId) => clearNodeOf(db, nodeId, runtimeId),
     touch: async (runtimeId, at) => {
       await runUnscoped(() => db.updateTable('compute_runtimes').set({ last_seen_at: at }).where('id', '=', runtimeId).execute());

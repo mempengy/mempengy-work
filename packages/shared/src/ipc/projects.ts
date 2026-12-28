@@ -47,6 +47,16 @@ export interface ProjectInfo {
   createdAt: number;
 }
 
+/** The folders inside one folder of the person's computer, for choosing a project's folder. */
+export interface ComputerFolders {
+  /** Where the computer keeps projects. */
+  root: string;
+  path: string;
+  /** The folder above, or null at the top. */
+  parent: string | null;
+  folders: string[];
+}
+
 export interface WorkspaceTree {
   workspaces: WorkspaceInfo[];
   projects: ProjectInfo[];

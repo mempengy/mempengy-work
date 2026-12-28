@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { callApi, type ApiTarget } from './api-client';
 import { computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
-import type { ComputeProvisioner, ProvisionStart } from './types';
+import { DEFAULT_WORKSPACE_ROOT, type ComputeProvisioner, type ProvisionStart } from './types';
 
 export interface KubernetesProvisionerOptions {
   image: string;
@@ -19,7 +19,15 @@ export interface KubernetesProvisionerOptions {
   imagePullSecrets?: string[];
   /** Where pods run, such as `{ pool: 'compute' }`. */
   nodeSelector?: Record<string, string>;
+  /** Keep each person's projects on a volume that outlives the pod. Default true; with false they are lost when the pod ends. */
+  persistWorkspace?: boolean;
+  /** The volume's size (default `5Gi`) and storage class (default: the cluster's). */
+  volumeSize?: string;
+  storageClass?: string;
 }
+
+/** The id of the user the compute image runs as (set in the Dockerfile). */
+const COMPUTE_USER = 10001;
 
 const SERVICE_ACCOUNT = '/var/run/secrets/kubernetes.io/serviceaccount';
 
@@ -69,6 +77,12 @@ export class KubernetesProvisioner implements ComputeProvisioner {
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
     const name = resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
+    const root = request.workspaceRoot || DEFAULT_WORKSPACE_ROOT;
+    const claim = this.options.persistWorkspace === false ? undefined : resourceNameOf('pengy-work', digest, 'files');
+    if (claim) {
+      await this.ensureVolume(claim, digest);
+    }
+
     const limits = { ...(profile?.memoryMb ? { memory: `${profile.memoryMb}Mi` } : {}), ...(profile?.cpus ? { cpu: String(profile.cpus) } : {}) };
     await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/pods`, {
       apiVersion: 'v1',
@@ -77,6 +91,8 @@ export class KubernetesProvisioner implements ComputeProvisioner {
       spec: {
         restartPolicy: 'Never',
         automountServiceAccountToken: false,
+        // The compute image's user, so a volume (made by the cluster, owned by root) is writable by it.
+        securityContext: { runAsUser: COMPUTE_USER, runAsGroup: COMPUTE_USER, fsGroup: COMPUTE_USER },
         ...(this.options.imagePullSecrets?.length ? { imagePullSecrets: this.options.imagePullSecrets.map((secret) => ({ name: secret })) } : {}),
         ...(this.options.nodeSelector ? { nodeSelector: this.options.nodeSelector } : {}),
         containers: [
@@ -88,17 +104,37 @@ export class KubernetesProvisioner implements ComputeProvisioner {
             securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } },
             volumeMounts: [
               { name: 'data', mountPath: '/data' },
-              { name: 'workspace', mountPath: '/workspace' }
+              { name: 'workspace', mountPath: root }
             ]
           }
         ],
         volumes: [
           { name: 'data', emptyDir: {} },
-          { name: 'workspace', emptyDir: {} }
+          { name: 'workspace', ...(claim ? { persistentVolumeClaim: { claimName: claim } } : { emptyDir: {} }) }
         ]
       }
     });
     this.started.add(name);
+  }
+
+  /** The person's volume, made the first time and found there after: it keeps their projects while no pod runs. */
+  private async ensureVolume(claim: string, digest: string): Promise<void> {
+    try {
+      await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/persistentvolumeclaims`, {
+        apiVersion: 'v1',
+        kind: 'PersistentVolumeClaim',
+        metadata: { name: claim, labels: { ...this.options.labels, 'app.kubernetes.io/name': 'mempengy-workspace', 'mempengy/owner': digest.slice(0, 24) } },
+        spec: {
+          accessModes: ['ReadWriteOnce'],
+          resources: { requests: { storage: this.options.volumeSize || '5Gi' } },
+          ...(this.options.storageClass ? { storageClassName: this.options.storageClass } : {})
+        }
+      });
+    } catch (failure) {
+      if ((failure as { status?: number }).status !== 409) {
+        throw failure;
+      }
+    }
   }
 
   stopAll(): void {

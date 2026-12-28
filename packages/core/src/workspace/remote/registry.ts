@@ -20,6 +20,8 @@ export interface StoredRuntime extends RuntimeRecord {
   lastSeenAt: number | null;
   /** The server process the computer is connected to, or empty when it is not. Set by the registry, read by every server on the database. */
   nodeId?: string;
+  /** Where projects live on the computer, as it last said. Kept so every server knows it, and so it stays while the computer is away. */
+  workspaceRoot?: string;
 }
 
 export interface RuntimeSummary extends RuntimeRecord {
@@ -48,7 +50,7 @@ export interface RuntimeStore {
   all(): Promise<StoredRuntime[]>;
   touch(runtimeId: string, at: number): Promise<void>;
   /** Records which server process the computer is connected to. */
-  setNode(runtimeId: string, nodeId: string): Promise<void>;
+  setNode(runtimeId: string, nodeId: string, workspaceRoot?: string): Promise<void>;
   /** Clears the connection of one computer, or of every computer of that server process, when it is still recorded as that process's. */
   clearNode(nodeId: string, runtimeId?: string): Promise<void>;
   putToken(token: StoredJoinToken): Promise<void>;
@@ -78,10 +80,11 @@ export function createMemoryRuntimeStore(): RuntimeStore {
         row.lastSeenAt = at;
       }
     },
-    setNode: async (runtimeId, nodeId) => {
+    setNode: async (runtimeId, nodeId, workspaceRoot) => {
       const row = rows.get(runtimeId);
       if (row) {
         row.nodeId = nodeId;
+        row.workspaceRoot = workspaceRoot || row.workspaceRoot;
       }
     },
     clearNode: async (nodeId, runtimeId) => {
@@ -96,7 +99,13 @@ export function createMemoryRuntimeStore(): RuntimeStore {
 
 const hashOf = (secret: string) => createHash('sha256').update(secret).digest('hex');
 
+/** The label of a computer the server started itself. It is not coming back once it stops (the next start is a new one), so its record goes. */
+export const STARTED_LABEL = 'Started for this project';
+
 export class RuntimeRegistry {
+  /** How long a started computer may be gone before its record is removed, so its place counts again and the next call starts a new one. */
+  startedGraceMs = 120_000;
+  private readonly leaving = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly records = new Map<string, StoredRuntime>();
   private readonly runtimes = new Map<string, RemoteRuntime>();
 
@@ -134,11 +143,41 @@ export class RuntimeRegistry {
       runtime.onEvent((channel, payload) => this.eventListener?.(runtime, this.records.get(record.runtimeId) ?? record, channel, payload));
       runtime.onGaveUp((chatIds) => this.gaveUpListener?.(chatIds));
       runtime.onConnectionChange((isConnected) => {
-        const saved = isConnected ? this.store.setNode(record.runtimeId, this.nodeId) : this.store.clearNode(this.nodeId, record.runtimeId);
+        const current = this.records.get(record.runtimeId);
+        if (isConnected && current && runtime.workspaceRoot) {
+          current.workspaceRoot = runtime.workspaceRoot;
+        }
+
+        this.watchStarted(record.runtimeId, isConnected);
+        const saved = isConnected
+          ? this.store.setNode(record.runtimeId, this.nodeId, runtime.workspaceRoot ?? undefined)
+          : this.store.clearNode(this.nodeId, record.runtimeId);
         void saved.then(this.announce, () => undefined);
       });
       this.runtimes.set(record.runtimeId, runtime);
+      this.watchStarted(record.runtimeId, false);
     }
+  }
+
+  /** A started computer that stays away for the grace time is forgotten, unless another server holds its connection. */
+  private watchStarted(runtimeId: string, isConnected: boolean): void {
+    clearTimeout(this.leaving.get(runtimeId));
+    this.leaving.delete(runtimeId);
+    const record = this.records.get(runtimeId);
+    if (isConnected || record?.label !== STARTED_LABEL) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      this.leaving.delete(runtimeId);
+      const current = this.records.get(runtimeId);
+      const isElsewhere = !!current?.nodeId && current.nodeId !== this.nodeId;
+      if (current && !this.runtimes.get(runtimeId)?.isConnected && !isElsewhere) {
+        void this.revoke(runtimeId, current.ownerId).then(this.announce, () => undefined);
+      }
+    }, this.startedGraceMs);
+    timer.unref();
+    this.leaving.set(runtimeId, timer);
   }
 
   /** A new runtime for `ownerId`. The credential is shown once; only its hash is kept. */
@@ -278,6 +317,19 @@ export class RuntimeRegistry {
     const best = matching.sort((first, second) => rank(second) - rank(first))[0];
 
     return best ? this.runtimes.get(best.runtimeId) : undefined;
+  }
+
+  /**
+   * The folder on the computer where this owner's projects live in this workspace, when a computer is known (connected or not: the folder
+   * stays where it was while the computer is away). Chooses the computer the way `runtimeFor` does.
+   */
+  workspaceRootFor(ownerId: string, workspaceId = ''): string | undefined {
+    const matching = [...this.records.values()].filter(
+      (record) => record.ownerId === ownerId && (record.workspaceId === '' || record.workspaceId === workspaceId) && !!record.workspaceRoot
+    );
+    const rank = (record: StoredRuntime) => (record.workspaceId === '' ? 0 : 2) + (this.runtimes.get(record.runtimeId)?.isConnected ? 4 : 0);
+
+    return matching.sort((first, second) => rank(second) - rank(first))[0]?.workspaceRoot;
   }
 
   /** Tells this owner's connected computers to look again at whether the server has credentials for them: after one is added or removed. */

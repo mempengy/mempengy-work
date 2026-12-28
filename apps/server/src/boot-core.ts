@@ -18,6 +18,7 @@ import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
 import type { EgressPolicy } from '@mempengy/core/git-egress/egress';
 import { createServices } from '@mempengy/core/boot/services';
 import { createStores } from '@mempengy/core/boot/stores';
+import { currentOwnerId } from '@mempengy/core/ownership';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
 import { createHeadlessFrameServer } from '@mempengy/core/frame-scheme';
 import { initializeOAuthThemeTokens } from '@mempengy/core/oauth-page';
@@ -275,11 +276,18 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   });
 
   // Cloud projects: auto-provision a cloud folder for Work projects, and clone remote Git URLs for Code projects.
+  const isOnComputer = (workspaceId: unknown) => !!stores.projects.computer.rootOf(currentOwnerId(), typeof workspaceId === 'string' ? workspaceId : '');
+  const workspaceOfProject = async (projectId: unknown) => (await stores.projects.getProject(String(projectId)))?.workspaceId ?? '';
   const baseCreateProject = handlers['projects:create'];
   handlers['projects:create'] = async (senderId, workspaceId, name, instructions, folderPath, mode, extraFolders) => {
     const projectMode = mode === 'code' ? 'code' : 'work';
     let resolvedFolder = typeof folderPath === 'string' && folderPath.trim() ? folderPath.trim() : null;
-    if (projectMode === 'work' && !resolvedFolder) {
+    if (isOnComputer(workspaceId)) {
+      // The files are on the person's computer: a project with no folder gets one there, and a repository is cloned there.
+      if (projectMode === 'code' && isRemoteGitUrl(resolvedFolder)) {
+        resolvedFolder = ((await handlers['compute:clone'](senderId, resolvedFolder, workspaceId)) as { folder: string }).folder;
+      }
+    } else if (projectMode === 'work' && !resolvedFolder) {
       resolvedFolder = provisionCloudFolder(paths.workspaces, String(name ?? 'project'));
     } else if (projectMode === 'code' && isRemoteGitUrl(resolvedFolder)) {
       resolvedFolder = await cloneRemoteRepo(paths.workspaces, String(name ?? 'project'), resolvedFolder);
@@ -292,6 +300,12 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   handlers['projects:update'] = async (senderId, projectId, patch) => {
     if (patch && typeof patch === 'object' && 'folderPath' in patch) {
       const candidate = (patch as { folderPath?: unknown; name?: unknown }).folderPath;
+      if (typeof candidate === 'string' && isRemoteGitUrl(candidate) && isOnComputer(await workspaceOfProject(projectId))) {
+        const cloned = ((await handlers['compute:clone'](senderId, candidate, await workspaceOfProject(projectId))) as { folder: string }).folder;
+
+        return baseUpdateProject(senderId, projectId, { ...(patch as Record<string, unknown>), folderPath: cloned });
+      }
+
       if (typeof candidate === 'string' && isRemoteGitUrl(candidate)) {
         const cloned = await cloneRemoteRepo(paths.workspaces, String((patch as { name?: unknown }).name ?? projectId), candidate);
 

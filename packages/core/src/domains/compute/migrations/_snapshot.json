@@ -41,6 +41,12 @@
           "length": 191,
           "notNull": true,
           "default": ""
+        },
+        "workspace_root": {
+          "type": "string",
+          "length": 500,
+          "notNull": true,
+          "default": ""
         }
       },
       "indexes": [

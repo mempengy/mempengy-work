@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { defineWorkspaceSuite, makeRemoteWorkspace, UNSANDBOXED } from '../support/workspace-suite';
 
@@ -70,6 +70,23 @@ describe('making the folder on the computer is careful', () => {
 
       assert.notEqual(outcome, 'exit 0: ', 'the command did not quietly succeed in a folder that is not there');
       assert.equal(existsSync(impossible), false);
+    } finally {
+      fixture.close();
+    }
+  });
+});
+
+describe('browsing folders through the remote workspace', () => {
+  it('lists the computer’s folders the way the computer sees them, as plain data', async () => {
+    const fixture = makeRemoteWorkspace();
+    try {
+      mkdirSync(join(fixture.folder, 'beta'));
+      mkdirSync(join(fixture.folder, 'alpha'));
+      mkdirSync(join(fixture.folder, '.hidden'));
+      writeFileSync(join(fixture.folder, 'file.txt'), 'x');
+
+      const listing = await fixture.workspace.tree.folders(fixture.folder);
+      assert.deepEqual(listing, { path: fixture.folder, parent: dirname(fixture.folder), folders: ['alpha', 'beta'] });
     } finally {
       fixture.close();
     }

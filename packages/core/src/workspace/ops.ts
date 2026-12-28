@@ -57,6 +57,7 @@ export const OPERATION_KINDS: Record<OperationName, OperationKind> = {
   'git.state': 'read',
   'git.changes': 'read',
   'tree.list': 'read',
+  'tree.folders': 'read',
 
   'context.checks': 'read',
   'context.javaHome': 'read',

@@ -74,7 +74,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     python3 \
   && rm -rf /var/lib/apt/lists/* \
-  && useradd --create-home --shell /bin/bash pengy \
+  && useradd --uid 10001 --create-home --shell /bin/bash pengy \
   && mkdir -p /data /workspace \
   && chown -R pengy:pengy /app /data /workspace
 # Bubblewrap needs user namespaces, which the default container profiles block. Where it cannot start, this container is the boundary

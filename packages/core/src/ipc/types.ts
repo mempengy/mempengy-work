@@ -31,6 +31,7 @@ import type { CaptureSource } from '@mempengy/shared/capture';
 import type { GitServices } from '../git-egress/services';
 import type { RuntimeRegistry } from '../workspace/remote';
 import type { RemoteManager } from '../remote/manager';
+import type { ComputerProjects } from '../computer-projects';
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
 export interface Deps {
@@ -46,6 +47,8 @@ export interface Deps {
   transcripts: TranscriptStore;
   usage: UsageStore;
   runtimes: RuntimeRegistry;
+  /** Browsing and cloning on the person's computer, for a server whose projects are on computers. */
+  computerProjects: ComputerProjects;
   /** The signed-in person's git credentials and how they are used. */
   gitCredentials: GitServices;
   artifacts: ArtifactStore;

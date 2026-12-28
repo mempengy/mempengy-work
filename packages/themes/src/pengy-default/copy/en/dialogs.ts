@@ -32,9 +32,19 @@ export default {
       `${picked} overlaps ${clash}. A project's folders cannot contain one another.`,
     codeDetail: 'A code project works in a folder on your computer. Chats in it read, edit and run commands there.',
     cloudWorkNote: 'Files are saved in your cloud folder automatically. You can drag and drop files into the project anytime.',
-    cloudCodeFolder: 'Repository URL or server folder',
-    cloudCodePlaceholder: 'https://github.com/org/repo.git or /path/on/server',
-    cloudCodeHint: 'Paste a Git repository URL to clone it, or enter an existing folder path on the server.',
+    cloudCodeFolder: 'Repository URL or folder on the computer',
+    cloudCodePlaceholder: 'https://github.com/org/repo.git or /path/on/the/computer',
+    cloudCodeHint: 'Paste a Git repository URL to clone it onto the computer, or choose a folder that is already there.',
+    browseComputer: 'Browse…',
+    computerFolders: {
+      title: 'Choose a folder on the computer',
+      detail: 'These are the folders on the computer that runs this project’s chats.',
+      up: 'Up one folder',
+      choose: 'Choose this folder',
+      empty: 'No folders here.',
+      loading: 'Looking at the computer…',
+      notOnComputer: 'This server keeps projects on its own disk, so there is no computer to browse.'
+    },
     notCode: 'The selected folder did not resolve to a Code project. Please select it again.'
   },
   workspace: {

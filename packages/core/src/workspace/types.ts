@@ -116,6 +116,15 @@ export interface WorkspacePanel {
 /** The folder's files as a flat tree for the Files tab. */
 export interface WorkspaceTree {
   list(root: string): Promise<FileNode[]>;
+  /** The folders inside one folder (those that start with a dot left out), for choosing a project's folder. */
+  folders(path: string): Promise<FolderListing>;
+}
+
+/** The folders inside a folder of the machine, and the folder above it (null at the top). */
+export interface FolderListing {
+  path: string;
+  parent: string | null;
+  folders: string[];
 }
 
 export interface FoundChecks {

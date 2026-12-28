@@ -2,7 +2,7 @@ import { currentOwnerId } from '../ownership';
 import type { Deps, Handlers } from './types';
 
 /** The `compute` channels: the computers a user has joined to this server. Each acts for the signed-in user only. */
-export const computeHandlers = ({ runtimes }: Deps) =>
+export const computeHandlers = ({ runtimes, computerProjects }: Deps) =>
   ({
     'compute:list': () =>
       runtimes.list(currentOwnerId()).map(({ runtimeId, label, workspaceId, isConnected, createdAt, lastSeenAt }) => ({
@@ -23,5 +23,8 @@ export const computeHandlers = ({ runtimes }: Deps) =>
 
       return { joinToken: token, expiresAt };
     },
+    'compute:folders': (_e, path, workspaceId) =>
+      computerProjects.browse(currentOwnerId(), workspaceId ? String(workspaceId) : '', typeof path === 'string' ? path : undefined),
+    'compute:clone': (_e, address, workspaceId) => computerProjects.clone(currentOwnerId(), workspaceId ? String(workspaceId) : '', String(address ?? '')),
     'compute:remove': (_e, runtimeId) => runtimes.revoke(String(runtimeId), currentOwnerId())
   }) satisfies Partial<Handlers>;

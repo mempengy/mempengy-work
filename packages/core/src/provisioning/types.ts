@@ -16,7 +16,14 @@ export interface ProvisionStart {
   label: string;
   hubUrl: string;
   joinToken: string;
+  /** Where the computer keeps projects (and where a volume is mounted). Default `/workspace`. */
+  workspaceRoot?: string;
+  /** Stop the computer after this many minutes with nothing asked of it. Its files stay on their volume. */
+  idleExitMinutes?: number;
 }
+
+/** Where a started computer keeps projects when the administrator does not say. */
+export const DEFAULT_WORKSPACE_ROOT = '/workspace';
 
 /** Whether the model may start a computer: `always` without asking, `ask` after the person says yes, `never`. */
 export type ProvisionPolicy = 'always' | 'ask' | 'never';
@@ -26,9 +33,19 @@ export interface ProvisioningLimits {
   /** Most computers one person may have, however they joined. */
   maxRuntimesPerUser: number;
   readyTimeoutMs: number;
+  /** Where a started computer keeps projects. Also where the server assumes projects are before any computer has said. */
+  workspaceRoot: string;
+  /** Minutes without a request after which a started computer stops (0: never). */
+  idleExitMinutes: number;
 }
 
-export const DEFAULT_PROVISIONING_LIMITS: ProvisioningLimits = { agentMayProvision: 'ask', maxRuntimesPerUser: 3, readyTimeoutMs: 60_000 };
+export const DEFAULT_PROVISIONING_LIMITS: ProvisioningLimits = {
+  agentMayProvision: 'ask',
+  maxRuntimesPerUser: 3,
+  readyTimeoutMs: 60_000,
+  workspaceRoot: DEFAULT_WORKSPACE_ROOT,
+  idleExitMinutes: 30
+};
 
 /** Why a computer could not be attached, in words the model can act on. `no_compute` is not among them: that is what a workspace call says when none is attached. */
 export type ProvisionFailureCode = 'not_configured' | 'not_permitted' | 'over_quota' | 'unknown_profile' | 'offline' | 'timeout' | 'failed';

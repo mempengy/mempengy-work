@@ -14,6 +14,12 @@ export function resourceNameOf(prefix: string, digest: string, suffix: string): 
 }
 
 /** The environment every started computer gets. The token is for one start, and the server's own secrets are never passed. */
-export function computeEnvironment(request: { hubUrl: string; joinToken: string }): Record<string, string> {
-  return { PENGY_ROLES: 'compute', PENGY_HUB_URL: request.hubUrl, PENGY_JOIN_TOKEN: request.joinToken };
+export function computeEnvironment(request: { hubUrl: string; joinToken: string; workspaceRoot?: string; idleExitMinutes?: number }): Record<string, string> {
+  return {
+    PENGY_ROLES: 'compute',
+    PENGY_HUB_URL: request.hubUrl,
+    PENGY_JOIN_TOKEN: request.joinToken,
+    PENGY_WORKSPACE_ROOT: request.workspaceRoot || '/workspace',
+    ...(request.idleExitMinutes ? { PENGY_IDLE_EXIT_MINUTES: String(request.idleExitMinutes) } : {})
+  };
 }

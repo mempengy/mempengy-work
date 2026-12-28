@@ -18,6 +18,8 @@ export interface ComputeRuntimeOptions {
   snapshot?: () => { channel: string; payload: unknown }[];
   /** What the server says about git egress, and the connections it carries. */
   egress?: ComputeEgress;
+  /** The folder where this computer keeps projects, told to control when it connects. */
+  workspaceRoot?: string;
 }
 
 export class ComputeRuntime {
@@ -25,6 +27,7 @@ export class ComputeRuntime {
   private readonly running = new Map<string, { done: Promise<ResponseFrame>; abort: AbortController; chatId?: string; epoch?: number }>();
   private readonly finished = new Map<string, { response: ResponseFrame; timer: ReturnType<typeof setTimeout> }>();
   private readonly graceMs: number;
+  private lastActivityAt = Date.now();
   private readonly known = new Set<string>(operationNames());
   /** The highest lease epoch seen for each chat: a request with a lower one is from a run that lost the chat. */
   private readonly epochs = new Map<string, number>();
@@ -55,11 +58,22 @@ export class ComputeRuntime {
       type: 'hello',
       apiVersion: API_VERSION,
       runtimeId: this.options.runtimeId,
-      families: [...new Set([...this.known].map((name) => name.split('.')[0]))]
+      families: [...new Set([...this.known].map((name) => name.split('.')[0]))],
+      ...(this.options.workspaceRoot ? { workspaceRoot: this.options.workspaceRoot } : {})
     });
     for (const { channel, payload } of this.options.snapshot?.() ?? []) {
       this.push(channel, payload);
     }
+  }
+
+  /** Says something is going on, so an idle computer does not stop. */
+  noteActivity(): void {
+    this.lastActivityAt = Date.now();
+  }
+
+  /** How long nothing has been asked of this computer, or 0 while something runs. */
+  idleForMs(): number {
+    return this.running.size > 0 ? 0 : Date.now() - this.lastActivityAt;
   }
 
   /** Tells control something that happened here. Lost if no connection is open: the snapshot at the next connection makes up for it. */
@@ -99,6 +113,7 @@ export class ComputeRuntime {
 
         return;
       case 'request':
+        this.noteActivity();
         this.start(frame);
 
         return;

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { RuntimeRegistry } from '../workspace/remote';
+import { STARTED_LABEL } from '../workspace/remote/registry';
 import {
   DEFAULT_PROVISIONING_LIMITS,
   type ComputeProvisioner,
@@ -40,6 +41,11 @@ export class ComputeProvisioning {
   /** Whether the server can start a computer at all: the tool is offered only then. */
   isAvailable(): boolean {
     return !!this.provisioner && this.limits.agentMayProvision !== 'never';
+  }
+
+  /** Where the server assumes projects are on a computer that has not said yet: what it started computers with. */
+  get workspaceRoot(): string {
+    return this.limits.workspaceRoot;
   }
 
   get policy(): ProvisioningLimits['agentMayProvision'] {
@@ -97,8 +103,17 @@ export class ComputeProvisioning {
     }
 
     try {
-      const { token } = await this.registry.issueJoinToken(ownerId, 'Started for this project', workspaceId, this.limits.readyTimeoutMs + 60_000);
-      await this.provisioner.start({ ownerId, workspaceId, profile, label: 'Started for this project', hubUrl: this.hubUrl, joinToken: token });
+      const { token } = await this.registry.issueJoinToken(ownerId, STARTED_LABEL, workspaceId, this.limits.readyTimeoutMs + 60_000);
+      await this.provisioner.start({
+        ownerId,
+        workspaceId,
+        profile,
+        label: STARTED_LABEL,
+        hubUrl: this.hubUrl,
+        joinToken: token,
+        workspaceRoot: this.limits.workspaceRoot,
+        idleExitMinutes: this.limits.idleExitMinutes
+      });
     } catch (failure) {
       return failed('failed', `The computer could not be started: ${(failure as Error).message}`);
     }

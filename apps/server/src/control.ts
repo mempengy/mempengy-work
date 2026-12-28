@@ -9,6 +9,7 @@ import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from './boot-core';
 import { createProvisioner, provisionerSettings } from './provisioners';
 import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
+import { DEFAULT_WORKSPACE_ROOT } from '@mempengy/core/provisioning/types';
 import { startHttpServer, type HttpServerOptions } from './http-server';
 import type { HubConfig } from './hub/config';
 import { createHubAuth } from './hub/registry';
@@ -51,7 +52,9 @@ function startProvisioning(
   provisioning.use(provisioner, hubUrl, {
     agentMayProvision: policy,
     maxRuntimesPerUser: settings.maxRuntimesPerUser ?? Number(process.env['PENGY_MAX_RUNTIMES_PER_USER'] ?? 3),
-    readyTimeoutMs: (settings.readyTimeoutSec ?? 60) * 1000
+    readyTimeoutMs: (settings.readyTimeoutSec ?? 60) * 1000,
+    workspaceRoot: settings.workspaceRoot ?? DEFAULT_WORKSPACE_ROOT,
+    idleExitMinutes: settings.idleExitMinutes ?? 30
   });
   console.log(`[mempengy-server] Chats may start a computer (${policy}), ${where}.`);
 }

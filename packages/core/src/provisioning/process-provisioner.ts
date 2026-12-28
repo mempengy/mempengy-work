@@ -39,7 +39,9 @@ export class ProcessProvisioner implements ComputeProvisioner {
         PENGY_ROLES: 'compute',
         PENGY_HUB_URL: request.hubUrl,
         PENGY_JOIN_TOKEN: request.joinToken,
-        PENGY_DATA_DIR: folder
+        PENGY_DATA_DIR: folder,
+        ...(request.workspaceRoot ? { PENGY_WORKSPACE_ROOT: request.workspaceRoot } : {}),
+        ...(request.idleExitMinutes ? { PENGY_IDLE_EXIT_MINUTES: String(request.idleExitMinutes) } : {})
       }
     });
     this.children.add(child);

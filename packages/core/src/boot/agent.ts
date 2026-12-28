@@ -159,6 +159,7 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     ap.observeWindows(features.windowObservers);
   }
   stores.projects.worktreeOf = features.privileged.workspaceOf;
+  wireComputerFolders(parts);
   parts.shutdown.add('features', () => features.dispose());
   const appTools = coreTools({
     settings,
@@ -201,6 +202,26 @@ function provisionAccessOf(provisioning: ComputeProvisioning, threads: ChatScope
     profiles: () => provisioning.profiles(),
     scopeOf: (chatId) => scopeOfChat(threads, chatId),
     provision: (request) => provisioning.provision({ ...request, startedBy: 'model' })
+  };
+}
+
+/**
+ * Where a person's computer keeps their projects, and how to ask it about a folder. A server that runs no commands itself assumes the
+ * folder it started computers with, until a computer says its own.
+ */
+function wireComputerFolders({ stores, services, hasLocalCompute }: AgentParts) {
+  stores.projects.computer.rootOf = (ownerId, workspaceId) =>
+    services.runtimes.workspaceRootFor(ownerId, workspaceId) ?? (hasLocalCompute === false ? services.provisioning.workspaceRoot : undefined);
+  stores.projects.computer.folderExistsOn = async (ownerId, workspaceId, path) => {
+    const computer = services.runtimes.runtimeFor(ownerId, workspaceId);
+    if (!computer?.isConnected) {
+      return undefined;
+    }
+
+    return computer.workspace.panel.stat(path).then(
+      (found) => found?.isDirectory === true,
+      () => undefined
+    );
   };
 }
 

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { callApi, type ApiTarget } from './api-client';
 import { computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
-import type { ComputeProvisioner, ProvisionStart } from './types';
+import { DEFAULT_WORKSPACE_ROOT, type ComputeProvisioner, type ProvisionStart } from './types';
 
 export interface DockerProvisionerOptions {
   /** The compute image (the `compute` target of the server's Dockerfile). */
@@ -14,6 +14,8 @@ export interface DockerProvisionerOptions {
   profiles?: ComputeProfile[];
   /** Added to every container, such as `{ team: 'research' }`, so the administrator can find them. */
   labels?: Record<string, string>;
+  /** Keep each person's projects in a named volume that outlives the container. Default true. */
+  persistWorkspace?: boolean;
 }
 
 /** Docker's refusal that the container is already gone or stopped: not a failure when stopping. */
@@ -51,6 +53,9 @@ export class DockerProvisioner implements ComputeProvisioner {
         Labels: { ...this.options.labels, 'mempengy.compute': 'true', 'mempengy.owner': digest.slice(0, 24) },
         HostConfig: {
           AutoRemove: true,
+          ...(this.options.persistWorkspace === false
+            ? {}
+            : { Binds: [`${resourceNameOf('pengy-work', digest, 'files')}:${request.workspaceRoot || DEFAULT_WORKSPACE_ROOT}`] }),
           ...(this.options.network ? { NetworkMode: this.options.network } : {}),
           ...(profile?.memoryMb ? { Memory: profile.memoryMb * 1024 * 1024 } : {}),
           ...(profile?.cpus ? { NanoCpus: Math.round(profile.cpus * 1e9) } : {})
