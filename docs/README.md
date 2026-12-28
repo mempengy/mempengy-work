@@ -4,15 +4,16 @@ Start with [ARCHITECTURE.md](../ARCHITECTURE.md) for how the code is organised a
 
 ## Running Mempengy (administrators)
 
-| Document                                                   | Read it to                                                                                                                |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| [self-hosting.md](./self-hosting.md)                       | Run a single server with Docker Compose, set its variables, put it behind HTTPS, connect Desktop, serve managed models    |
-| [helm-guide.md](./helm-guide.md)                           | Install on Kubernetes with Helm: a values file for every topology and every sign-in method, what the chart refuses |
-| [provisioning-guide.md](./provisioning-guide.md)           | Give each person a computer (process, Docker, Kubernetes), set limits and storage, understand what is scratch, git policy |
-| [desktop-cloud-integration.md](./desktop-cloud-integration.md) | Connect Desktop to a cloud: pairing, sign-in, routing, scoping, BYOK |
-| [hub-authentication.md](./hub-authentication.md)           | Configure sign-in (token, OIDC, OAuth2, SAML), groups, roles and identity attributes                                      |
-| [hub-tenancy.md](./hub-tenancy.md)                         | See how one person's data is kept apart from another's, including Postgres row-level security                             |
-| [database-migration-plan.md](./database-migration-plan.md) | Point the server at Postgres, MySQL or S3 and know the operating limits                                                   |
+| Document                                                       | Read it to                                                                                                                |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| [self-hosting.md](./self-hosting.md)                           | Run a single server with Docker Compose, set its variables, put it behind HTTPS, connect Desktop, serve managed models    |
+| [helm-guide.md](./helm-guide.md)                               | Install on Kubernetes with Helm: a values file for every topology and every sign-in method, what the chart refuses        |
+| [cognito-guide.md](./cognito-guide.md)                         | Sign in with Amazon Cognito: make the user pool and app client, then install                                              |
+| [provisioning-guide.md](./provisioning-guide.md)               | Give each person a computer (process, Docker, Kubernetes), set limits and storage, understand what is scratch, git policy |
+| [desktop-cloud-integration.md](./desktop-cloud-integration.md) | Connect Desktop to a cloud: pairing, sign-in, routing, scoping, BYOK                                                      |
+| [hub-authentication.md](./hub-authentication.md)               | Configure sign-in (token, OIDC, OAuth2, SAML), groups, roles and identity attributes                                      |
+| [hub-tenancy.md](./hub-tenancy.md)                             | See how one person's data is kept apart from another's, including Postgres row-level security                             |
+| [database-migration-plan.md](./database-migration-plan.md)     | Point the server at Postgres, MySQL or S3 and know the operating limits                                                   |
 
 ## Changing the code (contributors and agents)
 

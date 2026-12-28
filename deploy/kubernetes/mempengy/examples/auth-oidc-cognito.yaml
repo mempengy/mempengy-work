@@ -1,0 +1,36 @@
+# Sign in with Amazon Cognito (a user pool, through its managed login page). Follow docs/cognito-guide.md to make the app client first.
+# Replace the region, the user pool id, the client id and the address. The callback to register in the app client is
+#   https://pengy.example.com/auth/cognito/callback          (the id under `authenticators` is `cognito`)
+#
+#   kubectl -n pengy create secret generic mempengy \
+#     --from-literal=PENGY_SECRET_KEY="$(openssl rand -hex 32)" --from-literal=PENGY_SESSION_KEY="$(openssl rand -hex 32)" \
+#     --from-literal=COGNITO_CLIENT_SECRET='<the app client secret>'
+preset: kubernetes
+publicUrl: https://pengy.example.com
+ingress:
+  enabled: true
+  className: alb # or nginx: any controller that terminates https
+  host: pengy.example.com
+  tls: [{ secretName: pengy-tls, hosts: [pengy.example.com] }]
+secrets:
+  existingSecret: mempengy
+hub:
+  enabled: true
+  authenticators:
+    cognito:
+      module: '@mempengy/authenticator-oidc'
+      displayName: Sign in with Cognito
+      options:
+        # https://cognito-idp.<region>.amazonaws.com/<user pool id>, with no trailing slash. This is NOT the hosted domain.
+        issuer: https://cognito-idp.eu-west-1.amazonaws.com/eu-west-1_AbCdEfGhI
+        clientId: 1h57kf5cpq17m0eml12EXAMPLE
+        clientSecret: { env: COGNITO_CLIENT_SECRET } # leave this line out if the app client has no secret
+        scopes: [openid, email, profile]
+        groupsClaim: 'cognito:groups' # Cognito puts a person's groups here, in the ID token
+      attributes:
+        # Cognito's own user name. Use `email` or `custom:...` claims only if you have made them required in the pool.
+        username: { claim: 'cognito:username', as: path-segment, required: true }
+      refreshAfterSeconds: 3600
+      maxClaimAgeSeconds: 86400
+  roles:
+    admin: { groups: [pengy-admins] } # a Cognito group of that name

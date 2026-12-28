@@ -48,14 +48,15 @@ How the shapes differ, in one sentence each:
 
 Everything under `hub.authenticators` becomes the Hub config's `authenticators`, key for key; see [Hub authentication](./hub-authentication.md) for what each option means. Without `hub.enabled` there is no sign-in layer at all: one person, who uses `PENGY_SERVER_TOKEN`.
 
-| You use                                               | Start from                | Module                           | Register with the provider                                    |
-| ----------------------------------------------------- | ------------------------- | -------------------------------- | ------------------------------------------------------------- |
-| Nothing yet, or one shared password                   | `auth-token.yaml`         | `@mempengy/authenticator-token`  | Nothing                                                       |
-| Okta, Entra ID, Keycloak, Authentik, Google, Auth0    | `auth-oidc.yaml`          | `@mempengy/authenticator-oidc`   | Redirect `https://<host>/auth/<id>/callback`                  |
-| GitHub or another OAuth 2.0 provider with no ID token | `auth-oauth2-github.yaml` | `@mempengy/authenticator-oauth2` | Redirect `https://<host>/auth/<id>/callback`                  |
-| A SAML 2.0 identity provider                          | `auth-saml.yaml`          | `@mempengy/authenticator-saml`   | Metadata `https://<host>/auth/<id>/metadata`; **one replica** |
-| Several of the above at once                          | `auth-multiple.yaml`      | any                              | One entry each                                                |
-| Your own module (LDAP, a company SSO)                 | `auth-custom-module.yaml` | yours, from `hub.modulesDir`     | Whatever it needs                                             |
+| You use                                               | Start from                | Module                           | Register with the provider                                                                               |
+| ----------------------------------------------------- | ------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Nothing yet, or one shared password                   | `auth-token.yaml`         | `@mempengy/authenticator-token`  | Nothing                                                                                                  |
+| Okta, Entra ID, Keycloak, Authentik, Google, Auth0    | `auth-oidc.yaml`          | `@mempengy/authenticator-oidc`   | Redirect `https://<host>/auth/<id>/callback`                                                             |
+| Amazon Cognito                                        | `auth-oidc-cognito.yaml`  | `@mempengy/authenticator-oidc`   | Redirect `https://<host>/auth/cognito/callback`; step by step in [the Cognito guide](./cognito-guide.md) |
+| GitHub or another OAuth 2.0 provider with no ID token | `auth-oauth2-github.yaml` | `@mempengy/authenticator-oauth2` | Redirect `https://<host>/auth/<id>/callback`                                                             |
+| A SAML 2.0 identity provider                          | `auth-saml.yaml`          | `@mempengy/authenticator-saml`   | Metadata `https://<host>/auth/<id>/metadata`; **one replica**                                            |
+| Several of the above at once                          | `auth-multiple.yaml`      | any                              | One entry each                                                                                           |
+| Your own module (LDAP, a company SSO)                 | `auth-custom-module.yaml` | yours, from `hub.modulesDir`     | Whatever it needs                                                                                        |
 
 `<id>` is the key under `authenticators` (`sso`, `github`, `corp-saml`). Secrets are never written in values: write `{ env: NAME }` and put `NAME` in the Secret. A user's id is `<authenticator id>:<subject>`, so the same person arriving through two authenticators is two users.
 

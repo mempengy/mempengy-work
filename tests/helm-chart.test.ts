@@ -61,6 +61,7 @@ test('the chart has an example for every topology and every bundled authenticato
     'topology-hub-ha',
     'auth-token',
     'auth-oidc',
+    'auth-oidc-cognito',
     'auth-oauth2-github',
     'auth-saml',
     'auth-multiple',
@@ -91,6 +92,16 @@ for (const example of examples) {
     }
   });
 }
+
+test('the Cognito example reads groups from the claim Cognito sends and keeps its secret out of the file', { skip }, () => {
+  const { manifests } = render(['-f', join(chart, 'examples/auth-oidc-cognito.yaml')]);
+  const config = hubConfigOf(manifests) ?? '';
+  const hub = parseHubConfig(config, '/config');
+  assert.equal(hub.authenticators[0].id, 'cognito');
+  assert.match(config, /groupsClaim: cognito:groups/);
+  assert.match(config, /env: COGNITO_CLIENT_SECRET/);
+  assert.doesNotMatch(config, /clientSecret: [^\s{]/);
+});
 
 test('the provisioner example fills in what the server needs to start a computer', { skip }, () => {
   const { manifests } = render(['-f', join(chart, 'examples/topology-hub-provisioned.yaml')]);
