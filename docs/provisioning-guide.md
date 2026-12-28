@@ -255,10 +255,10 @@ Commands run in a sandbox when the person has it on. On Linux that is bubblewrap
 
 - **Idle and gone.** A started computer exits after `idleExitMinutes`. A started computer (label "Started for this project") that stays away for two minutes is forgotten, so the person's quota is free and the next call starts a new, empty one. A computer a person joined by hand is never forgotten.
 - **Crashes.** A computer lost mid-turn ends the turn as "Pengy was cut off" with **Resume where Pengy left off**. A container or pod left behind by a server that crashed is **not** found and removed: delete by label (`mempengy.compute` for Docker, `app.kubernetes.io/name=mempengy-compute` for Kubernetes).
-- **Several servers.** On Postgres, several control processes act as one for sign-in, live chats and runs. A run that needs a BYOK key runs where the key is, so BYOK and several servers do not mix yet. Messages sent while a process lost its database connection are not replayed; windows fetch the chat again.
+- **Several servers.** On Postgres, several control processes act as one for sign-in, live chats and runs. A BYOK key is held in memory by the server that took the message and only for that turn, so a run handed to another server has none: BYOK and several servers do not mix yet. Messages sent while a process lost its database connection are not replayed; windows fetch the chat again.
 - **Upgrades.** Migrations run under a database lock in one instance while others wait. There is no separate `migrate` command and no protocol skew tolerance yet: upgrade servers and computers together. Computers started by the server use `compute.image`, so update the tag.
 - **Health.** Server: `/healthz`, `/readyz`. A compute process has no HTTP server; watch its exit code.
-- **Secrets.** Keep join codes and keys out of command lines and logs. Only SHA-256 hashes of credentials are stored. BYOK keys live in memory only. A computer's own key (`credential` in its data folder) is hidden from commands.
+- **Secrets.** Keep join codes and keys out of command lines and logs. Only SHA-256 hashes of credentials are stored. BYOK keys live in memory only, for the turn they were sent with. A computer's own key (`credential` in its data folder) is hidden from commands.
 
 ## 14. Known gaps (read before you promise anything)
 

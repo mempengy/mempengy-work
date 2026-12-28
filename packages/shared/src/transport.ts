@@ -1,10 +1,13 @@
 import type { EventChannel, IpcEvents } from './ipc';
+import type { ModelLend } from './model-lend';
 import type { HostCapability } from './places';
 
 /** Request payload sent to `POST /api/rpc`. */
 export interface RpcRequest {
   channel: string;
   args: unknown[];
+  /** The key and model a call that makes the cloud use a model runs on: only for a channel whose routing says `usesModel`. */
+  lend?: ModelLend;
 }
 
 /** Response payload returned from `POST /api/rpc`. */

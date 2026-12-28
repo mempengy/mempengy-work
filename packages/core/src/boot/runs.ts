@@ -1,3 +1,4 @@
+import type { ChatAccess } from '../chat-access';
 import { parseModelRef } from '@mempengy/shared/model-ref';
 import { runUnscoped } from '../ownership';
 import { composeHooks } from '../run-hooks';
@@ -58,9 +59,11 @@ export interface RunParts {
   services: Services;
   agent: Agent;
   sessions: SessionStore;
+  /** What the host lends chats for their turns. Left out, a chat uses only what the server has. */
+  access?: ChatAccess;
 }
 
-export function createRuns({ models, stores, services, agent: { agent, features, workspace }, sessions }: RunParts) {
+export function createRuns({ models, stores, services, agent: { agent, features, workspace }, sessions, access }: RunParts) {
   // A computer that does not come back in time cuts off the runs that were waiting on it: they end as cut off, ready to resume.
   services.runtimes.onGaveUp((chatIds) => {
     for (const chatId of chatIds) {
@@ -84,6 +87,7 @@ export function createRuns({ models, stores, services, agent: { agent, features,
     tracker,
     snapshots,
     hooks,
+    access,
     onTurnEnd: async (id, outcome, text) => {
       stores.bus.emit('turnEnded', { threadId: id, text, outcome });
       commentAsks.turnEnded(id, outcome);
@@ -97,7 +101,7 @@ export function createRuns({ models, stores, services, agent: { agent, features,
 
   services.jobs.onEnd((job) => runs.workFinished(job.threadId));
 
-  const submission = new MessageSubmission({ runs, sessions, hooks });
+  const submission = new MessageSubmission({ runs, sessions, hooks, access });
   const commentAsks = new CommentAsks({
     comments: stores.comments,
     submission,

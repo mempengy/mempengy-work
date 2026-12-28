@@ -1,4 +1,6 @@
-import { DesktopKeys, type KeySession } from './byok';
+import { getCurrentThreadId } from '@mempengy/core/agent/providers/thread-context';
+import { DesktopKeys, type LentProvider } from './byok';
+import { chatAccessFor, TurnKeys } from './turn-keys';
 import type { KeyStore } from './state/key-store';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,7 +64,7 @@ export interface BootCoreOptions {
   providersFile?: string;
   allowByok?: boolean;
   /** Where shared BYOK keys live. Defaults to memory in this process. */
-  keyStore?: KeyStore<KeySession>;
+  keyStore?: KeyStore<LentProvider>;
   dataDir: string;
   cacheDir?: string;
   appPath?: string;
@@ -130,7 +132,8 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
 
   const shutdown = new Shutdown();
   const managedProviders = options.providersFile ? await loadManagedModels(options.providersFile) : [];
-  const desktopKeys = options.allowByok ? new DesktopKeys(undefined, options.keyStore) : undefined;
+  const turnKeys = new TurnKeys();
+  const desktopKeys = options.allowByok ? new DesktopKeys(turnKeys, undefined, options.keyStore) : undefined;
   const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl, options.blobUrl);
   const models = createModels(paths, shutdown, library, mainFeatures, {
     cipher: platform.cipher,
@@ -138,8 +141,13 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     providers: desktopKeys ? [...managedProviders, ...desktopKeys.providers] : managedProviders
   });
   if (desktopKeys) {
-    models.settings.sessionModel = () => desktopKeys.selected;
-    shutdown.add('desktop keys', () => desktopKeys.clearCache());
+    // A chat's model and variant are the ones its lent key came with, read in the chat the call is made for.
+    models.settings.sessionModel = () => turnKeys.modelOf(getCurrentThreadId());
+    models.settings.sessionVariant = (model) => turnKeys.variantOf(getCurrentThreadId(), model);
+    shutdown.add('desktop keys', () => {
+      turnKeys.clear();
+      desktopKeys.clearCache();
+    });
   }
 
   for (const provider of managedProviders) {
@@ -202,7 +210,10 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   });
 
   sessions = createSessions({ models, stores, extensions, agent: agent.agent, features: agent.features });
-  runs = createRuns({ paths, models, stores, services, agent, sessions });
+  const access = desktopKeys
+    ? chatAccessFor(turnKeys, { lastModelOf: (threadId) => models.threads.cached(threadId)?.model, isLentModel: (model) => desktopKeys.isDesktopModel(model) })
+    : undefined;
+  runs = createRuns({ paths, models, stores, services, agent, sessions, access });
 
   const handlers = await createHeadlessHandlers({
     paths,

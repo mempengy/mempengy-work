@@ -1,6 +1,7 @@
 import type { Attachment } from '@mempengy/shared/attachments';
 import type { SubmitResult } from '@mempengy/shared/ipc';
 import { MAX_QUEUED } from '@mempengy/shared/queue';
+import type { ChatAccess } from './chat-access';
 import type { RunHooks } from './run-hooks';
 import type { RunCoordinator } from './runs';
 import type { SessionStore } from './sessions';
@@ -9,6 +10,8 @@ export interface MessageSubmissionDeps {
   runs: Pick<RunCoordinator, 'start' | 'isBusy'>;
   sessions: Pick<SessionStore, 'enqueue' | 'snapshot'>;
   hooks: RunHooks;
+  /** Takes what a message waiting in the queue was sent with, so the chat still has it when the message is sent. */
+  access?: ChatAccess;
 }
 
 /**
@@ -50,6 +53,8 @@ export class MessageSubmission {
   private send(threadId: string, text: string, attachments: Attachment[]): SubmitResult {
     const { runs, sessions } = this.deps;
     if (runs.isBusy(threadId)) {
+      this.deps.access?.adopt(threadId);
+
       return sessions.enqueue(threadId, text, attachments) ? 'queued' : 'queueFull';
     }
 

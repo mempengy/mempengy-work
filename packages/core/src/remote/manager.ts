@@ -8,10 +8,17 @@ import { RemoteTransport } from './transport';
 import { routingOf } from '@mempengy/shared/place-rpc';
 import { discoverRemoteHost } from './pair';
 import { remoteArguments, remoteResult, scopeRemoteEvent } from './scoped-rpc';
+import type { ModelLend } from '@mempengy/shared/model-lend';
 import { KeyLender, type LocalKey } from './key-lender';
 
-/** The calls that make the cloud use a model: a lent key must be fresh on the cloud before they go. */
-const MODEL_CHANNELS: ReadonlySet<string> = new Set(['agent:send', 'agent:resume', 'agent:answer', 'agent:compact', 'agent:resumeLost']);
+/** The calls whose answer is the cloud's settings, where the model the person chose from a lent key has to show. */
+const SETTINGS_CHANNELS: ReadonlySet<string> = new Set([
+  'settings:get',
+  'settings:update',
+  'settings:setVariant',
+  'settings:selectModelVariant',
+  'projects:activate'
+]);
 
 /** Owns remote connections in the main process, keeping credentials out of windows. */
 export class RemoteManager {
@@ -27,7 +34,6 @@ export class RemoteManager {
   ) {
     this.keyLender = new KeyLender(
       (id, key, providerId, kind) => this.shareKey(id, key, providerId, kind),
-      (id, model) => this.invoke(id, 'settings:update', [{ activeModel: model }]),
       (providerId) => this.localKeys(providerId)
     );
   }
@@ -37,9 +43,9 @@ export class RemoteManager {
     this.localKeys = source;
   }
 
-  /** Lends a key again if the person lent one to this cloud, and tells the cloud which model they chose. */
-  relendKey(id: string): Promise<void> {
-    return this.keyLender.refresh(id);
+  /** Shows the cloud the models of the provider the person lent a key to again: it forgets them when it restarts or the connection drops. */
+  offerModelsAgain(id: string): Promise<void> {
+    return this.keyLender.offerAgain(id);
   }
 
   list(): Place[] {
@@ -137,10 +143,10 @@ export class RemoteManager {
     }
   }
 
-  async invoke(id: string, channel: string, args: unknown[]): Promise<unknown> {
+  async invoke(id: string, channel: string, args: unknown[], lend?: ModelLend): Promise<unknown> {
     const connection = this.ensureConnection(id);
 
-    return connection.invoke(channel, ...args);
+    return connection.call(channel, args, lend);
   }
 
   /** `onChanged` hears what the call changed, so the caller can tell the other windows; the window that called already knows. */
@@ -152,24 +158,36 @@ export class RemoteManager {
     }
 
     const argumentsForHost = remoteArguments(id, channel, args);
-    if (channel === 'settings:update') {
-      this.keyLender.noteSelection(id, (args[0] as { activeModel?: unknown } | undefined)?.activeModel);
-    } else if (channel === 'settings:selectModelVariant') {
-      this.keyLender.noteSelection(id, args[0]);
-    } else if (MODEL_CHANNELS.has(channel)) {
-      await this.keyLender.refresh(id);
-    }
-
+    // The key goes with the call and is read just now, so a changed or removed key is what the cloud gets.
+    const lend = routing.usesModel ? this.keyLender.lendFor(id) : undefined;
     if (channel === 'mcp:signin' || channel === 'providers:startDeviceAuth') {
       await this.ensureConnection(id).ensureSession();
     }
 
-    const result = await this.invoke(id, channel, argumentsForHost);
+    const result = await this.invoke(id, channel, argumentsForHost, lend);
+    this.noteChoice(id, channel, args);
     if (routing.changes) {
       onChanged?.(routing.changes);
     }
 
-    return remoteResult(id, channel, result);
+    const scoped = remoteResult(id, channel, result);
+
+    return SETTINGS_CHANNELS.has(channel) ? this.keyLender.apply(id, scoped) : scoped;
+  }
+
+  /** Remembers a model the cloud accepted, since it keeps none from a lent key: it goes with each call that uses a model. */
+  private noteChoice(id: string, channel: string, args: unknown[]): void {
+    const patch = args[0] as Record<string, unknown> | undefined;
+    if (channel === 'settings:update') {
+      // Only a patch that names the active model changes the choice.
+      if (patch && 'activeModel' in patch) {
+        this.keyLender.noteSelection(id, patch.activeModel);
+      }
+    } else if (channel === 'settings:selectModelVariant') {
+      this.keyLender.noteSelection(id, args[0], String(args[1] ?? ''));
+    } else if (channel === 'settings:setVariant') {
+      this.keyLender.noteVariant(id, args[0], String(args[1] ?? ''));
+    }
   }
 
   async shareKey(id: string, key: string, providerId = 'openai', authKind: 'apiKey' | 'oauth' = 'apiKey') {
@@ -181,7 +199,7 @@ export class RemoteManager {
     const connection = this.ensureConnection(id);
     await connection.ensureSession();
     await connection.shareKey(key, providerId, authKind);
-    this.keyLender.noteLent(id, providerId);
+    this.keyLender.noteOffered(id, providerId);
   }
 
   async remove(id: string): Promise<void> {

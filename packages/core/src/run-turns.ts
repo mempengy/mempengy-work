@@ -1,3 +1,4 @@
+import type { ChatAccess } from './chat-access';
 import type { AgentEvent, FinishedWork, RunOptions } from '@mempengy/shared/events';
 import { errorMessage } from '@mempengy/shared/errors';
 import { type RunHooks, type TurnOutcome } from './run-hooks';
@@ -30,6 +31,8 @@ export interface RunDeps extends TurnRecorderDeps {
   wakeDelayMs?: number;
   /** A turn ended for good (not paused for approval): how, and the chat's last message. */
   onTurnEnd?: (threadId: string, outcome: TurnOutcome, text: string) => void;
+  /** What the host lends a chat for its turns, such as a person's own provider key. Without it a chat uses only what the server has. */
+  access?: ChatAccess;
 }
 
 /** Put before a note that goes out on its own. It must not start with "[Mempengy] ", which marks a compaction note. */

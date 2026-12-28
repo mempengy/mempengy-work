@@ -4,6 +4,9 @@ import { debugKeySharing, shortId } from '@mempengy/core/debug-key-sharing';
 import { runAsUser } from './identity';
 import type { DesktopKeys } from './byok';
 import type { HostCapability } from '@mempengy/shared/places';
+import { parseModelLend, type ModelLend } from '@mempengy/shared/model-lend';
+import { routingOf } from '@mempengy/shared/place-rpc';
+import { carryingLend } from './turn-keys';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, normalize, resolve, sep } from 'node:path';
@@ -117,10 +120,17 @@ class PayloadTooLargeError extends Error {
 }
 
 /** The status and body for an error thrown while answering: a refused save says why, anything else is the server's fault. */
+/** Thrown for a call that carries a key it may not: the request is refused whole, and nothing it carried is looked at again. */
+class LendRefused extends Error {}
+
 function failureOf(error: unknown): { status: number; body: { ok: false; error: string; code?: string } } {
   const message = error instanceof Error ? error.message : String(error);
   if (error instanceof StorageLimitError) {
     return { status: error.code === 'quota_exceeded' ? 507 : 413, body: { ok: false, error: message, code: error.code } };
+  }
+
+  if (error instanceof LendRefused) {
+    return { status: 403, body: { ok: false, error: message } };
   }
 
   return { status: error instanceof PayloadTooLargeError ? 413 : 500, body: { ok: false, error: message } };
@@ -275,6 +285,27 @@ function discoveryCapabilities(options: HttpServerOptions, allowByokHttp: boolea
   }
 
   return [...capabilities];
+}
+
+/**
+ * The key a call carries for its turn. Only a call that can use a model takes one, and only over a connection that keeps it private
+ * (the same rule as lending a key to list models). A call that takes none says so, so the chat knows nobody is lending now.
+ */
+function lendOfCall(body: RpcRequest, { isPrivate, canLend }: { isPrivate: boolean; canLend: boolean }): { applies: boolean; lend?: ModelLend } {
+  const usesModel = routingOf(body.channel)?.usesModel === true;
+  if (body.lend === undefined) {
+    return { applies: canLend && usesModel };
+  }
+
+  if (!usesModel || !canLend || !isPrivate) {
+    throw new LendRefused('Key sharing requires an allowed connection, and a call that uses a model.');
+  }
+
+  try {
+    return { applies: true, lend: parseModelLend(body.lend) };
+  } catch {
+    throw new LendRefused('Invalid key.');
+  }
 }
 
 function createAuthServices(options: HttpServerOptions): { auth: ServerAuth; pairing: PairingCodes } {
@@ -622,7 +653,9 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
           const { resolved, cleanupKeys: keys } = await runAsUser(user, () => resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs));
           cleanupKeys.push(...keys);
-          const result = await runAsUser(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
+          const { applies, lend } = lendOfCall(body, { canLend: !!options.desktopKeys, isPrivate: allowByokHttp || isSecurePairingRequest(request) });
+          const call = () => requestClient.run(senderId, () => handler(senderId, ...resolved));
+          const result = await runAsUser(user, () => (applies ? carryingLend(lend, call) : call()));
           if (result === null || result === undefined) {
             response.writeHead(204);
             response.end();
@@ -671,7 +704,9 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
           const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
           const { resolved, cleanupKeys: keys } = await runAsUser(user, () => resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs));
           cleanupKeys.push(...keys);
-          const result = await runAsUser(user, () => requestClient.run(senderId, () => handler(senderId, ...resolved)));
+          const { applies, lend } = lendOfCall(body, { canLend: !!options.desktopKeys, isPrivate: allowByokHttp || isSecurePairingRequest(request) });
+          const call = () => requestClient.run(senderId, () => handler(senderId, ...resolved));
+          const result = await runAsUser(user, () => (applies ? carryingLend(lend, call) : call()));
           sendJson(response, 200, { ok: true, result: encodeRpcValue(result) } satisfies RpcResponse);
         } catch (error) {
           const { status, body: failure } = failureOf(error);

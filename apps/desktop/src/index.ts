@@ -256,7 +256,7 @@ app.whenReady().then(async () => {
         void remoteManager
           ?.refreshCapabilities(placeId)
           .then((isChanged) => isChanged && broadcast('places:changed', null))
-          .then(() => remoteManager?.relendKey(placeId));
+          .then(() => remoteManager?.offerModelsAgain(placeId));
       }
     },
     (url) => void shell.openExternal(url)

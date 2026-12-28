@@ -13,6 +13,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DesktopKeys } from '@mempengy/server/byok';
+import { TurnKeys } from '@mempengy/server/turn-keys';
 import { requestIdentity, serverUser } from '@mempengy/server/identity';
 import { loadManagedModels } from '@mempengy/server/managed-models';
 import { signInWithBrowser } from '@mempengy/core/remote/pair';
@@ -59,7 +60,7 @@ test('desktop browser login binds a token-server session to the initiating deskt
 
 test('HTTP key sharing requires both flags and a live paired session', async () => {
   const observed: string[] = [];
-  const keys = new DesktopKeys(async (request) => {
+  const keys = new DesktopKeys(new TurnKeys(), async (request) => {
     observed.push((request as Request).headers.get('x-api-key')!);
 
     // oxlint-disable-next-line id-denylist -- Anthropic's model list uses the data field.
@@ -134,10 +135,11 @@ test('a remote connector opens the browser only for the initiating client', asyn
   }
 });
 
-test('personal model credentials stay in their session and cannot be reused after disconnect', async () => {
+test('a lent key is read once to list models, then lives only with the chat it was lent for', async () => {
   const observed: string[] = [];
-  const keys = new DesktopKeys(async (request) => {
-    observed.push((request as Request).headers.get('authorization')!);
+  const turnKeys = new TurnKeys();
+  const keys = new DesktopKeys(turnKeys, async (request) => {
+    observed.push(`${(request as Request).url} ${(request as Request).headers.get('authorization')}`);
 
     // oxlint-disable-next-line id-denylist -- OpenAI's model list uses the data field.
     return Response.json({ data: [{ id: 'gpt-test' }] });
@@ -145,7 +147,7 @@ test('personal model credentials stay in their session and cannot be reused afte
   const first = serverUser('first');
   const second = serverUser('second');
   await requestIdentity.run(first, () => keys.connect('personal-key'));
-  assert.deepEqual(observed, ['Bearer personal-key']);
+  assert.deepEqual(observed, ['https://api.openai.com/v1/models Bearer personal-key']);
   const model = 'desktop-openai:gpt-test';
   // What marks a model as one run with a shared key is the field it carries, and the providers the sharing made.
   const settings = { providers: keys.providers.map((provider) => provider.meta), models: [], activeVariants: {}, orchestrator: {}, activeModel: '' };
@@ -158,30 +160,39 @@ test('personal model credentials stay in their session and cannot be reused afte
     shared.providers.map((provider) => provider.id),
     ['desktop-openai']
   );
+  assert.equal(shared.activeModel, '', "which model is chosen is the app's to say, not the cloud's");
+  assert.deepEqual(
+    requestIdentity.run(second, () => keys.publicSettings(settings as never).models),
+    [],
+    'another session lists nothing'
+  );
   // A provider that merely has the prefix in its name is not one of the adapters.
   assert.equal(
     requestIdentity.run(first, () => keys.select({ activeModel: 'desktop-lookalike:model' })),
     false
   );
   assert.ok(requestIdentity.run(first, () => keys.select({ activeModel: model })));
-  assert.equal(
-    requestIdentity.run(first, () => keys.selected),
-    model
-  );
-  assert.equal(
-    requestIdentity.run(second, () => keys.selected),
-    undefined
-  );
+  assert.throws(() => requestIdentity.run(second, () => keys.select({ activeModel: model })), /Reconnect/);
+  assert.throws(() => requestIdentity.run(first, () => keys.select({ activeModel: 'desktop-openai:unknown' })), /Reconnect/);
+
+  // A request takes the key of the chat it is made for, so a chat with none, or another chat's, gets nothing.
+  const send = keys.turnFetch('openai');
+  const modelRequest = () => send(new Request('https://api.openai.com/v1/chat/completions'));
+  turnKeys.grant('chat-1', { providerId: 'openai', key: 'turn-key', kind: 'apiKey', model });
+  observed.length = 0;
+  await runInThread('chat-1', modelRequest);
+  assert.deepEqual(observed, ['https://api.openai.com/v1/chat/completions Bearer turn-key']);
+  await assert.rejects(runInThread('chat-2', modelRequest), /your own model key/);
+  await assert.rejects(modelRequest(), /your own model key/, 'a request made outside any chat has no key');
   await assert.rejects(
-    requestIdentity.run(second, () => keys.createChatModel('gpt-test', '', {})),
-    /Reconnect/
+    runInThread('chat-1', () => send(new Request('https://example.com/v1/chat/completions'))),
+    /destination/
   );
+  turnKeys.release('chat-1');
+  await assert.rejects(runInThread('chat-1', modelRequest), /your own model key/);
+
   keys.remove('first');
   assert.throws(() => requestIdentity.run(first, () => keys.select({ activeModel: model })), /Reconnect/);
-  await assert.rejects(
-    requestIdentity.run(first, () => keys.createChatModel('gpt-test', '', {})),
-    /Reconnect/
-  );
 });
 
 test('authorizer access is scoped to verified identity and explicitly granted tokens', async () => {

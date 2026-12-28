@@ -41,7 +41,7 @@ A single replica keeps one process holding these things:
 | ------------------------------ | --------------------------- | ---------------------------------------------------------------------- |
 | Web sessions and bearer tokens | `ServerAuth` map            | A request to another replica looks signed out.                         |
 | Pairing codes                  | `PairingCodes`              | A code created on one replica cannot be exchanged on another.          |
-| In-memory BYOK keys            | `DesktopKeys`               | A run on another replica has no key and pauses.                        |
+| In-memory BYOK keys            | `TurnKeys`, `DesktopKeys`   | A run on another replica has no key and pauses.                        |
 | Event hub and chat deltas      | `EventHub`, WebSocket sinks | A client on replica A never sees deltas from a run owned by replica B. |
 | Run ownership                  | In-process `RunCoordinator` | Two replicas could resume or cancel the same run.                      |
 | Model authorization cache      | In-memory                   | Harmless, but stale per replica.                                       |

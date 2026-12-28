@@ -27,6 +27,8 @@ export interface ChannelRouting {
   result?: (value: unknown, scope: ScopeId) => unknown;
   /** The other windows are told the library or the settings changed. */
   changes?: 'library' | 'settings';
+  /** The call can make the host use a model, so a person's lent key travels with it (`RpcRequest.lend`) and lives until the chat's turn ends. */
+  usesModel?: true;
 }
 
 const scopeOptional = (scope: ScopeId, id: string | null | undefined) => (id ? scope(id) : id);
@@ -124,11 +126,11 @@ const projectPatchPaths = (args: readonly unknown[]): IdPath[] => {
 const attachmentPaths = (args: readonly unknown[]): IdPath[] => (Array.isArray(args[2]) ? args[2].map((_, index) => [2, index, 'id']) : []);
 
 export const coreRouting: { [Name in Channel]: ChannelRouting } = {
-  'agent:answer': { destination: 'byId', ids: [0] },
-  'agent:compact': { destination: 'byId', ids: [0] },
-  'agent:resumeLost': { destination: 'byId', ids: [0] },
-  'agent:resume': { destination: 'byId', ids: [0] },
-  'agent:send': { destination: 'byId', ids: [0], nestedIds: attachmentPaths },
+  'agent:answer': { destination: 'byId', ids: [0], usesModel: true },
+  'agent:compact': { destination: 'byId', ids: [0], usesModel: true },
+  'agent:resumeLost': { destination: 'byId', ids: [0], usesModel: true },
+  'agent:resume': { destination: 'byId', ids: [0], usesModel: true },
+  'agent:send': { destination: 'byId', ids: [0], nestedIds: attachmentPaths, usesModel: true },
   'agent:stop': { destination: 'byId', ids: [0] },
   'app:environment': { destination: 'localOnly' },
   'app:takeOpenRequest': { destination: 'localOnly' },
@@ -154,7 +156,7 @@ export const coreRouting: { [Name in Channel]: ChannelRouting } = {
   'capture:choose': { destination: 'localOnly' },
   'chat:attach': { destination: 'byId', result: scopeLiveChatsResult },
   'chat:snapshot': { destination: 'byId', ids: [0], result: scopeSnapshotResult },
-  'chat:submit': { destination: 'byId', ids: [0], nestedIds: attachmentPaths },
+  'chat:submit': { destination: 'byId', ids: [0], nestedIds: attachmentPaths, usesModel: true },
   'cli:install': { destination: 'localOnly' },
   'cli:status': { destination: 'localOnly' },
   'cli:uninstall': { destination: 'localOnly' },
@@ -238,10 +240,10 @@ export const coreRouting: { [Name in Channel]: ChannelRouting } = {
   'providers:startDeviceAuth': { destination: 'currentHost' },
   'providers:usage': { destination: 'currentHost' },
   'queue:clear': { destination: 'byId', ids: [0] },
-  'queue:release': { destination: 'byId', ids: [0] },
+  'queue:release': { destination: 'byId', ids: [0], usesModel: true },
   'queue:remove': { destination: 'byId', ids: [0] },
-  'queue:resume': { destination: 'byId', ids: [0] },
-  'queue:sendNow': { destination: 'byId', ids: [0] },
+  'queue:resume': { destination: 'byId', ids: [0], usesModel: true },
+  'queue:sendNow': { destination: 'byId', ids: [0], usesModel: true },
   'settings:clearKey': { destination: 'currentHost', changes: 'settings' },
   'settings:connectOllama': { destination: 'currentHost', changes: 'settings' },
   'settings:finishOnboarding': { destination: 'currentHost', changes: 'settings' },

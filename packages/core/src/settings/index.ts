@@ -144,6 +144,8 @@ export class Settings {
   }
 
   sessionModel?: () => string | undefined;
+  /** The variant a model runs on for this session, when the session chose one: it wins over the stored one. */
+  sessionVariant?: (model: string) => string | undefined;
 
   get activeModel() {
     return this.sessionModel?.() ?? this.stored.activeModel;
@@ -176,7 +178,7 @@ export class Settings {
 
   /** The model's chosen variant (reasoning effort etc.); "" when the provider default applies. */
   variantOf(model: string): string {
-    return this.stored.activeVariants[model] ?? '';
+    return this.sessionVariant?.(model) ?? this.stored.activeVariants[model] ?? '';
   }
 
   /** Whether "provider:model" can be shown pictures. */

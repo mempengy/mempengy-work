@@ -15,7 +15,7 @@ On a Hub every request runs **as a user**, and the data layer narrows what that 
 - **Chats.** A live chat remembers its owner. Only the owner can open, drive, stop or watch it, deltas go to the owner's windows only, and the handlers that act on a chat by id check ownership first.
 - **Events.** A WebSocket client registers with its user. Anything broadcast while acting for a user reaches that user's clients only; system broadcasts reach everyone.
 - **Per-user stores.** Settings (including provider keys) and connectors (with their sign-in tokens) are opened per user under `<config>/users/<hash>/`, `local` keeping the config directory itself. Built agents are cached per user, and so are provider usage limits.
-- **Keys.** Desktop-shared (BYOK) keys were already held in memory per session and are never written to a database.
+- **Keys.** Desktop-shared (BYOK) keys are held in memory per chat, only for the turn they were sent with, and are never written to a database. A chat is the key's scope, and a person can only send one for a chat they own.
 
 ## Known gaps
 

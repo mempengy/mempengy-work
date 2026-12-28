@@ -7,7 +7,9 @@ import type { ModelProvider, ProviderRequestContext } from '@mempengy/core/agent
 import type { ModelEntry, PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { parseModelRef } from '@mempengy/shared/model-ref';
 import { debugKeySharing, shortId } from '@mempengy/core/debug-key-sharing';
+import { getCurrentThreadId } from '@mempengy/core/agent/providers/thread-context';
 import { getUser } from './identity';
+import { NO_LENT_KEY, type TurnKeys } from './turn-keys';
 import { InMemoryKeyStore, type KeyStore } from './state/key-store';
 
 const EXPIRED_MESSAGE = 'Reconnect your desktop API key in the model picker and send your message again.';
@@ -38,12 +40,15 @@ function createUnderlyingProviders(): ModelProvider[] {
   ];
 }
 
-export interface KeySession {
+/** What the server knows of a provider a person lent a key to: the models it listed. Never the key, which only lives with a turn (`TurnKeys`). */
+export interface LentProvider {
   sourceProviderId: string;
-  key: string;
   authKind: 'apiKey' | 'oauth';
   models: ModelEntry[];
 }
+
+/** Stands in for the key where a client wants one when the model is built. The real key is put on each request, from the turn that made it. */
+const LENT_PLACEHOLDER_KEY = 'lent-for-the-turn';
 
 class DesktopProviderAdapter implements ModelProvider {
   readonly meta;
@@ -52,7 +57,6 @@ class DesktopProviderAdapter implements ModelProvider {
 
   constructor(
     private readonly base: ModelProvider,
-    private readonly resolveSession: (sourceProviderId: string) => KeySession | undefined,
     private readonly makeFetch: (sourceProviderId: string) => typeof fetch
   ) {
     this.sourceProviderId = base.meta.id;
@@ -75,14 +79,10 @@ class DesktopProviderAdapter implements ModelProvider {
     return models.map((model) => ({ ...model, provider: this.providerId, source: 'byok' as const }));
   }
 
+  /** Built models are cached and shared between chats, so the key is not read here: each request takes it from the turn that makes it. */
   async createChatModel(modelId: string, variant: string, context: ProviderRequestContext) {
-    const session = this.resolveSession(this.sourceProviderId);
-    if (!session?.models.some((model) => model.id === modelId)) {
-      throw new Error(EXPIRED_MESSAGE);
-    }
-
     return this.base.createChatModel(modelId, variant, {
-      apiKey: session.key,
+      apiKey: LENT_PLACEHOLDER_KEY,
       fetch: this.makeFetch(this.sourceProviderId),
       callbacks: context.callbacks
     });
@@ -105,22 +105,21 @@ class DesktopProviderAdapter implements ModelProvider {
   }
 }
 
-/** A session owns its shared keys and temporary model choice. Cached chat models resolve the key anew on each request. */
+/**
+ * The providers a session lent a key to, and the models they offer, so the picker can list them. The key itself is not kept: it is read
+ * once to list the models, then dropped. A turn brings its own (`TurnKeys`), and each request takes it from there.
+ */
 export class DesktopKeys {
   private readonly adapters: Map<string, DesktopProviderAdapter>;
 
   constructor(
+    private readonly turnKeys: TurnKeys,
     private readonly send: typeof fetch = fetch,
-    private readonly store: KeyStore<KeySession> = new InMemoryKeyStore<KeySession>()
+    private readonly store: KeyStore<LentProvider> = new InMemoryKeyStore<LentProvider>()
   ) {
     this.adapters = new Map();
     for (const provider of createUnderlyingProviders()) {
-      const adapter = new DesktopProviderAdapter(
-        provider,
-        (sourceId) => this.store.getEntry(getUser().sessionGeneration, sourceId),
-        (sourceId) => this.makeRequest(sourceId)
-      );
-      this.adapters.set(provider.meta.id, adapter);
+      this.adapters.set(provider.meta.id, new DesktopProviderAdapter(provider, (sourceId) => this.turnFetch(sourceId)));
     }
   }
 
@@ -134,6 +133,7 @@ export class DesktopKeys {
     return this.adapters.get('openai')!.meta;
   }
 
+  /** Lists the provider's models with the key, and remembers the list for this session. The key is not kept. */
   async connect(key: string, sourceProviderId = 'openai', authKind: 'apiKey' | 'oauth' = 'apiKey') {
     const adapter = this.adapters.get(sourceProviderId);
     if (!adapter) {
@@ -141,29 +141,20 @@ export class DesktopKeys {
     }
 
     const generation = getUser().sessionGeneration;
-    const entry: KeySession = { sourceProviderId, key, authKind, models: [] };
-    this.store.setEntry(generation, sourceProviderId, entry);
-    debugKeySharing('key lent', { session: shortId(generation), user: getUser().id, provider: sourceProviderId, authKind });
+    debugKeySharing('key offered to list models', { session: shortId(generation), user: getUser().id, provider: sourceProviderId, authKind });
     try {
-      const models = await adapter.listModels({ apiKey: key, fetch: this.makeRequest(sourceProviderId) });
-      if (this.store.getEntry(generation, sourceProviderId) !== entry) {
-        throw new Error(EXPIRED_MESSAGE);
-      }
-
-      entry.models = models;
-      debugKeySharing('models listed for the lent key', { session: shortId(generation), provider: sourceProviderId, models: models.length });
+      const models = await adapter.listModels({ apiKey: key, fetch: this.makeRequest(sourceProviderId, () => ({ key, kind: authKind })) });
+      this.store.setEntry(generation, sourceProviderId, { sourceProviderId, authKind, models });
+      debugKeySharing('models listed for the offered key', { session: shortId(generation), provider: sourceProviderId, models: models.length });
     } catch {
-      debugKeySharing('the lent key was refused or the session ended while models were listed', { session: shortId(generation), provider: sourceProviderId });
-      if (this.store.getEntry(generation, sourceProviderId) === entry) {
-        this.store.deleteEntry(generation, sourceProviderId);
-      }
+      debugKeySharing('the offered key was refused while models were listed', { session: shortId(generation), provider: sourceProviderId });
 
       throw new Error('Could not connect your API key. Check your desktop settings.');
     }
   }
 
   remove(session: string, reason = 'session ended') {
-    debugKeySharing('lent keys and chosen model dropped', { session: shortId(session), reason });
+    debugKeySharing('lent providers dropped', { session: shortId(session), reason });
     this.store.removeSession(session);
   }
 
@@ -174,18 +165,11 @@ export class DesktopKeys {
     }
   }
 
-  private lastLoggedSelection = new Map<string, string>();
+  /** Whether a model is one lent from a person's own provider, by the provider its reference names. */
+  isDesktopModel(modelRef: string) {
+    const { provider } = parseModelRef(modelRef);
 
-  get selected() {
-    const generation = getUser().sessionGeneration;
-    const selected = this.store.getSelected(generation);
-    const seen = selected ?? 'none';
-    if (this.lastLoggedSelection.get(generation) !== seen) {
-      this.lastLoggedSelection.set(generation, seen);
-      debugKeySharing('chosen model read for a run', { session: shortId(generation), user: getUser().id, selected: seen });
-    }
-
-    return selected;
+    return [...this.adapters.values()].some((adapter) => adapter.meta.id === provider && adapter.meta.source === 'byok');
   }
 
   private findSessionModel(generation: string, modelRef: string): ModelEntry | undefined {
@@ -200,111 +184,75 @@ export class DesktopKeys {
     return undefined;
   }
 
-  /** A model runs on a shared key when the provider its reference names is one of these adapters, whose `source` says so. */
-  private isDesktopModel(modelRef: string) {
-    const { provider } = parseModelRef(modelRef);
+  /** A lent model the session listed, or a refusal that tells the person to lend their key again. */
+  private requireSessionModel(modelRef: string): ModelEntry {
+    const model = this.findSessionModel(getUser().sessionGeneration, modelRef);
+    if (!model) {
+      debugKeySharing('model refused: the session lists no such lent model', { session: shortId(getUser().sessionGeneration), model: modelRef });
 
-    return [...this.adapters.values()].some((adapter) => adapter.meta.id === provider && adapter.meta.source === 'byok');
+      throw new Error(EXPIRED_MESSAGE);
+    }
+
+    return model;
   }
 
+  /**
+   * A choice of a lent model is the app's to keep, and goes with each message (`RpcRequest.lend`): the cloud only checks that it exists.
+   * True when the model is lent, so the stored settings are left as they are.
+   */
+  select(patch: SettingsPatch): boolean {
+    if (!patch.activeModel || !this.isDesktopModel(patch.activeModel)) {
+      return false;
+    }
+
+    this.requireSessionModel(patch.activeModel);
+
+    return true;
+  }
+
+  /** As `select`, for a variant of a lent model. */
   setVariant(modelRef: string, variant: string): boolean {
     if (!this.isDesktopModel(modelRef)) {
       return false;
     }
 
-    const generation = getUser().sessionGeneration;
-    const model = this.findSessionModel(generation, modelRef);
-    if (!model) {
-      throw new Error(EXPIRED_MESSAGE);
-    }
-
+    const model = this.requireSessionModel(modelRef);
     if (variant && !model.variants?.includes(variant)) {
       throw new Error(`Model "${modelRef}" does not support variant "${variant}".`);
     }
 
-    const next = { ...(this.store.getVariants(generation) ?? {}) };
-    if (variant) {
-      next[modelRef] = variant;
-    } else {
-      delete next[modelRef];
-    }
-
-    this.store.setVariants(generation, next);
-
     return true;
   }
 
+  /** As `select`, for a model and its variant together. */
   selectVariant(modelRef: string, variant: string): boolean {
-    if (!this.isDesktopModel(modelRef)) {
-      const generation = getUser().sessionGeneration;
-      this.store.deleteSelected(generation);
-
-      return false;
-    }
-
-    this.setVariant(modelRef, variant);
-    this.store.setSelected(getUser().sessionGeneration, modelRef);
-
-    return true;
+    return this.setVariant(modelRef, variant);
   }
 
-  select(patch: SettingsPatch) {
-    if (!patch.activeModel) {
-      return false;
-    }
-
-    const generation = getUser().sessionGeneration;
-    if (!this.isDesktopModel(patch.activeModel)) {
-      this.store.deleteSelected(generation);
-
-      return false;
-    }
-
-    if (!this.findSessionModel(generation, patch.activeModel)) {
-      debugKeySharing('chosen model refused: the session holds no such lent model', { session: shortId(generation), model: patch.activeModel });
-      throw new Error(EXPIRED_MESSAGE);
-    }
-
-    this.store.setSelected(generation, patch.activeModel);
-    debugKeySharing('model chosen', { session: shortId(generation), model: patch.activeModel });
-
-    return true;
-  }
-
+  /** The settings with the lent providers' models in them, for the picker. Which model is chosen is the app's to say. */
   publicSettings(settings: PublicSettings): PublicSettings {
-    const generation = getUser().sessionGeneration;
     const activeDesktopIds = new Set<string>();
     const extraModels: ModelEntry[] = [];
-    for (const entry of this.store.entriesFor(generation)) {
+    for (const entry of this.store.entriesFor(getUser().sessionGeneration)) {
       if (entry.models.length > 0) {
         activeDesktopIds.add(desktopProviderId(entry.sourceProviderId));
         extraModels.push(...entry.models);
       }
     }
 
-    const selected = this.store.getSelected(generation);
-    const sessionVariants = this.store.getVariants(generation);
-
     return {
       ...settings,
       providers: settings.providers.filter((provider) => provider.source !== 'byok' || activeDesktopIds.has(provider.id)),
-      models: [...settings.models, ...extraModels],
-      activeModel: selected ?? settings.activeModel,
-      activeVariants: sessionVariants ? { ...settings.activeVariants, ...sessionVariants } : settings.activeVariants,
-      orchestrator: selected ? { ...settings.orchestrator, isOn: false } : settings.orchestrator
+      models: [...settings.models, ...extraModels]
     };
   }
 
-  createChatModel(modelId: string, variant: string, context: ProviderRequestContext, sourceProviderId = 'openai') {
-    const adapter = this.adapters.get(sourceProviderId);
-    if (!adapter) {
-      throw new Error(EXPIRED_MESSAGE);
-    }
-
-    return adapter.createChatModel(modelId, variant, context);
+  /** What a request of the running turn sends the provider: its destination checked, the key of the chat it is made for on it. */
+  turnFetch(sourceProviderId: string): typeof fetch {
+    return this.makeRequest(sourceProviderId, () => this.turnKeys.keyOf(getCurrentThreadId(), sourceProviderId));
   }
 
-  private makeRequest(sourceProviderId: string): typeof fetch {
+  private makeRequest(sourceProviderId: string, credential: () => { key: string; kind: 'apiKey' | 'oauth' } | undefined): typeof fetch {
     const expectedOrigin = DESKTOP_PROVIDER_ORIGINS[sourceProviderId];
 
     return async (input, init) => {
@@ -313,15 +261,17 @@ export class DesktopKeys {
         throw new Error('Invalid provider destination');
       }
 
-      const session = this.store.getEntry(getUser().sessionGeneration, sourceProviderId);
-      if (!session) {
-        throw new Error(EXPIRED_MESSAGE);
+      const lent = credential();
+      if (!lent) {
+        debugKeySharing('request refused: the turn holds no key for this provider', { provider: sourceProviderId, threadId: getCurrentThreadId() });
+
+        throw new Error(NO_LENT_KEY);
       }
 
-      if (sourceProviderId === 'anthropic' && session.authKind === 'apiKey') {
-        request.headers.set('x-api-key', session.key);
+      if (sourceProviderId === 'anthropic' && lent.kind === 'apiKey') {
+        request.headers.set('x-api-key', lent.key);
       } else {
-        request.headers.set('authorization', `Bearer ${session.key}`);
+        request.headers.set('authorization', `Bearer ${lent.key}`);
       }
 
       const response = await this.send(request, { redirect: 'error' });

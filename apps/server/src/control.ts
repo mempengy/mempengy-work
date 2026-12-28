@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { KeySession } from './byok';
+import type { LentProvider } from './byok';
 import { BusEventHub, createDatabaseState } from './state';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -107,7 +107,7 @@ export async function runControl({ deployment, hubConfig, argValue }: ControlOpt
   const blobs = await storageRegistry.openBlobStore(process.env.PENGY_BLOB_URL, { defaultDir: dataDir });
   const storageLimits = limitsOf(hubConfig);
   // With a Postgres database, sessions, pairing codes and events are shared by every server process on it.
-  const { state, close: closeState } = await createDatabaseState<KeySession>(process.env.PENGY_DATABASE_URL, (failure) =>
+  const { state, close: closeState } = await createDatabaseState<LentProvider>(process.env.PENGY_DATABASE_URL, (failure) =>
     console.error(`[mempengy-server] Shared state: ${failure.message}`)
   );
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });

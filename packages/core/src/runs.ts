@@ -10,6 +10,7 @@ import { errorMessage } from '@mempengy/shared/errors';
 import { editedPath } from '@mempengy/shared/policy';
 import { NO_MODEL, RESUME_PREFACE, turnOutcome } from './run-turns';
 import { debugKeySharing } from './debug-key-sharing';
+import { runInThread } from './agent/providers/thread-context';
 import { RunSteering } from './run-steering';
 import { threadSandbox } from './thread-sandbox';
 import { Wakes } from './run-wakes';
@@ -48,8 +49,22 @@ export class RunCoordinator extends RunSteering {
   /** Chats whose last run is still being recorded. */
   private ending = new Set<string>();
 
+  /**
+   * Work for a chat: it takes what the caller lent for it (a key, say), and runs inside the chat, so the model the chat uses and what
+   * its calls need are the chat's, whoever started the work.
+   */
+  private inChat<Result>(threadId: string, work: () => Result): Result {
+    this.deps.access?.adopt(threadId);
+
+    return runInThread(threadId, work);
+  }
+
   /** A message from the user starts a run. False when it cannot: the message is not in the chat then, which shows why. */
   start(threadId: string, text: string, atts: Attachment[] = []): boolean {
+    return this.inChat(threadId, () => this.startTurn(threadId, text, atts));
+  }
+
+  private startTurn(threadId: string, text: string, atts: Attachment[]): boolean {
     const { threads, sessions, agent, attachments } = this.deps;
     if (!this.hasModel(threadId)) {
       return false;
@@ -147,6 +162,10 @@ export class RunCoordinator extends RunSteering {
    * that waits for the user.
    */
   private wake(threadId: string) {
+    this.inChat(threadId, () => this.wakeTurn(threadId));
+  }
+
+  private wakeTurn(threadId: string) {
     const { settings, threads, sessions } = this.deps;
     // The chat may have been deleted while the wake-up was waiting.
     if (!threads.cached(threadId)) {
@@ -156,7 +175,7 @@ export class RunCoordinator extends RunSteering {
     const { status, queue } = sessions.snapshot(threadId).state;
     const isFree = !this.isBusy(threadId) && !this.ending.has(threadId) && status === 'idle' && !queue?.paused;
     const { news } = this.finishedWork(threadId);
-    if (!isFree || !news.length || !settings.activeModel) {
+    if (!isFree || !news.length || !settings.activeModel || this.deps.access?.refusal(threadId)) {
       return;
     }
 
@@ -177,9 +196,20 @@ export class RunCoordinator extends RunSteering {
    * message from the user, telling the model that its last step may not have finished. Nothing happens for a chat that is not in that state.
    */
   resumeLost(threadId: string): boolean {
+    return this.inChat(threadId, () => this.resumeLostTurn(threadId));
+  }
+
+  private resumeLostTurn(threadId: string): boolean {
     const { threads, settings, sessions } = this.deps;
     const { state } = sessions.snapshot(threadId);
-    if (!threads.cached(threadId) || this.isBusy(threadId) || state.status !== 'stopped' || !state.isLost || !settings.activeModel) {
+    if (
+      !threads.cached(threadId) ||
+      this.isBusy(threadId) ||
+      state.status !== 'stopped' ||
+      !state.isLost ||
+      this.isRefused(threadId) ||
+      !settings.activeModel
+    ) {
       return false;
     }
 
@@ -197,6 +227,14 @@ export class RunCoordinator extends RunSteering {
 
   /** The user decided on a tool call the run was waiting on. */
   resume(threadId: string, decisions: Decision[]) {
+    this.inChat(threadId, () => this.resumeTurn(threadId, decisions));
+  }
+
+  private resumeTurn(threadId: string, decisions: Decision[]) {
+    if (this.isRefused(threadId)) {
+      return;
+    }
+
     const emit = this.emitter(threadId);
     const requests = pendingApproval(this.deps.sessions.snapshot(threadId).state)?.requests ?? [];
     const agentDecisions: AgentDecision[] = [];
@@ -234,6 +272,14 @@ export class RunCoordinator extends RunSteering {
 
   /** The user answered the agent's questions (null: skipped). */
   answer(threadId: string, callId: string, answers: AskAnswer[] | null) {
+    this.inChat(threadId, () => this.answerTurn(threadId, callId, answers));
+  }
+
+  private answerTurn(threadId: string, callId: string, answers: AskAnswer[] | null) {
+    if (this.isRefused(threadId)) {
+      return;
+    }
+
     const emit = this.emitter(threadId);
     const captured = this.snapshotHooked(threadId);
     emit({ type: 'answered', callId, answers });
@@ -270,6 +316,7 @@ export class RunCoordinator extends RunSteering {
 
   /** A message a sub-agent never got is for the chat's agent from now on: it waits its turn, or goes now if the agent is free. */
   releaseToChat(threadId: string, id: string) {
+    this.deps.access?.adopt(threadId);
     this.deps.sessions.release(threadId, id);
     const { status } = this.deps.sessions.snapshot(threadId).state;
     if (!this.isBusy(threadId) && status !== 'approval') {
@@ -284,6 +331,7 @@ export class RunCoordinator extends RunSteering {
       return 'missingMessage';
     }
 
+    this.deps.access?.adopt(threadId);
     if (!this.deps.settings.activeModel) {
       return 'missingModel';
     }
@@ -334,6 +382,10 @@ export class RunCoordinator extends RunSteering {
 
   /** Summarize the chat's earlier messages now. */
   compact(threadId: string) {
+    this.inChat(threadId, () => this.compactTurn(threadId));
+  }
+
+  private compactTurn(threadId: string) {
     if (!this.hasModel(threadId)) {
       return;
     }
@@ -347,7 +399,7 @@ export class RunCoordinator extends RunSteering {
 
   /** The user lifted the pause on the waiting messages: send the next one. */
   resumeQueue(threadId: string) {
-    this.drain(threadId, true);
+    this.inChat(threadId, () => void this.drain(threadId, true));
   }
 
   /** What a feature changes about a chat's runs, over the chat's own choices. */
@@ -438,13 +490,33 @@ export class RunCoordinator extends RunSteering {
         this.ending.add(threadId);
         void this.recorder.end(threadId, ev).finally(() => {
           this.ending.delete(threadId);
-          this.drain(threadId);
+          // The chat goes quiet when nothing is sent next: what it was lent for the turn goes with it.
+          if (!this.drain(threadId)) {
+            this.deps.access?.release(threadId);
+          }
         });
       }
     };
   }
 
+  /** Whether the chat cannot run for lack of something it was lent (and says so in the chat). */
+  private isRefused(threadId: string): boolean {
+    const refusal = this.deps.access?.refusal(threadId);
+    if (!refusal) {
+      return false;
+    }
+
+    debugKeySharing('run refused: what the chat was lent is gone', { threadId });
+    this.fail(threadId, refusal);
+
+    return true;
+  }
+
   private hasModel(threadId: string): boolean {
+    if (this.isRefused(threadId)) {
+      return false;
+    }
+
     if (!this.deps.settings.activeModel) {
       debugKeySharing('run refused: no model is chosen for this session', { threadId });
       this.fail(threadId, NO_MODEL);
@@ -477,7 +549,7 @@ export class RunCoordinator extends RunSteering {
   }
 
   /** The run ended: send the message asked for now, or else the next one waiting unless a stop or error paused the queue. */
-  private drain(threadId: string, resumed = false) {
+  private drain(threadId: string, resumed = false): boolean {
     const st = this.deps.sessions.snapshot(threadId).state;
     if (st.status !== 'running' && st.status !== 'approval') {
       for (const i of st.queue?.items ?? []) {
@@ -487,21 +559,25 @@ export class RunCoordinator extends RunSteering {
       const now = this.sendingNow.get(threadId);
       this.sendingNow.delete(threadId);
       if (now && this.sendTaken(threadId, now)) {
-        return;
+        return true;
       }
     }
 
     // Check before taking the message. The error path pauses the intact queue on the next drain.
     if (!this.canDrain(threadId, st.queue, resumed || (st.status === 'idle' && !st.queue?.paused))) {
-      return;
+      return false;
     }
 
     const next = this.deps.sessions.takeNext(threadId, resumed);
     if (next) {
       this.start(threadId, next.text, next.attachments);
-    } else {
-      // Something may have finished after the run last looked.
-      this.wakes.schedule(threadId);
+
+      return true;
     }
+
+    // Something may have finished after the run last looked.
+    this.wakes.schedule(threadId);
+
+    return false;
   }
 }

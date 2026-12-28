@@ -53,16 +53,12 @@ describe('pairing store', () => {
 });
 
 describe('key store', () => {
-  it('keeps keys, selection and variants per generation and removes one generation at a time', () => {
+  it('keeps lent providers per generation and removes one generation at a time', () => {
     const store = new InMemoryKeyStore<{ name: string }>();
     store.setEntry('g1', 'openai', { name: 'one' });
     store.setEntry('g2', 'openai', { name: 'two' });
-    store.setSelected('g1', 'm');
-    store.setVariants('g1', { m: 'fast' });
     store.removeSession('g1');
     assert.equal(store.getEntry('g1', 'openai'), undefined);
-    assert.equal(store.getSelected('g1'), undefined);
-    assert.equal(store.getVariants('g1'), undefined);
     assert.deepEqual(store.entriesFor('g2'), [{ name: 'two' }]);
     store.clear();
     assert.deepEqual(store.entriesFor('g2'), []);

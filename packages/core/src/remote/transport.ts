@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
-import { BINARY_RETURN_CHANNELS, decodeRpcValue, encodeRpcValue, type EventFrame, type RpcResponse } from '@mempengy/shared/transport';
+import { BINARY_RETURN_CHANNELS, decodeRpcValue, encodeRpcValue, type EventFrame, type RpcRequest, type RpcResponse } from '@mempengy/shared/transport';
+import type { ModelLend } from '@mempengy/shared/model-lend';
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
 import { remoteOrigin } from './hosts';
 import { cloudFetch } from './cloud-fetch';
@@ -132,6 +133,11 @@ export class RemoteTransport {
   }
 
   async invoke(channel: string, ...args: unknown[]): Promise<unknown> {
+    return this.call(channel, args);
+  }
+
+  /** A call that can also carry the key lent for its turn: it goes beside the arguments, once, and is kept nowhere here. */
+  async call(channel: string, args: unknown[], lend?: ModelLend): Promise<unknown> {
     if (channel === 'chat:attach') {
       await this.connect();
     }
@@ -171,7 +177,7 @@ export class RemoteTransport {
       redirect: 'error',
       headers: { ...this.authHeaders(), 'content-type': 'application/json' },
       signal: AbortSignal.timeout(channel === 'mcp:signin' ? 310000 : 120000),
-      body: JSON.stringify({ channel, args: prepared })
+      body: JSON.stringify({ channel, args: prepared, ...(lend ? { lend } : {}) } satisfies RpcRequest)
     });
     if (response.status === 401) {
       this.onStatus('sign-in-required');
