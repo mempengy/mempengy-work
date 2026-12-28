@@ -17,6 +17,15 @@ export const shellHandlers = ({ projects, remote, settings }: Deps) => {
     isPackaged: electron?.app.isPackaged ?? false
   });
 
+  remote?.setLocalKeys((providerId) => {
+    const credential = settings.getCredential(providerId);
+    if (credential?.kind === 'apiKey') {
+      return { key: credential.apiKey, kind: 'apiKey' };
+    }
+
+    return credential?.kind === 'oauth' ? { key: credential.accessToken, kind: 'oauth' } : undefined;
+  });
+
   return {
     'places:localProviders': () => {
       return settings

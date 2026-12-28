@@ -8,17 +8,39 @@ import { RemoteTransport } from './transport';
 import { routingOf } from '@mempengy/shared/place-rpc';
 import { discoverRemoteHost } from './pair';
 import { remoteArguments, remoteResult, scopeRemoteEvent } from './scoped-rpc';
+import { KeyLender, type LocalKey } from './key-lender';
+
+/** The calls that make the cloud use a model: a lent key must be fresh on the cloud before they go. */
+const MODEL_CHANNELS: ReadonlySet<string> = new Set(['agent:send', 'agent:resume', 'agent:answer', 'agent:compact', 'agent:resumeLost']);
 
 /** Owns remote connections in the main process, keeping credentials out of windows. */
 export class RemoteManager {
   private readonly connections = new Map<string, RemoteTransport>();
+  private readonly keyLender: KeyLender;
+  private localKeys: (providerId: string) => LocalKey | undefined = () => undefined;
 
   constructor(
     private readonly hosts: RemoteHosts,
     private readonly onEvent: (placeId: string, channel: EventChannel, payload: unknown) => void,
     private readonly onStatus: (placeId: string, status: 'connected' | 'disconnected' | 'sign-in-required') => void,
     private readonly onOpenExternal: (url: string) => void = () => undefined
-  ) {}
+  ) {
+    this.keyLender = new KeyLender(
+      (id, key, providerId, kind) => this.shareKey(id, key, providerId, kind),
+      (id, model) => this.invoke(id, 'settings:update', [{ activeModel: model }]),
+      (providerId) => this.localKeys(providerId)
+    );
+  }
+
+  /** Where a lent key is read from when it has to be lent again. Set by the app, which owns the local settings. */
+  setLocalKeys(source: (providerId: string) => LocalKey | undefined): void {
+    this.localKeys = source;
+  }
+
+  /** Lends a key again if the person lent one to this cloud, and tells the cloud which model they chose. */
+  relendKey(id: string): Promise<void> {
+    return this.keyLender.refresh(id);
+  }
 
   list(): Place[] {
     return this.hosts.list();
@@ -130,6 +152,14 @@ export class RemoteManager {
     }
 
     const argumentsForHost = remoteArguments(id, channel, args);
+    if (channel === 'settings:update') {
+      this.keyLender.noteSelection(id, (args[0] as { activeModel?: unknown } | undefined)?.activeModel);
+    } else if (channel === 'settings:selectModelVariant') {
+      this.keyLender.noteSelection(id, args[0]);
+    } else if (MODEL_CHANNELS.has(channel)) {
+      await this.keyLender.refresh(id);
+    }
+
     if (channel === 'mcp:signin' || channel === 'providers:startDeviceAuth') {
       await this.ensureConnection(id).ensureSession();
     }
@@ -151,6 +181,7 @@ export class RemoteManager {
     const connection = this.ensureConnection(id);
     await connection.ensureSession();
     await connection.shareKey(key, providerId, authKind);
+    this.keyLender.noteLent(id, providerId);
   }
 
   async remove(id: string): Promise<void> {
@@ -159,6 +190,7 @@ export class RemoteManager {
     await connection?.signOut().catch(() => undefined);
     connection?.close();
     this.connections.delete(id);
+    this.keyLender.forget(id);
     this.hosts.remove(id);
   }
 
