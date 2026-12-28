@@ -13,6 +13,7 @@ import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import type { Shutdown } from '../shutdown';
 import { getEventHub, push } from '../push';
+import { createCodeAttach } from './code-attach';
 import { localAccessOf } from './local-access';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
@@ -180,9 +181,6 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
   return { features, appTools };
 }
 
-/** What a workspace call says when no computer is attached and the server can start one. */
-const NO_COMPUTER_MESSAGE = 'No computer is attached to this project. Call provision_compute, then try again.';
-
 type ChatScopes = Pick<ThreadStore, 'cached'>;
 
 /** The person and workspace a chat's computer is for. */
@@ -190,22 +188,6 @@ function scopeOfChat(threads: ChatScopes, chatId: string): { ownerId: string; wo
   const chat = threads.cached(chatId);
 
   return chat ? { ownerId: chat.ownerId, workspaceId: chat.workspaceId ?? '' } : null;
-}
-
-/**
- * A Code chat exists to run commands, so its first workspace call starts the computer without asking the model, when the administrator
- * lets chats start one without asking. With `ask` the call fails and names the tool, so the person sees the question.
- */
-async function attachForCodeChat(provisioning: ComputeProvisioning, threads: ChatScopes): Promise<boolean> {
-  const chatId = currentChatId();
-  const chat = chatId ? threads.cached(chatId) : null;
-  if (!chat || chat.mode !== 'code' || !provisioning.isAvailable() || provisioning.policy !== 'always') {
-    return false;
-  }
-
-  const result = await provisioning.provision({ ownerId: chat.ownerId, workspaceId: chat.workspaceId ?? '', startedBy: 'harness' });
-
-  return result.status === 'ready';
 }
 
 /** What the server lets tools use: the person's git credentials, and starting a computer. */
@@ -225,6 +207,7 @@ function provisionAccessOf(provisioning: ComputeProvisioning, threads: ChatScope
 export async function createAgent(parts: AgentParts) {
   const { paths, models, stores, services, extensions } = parts;
   const { appDb, threads, settings, providers, sandbox } = models;
+  const codeAttach = createCodeAttach(services.provisioning, threads);
   const local = createLocalWorkspace({ sandbox, jobs: services.jobs, search: services.search, snapshots: stores.snapshots });
   // A user whose compute runtime has dialed in is served by it; everyone else by this machine.
   await services.runtimes.load();
@@ -238,8 +221,7 @@ export async function createAgent(parts: AgentParts) {
     },
     {
       hasLocalCompute: parts.hasLocalCompute,
-      attach: () => attachForCodeChat(services.provisioning, threads),
-      unavailableMessage: () => (services.provisioning.isAvailable() ? NO_COMPUTER_MESSAGE : undefined)
+      ...codeAttach
     }
   );
   await stores.projects.ready();
