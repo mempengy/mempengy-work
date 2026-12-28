@@ -338,6 +338,10 @@ export default {
       done: 'Stopped a background command',
       doing: 'Stopping a background command'
     },
+    provision_compute: {
+      done: 'Started a computer for this project',
+      doing: 'Starting a computer for this project'
+    },
     credential_access: {
       done: 'Used your git credential',
       doing: 'Asking to use your git credential'

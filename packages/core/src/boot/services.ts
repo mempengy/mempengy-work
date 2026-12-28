@@ -4,6 +4,7 @@ import type { RemoteRuntime } from '../workspace/remote';
 import { join } from 'node:path';
 import { createDatabaseRuntimeStore } from '../compute-store';
 import type { EgressPolicy } from '../git-egress/egress';
+import { ComputeProvisioning } from '../provisioning/service';
 import { GitServices } from '../git-egress/services';
 import type { AppPaths } from '../paths';
 import { RuntimeRegistry } from '../workspace/remote';
@@ -102,10 +103,13 @@ export function createServices(
   shutdown.add('runtimes', () => runtimes.revokeAll());
   watchRemoteJobs(runtimes, jobs);
 
+  const provisioning = new ComputeProvisioning(runtimes);
+  shutdown.add('provisioning', () => provisioning.stopAll());
   const networkApprovals = new NetworkApprovals();
   gitServices.attachTo(networkApprovals);
+  networkApprovals.bindProvision(() => provisioning.policy === 'ask');
 
-  return { jobs, search, runtimes, git: gitServices, networkApprovals };
+  return { jobs, search, runtimes, git: gitServices, provisioning, networkApprovals };
 }
 
 export type Services = ReturnType<typeof createServices>;

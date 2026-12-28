@@ -490,3 +490,28 @@ What now exists, and where the design above was narrowed.
 - A request over HTTP/2 or a client that pins its own certificates is not served; ALPN offers HTTP/1.1 only.
 - Not run here: macOS Seatbelt through the proxy, Docker, Kubernetes, real GitHub or GitLab (including a push through GitHub's own protections).
 - The settings page is not exercised by a browser test.
+
+## Step 7 as built
+
+**What exists.** `provision_compute` (a core tool with a policy effect, `provision`), `ComputeProvisioning` (the idempotent service), a `ComputeProvisioner` interface with one implementation, `ProcessProvisioner`, and a gate in `routeWorkspace` for Code chats. Everything is off until the administrator sets a provisioner: Hub config `compute: { provisioner: none | process, agentMayProvision: always | ask | never, maxRuntimesPerUser, readyTimeoutSec }`, or `PENGY_PROVISIONER`, `PENGY_AGENT_MAY_PROVISION`, `PENGY_MAX_RUNTIMES_PER_USER` without a Hub. Defaults: `none`, `ask`, 3, 60 s.
+
+**The service.** `provision({ownerId, workspaceId, profile?, startedBy})` returns `ready` (with `wasStarted`) or a typed failure: `not_configured`, `not_permitted`, `over_quota`, `unknown_profile`, `offline` (a computer is attached but not connected: it is not replaced by a second one), `timeout`, `failed`. It is idempotent per person and workspace: a connected computer is returned, a start under way is shared, so two chats, two calls in one turn, or the model and the harness at once start one. It issues a one-use join token (environment, never the command line), asks the provisioner to start a computer that joins with it, and waits until the computer is connected. `startedBy` (`model` or `harness`) reaches an `onStart` hook; nothing shows it to people.
+
+**The tool.** Offered only while the server can start a computer. It asks in every mode when the policy is `ask` and never when `always` (the approval check reads the policy; plan mode refuses it). Workspace calls with no computer attached fail with "No computer is attached to this project. Call provision_compute, then try again." (the error code stays `no_compute`, so the loop guard does not count it).
+
+**The gate.** On a server that runs no commands itself (`hasLocalCompute: false`), a workspace call with no computer starts one first when the chat is a Code chat and the policy is `always`; every call made meanwhile shares that start. With `ask` the call fails and names the tool, so the person sees the question; a work chat always uses the tool. A server that runs commands itself never provisions: this machine serves.
+
+**`ProcessProvisioner`.** Starts the server binary as a `compute` role child with the token in its environment, a data folder per person and workspace, and an environment of its own (the server's variables are not passed). It is not isolation: it is for one person or a trusted group (decision 14). The children stop with the server.
+
+**Tested for real.** `provisioning.test.ts`: concurrent calls start once and a later call finds the computer; each typed failure; and a real child process, started through the real HTTP server's join endpoint, runs a command for a Code chat's first call (the chat's call is held while it starts, then runs on it, and a later `provision` finds the same computer). `hub-compute-config.test.ts`: the config and its defaults.
+
+**Not done, said plainly.**
+
+- Docker and Kubernetes provisioners (3.4): the interface is what they implement, with one `start`; sleeping, waking and volumes are not modelled. A computer that is joined but offline is reported as `offline`, never restarted.
+- Profiles: `profiles()` and the tool's `profile` argument exist; no provisioner defines any, and `allowedFor` is not implemented.
+- Progress events ("Starting your workspace") and the shared transcript card for a harness start are not built: the tool returns its answer when done, and a harness start shows nothing and adds no line to the first result. The model learns of it only because calls work.
+- No approval for the harness start under `ask` (it does not start one).
+- No scratch workspace per chat: a chat with no project uses the person's computer for the workspace `''`, which serves all of their workspaces.
+- No idle stop, no awake-time limit (decision 5) and no per-user count of concurrent running computers, only the count of computers a person has.
+- The run context does not say "compute: not attached".
+- Not run here: the container-based provisioners, and a server on the `docker` or `kubernetes` presets starting computers for people.

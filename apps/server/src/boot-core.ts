@@ -14,6 +14,7 @@ import { openLibrary, type LibraryBackend } from '@mempengy/core/boot/library';
 import { createModels } from '@mempengy/core/boot/models';
 import { createRuns, createSessions, type Runs } from '@mempengy/core/boot/runs';
 import type { ComputeEndpoint } from '@mempengy/core/workspace/remote';
+import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
 import type { EgressPolicy } from '@mempengy/core/git-egress/egress';
 import { createServices } from '@mempengy/core/boot/services';
 import { createStores } from '@mempengy/core/boot/stores';
@@ -42,6 +43,8 @@ export interface CoreRuntime {
   desktopKeys?: DesktopKeys;
   /** Where compute runtimes dial in. */
   compute: ComputeEndpoint;
+  /** Starts a computer for a chat that needs one, once the server sets what does. */
+  provisioning: ComputeProvisioning;
   /** Whether the database answers: what `/readyz` reports. */
   isReady(): Promise<boolean>;
   shutdown(): Promise<void>;
@@ -319,6 +322,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     handleOAuthCallback: (url) => oauthCallbackHub.handleCallback(url),
     desktopKeys,
     compute: services.runtimes,
+    provisioning: services.provisioning,
     isReady: () => isDatabaseReady(models.appDb),
     clearModelAuthorizations: () => managedProviders.forEach((provider) => provider.clearCache()),
     shutdown: async () => {

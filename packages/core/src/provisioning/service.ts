@@ -1,0 +1,161 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { RuntimeRegistry } from '../workspace/remote';
+import {
+  DEFAULT_PROVISIONING_LIMITS,
+  type ComputeProvisioner,
+  type ProvisionFailureCode,
+  type ProvisionResult,
+  type ProvisionStarter,
+  type ProvisioningLimits
+} from './types';
+
+const failed = (code: ProvisionFailureCode, message: string): ProvisionResult => ({ status: 'failed', code, message });
+
+/**
+ * Gives a person a computer when something needs one. It is idempotent per person and workspace: a computer that is attached is
+ * returned, a start already under way is waited for, and only otherwise is one started. Several calls at once start one.
+ */
+export class ComputeProvisioning {
+  private provisioner?: ComputeProvisioner;
+  private hubUrl = '';
+  private limits: ProvisioningLimits;
+  private readonly starting = new Map<string, Promise<ProvisionResult>>();
+  /** Told about each start, for audit. */
+  onStart?: (start: { ownerId: string; workspaceId: string; startedBy: ProvisionStarter; runtimeId: string }) => void;
+
+  constructor(
+    private readonly registry: Pick<RuntimeRegistry, 'runtimeFor' | 'list' | 'issueJoinToken'>,
+    limits: Partial<ProvisioningLimits> = {}
+  ) {
+    this.limits = { ...DEFAULT_PROVISIONING_LIMITS, ...limits };
+  }
+
+  /** Sets what starts computers, once the address they join is known. */
+  use(provisioner: ComputeProvisioner, hubUrl: string, limits: Partial<ProvisioningLimits> = {}): void {
+    this.provisioner = provisioner;
+    this.hubUrl = hubUrl;
+    this.limits = { ...this.limits, ...limits };
+  }
+
+  /** Whether the server can start a computer at all: the tool is offered only then. */
+  isAvailable(): boolean {
+    return !!this.provisioner && this.limits.agentMayProvision !== 'never';
+  }
+
+  get policy(): ProvisioningLimits['agentMayProvision'] {
+    return this.limits.agentMayProvision;
+  }
+
+  profiles(): { id: string; label: string }[] {
+    return this.provisioner?.profiles() ?? [];
+  }
+
+  /** Whether a computer is attached to this person's workspace and connected. */
+  isAttached(ownerId: string, workspaceId: string): boolean {
+    return !!this.registry.runtimeFor(ownerId, workspaceId)?.isConnected;
+  }
+
+  provision(request: { ownerId: string; workspaceId: string; profile?: string; startedBy: ProvisionStarter }): Promise<ProvisionResult> {
+    const key = `${request.ownerId}\n${request.workspaceId}`;
+    const running = this.starting.get(key);
+    if (running) {
+      return running;
+    }
+
+    const attempt = this.run(request).finally(() => this.starting.delete(key));
+    this.starting.set(key, attempt);
+
+    return attempt;
+  }
+
+  private async run({
+    ownerId,
+    workspaceId,
+    profile,
+    startedBy
+  }: {
+    ownerId: string;
+    workspaceId: string;
+    profile?: string;
+    startedBy: ProvisionStarter;
+  }): Promise<ProvisionResult> {
+    const attached = this.registry.runtimeFor(ownerId, workspaceId);
+    if (attached?.isConnected) {
+      return { status: 'ready', runtimeId: attached.runtimeId ?? '', wasStarted: false };
+    }
+
+    if (attached) {
+      return failed(
+        'offline',
+        'A computer is attached to this project but is not connected right now. It reconnects by itself; try again in a moment, or ask the user to start it.'
+      );
+    }
+
+    const refusal = this.refusal(ownerId, profile);
+    if (refusal || !this.provisioner) {
+      return refusal ?? failed('not_configured', 'This server cannot start a computer.');
+    }
+
+    try {
+      const { token } = await this.registry.issueJoinToken(ownerId, 'Started for this project', workspaceId, this.limits.readyTimeoutMs + 60_000);
+      await this.provisioner.start({ ownerId, workspaceId, profile, label: 'Started for this project', hubUrl: this.hubUrl, joinToken: token });
+    } catch (failure) {
+      return failed('failed', `The computer could not be started: ${(failure as Error).message}`);
+    }
+
+    const ready = await this.waitForConnection(ownerId, workspaceId);
+    if (!ready) {
+      return failed('timeout', 'The computer was started but has not connected yet. Try again in a moment.');
+    }
+
+    this.onStart?.({ ownerId, workspaceId, startedBy, runtimeId: ready });
+
+    return { status: 'ready', runtimeId: ready, wasStarted: true };
+  }
+
+  private refusal(ownerId: string, profile: string | undefined): ProvisionResult | null {
+    if (!this.provisioner) {
+      return failed('not_configured', 'This server cannot start a computer. Ask the user to join one in Settings.');
+    }
+
+    if (this.limits.agentMayProvision === 'never') {
+      return failed('not_permitted', 'Your administrator does not let chats start a computer. Ask the user to join one in Settings.');
+    }
+
+    if (profile && !this.provisioner.profiles().some((known) => known.id === profile)) {
+      return failed(
+        'unknown_profile',
+        `There is no profile "${profile}". The profiles are: ${
+          this.provisioner
+            .profiles()
+            .map((known) => known.id)
+            .join(', ') || 'none'
+        }.`
+      );
+    }
+
+    if (this.registry.list(ownerId).length >= this.limits.maxRuntimesPerUser) {
+      return failed('over_quota', `The user already has ${this.limits.maxRuntimesPerUser} computers, the most allowed. Ask them to remove one in Settings.`);
+    }
+
+    return null;
+  }
+
+  private async waitForConnection(ownerId: string, workspaceId: string): Promise<string | null> {
+    const deadline = Date.now() + this.limits.readyTimeoutMs;
+    while (Date.now() < deadline) {
+      const runtime = this.registry.runtimeFor(ownerId, workspaceId);
+      if (runtime?.isConnected) {
+        return runtime.runtimeId ?? '';
+      }
+
+      await sleep(100);
+    }
+
+    return null;
+  }
+
+  stopAll(): void {
+    this.provisioner?.stopAll();
+  }
+}

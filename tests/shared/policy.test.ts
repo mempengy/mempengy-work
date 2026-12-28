@@ -30,6 +30,7 @@ test('the matrix, as one snapshot', () => {
       'ui-act: allow/allow/allow plan deny',
       'ui-access: depends/depends/depends plan -',
       'git-access: depends/depends/depends plan deny',
+      'provision: depends/depends/depends plan deny',
       'workspace-write: ask/depends/allow plan deny',
       'document-write: ask/allow/allow plan deny',
       'shell: depends/depends/allow plan depends',

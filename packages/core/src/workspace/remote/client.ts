@@ -25,8 +25,8 @@ export class ComputeUnavailableError extends Error {
   override readonly name = 'ComputeUnavailableError';
   readonly code = 'no_compute';
 
-  constructor() {
-    super('No compute is connected to this workspace yet.');
+  constructor(message?: string) {
+    super(message ?? 'No compute is connected to this workspace yet.');
   }
 }
 

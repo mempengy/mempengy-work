@@ -29,6 +29,18 @@ export interface HubConfig {
   storage: StorageLimits;
   /** What people may do with their git credentials. */
   git: GitPolicy;
+  /** Whether the server starts computers for people when a chat needs one. */
+  compute: ComputeStartConfig;
+}
+
+/** The Hub config's `compute` section. */
+export interface ComputeStartConfig {
+  /** What starts a computer. `none` (the default): people join their own. `process`: a child of this server, for one person or a trusted group. */
+  provisioner: 'none' | 'process';
+  /** Whether a chat may start a computer: `always`, `ask` (the person says yes first), `never`. */
+  agentMayProvision: 'always' | 'ask' | 'never';
+  maxRuntimesPerUser: number;
+  readyTimeoutSec: number;
 }
 
 /** The administrator's say over git credentials, as in the Hub config's `git` section. */
@@ -107,6 +119,34 @@ function parseGit(value: unknown): GitPolicy {
     allowedHosts: (hosts as string[]).map((host) => host.trim().toLowerCase()),
     requireApproval: flag('requireApproval', true)
   };
+}
+
+function parseCompute(value: unknown): ComputeStartConfig {
+  const compute = value === undefined ? {} : record(value, 'compute');
+  const provisioner = compute.provisioner ?? 'none';
+  if (provisioner !== 'none' && provisioner !== 'process') {
+    throw new Error('Invalid compute.provisioner: use none or process.');
+  }
+
+  const policy = compute.agentMayProvision ?? 'ask';
+  if (policy !== 'always' && policy !== 'ask' && policy !== 'never') {
+    throw new Error('Invalid compute.agentMayProvision: use always, ask or never.');
+  }
+
+  const count = (name: string, fallback: number) => {
+    const raw = compute[name];
+    if (raw === undefined) {
+      return fallback;
+    }
+
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1) {
+      throw new Error(`Invalid compute.${name}`);
+    }
+
+    return raw;
+  };
+
+  return { provisioner, agentMayProvision: policy, maxRuntimesPerUser: count('maxRuntimesPerUser', 3), readyTimeoutSec: count('readyTimeoutSec', 60) };
 }
 
 function seconds(value: unknown, label: string, fallback: number | undefined): number | undefined {
@@ -202,7 +242,8 @@ export function parseHubConfig(source: string, configDir: string): HubConfig {
     authenticators,
     adminGroups: adminGroups as string[],
     storage: parseStorage(document.storage),
-    git: parseGit(document.git)
+    git: parseGit(document.git),
+    compute: parseCompute(document.compute)
   };
 }
 

@@ -23,6 +23,9 @@ import { createLocalWorkspace, routeWorkspace, type Workspace } from '../workspa
 import { currentOwnerId, LOCAL_OWNER_ID } from '../ownership';
 import { currentChatId } from '../agent/file-stamps';
 import { threadSandbox } from '../thread-sandbox';
+import type { ThreadStore } from '../db';
+import type { ProvisionAccess } from '../agent/tools/provision-tools';
+import type { ComputeProvisioning } from '../provisioning/service';
 
 export interface AgentPlatform {
   featureList?: readonly MainFeature[];
@@ -170,11 +173,53 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     describeChat: (id) => features.privileged.describeChat(id) ?? features.describeChat(id),
     stopRun: parts.stopRun,
     canWake: parts.canWake,
-    git: services.git.access(),
+    ...serverAccess(services, threads),
     extensions: { skills: extensions.skills, plugins: extensions.plugins, mcp: extensions.mcp }
   });
 
   return { features, appTools };
+}
+
+/** What a workspace call says when no computer is attached and the server can start one. */
+const NO_COMPUTER_MESSAGE = 'No computer is attached to this project. Call provision_compute, then try again.';
+
+type ChatScopes = Pick<ThreadStore, 'cached'>;
+
+/** The person and workspace a chat's computer is for. */
+function scopeOfChat(threads: ChatScopes, chatId: string): { ownerId: string; workspaceId: string } | null {
+  const chat = threads.cached(chatId);
+
+  return chat ? { ownerId: chat.ownerId, workspaceId: chat.workspaceId ?? '' } : null;
+}
+
+/**
+ * A Code chat exists to run commands, so its first workspace call starts the computer without asking the model, when the administrator
+ * lets chats start one without asking. With `ask` the call fails and names the tool, so the person sees the question.
+ */
+async function attachForCodeChat(provisioning: ComputeProvisioning, threads: ChatScopes): Promise<boolean> {
+  const chatId = currentChatId();
+  const chat = chatId ? threads.cached(chatId) : null;
+  if (!chat || chat.mode !== 'code' || !provisioning.isAvailable() || provisioning.policy !== 'always') {
+    return false;
+  }
+
+  const result = await provisioning.provision({ ownerId: chat.ownerId, workspaceId: chat.workspaceId ?? '', startedBy: 'harness' });
+
+  return result.status === 'ready';
+}
+
+/** What the server lets tools use: the person's git credentials, and starting a computer. */
+function serverAccess(services: Services, threads: ChatScopes) {
+  return { git: services.git.access(), provisioning: provisionAccessOf(services.provisioning, threads) };
+}
+
+function provisionAccessOf(provisioning: ComputeProvisioning, threads: ChatScopes): ProvisionAccess {
+  return {
+    isAvailable: () => provisioning.isAvailable(),
+    profiles: () => provisioning.profiles(),
+    scopeOf: (chatId) => scopeOfChat(threads, chatId),
+    provision: (request) => provisioning.provision({ ...request, startedBy: 'model' })
+  };
 }
 
 export async function createAgent(parts: AgentParts) {
@@ -191,7 +236,11 @@ export async function createAgent(parts: AgentParts) {
 
       return services.runtimes.runtimeFor(ownerId, chat?.workspaceId ?? '')?.workspace;
     },
-    { hasLocalCompute: parts.hasLocalCompute }
+    {
+      hasLocalCompute: parts.hasLocalCompute,
+      attach: () => attachForCodeChat(services.provisioning, threads),
+      unavailableMessage: () => (services.provisioning.isAvailable() ? NO_COMPUTER_MESSAGE : undefined)
+    }
   );
   await stores.projects.ready();
   await threads.hydrateCache();

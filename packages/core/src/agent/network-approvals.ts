@@ -14,6 +14,17 @@ export class NetworkApprovals {
   /** Asked whether `credential_access` still needs the user's yes, and told when a chat is gone. Set once the git services exist. */
   private git?: { needsApproval(threadId: string, args: { host?: string; path?: string }): boolean; forget(threadId: string): void };
 
+  /** Whether `provision_compute` asks: the administrator's policy. Set once provisioning exists. */
+  private provisionAsks: () => boolean = () => false;
+
+  bindProvision(asks: () => boolean) {
+    this.provisionAsks = asks;
+  }
+
+  needsProvisionApproval(): boolean {
+    return this.provisionAsks();
+  }
+
   bindGit(git: NonNullable<NetworkApprovals['git']>) {
     this.git = git;
   }

@@ -7,6 +7,8 @@ import { homedir } from 'node:os';
 import { storageRegistry } from '@mempengy/core/storage';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from './boot-core';
+import { ProcessProvisioner } from '@mempengy/core/provisioning/process-provisioner';
+import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
 import { startHttpServer, type HttpServerOptions } from './http-server';
 import type { HubConfig } from './hub/config';
 import { createHubAuth } from './hub/registry';
@@ -22,6 +24,38 @@ function hubFactory(config: HubConfig | undefined): HttpServerOptions['createHub
 /** What each user may store, when there is a Hub to say. */
 function limitsOf(config: HubConfig | undefined) {
   return config?.storage;
+}
+
+/** Lets chats start a computer, when the administrator set a provisioner (Hub config `compute`, or PENGY_PROVISIONER). */
+function startProvisioning(
+  provisioning: ComputeProvisioning,
+  { hubConfig, dataDir, port }: { hubConfig: HubConfig | undefined; dataDir: string; port: number }
+) {
+  const settings = hubConfig?.compute;
+  const kind = settings?.provisioner ?? process.env['PENGY_PROVISIONER'] ?? 'none';
+  if (kind === 'none') {
+    return;
+  }
+
+  if (kind !== 'process') {
+    throw new Error(`PENGY_PROVISIONER "${kind}" is not one of none, process.`);
+  }
+
+  const policy = settings?.agentMayProvision ?? process.env['PENGY_AGENT_MAY_PROVISION'] ?? 'ask';
+  if (policy !== 'always' && policy !== 'ask' && policy !== 'never') {
+    throw new Error('PENGY_AGENT_MAY_PROVISION must be always, ask or never.');
+  }
+
+  provisioning.use(
+    new ProcessProvisioner({ command: [process.execPath, ...process.execArgv, process.argv[1]], dataRoot: join(dataDir, 'provisioned') }),
+    `http://127.0.0.1:${port}`,
+    {
+      agentMayProvision: policy,
+      maxRuntimesPerUser: settings?.maxRuntimesPerUser ?? Number(process.env['PENGY_MAX_RUNTIMES_PER_USER'] ?? 3),
+      readyTimeoutMs: (settings?.readyTimeoutSec ?? 60) * 1000
+    }
+  );
+  console.log(`[mempengy-server] Chats may start a computer (${policy}), as a process of this server.`);
 }
 
 function printAccess(url: string, token: string, hubConfig: HubConfig | undefined) {
@@ -103,6 +137,7 @@ export async function runControl({ deployment, hubConfig, argValue }: ControlOpt
   );
 
   console.log(`[mempengy-server] Listening at ${running.url}`);
+  startProvisioning(core.provisioning, { hubConfig, dataDir, port });
   printAccess(running.url, token, hubConfig);
 
   console.log(`[mempengy-server] Data dir: ${dataDir}`);
