@@ -28,6 +28,13 @@ persistence:
 service:
   port: 47800
 
+# Lets the server start a computer as a pod for each person (hubConfig compute.provisioner: kubernetes, with compute.image and
+# compute.hubUrl). Gives the server's service account the right to create, get, list and delete pods in this namespace, and nothing else.
+provisioner:
+  enabled: false
+  # The service account the server runs as. Left empty, the namespace's default one.
+  serviceAccount: ''
+
 # Compute that joins this server from inside the cluster, started by hand until the provisioner exists: one Deployment per computer, given
 # a join code from Settings. Leave off to run computers anywhere that can reach the server.
 compute:

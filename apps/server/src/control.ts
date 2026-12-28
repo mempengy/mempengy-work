@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { storageRegistry } from '@mempengy/core/storage';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from './boot-core';
-import { ProcessProvisioner } from '@mempengy/core/provisioning/process-provisioner';
+import { createProvisioner, provisionerSettings } from './provisioners';
 import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
 import { startHttpServer, type HttpServerOptions } from './http-server';
 import type { HubConfig } from './hub/config';
@@ -31,31 +31,29 @@ function startProvisioning(
   provisioning: ComputeProvisioning,
   { hubConfig, dataDir, port }: { hubConfig: HubConfig | undefined; dataDir: string; port: number }
 ) {
-  const settings = hubConfig?.compute;
-  const kind = settings?.provisioner ?? process.env['PENGY_PROVISIONER'] ?? 'none';
+  const settings = provisionerSettings(hubConfig?.compute);
+  const kind =
+    hubConfig?.compute.provisioner !== 'none' && hubConfig?.compute.provisioner ? hubConfig.compute.provisioner : (process.env['PENGY_PROVISIONER'] ?? 'none');
   if (kind === 'none') {
     return;
   }
 
-  if (kind !== 'process') {
-    throw new Error(`PENGY_PROVISIONER "${kind}" is not one of none, process.`);
+  if (kind !== 'process' && kind !== 'docker' && kind !== 'kubernetes') {
+    throw new Error(`PENGY_PROVISIONER "${kind}" is not one of none, process, docker, kubernetes.`);
   }
 
-  const policy = settings?.agentMayProvision ?? process.env['PENGY_AGENT_MAY_PROVISION'] ?? 'ask';
+  const policy = settings.agentMayProvision ?? process.env['PENGY_AGENT_MAY_PROVISION'] ?? 'ask';
   if (policy !== 'always' && policy !== 'ask' && policy !== 'never') {
     throw new Error('PENGY_AGENT_MAY_PROVISION must be always, ask or never.');
   }
 
-  provisioning.use(
-    new ProcessProvisioner({ command: [process.execPath, ...process.execArgv, process.argv[1]], dataRoot: join(dataDir, 'provisioned') }),
-    `http://127.0.0.1:${port}`,
-    {
-      agentMayProvision: policy,
-      maxRuntimesPerUser: settings?.maxRuntimesPerUser ?? Number(process.env['PENGY_MAX_RUNTIMES_PER_USER'] ?? 3),
-      readyTimeoutMs: (settings?.readyTimeoutSec ?? 60) * 1000
-    }
-  );
-  console.log(`[mempengy-server] Chats may start a computer (${policy}), as a process of this server.`);
+  const { provisioner, hubUrl, where } = createProvisioner(kind, settings, { dataDir, port });
+  provisioning.use(provisioner, hubUrl, {
+    agentMayProvision: policy,
+    maxRuntimesPerUser: settings.maxRuntimesPerUser ?? Number(process.env['PENGY_MAX_RUNTIMES_PER_USER'] ?? 3),
+    readyTimeoutMs: (settings.readyTimeoutSec ?? 60) * 1000
+  });
+  console.log(`[mempengy-server] Chats may start a computer (${policy}), ${where}.`);
 }
 
 function printAccess(url: string, token: string, hubConfig: HubConfig | undefined) {

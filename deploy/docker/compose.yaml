@@ -1,6 +1,6 @@
 # The `docker` preset, as far as it goes today: a server that runs no commands itself, a database, and a compute container that joins
-# the server. The server does not start compute containers for users yet (that is the Docker provisioner, a later step): you start one
-# per computer with the join code Settings > Advanced > Your computers shows.
+# the server. To have the server start one for each person (`compute.provisioner: docker`), give it the engine through a socket proxy that
+# allows only create, start, stop and remove (never the raw socket). Until then you start one per computer with the join code Settings > Advanced > Your computers shows.
 #
 #   docker compose -f deploy/docker/compose.yaml up -d hub postgres
 #   PENGY_JOIN_TOKEN=pgj_... docker compose -f deploy/docker/compose.yaml --profile compute up -d compute

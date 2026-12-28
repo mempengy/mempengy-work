@@ -35,8 +35,21 @@ export interface HubConfig {
 
 /** The Hub config's `compute` section. */
 export interface ComputeStartConfig {
-  /** What starts a computer. `none` (the default): people join their own. `process`: a child of this server, for one person or a trusted group. */
-  provisioner: 'none' | 'process';
+  /** What starts a computer. `none` (the default): people join their own. `process`: a child of this server, for one person or a trusted group. `docker`, `kubernetes`: a container or a pod each. */
+  provisioner: 'none' | 'process' | 'docker' | 'kubernetes';
+  /** For `docker` and `kubernetes`: the compute image, the address a started computer reaches this server at, and where it runs. */
+  image?: string;
+  hubUrl?: string;
+  /** Docker: the network, and the engine's socket or its http address (a socket proxy). */
+  network?: string;
+  socketPath?: string;
+  dockerUrl?: string;
+  /** Kubernetes: the namespace (default: the server's own), and where pods may run. */
+  namespace?: string;
+  nodeSelector?: Record<string, string>;
+  imagePullSecrets?: string[];
+  /** The kinds of computer people may ask for by name. */
+  profiles?: { id: string; label: string; memoryMb?: number; cpus?: number }[];
   /** Whether a chat may start a computer: `always`, `ask` (the person says yes first), `never`. */
   agentMayProvision: 'always' | 'ask' | 'never';
   maxRuntimesPerUser: number;
@@ -121,11 +134,38 @@ function parseGit(value: unknown): GitPolicy {
   };
 }
 
+function parseProfiles(value: unknown): ComputeStartConfig['profiles'] {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!Array.isArray(value)) {
+    throw new Error('Invalid compute.profiles');
+  }
+
+  return value.map((entry, i) => {
+    const profile = record(entry, `compute.profiles[${i}]`);
+    const size = (name: string) => {
+      const raw = profile[name];
+      if (raw !== undefined && (typeof raw !== 'number' || !(raw > 0))) {
+        throw new Error(`Invalid compute.profiles[${i}].${name}`);
+      }
+
+      return raw as number | undefined;
+    };
+    if (typeof profile.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,30}$/.test(profile.id) || typeof profile.label !== 'string' || !profile.label.trim()) {
+      throw new Error(`Invalid compute.profiles[${i}]: give an id of lowercase letters, digits and dashes, and a label.`);
+    }
+
+    return { id: profile.id, label: profile.label.trim(), memoryMb: size('memoryMb'), cpus: size('cpus') };
+  });
+}
+
 function parseCompute(value: unknown): ComputeStartConfig {
   const compute = value === undefined ? {} : record(value, 'compute');
   const provisioner = compute.provisioner ?? 'none';
-  if (provisioner !== 'none' && provisioner !== 'process') {
-    throw new Error('Invalid compute.provisioner: use none or process.');
+  if (provisioner !== 'none' && provisioner !== 'process' && provisioner !== 'docker' && provisioner !== 'kubernetes') {
+    throw new Error('Invalid compute.provisioner: use none, process, docker or kubernetes.');
   }
 
   const policy = compute.agentMayProvision ?? 'ask';
@@ -146,7 +186,46 @@ function parseCompute(value: unknown): ComputeStartConfig {
     return raw;
   };
 
-  return { provisioner, agentMayProvision: policy, maxRuntimesPerUser: count('maxRuntimesPerUser', 3), readyTimeoutSec: count('readyTimeoutSec', 60) };
+  const text = (name: string) => {
+    const raw = compute[name];
+    if (raw !== undefined && (typeof raw !== 'string' || !raw.trim())) {
+      throw new Error(`Invalid compute.${name}`);
+    }
+
+    return raw as string | undefined;
+  };
+  const strings = (name: string) => {
+    const raw = compute[name];
+    if (raw !== undefined && (!Array.isArray(raw) || raw.some((entry) => typeof entry !== 'string'))) {
+      throw new Error(`Invalid compute.${name}`);
+    }
+
+    return raw as string[] | undefined;
+  };
+  const labels = (name: string) => {
+    const raw = compute[name];
+    if (raw !== undefined && (!raw || typeof raw !== 'object' || Object.values(raw).some((entry) => typeof entry !== 'string'))) {
+      throw new Error(`Invalid compute.${name}`);
+    }
+
+    return raw as Record<string, string> | undefined;
+  };
+
+  return {
+    provisioner,
+    agentMayProvision: policy,
+    maxRuntimesPerUser: count('maxRuntimesPerUser', 3),
+    readyTimeoutSec: count('readyTimeoutSec', 60),
+    image: text('image'),
+    hubUrl: text('hubUrl'),
+    network: text('network'),
+    socketPath: text('socketPath'),
+    dockerUrl: text('dockerUrl'),
+    namespace: text('namespace'),
+    nodeSelector: labels('nodeSelector'),
+    imagePullSecrets: strings('imagePullSecrets'),
+    profiles: parseProfiles(compute.profiles)
+  };
 }
 
 function seconds(value: unknown, label: string, fallback: number | undefined): number | undefined {
