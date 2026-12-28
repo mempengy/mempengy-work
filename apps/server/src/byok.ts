@@ -6,6 +6,7 @@ import { OpenRouterProvider } from '@mempengy/core/agent/providers/openrouter';
 import type { ModelProvider, ProviderRequestContext } from '@mempengy/core/agent/providers/types';
 import type { ModelEntry, PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { parseModelRef } from '@mempengy/shared/model-ref';
+import { debugKeySharing, shortId } from '@mempengy/core/debug-key-sharing';
 import { getUser } from './identity';
 import { InMemoryKeyStore, type KeyStore } from './state/key-store';
 
@@ -142,6 +143,7 @@ export class DesktopKeys {
     const generation = getUser().sessionGeneration;
     const entry: KeySession = { sourceProviderId, key, authKind, models: [] };
     this.store.setEntry(generation, sourceProviderId, entry);
+    debugKeySharing('key lent', { session: shortId(generation), user: getUser().id, provider: sourceProviderId, authKind });
     try {
       const models = await adapter.listModels({ apiKey: key, fetch: this.makeRequest(sourceProviderId) });
       if (this.store.getEntry(generation, sourceProviderId) !== entry) {
@@ -149,7 +151,9 @@ export class DesktopKeys {
       }
 
       entry.models = models;
+      debugKeySharing('models listed for the lent key', { session: shortId(generation), provider: sourceProviderId, models: models.length });
     } catch {
+      debugKeySharing('the lent key was refused or the session ended while models were listed', { session: shortId(generation), provider: sourceProviderId });
       if (this.store.getEntry(generation, sourceProviderId) === entry) {
         this.store.deleteEntry(generation, sourceProviderId);
       }
@@ -158,7 +162,8 @@ export class DesktopKeys {
     }
   }
 
-  remove(session: string) {
+  remove(session: string, reason = 'session ended') {
+    debugKeySharing('lent keys and chosen model dropped', { session: shortId(session), reason });
     this.store.removeSession(session);
   }
 
@@ -169,8 +174,18 @@ export class DesktopKeys {
     }
   }
 
+  private lastLoggedSelection = new Map<string, string>();
+
   get selected() {
-    return this.store.getSelected(getUser().sessionGeneration);
+    const generation = getUser().sessionGeneration;
+    const selected = this.store.getSelected(generation);
+    const seen = selected ?? 'none';
+    if (this.lastLoggedSelection.get(generation) !== seen) {
+      this.lastLoggedSelection.set(generation, seen);
+      debugKeySharing('chosen model read for a run', { session: shortId(generation), user: getUser().id, selected: seen });
+    }
+
+    return selected;
   }
 
   private findSessionModel(generation: string, modelRef: string): ModelEntry | undefined {
@@ -246,10 +261,12 @@ export class DesktopKeys {
     }
 
     if (!this.findSessionModel(generation, patch.activeModel)) {
+      debugKeySharing('chosen model refused: the session holds no such lent model', { session: shortId(generation), model: patch.activeModel });
       throw new Error(EXPIRED_MESSAGE);
     }
 
     this.store.setSelected(generation, patch.activeModel);
+    debugKeySharing('model chosen', { session: shortId(generation), model: patch.activeModel });
 
     return true;
   }

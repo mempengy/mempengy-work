@@ -112,6 +112,8 @@ modelProviders: ''
 # Let Desktop users lend a provider key to the server for a session (it stays in memory). `allowByokHttp` also accepts it over http.
 allowByok: false
 allowByokHttp: false
+# Logs, without any key or message, how lent keys and chosen models come and go (PENGY_DEBUG_BYOK). Read with kubectl logs.
+debugByok: false
 
 # Computers you start yourself, inside the cluster, that join the server: one StatefulSet. Most installs let the provisioner start pods
 # instead. The join code is made in Settings > Advanced > Your computers and kept in a Secret under the key PENGY_JOIN_TOKEN (first start only).

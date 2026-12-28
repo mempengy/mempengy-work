@@ -88,6 +88,10 @@ spec:
             - name: PENGY_ALLOW_BYOK
               value: "true"
             {{- end }}
+            {{- if .Values.debugByok }}
+            - name: PENGY_DEBUG_BYOK
+              value: "true"
+            {{- end }}
             {{- if .Values.allowByokHttp }}
             - name: PENGY_ALLOW_BYOK_HTTP
               value: "true"

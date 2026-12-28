@@ -9,6 +9,7 @@ import { findTask, pendingApproval, pendingAsk } from '@mempengy/shared/transcri
 import { errorMessage } from '@mempengy/shared/errors';
 import { editedPath } from '@mempengy/shared/policy';
 import { NO_MODEL, RESUME_PREFACE, turnOutcome } from './run-turns';
+import { debugKeySharing } from './debug-key-sharing';
 import { RunSteering } from './run-steering';
 import { threadSandbox } from './thread-sandbox';
 import { Wakes } from './run-wakes';
@@ -445,6 +446,7 @@ export class RunCoordinator extends RunSteering {
 
   private hasModel(threadId: string): boolean {
     if (!this.deps.settings.activeModel) {
+      debugKeySharing('run refused: no model is chosen for this session', { threadId });
       this.fail(threadId, NO_MODEL);
 
       return false;

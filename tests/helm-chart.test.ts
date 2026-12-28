@@ -188,6 +188,18 @@ test('pull policy defaults to Always, reaches the started pods, and can be chang
   assert.match(render(['--set', 'image.pullPolicy=Sometimes']).error, /pullPolicy/);
 });
 
+test('debugByok turns on the key-sharing log, and is off otherwise', { skip }, () => {
+  const environmentOf = (manifests: Manifest[]) =>
+    JSON.stringify(
+      field<unknown>(
+        manifests.find((manifest) => manifest.kind === 'Deployment'),
+        'spec'
+      )
+    );
+  assert.doesNotMatch(environmentOf(render(['-f', join(chart, 'examples/auth-oidc.yaml')]).manifests), /PENGY_DEBUG_BYOK/);
+  assert.match(environmentOf(render(['-f', join(chart, 'examples/auth-oidc.yaml'), '--set', 'debugByok=true']).manifests), /PENGY_DEBUG_BYOK/);
+});
+
 test('without a provisioner there is no Role and the pod gets no cluster credentials', { skip }, () => {
   const { manifests } = render(['-f', join(chart, 'examples/auth-oidc.yaml')]);
   assert.equal(

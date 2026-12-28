@@ -1,5 +1,6 @@
 import { requestClient } from '@mempengy/core/platform/node-platform';
 import { assertWithinLimits, StorageLimitError, type StorageLimits } from '@mempengy/core/blob-quota';
+import { debugKeySharing, shortId } from '@mempengy/core/debug-key-sharing';
 import { runAsUser } from './identity';
 import type { DesktopKeys } from './byok';
 import type { HostCapability } from '@mempengy/shared/places';
@@ -280,7 +281,7 @@ function createAuthServices(options: HttpServerOptions): { auth: ServerAuth; pai
   const auth = new ServerAuth(
     options.token,
     (generation) => {
-      options.desktopKeys?.remove(generation);
+      options.desktopKeys?.remove(generation, 'sign-out or session expiry');
       options.onLogout?.();
     },
     options.state?.sessions,
@@ -547,6 +548,17 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         const client = request.headers['x-pengy-client-id'];
         const isAllowedTransport = allowByokHttp || isSecurePairingRequest(request);
         if (!options.desktopKeys || !isAllowedTransport || !generation || !bearer || !client || !sessionSockets.get(bearer)?.size) {
+          debugKeySharing('key refused', {
+            isEnabled: !!options.desktopKeys,
+            isAllowedTransport,
+            hasSession: !!generation,
+            hasBearer: !!bearer,
+            hasClientId: !!client,
+            hasOpenSocket: !!(bearer && sessionSockets.get(bearer)?.size),
+            isEncrypted: !!(request.socket as { encrypted?: boolean }).encrypted,
+            peer: request.socket.remoteAddress,
+            forwardedProto: String(request.headers['x-forwarded-proto'] ?? '')
+          });
           sendJson(response, 403, { error: 'Key sharing requires an active desktop session and an allowed connection.' });
 
           return;
@@ -831,12 +843,13 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         const sockets = sessionSockets.get(sessionId) ?? new Set<WebSocket>();
         sockets.add(ws);
         sessionSockets.set(sessionId, sockets);
+        debugKeySharing('socket opened', { session: shortId(generation ?? sessionId), sockets: sockets.size });
         ws.once('close', () => {
           sockets.delete(ws);
           if (!sockets.size) {
             sessionSockets.delete(sessionId);
             if (generation) {
-              options.desktopKeys?.remove(generation);
+              options.desktopKeys?.remove(generation, 'last socket of the session closed');
             }
           }
         });

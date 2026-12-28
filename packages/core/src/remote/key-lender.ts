@@ -1,3 +1,5 @@
+import { debugKeySharing } from '../debug-key-sharing';
+
 /** What a person lent to a cloud, kept in the main process only. The key itself is never kept here: it is read from the local settings each time. */
 interface LentKey {
   providerId: string;
@@ -53,6 +55,8 @@ export class KeyLender {
   refresh(placeId: string): Promise<void> {
     const record = this.lent.get(placeId);
     if (!record) {
+      debugKeySharing('nothing to lend again: no key was lent to this cloud since the app started', { place: placeId });
+
       return Promise.resolve();
     }
 
@@ -71,15 +75,20 @@ export class KeyLender {
     try {
       const local = this.readLocalKey(record.providerId);
       if (!local) {
+        debugKeySharing('not lent again: this computer holds no such key', { place: placeId, provider: record.providerId });
+
         return;
       }
 
       await this.lend(placeId, local.key, record.providerId, local.kind);
+      debugKeySharing('key lent again', { place: placeId, provider: record.providerId, kind: local.kind, model: record.activeModel });
       if (record.activeModel) {
         await this.select(placeId, record.activeModel);
+        debugKeySharing('model chosen again', { place: placeId, model: record.activeModel });
       }
-    } catch {
+    } catch (e) {
       // The message still goes out; a cloud with no model says so.
+      debugKeySharing('lending again failed', { place: placeId, provider: record.providerId, reason: e instanceof Error ? e.message : 'unknown' });
     }
   }
 }
