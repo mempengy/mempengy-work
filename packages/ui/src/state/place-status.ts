@@ -10,6 +10,25 @@ export function isPlaceStale(placeId: string | null) {
   return placeId !== null && placeStatus.value[placeId] === 'stale';
 }
 
+/**
+ * What a person should be told about a cloud. `online` only once the connection or a library read has shown it answers; before that
+ * it is `checking`, so a cloud that is down is never shown as connected.
+ */
+export type CloudCondition = 'online' | 'offline' | 'sign-in-required' | 'checking';
+
+export function cloudCondition(placeId: string): CloudCondition {
+  const status = placeStatus.value[placeId];
+  if (status === 'sign-in-required') {
+    return 'sign-in-required';
+  }
+
+  if (status === 'disconnected' || status === 'stale') {
+    return 'offline';
+  }
+
+  return status === 'connected' ? 'online' : 'checking';
+}
+
 const knownPlaces = new Set<string>();
 
 export const loadedPlaces = new Set<string>();
@@ -66,7 +85,8 @@ export function markStale(results: PlaceLibrary[]) {
     if ('error' in result) {
       // Signing in again is what the user must do then, which a stale marker would hide.
       status[result.placeId] = status[result.placeId] === 'sign-in-required' ? 'sign-in-required' : 'stale';
-    } else if (status[result.placeId] === 'stale') {
+    } else if (status[result.placeId] !== 'sign-in-required') {
+      // A library that arrived shows the cloud answers, whatever the event socket last said.
       status[result.placeId] = 'connected';
     }
   }

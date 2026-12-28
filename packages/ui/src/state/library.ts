@@ -11,12 +11,12 @@ import { guarded } from './notice';
 import { lastSettingsOf, settings, setHostSettings } from './settings';
 import { setFocusedPaneThread } from './pane-workspace';
 import { readStoredPlace, writeStoredPlace } from './place-storage';
-import { isPlaceStale, loadedPlaces, markLoaded, markStale, onPlaceLoaded, onPlacesRemoved, placeStatus, trackPlaces } from './place-status';
+import { cloudCondition, isPlaceStale, loadedPlaces, markLoaded, markStale, onPlaceLoaded, onPlacesRemoved, placeStatus, trackPlaces } from './place-status';
 import { syncWebUrl } from '../transport/web-url';
 
 export const places = signal<Place[]>([]);
 export const placeFilter = signal<string | null>(readStoredPlace('pengy.activePlace'));
-export { isPlaceStale, onPlaceLoaded, onPlacesRemoved, placeOf, placeStatus };
+export { cloudCondition, isPlaceStale, onPlaceLoaded, onPlacesRemoved, placeOf, placeStatus };
 
 export function setActivePlace(placeId: string | null) {
   if (placeFilter.peek() !== placeId) {

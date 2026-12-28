@@ -14,8 +14,19 @@ export const escapeOnly = (fn: () => void) => (e: KeyboardEvent) => {
   }
 };
 
-export const Dot = ({ on }: { on: boolean }) => (
-  <span class={cn('inline-block h-1.5 w-1.5 shrink-0 rounded-full', on ? 'bg-success' : 'bg-muted-foreground/40')} />
+/** `on` is a healthy item; `isFaulty` marks one that should be working and is not. */
+function toneOf(on: boolean, isFaulty: boolean, tones: { faulty: string; on: string; off: string }): string {
+  if (isFaulty) {
+    return tones.faulty;
+  }
+
+  return on ? tones.on : tones.off;
+}
+
+export const Dot = ({ on, isFaulty = false }: { on: boolean; isFaulty?: boolean }) => (
+  <span
+    class={cn('inline-block h-1.5 w-1.5 shrink-0 rounded-full', toneOf(on, isFaulty, { faulty: 'bg-danger', on: 'bg-success', off: 'bg-muted-foreground/40' }))}
+  />
 );
 
 /** A card for one item in a list: avatar, title and status on the left, actions on the right, optional expanding body. */
@@ -24,6 +35,7 @@ export function Card({
   title,
   status,
   on,
+  isFaulty = false,
   actions,
   children
 }: {
@@ -31,6 +43,7 @@ export function Card({
   title: ComponentChildren;
   status: ComponentChildren;
   on: boolean;
+  isFaulty?: boolean;
   actions?: ComponentChildren;
   children?: ComponentChildren;
 }) {
@@ -40,7 +53,7 @@ export function Card({
         <div
           class={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[12px] font-semibold',
-            on ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'
+            toneOf(on, isFaulty, { faulty: 'bg-danger/10 text-danger', on: 'bg-success/15 text-success', off: 'bg-muted text-muted-foreground' })
           )}
         >
           {avatar}
@@ -48,7 +61,7 @@ export function Card({
         <div class="min-w-0 flex-1">
           <div class="truncate text-[13px] font-medium">{title}</div>
           <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <Dot on={on} />
+            <Dot on={on} isFaulty={isFaulty} />
             <div class="min-w-0 flex-1">{status}</div>
           </div>
         </div>

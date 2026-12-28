@@ -2,7 +2,7 @@ import { Check, ChevronDown, Cloud, Monitor } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { WorkspaceInfo } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
-import { notice } from '../state/notice';
+import { notice, noticeText } from '../state/notice';
 import { isWorkspaceHostAvailable, createWorkspace, renameWorkspace } from '../state/projects';
 import { places, placeFilter, placeOf } from '../state/library';
 import { Modal } from './ui/dialog';
@@ -87,7 +87,7 @@ function useWorkspaceForm(open: boolean, workspace: WorkspaceInfo | null, onOpen
       if (saved) {
         onOpenChange(false);
       } else {
-        setError(notice.peek());
+        setError(noticeText(notice.peek()));
       }
     } finally {
       setBusy(false);

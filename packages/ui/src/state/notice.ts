@@ -2,7 +2,19 @@
 import { signal } from '@preact/signals';
 import { ipcErrorMessage } from '@/lib/errors';
 
-export const notice = signal<string | null>(null);
+/** A plain sentence, or a short heading with a line that says what to do about it. */
+export type Notice = string | { title: string; body: string };
+
+export const notice = signal<Notice | null>(null);
+
+/** The whole notice as one line of text, for places that have room for no more. */
+export function noticeText(value: Notice | null): string | null {
+  if (value === null || typeof value === 'string') {
+    return value;
+  }
+
+  return `${value.title} ${value.body}`;
+}
 
 export async function guarded<Value>(pending: Promise<Value>): Promise<Value | undefined> {
   try {

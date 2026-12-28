@@ -2,9 +2,10 @@ import { Check, ChevronDown, CircleAlert, Cloud, Loader2, Monitor, Plus } from '
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '@/api';
 import { settingsOpen, settingsTab } from '@/state';
-import { places, placeFilter, placeStatus } from '../../state/library';
+import { cloudCondition, places, placeFilter } from '../../state/library';
+import type { CloudCondition } from '../../state/place-status';
 import { switchPlace } from '../../state/navigation';
-import { guarded } from '../../state/notice';
+import { reconnectCloud } from './reconnect-cloud';
 import { copy } from '@mempengy/themes/active';
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '../ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -28,20 +29,34 @@ export function normalizeCloudUrl(raw: string): string {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
-function placeSubtitle(isLocalSelected: boolean, isCurrentExpired: boolean): string {
+const SUBTITLE_TONE: Record<CloudCondition, string> = {
+  online: 'text-muted-foreground',
+  checking: 'text-muted-foreground',
+  offline: 'text-danger',
+  'sign-in-required': 'text-warning'
+};
+
+function placeSubtitle(isLocalSelected: boolean, condition: CloudCondition): string {
   const words = copy.sidebar.footer;
   if (isLocalSelected) {
     return words.localWorkspaceSub;
   }
 
-  return isCurrentExpired ? words.signInRequired : words.connectedCloudSub;
+  const subtitles: Record<CloudCondition, string> = {
+    online: words.connectedCloudSub,
+    checking: words.checking,
+    offline: words.offline,
+    'sign-in-required': words.signInRequired
+  };
+
+  return subtitles[condition];
 }
 
 function PlaceTrigger({
   header,
   managing,
   isLocalSelected,
-  isCurrentExpired,
+  condition,
   activeLabel,
   class: cls,
   className,
@@ -50,7 +65,7 @@ function PlaceTrigger({
   header?: boolean;
   managing?: boolean;
   isLocalSelected: boolean;
-  isCurrentExpired: boolean;
+  condition: CloudCondition;
   activeLabel: string;
   class?: string;
   className?: string;
@@ -74,8 +89,8 @@ function PlaceTrigger({
         </div>
         <div class="min-w-0 flex-1">
           <div class="truncate text-[13px] font-semibold leading-tight text-foreground">{activeLabel}</div>
-          <div class={cn('truncate text-[11px] leading-tight', isCurrentExpired ? 'text-warning' : 'text-muted-foreground')}>
-            {placeSubtitle(isLocalSelected, isCurrentExpired)}
+          <div class={cn('truncate text-[11px] leading-tight', isLocalSelected ? 'text-muted-foreground' : SUBTITLE_TONE[condition])}>
+            {placeSubtitle(isLocalSelected, condition)}
           </div>
         </div>
         <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
@@ -97,7 +112,10 @@ function PlaceTrigger({
     >
       {isLocalSelected ? <Monitor size={14} class="shrink-0 text-primary" /> : <Cloud size={14} class="shrink-0 text-primary" />}
       <span class="min-w-0 flex-1 truncate text-left">{activeLabel}</span>
-      {!managing && isCurrentExpired && <span class="size-2 shrink-0 rounded-full bg-warning" title={words.signInRequired} />}
+      {!managing && !isLocalSelected && condition === 'sign-in-required' && (
+        <span class="size-2 shrink-0 rounded-full bg-warning" title={words.signInRequired} />
+      )}
+      {!managing && !isLocalSelected && condition === 'offline' && <span class="size-2 shrink-0 rounded-full bg-danger" title={words.offline} />}
       <ChevronDown size={12} class="shrink-0 text-muted-foreground" />
     </Button>
   );
@@ -107,7 +125,7 @@ function PlaceOptionRow({
   id,
   name,
   isSelected,
-  isExpired,
+  condition,
   managing,
   onSelect,
   onReconnect
@@ -115,21 +133,23 @@ function PlaceOptionRow({
   id: string;
   name: string;
   isSelected: boolean;
-  isExpired: boolean;
+  condition: CloudCondition | null;
   managing?: boolean;
   onSelect: () => void;
   onReconnect: () => void;
 }) {
   const words = copy.sidebar.footer;
-  const showReconnect = isExpired && !managing;
-  const showHealthyDot = !isExpired && id !== '' && !isSelected;
+  const showReconnect = condition === 'sign-in-required' && !managing;
+  const showHealthyDot = condition === 'online' && !isSelected;
+  const showOfflineDot = condition === 'offline';
 
   return (
     <CommandItem value={`${name} ${id}`} onSelect={onSelect}>
       {id === '' ? <Monitor size={13} class="shrink-0 text-muted-foreground" /> : <Cloud size={13} class="shrink-0 text-muted-foreground" />}
       <div class="min-w-0 flex-1">
         <div class="truncate">{name}</div>
-        {isExpired && <div class="truncate text-[11px] text-warning">{words.signInRequired}</div>}
+        {condition === 'sign-in-required' && <div class="truncate text-[11px] text-warning">{words.signInRequired}</div>}
+        {condition === 'offline' && <div class="truncate text-[11px] text-danger">{words.offline}</div>}
       </div>
       {showReconnect ? (
         <Button
@@ -145,6 +165,7 @@ function PlaceOptionRow({
       ) : (
         <>
           {showHealthyDot && <span class="size-1.5 shrink-0 rounded-full bg-success" />}
+          {showOfflineDot && <span class="size-1.5 shrink-0 rounded-full bg-danger" />}
           {isSelected && <Check size={14} class="shrink-0 text-primary" />}
         </>
       )}
@@ -175,7 +196,7 @@ export function PlacePicker({
 
   const options = [{ id: '', name: words.computer }, ...hosts];
   const current = selected ?? '';
-  const isCurrentExpired = !!current && placeStatus.value[current] === 'sign-in-required';
+  const currentCondition: CloudCondition = current ? cloudCondition(current) : 'online';
   const activeLabel = managing ? words.managing(placeLabel(selected)) : (options.find((item) => item.id === current)?.name ?? words.computer);
   const isLocalSelected = !current;
   const showSearch = options.length >= 6;
@@ -188,7 +209,7 @@ export function PlacePicker({
             header={header}
             managing={managing}
             isLocalSelected={isLocalSelected}
-            isCurrentExpired={isCurrentExpired}
+            condition={currentCondition}
             activeLabel={activeLabel}
             class={cls}
           />
@@ -204,7 +225,7 @@ export function PlacePicker({
                   id={id}
                   name={name}
                   isSelected={current === id}
-                  isExpired={!!id && placeStatus.value[id] === 'sign-in-required'}
+                  condition={id ? cloudCondition(id) : null}
                   managing={managing}
                   onSelect={() => {
                     onPick(id || null);
@@ -212,7 +233,10 @@ export function PlacePicker({
                   }}
                   onReconnect={() => {
                     setOpen(false);
-                    void guarded(api.places.connect(id));
+                    const place = hosts.find((host) => host.id === id);
+                    if (place) {
+                      void reconnectCloud(place);
+                    }
                   }}
                 />
               ))}
@@ -411,16 +435,23 @@ export function PlaceSwitch() {
   }
 
   const activeHost = placeFilter.value ? hosts.find(({ id }) => id === placeFilter.value) : null;
-  const isActiveExpired = !!activeHost && placeStatus.value[activeHost.id] === 'sign-in-required';
+  const activeCondition = activeHost ? cloudCondition(activeHost.id) : 'online';
+  const isActiveExpired = activeCondition === 'sign-in-required';
 
   return (
     <div class="mb-2 px-2">
       <PlacePicker header selected={placeFilter.value} onPick={(id) => void switchPlace(id)} />
+      {activeCondition === 'offline' && activeHost && (
+        <div role="status" class="enter mt-1.5 flex items-start gap-2 rounded-md border border-danger/30 bg-danger/[0.07] px-2.5 py-1.5 text-xs">
+          <CircleAlert size={13} class="mt-0.5 shrink-0 text-danger" />
+          <span class="min-w-0 flex-1 leading-snug text-muted-foreground">{words.offlineBanner(activeHost.name)}</span>
+        </div>
+      )}
       {isActiveExpired && activeHost && (
         <div class="enter mt-1.5 flex items-center gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs">
           <CircleAlert size={13} class="shrink-0 text-warning" />
           <span class="min-w-0 flex-1 truncate text-muted-foreground">{words.signInRequired}</span>
-          <button type="button" class="shrink-0 font-medium text-primary hover:underline" onClick={() => void guarded(api.places.connect(activeHost.id))}>
+          <button type="button" class="shrink-0 font-medium text-primary hover:underline" onClick={() => void reconnectCloud(activeHost)}>
             {words.reconnect}
           </button>
         </div>

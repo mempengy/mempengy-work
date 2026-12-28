@@ -2,12 +2,13 @@ import { AlertCircle, X } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { copy } from '@mempengy/themes/active';
 import { cn } from '@/lib/utils';
+import type { Notice } from '../../state/notice';
 
 const DEFAULT_DURATION_MS = 6000;
 const EXIT_DURATION_MS = 175;
 
 interface ToastProps {
-  message: string | null;
+  message: Notice | null;
   onDismiss: () => void;
   durationMs?: number;
 }
@@ -76,8 +77,8 @@ function useAutoDismiss(isActive: boolean, revision: number, durationMs: number,
   return { isPaused, pause, resume };
 }
 
-function useToastLifecycle(message: string | null, onDismiss: () => void, durationMs: number) {
-  const [visibleMessage, setVisibleMessage] = useState<string | null>(message);
+function useToastLifecycle(message: Notice | null, onDismiss: () => void, durationMs: number) {
+  const [visibleMessage, setVisibleMessage] = useState<Notice | null>(message);
   const [isClosing, setIsClosing] = useState(false);
   const [revision, setRevision] = useState(0);
   const [isNudging, setIsNudging] = useState(false);
@@ -155,8 +156,15 @@ export function Toast({ message, onDismiss, durationMs = DEFAULT_DURATION_MS }: 
         <div aria-hidden class="pointer-events-none absolute inset-0 bg-danger/[0.07]" />
 
         <div class="relative flex items-center gap-2.5 py-2 pl-3 pr-2 text-[13px]">
-          <AlertCircle size={15} class="shrink-0 text-danger" />
-          <span class="min-w-0 flex-1 select-text font-medium leading-snug text-foreground">{visibleMessage}</span>
+          <AlertCircle size={15} class={cn('shrink-0 text-danger', typeof visibleMessage !== 'string' && 'self-start mt-0.5')} />
+          {typeof visibleMessage === 'string' ? (
+            <span class="min-w-0 flex-1 select-text font-medium leading-snug text-foreground">{visibleMessage}</span>
+          ) : (
+            <div class="min-w-0 flex-1 select-text space-y-0.5 leading-snug">
+              <div class="font-medium text-foreground">{visibleMessage.title}</div>
+              <div class="text-xs text-muted-foreground">{visibleMessage.body}</div>
+            </div>
+          )}
           <button
             type="button"
             aria-label={copy.common.dismiss}

@@ -24,7 +24,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { Fragment } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { overlays } from '@/layout';
-import { notice, personaName, pluginSection, settingsOpen, settingsTab } from '@/state';
+import { notice, noticeText, personaName, pluginSection, settingsOpen, settingsTab } from '@/state';
 import { SettingsContext, useSettingsSession } from '../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
@@ -272,7 +272,7 @@ export function SettingsDialog() {
                 {notice.value && (
                   <div role="alert" class="mb-3 flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
                     <AlertCircle size={14} class="mt-px shrink-0" />
-                    <span class="flex-1 break-words">{notice.value}</span>
+                    <span class="flex-1 break-words">{noticeText(notice.value)}</span>
                     <button class="shrink-0 opacity-70 hover:opacity-100" aria-label={copy.settings.dialog.dismiss} onClick={() => (notice.value = null)}>
                       <X size={13} />
                     </button>

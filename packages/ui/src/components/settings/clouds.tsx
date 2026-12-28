@@ -2,14 +2,14 @@ import { Cloud, LogOut, Plus, RefreshCw } from 'lucide-preact';
 import { useState } from 'preact/hooks';
 import { api } from '@/api';
 import { notice } from '@/state';
-import { places, placeStatus } from '../../state/library';
-import { guarded } from '../../state/notice';
+import { cloudCondition, places } from '../../state/library';
 import type { Place } from '@mempengy/shared/places';
 import { copy } from '@mempengy/themes/active';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/dialog';
 import { ConnectCloudDialog } from '../sidebar/PlacePicker';
+import { reconnectCloud } from '../sidebar/reconnect-cloud';
 import { Card } from './shared';
 
 function formatCloudHost(rawUrl: string): string {
@@ -19,6 +19,14 @@ function formatCloudHost(rawUrl: string): string {
     return rawUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   }
 }
+
+const BADGE_VARIANT = { online: 'success', offline: 'danger', 'sign-in-required': 'warning', checking: 'muted' } as const;
+const CONDITION_LABEL = {
+  online: copy.sidebar.footer.connected,
+  offline: copy.sidebar.footer.offline,
+  'sign-in-required': copy.sidebar.footer.signInRequired,
+  checking: copy.sidebar.footer.checking
+} as const;
 
 /** Manages remote cloud connections inside Settings → Clouds. */
 export function CloudsSettings() {
@@ -71,7 +79,9 @@ export function CloudsSettings() {
           </div>
           <div class="grid min-w-0 gap-2">
             {hosts.map((place) => {
-              const isExpired = placeStatus.value[place.id] === 'sign-in-required';
+              const condition = cloudCondition(place.id);
+              const isExpired = condition === 'sign-in-required';
+              const isOffline = condition === 'offline';
 
               return (
                 <Card
@@ -80,14 +90,15 @@ export function CloudsSettings() {
                   title={
                     <span class="flex items-center gap-2">
                       <span class="truncate">{place.name}</span>
-                      <Badge variant={isExpired ? 'warning' : 'muted'}>{isExpired ? words.signInRequired : words.connected}</Badge>
+                      <Badge variant={BADGE_VARIANT[condition]}>{CONDITION_LABEL[condition]}</Badge>
                     </span>
                   }
-                  on={!isExpired}
+                  on={condition === 'online'}
+                  isFaulty={isOffline}
                   status={<span class="truncate">{formatCloudHost(place.url)}</span>}
                   actions={
                     isExpired ? (
-                      <Button size="sm" onClick={() => void guarded(api.places.connect(place.id))}>
+                      <Button size="sm" onClick={() => void reconnectCloud(place)}>
                         <RefreshCw size={13} />
                         {words.reconnect}
                       </Button>
