@@ -1,4 +1,4 @@
-import { type Actor, type AgentEvent, agentIdOf, DEFAULT_PARALLEL_AGENTS, type ThreadItem } from '@mempengy/shared/feature-api/shared';
+import { type Actor, agentActor, type AgentEvent, agentIdOf, DEFAULT_PARALLEL_AGENTS, type ThreadItem } from '@mempengy/shared/feature-api/shared';
 import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '@mempengy/shared/features/huddle/common/hats';
 import type { ArtifactStore, ClaimStore, CommentStore, ThreadStore } from '@mempengy/feature-api/main';
 import type { HuddleEvent } from '@mempengy/shared/features/huddle/common/events';
@@ -9,6 +9,7 @@ import type { ChatHatStore } from './hat-store';
 import { Consultations, type Question } from './consultations';
 import { recentChatForExpert, recentChatForFacilitator } from './context';
 import { huddleInfo } from './info';
+import { PendingWork } from './pending';
 import { commentRequest, consultRequest, facilitatorCatchUpNote } from './prompts';
 import { newRuntime, type HuddleRuntime, type HuddleState } from './state';
 import type { HuddleRow, HuddleStore, MemberRow, NewMessage } from './store';
@@ -92,6 +93,13 @@ export class HuddleCore {
 
   /** Wrap-up timers, one per huddle that is ending. */
   protected timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Claims and holders as last read, shared with what the window is shown. Dropped when the huddle ends or the chat goes. */
+  protected readonly claimsCache = new Map<string, HuddleInfo['claims']>();
+  protected readonly holdersCache = new Map<string, Actor[]>();
+
+  /** Work nothing waits for: claims being let go, comments being passed on, an expert being seated. */
+  protected readonly background = new PendingWork();
 
   /** What each member is doing now. */
   private activity: MemberActivity;
@@ -317,7 +325,9 @@ export class HuddleCore {
         hatOf: this.d.hatOf,
         nameOf: (actor) => this.nameOf(actor),
         doing: (id) => this.activity.get(id),
-        budgetReached: (id) => !!this.runtimes.get(id)?.isBudgetReached
+        budgetReached: (id) => !!this.runtimes.get(id)?.isBudgetReached,
+        claimsCache: this.claimsCache,
+        holdersCache: this.holdersCache
       },
       huddleId
     );
@@ -331,17 +341,57 @@ export class HuddleCore {
     }
   }
 
+  /** Drops what was read about a huddle's claims, once nothing shows it. */
+  protected dropCachedClaims(huddleId: string, chatId: string) {
+    this.claimsCache.delete(chatId);
+    for (const member of this.d.huddles.everyMember(huddleId)) {
+      this.holdersCache.delete(agentActor(member.threadId));
+    }
+  }
+
+  /**
+   * Whether something is under way that closing would cut off: a huddle working or winding up (its timer with it), an expert answering,
+   * a summary still to come, or work nothing waits for. `elsewhere` are huddles another server is running.
+   */
+  protected isWorking(elsewhere: ReadonlySet<string>): boolean {
+    return (
+      this.d.huddles.unfinished().some((huddle) => (huddle.status === 'running' || huddle.status === 'ending') && !elsewhere.has(huddle.id)) ||
+      this.timers.size > 0 ||
+      this.replying.size > 0 ||
+      this.summarizing.size > 0 ||
+      this.summaryWaiting.size > 0 ||
+      this.consultations.hasWaiting() ||
+      this.background.isBusy()
+    );
+  }
+
+  /** Stops every timer and waits for what is under way. */
+  async settle() {
+    for (const huddleId of [...this.timers.keys()]) {
+      this.clearTimer(huddleId);
+    }
+
+    await this.background.settle();
+  }
+
   /** Drops everything held in memory for a chat. */
   protected dropMemoryOf(threadId: string) {
-    this.depthOf.delete(threadId);
-    this.answeringUser.delete(threadId);
-    this.answering.delete(threadId);
-    this.finishedAs.delete(threadId);
-    this.replying.delete(threadId);
-    this.summarizing.delete(threadId);
-    this.summaryWaiting.delete(threadId);
-    this.activity.forget(threadId);
-    this.consultations.forget(threadId);
+    for (const huddle of this.d.huddles.ofThread(threadId)) {
+      this.dropCachedClaims(huddle.id, threadId);
+    }
+
+    // Its members' chats go with it.
+    for (const id of [threadId, ...this.d.huddles.allMembers(threadId).map((member) => member.threadId)]) {
+      this.depthOf.delete(id);
+      this.answeringUser.delete(id);
+      this.answering.delete(id);
+      this.finishedAs.delete(id);
+      this.replying.delete(id);
+      this.summarizing.delete(id);
+      this.summaryWaiting.delete(id);
+      this.activity.forget(id);
+      this.consultations.forget(id);
+    }
   }
 
   protected maxParallel(): number {

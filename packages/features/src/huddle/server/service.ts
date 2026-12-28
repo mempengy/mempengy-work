@@ -14,6 +14,11 @@ export { type HuddleRunner, type HuddleOptions, DEFAULT_HUDDLE_OPTIONS, type Hud
  * its turn. The facilitator is the parent chat itself, so its messages come through the same path.
  */
 export class HuddleService extends HuddleQuestions {
+  /** Whether closing now would cut something off. `elsewhere` are huddles another server is running. */
+  isBusy(elsewhere: ReadonlySet<string> = new Set()): boolean {
+    return this.isWorking(elsewhere);
+  }
+
   // The facilitator's calls
 
   /** Starts a huddle in a chat with the given experts. Each joins with its own thread and a brief. */
@@ -279,12 +284,13 @@ export class HuddleService extends HuddleQuestions {
       this.announceFirstTakes(huddle.id);
     } else if (outcome === 'done') {
       // The facilitator's run is over: what it claimed is free again.
-      void this.d.artifacts.list(huddle.threadId).then((list) => {
-        void this.d.claims?.releaseIn(
+      const release = Promise.resolve(this.d.artifacts.list(huddle.threadId)).then((list) =>
+        this.d.claims?.releaseIn(
           list.map((artifact) => artifact.id),
           'persona'
-        );
-      });
+        )
+      );
+      void this.background.track(release);
       this.closeIfFinished(huddle.id);
     }
 
@@ -323,7 +329,7 @@ export class HuddleService extends HuddleQuestions {
       return;
     }
 
-    void this.d.claims.line.holdersAhead(actor).then(async (holders) => {
+    const release = this.d.claims.line.holdersAhead(actor).then(async (holders) => {
       this.holdersCache.set(actor, holders);
       if (this.isWaiting(threadId)) {
         await this.d.claims?.renew(actor);
@@ -332,6 +338,7 @@ export class HuddleService extends HuddleQuestions {
         await this.d.claims?.releaseAll(actor);
       }
     });
+    void this.background.track(release);
   }
 
   /** What becomes of a member whose run is over. */
@@ -343,8 +350,7 @@ export class HuddleService extends HuddleQuestions {
     if (isEnding) {
       // A member whose run ends while the huddle winds up is finished: it cannot go on, and what is waiting for it is dropped.
       this.d.huddles.takeInbox(threadId);
-      this.d.claims?.line.leave(null, agentActor(threadId));
-      this.d.claims?.releaseAll(agentActor(threadId));
+      this.letGo(threadId);
       if (isUnfinished) {
         this.d.huddles.setMemberStatus(threadId, 'done', member.note || huddleCopy.errors.stoppedAtEnd);
       }

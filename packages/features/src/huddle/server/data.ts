@@ -65,8 +65,21 @@ async function insertIgnoringConflict(
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const numberOr = (value: unknown, orElse: (id: number) => number) => (typeof value === 'number' && value > 0 ? orElse(value) : value);
 
+/** The most numbered rows an export can add. */
+export const countNumberedRows = (exported: unknown): number =>
+  rowsOf(exported, 'messages').length + rowsOf(exported, 'questions').length + rowsOf(exported, 'inbox').length;
+
 /** The huddles of the chats an import brought in, with what they hold. Experts and teams the user made come in too. */
-export async function importHuddleData(db: FeatureDb<HuddleDatabase>, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) {
+export async function importHuddleData(
+  db: FeatureDb<HuddleDatabase>,
+  exported: unknown,
+  importedChatIds: ReadonlySet<string>,
+  shift: ImportShift,
+  /** Numbers the messages, questions and inbox entries. Left out, the database does (a database with one writer). */
+  nextId?: () => number
+) {
+  /** A row under its new number. */
+  const numbered = (row: Row): Row => (nextId ? { ...row, id: nextId() } : row);
   await db.transaction(async (kysely) => {
     const isHere = (row: Row) => importedChatIds.has(text(row.thread_id));
     for (const row of rowsOf(exported, 'hats')) {
@@ -98,19 +111,20 @@ export async function importHuddleData(db: FeatureDb<HuddleDatabase>, exported: 
       }
     }
 
-    const messageIds = await importMessages(kysely, rowsOf(exported, 'messages'), huddleIds, shift);
+    const messageIds = await importMessages(kysely, rowsOf(exported, 'messages'), huddleIds, shift, numbered);
     await importQuestions(
       kysely,
       rowsOf(exported, 'questions').filter((row) => huddleIds.has(text(row.huddle_id))),
       messageIds,
-      shift
+      shift,
+      numbered
     );
     for (const row of rowsOf(exported, 'inbox')) {
       const messageId = messageIds.get(Number(row.message_id));
       if (messageId !== undefined) {
         await kysely
           .insertInto('huddle_inbox')
-          .values(withoutKeys({ ...row, message_id: messageId }, ['id']) as never)
+          .values(numbered(withoutKeys({ ...row, message_id: messageId }, ['id'])) as never)
           .execute();
       }
     }
@@ -118,7 +132,13 @@ export async function importHuddleData(db: FeatureDb<HuddleDatabase>, exported: 
 }
 
 /** The floor's messages and the threads between members: each takes a number of its own here, and the replies follow their roots. */
-async function importMessages(kysely: Kysely<HuddleDatabase>, rows: Row[], huddleIds: Set<string>, shift: ImportShift): Promise<Map<number, number>> {
+async function importMessages(
+  kysely: Kysely<HuddleDatabase>,
+  rows: Row[],
+  huddleIds: Set<string>,
+  shift: ImportShift,
+  numbered: (row: Row) => Row
+): Promise<Map<number, number>> {
   const messageIds = new Map<number, number>();
   const mine = rows.filter((row) => huddleIds.has(text(row.huddle_id)));
   for (const row of mine) {
@@ -133,7 +153,7 @@ async function importMessages(kysely: Kysely<HuddleDatabase>, rows: Row[], huddl
       },
       ['id']
     );
-    const insertedId = await insertReturningId(kysely, kysely.insertInto('huddle_messages').values(moved as never));
+    const insertedId = await insertReturningId(kysely, kysely.insertInto('huddle_messages').values(numbered(moved) as never));
     messageIds.set(Number(row.id), insertedId);
   }
 
@@ -148,14 +168,14 @@ async function importMessages(kysely: Kysely<HuddleDatabase>, rows: Row[], huddl
   return messageIds;
 }
 
-async function importQuestions(kysely: Kysely<HuddleDatabase>, rows: Row[], messageIds: Map<number, number>, shift: ImportShift) {
+async function importQuestions(kysely: Kysely<HuddleDatabase>, rows: Row[], messageIds: Map<number, number>, shift: ImportShift, numbered: (row: Row) => Row) {
   for (const row of rows) {
     const messageId = messageIds.get(Number(row.message_id));
     if (messageId !== undefined) {
       const moved = withoutKeys({ ...row, message_id: messageId, question: shift.links(text(row.question)), answer: shift.links(text(row.answer)) }, ['id']);
       await kysely
         .insertInto('huddle_questions')
-        .values(moved as never)
+        .values(numbered(moved) as never)
         .execute();
     }
   }
