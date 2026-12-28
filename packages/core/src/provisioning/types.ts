@@ -1,3 +1,5 @@
+import type { LocationConfig, LocationService, MountedLocation, PersonIdentity } from './locations';
+
 /** What starts a computer for a person: a process here, later a container or a pod. The computer joins the server by itself with the token. */
 export interface ComputeProvisioner {
   readonly id: string;
@@ -7,6 +9,18 @@ export interface ComputeProvisioner {
   start(request: ProvisionStart): Promise<void>;
   /** Stops every computer this provisioner started, as the server shuts down. */
   stopAll(): void;
+  /** Whether and how it can deliver a location. Without it, none can be delivered. */
+  serves?(location: LocationConfig): LocationService;
+}
+
+/** A start the provisioner refuses for a reason the person or administrator can act on. */
+export class ProvisionRefused extends Error {
+  constructor(
+    readonly code: ProvisionFailureCode,
+    message: string
+  ) {
+    super(message);
+  }
 }
 
 export interface ProvisionStart {
@@ -16,8 +30,12 @@ export interface ProvisionStart {
   label: string;
   hubUrl: string;
   joinToken: string;
-  /** Where the computer keeps projects (and where a volume is mounted). Default `/workspace`. */
+  /** Where the computer keeps projects (and where a volume is mounted). Default `/workspace`. Already worked out for this person. */
   workspaceRoot?: string;
+  /** What the sign-in said about the person: the named values (such as `uid`, `gid`, `username`) and their groups. Never raw claims. */
+  identity?: PersonIdentity;
+  /** The locations this person may see, with their paths worked out. */
+  locations?: MountedLocation[];
   /** Stop the computer after this many minutes with nothing asked of it. Its files stay on their volume. */
   idleExitMinutes?: number;
 }
@@ -33,7 +51,7 @@ export interface ProvisioningLimits {
   /** Most computers one person may have, however they joined. */
   maxRuntimesPerUser: number;
   readyTimeoutMs: number;
-  /** Where a started computer keeps projects. Also where the server assumes projects are before any computer has said. */
+  /** Where a started computer keeps projects; may name the person (`/homes/{identity.username}/pengy`). Also where the server assumes projects are before any computer has said. */
   workspaceRoot: string;
   /** Minutes without a request after which a started computer stops (0: never). */
   idleExitMinutes: number;
@@ -48,7 +66,8 @@ export const DEFAULT_PROVISIONING_LIMITS: ProvisioningLimits = {
 };
 
 /** Why a computer could not be attached, in words the model can act on. `no_compute` is not among them: that is what a workspace call says when none is attached. */
-export type ProvisionFailureCode = 'not_configured' | 'not_permitted' | 'over_quota' | 'unknown_profile' | 'offline' | 'timeout' | 'failed';
+export type ProvisionFailureCode =
+  'not_configured' | 'not_permitted' | 'over_quota' | 'unknown_profile' | 'invalid_identity' | 'offline' | 'timeout' | 'failed';
 
 export type ProvisionResult =
   | { status: 'ready'; runtimeId: string; /** False when a computer was already attached. */ wasStarted: boolean }

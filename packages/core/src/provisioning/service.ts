@@ -1,8 +1,11 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { RuntimeRegistry } from '../workspace/remote';
 import { STARTED_LABEL } from '../workspace/remote/registry';
+import type { PersonIdentities } from './identities';
+import { checkLocations, IdentityMissing, mountedFor, NO_IDENTITY, renderTemplate, templateNames, type LocationConfig } from './locations';
 import {
   DEFAULT_PROVISIONING_LIMITS,
+  ProvisionRefused,
   type ComputeProvisioner,
   type ProvisionFailureCode,
   type ProvisionResult,
@@ -20,6 +23,9 @@ export class ComputeProvisioning {
   private provisioner?: ComputeProvisioner;
   private hubUrl = '';
   private limits: ProvisioningLimits;
+  private locations: LocationConfig[] = [];
+  /** What the sign-in said about each person; the server tells it on every request that carries a session. */
+  identities?: PersonIdentities;
   private readonly starting = new Map<string, Promise<ProvisionResult>>();
   /** Told about each start, for audit. */
   onStart?: (start: { ownerId: string; workspaceId: string; startedBy: ProvisionStarter; runtimeId: string }) => void;
@@ -31,11 +37,53 @@ export class ComputeProvisioning {
     this.limits = { ...DEFAULT_PROVISIONING_LIMITS, ...limits };
   }
 
-  /** Sets what starts computers, once the address they join is known. */
-  use(provisioner: ComputeProvisioner, hubUrl: string, limits: Partial<ProvisioningLimits> = {}): void {
+  /**
+   * Sets what starts computers, once the address they join is known, and the places people may use in place. Throws, naming the
+   * location, when the list is wrong or this provisioner cannot deliver one of them the way it must: better to stop at start-up than
+   * to hand a person a computer without their home directory, or with someone else's.
+   */
+  use(
+    provisioner: ComputeProvisioner,
+    hubUrl: string,
+    limits: Partial<ProvisioningLimits> = {},
+    places: { locations?: LocationConfig[]; knownAttributes?: ReadonlySet<string> } = {}
+  ): void {
+    const locations = places.locations ?? [];
+    const merged = { ...this.limits, ...limits };
+    checkLocations(locations, places.knownAttributes ?? new Set());
+    this.checkRoot(merged.workspaceRoot, places.knownAttributes ?? new Set());
+    this.checkServed(provisioner, locations);
     this.provisioner = provisioner;
     this.hubUrl = hubUrl;
-    this.limits = { ...this.limits, ...limits };
+    this.limits = merged;
+    this.locations = locations;
+  }
+
+  private checkRoot(root: string, knownAttributes: ReadonlySet<string>): void {
+    for (const name of templateNames(root).identity) {
+      if (!knownAttributes.has(name)) {
+        throw new Error(`The workspace root uses {identity.${name}}, but no authenticator has an attribute of that name.`);
+      }
+    }
+  }
+
+  private checkServed(provisioner: ComputeProvisioner, locations: LocationConfig[]): void {
+    for (const location of locations) {
+      const served = provisioner.serves?.(location);
+      if (!served?.mount) {
+        throw new Error(`Location ${location.id} cannot be delivered: ${served?.reason ?? `the ${provisioner.id} provisioner has nothing to back it with`}.`);
+      }
+
+      if (location.isolation === 'scoped' && !served.scoped) {
+        throw new Error(
+          `Location ${location.id} needs isolation, which the ${provisioner.id} provisioner cannot give it: ${served.reason ?? 'its backing is not per person'}.`
+        );
+      }
+
+      if (location.access === 'read-only' && !served.enforcesReadOnly) {
+        throw new Error(`Location ${location.id} is read-only, which the ${provisioner.id} provisioner cannot enforce below the computer.`);
+      }
+    }
   }
 
   /** Whether the server can start a computer at all: the tool is offered only then. */
@@ -43,9 +91,16 @@ export class ComputeProvisioning {
     return !!this.provisioner && this.limits.agentMayProvision !== 'never';
   }
 
-  /** Where the server assumes projects are on a computer that has not said yet: what it started computers with. */
-  get workspaceRoot(): string {
-    return this.limits.workspaceRoot;
+  /**
+   * Where the server assumes this person's projects are on a computer that has not said yet: what it starts computers with, worked
+   * out for them. Undefined when the root names the person and the server has not heard who they are.
+   */
+  workspaceRootFor(ownerId: string): string | undefined {
+    try {
+      return renderTemplate(this.limits.workspaceRoot, { attributes: this.identities?.peek(ownerId)?.attributes ?? {} });
+    } catch {
+      return undefined;
+    }
   }
 
   get policy(): ProvisioningLimits['agentMayProvision'] {
@@ -102,6 +157,21 @@ export class ComputeProvisioning {
       return refusal ?? failed('not_configured', 'This server cannot start a computer.');
     }
 
+    const person = await this.identityOf(ownerId);
+    let start: { workspaceRoot: string; locations: ReturnType<typeof mountedFor> };
+    try {
+      start = {
+        workspaceRoot: renderTemplate(this.limits.workspaceRoot, { attributes: person.attributes }),
+        locations: mountedFor(this.locations, person)
+      };
+    } catch (failure) {
+      if (failure instanceof IdentityMissing) {
+        return failed('invalid_identity', failure.message);
+      }
+
+      throw failure;
+    }
+
     try {
       const { token } = await this.registry.issueJoinToken(ownerId, STARTED_LABEL, workspaceId, this.limits.readyTimeoutMs + 60_000);
       await this.provisioner.start({
@@ -111,10 +181,16 @@ export class ComputeProvisioning {
         label: STARTED_LABEL,
         hubUrl: this.hubUrl,
         joinToken: token,
-        workspaceRoot: this.limits.workspaceRoot,
+        workspaceRoot: start.workspaceRoot,
+        identity: person,
+        locations: start.locations,
         idleExitMinutes: this.limits.idleExitMinutes
       });
     } catch (failure) {
+      if (failure instanceof ProvisionRefused) {
+        return failed(failure.code, failure.message);
+      }
+
       return failed('failed', `The computer could not be started: ${(failure as Error).message}`);
     }
 
@@ -126,6 +202,10 @@ export class ComputeProvisioning {
     this.onStart?.({ ownerId, workspaceId, startedBy, runtimeId: ready });
 
     return { status: 'ready', runtimeId: ready, wasStarted: true };
+  }
+
+  private async identityOf(ownerId: string) {
+    return (await this.identities?.get(ownerId).catch(() => undefined)) ?? NO_IDENTITY;
   }
 
   private refusal(ownerId: string, profile: string | undefined): ProvisionResult | null {

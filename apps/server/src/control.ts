@@ -8,6 +8,7 @@ import { storageRegistry } from '@mempengy/core/storage';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from './boot-core';
 import { createProvisioner, provisionerSettings } from './provisioners';
+import type { PersonIdentities } from '@mempengy/core/provisioning/identities';
 import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
 import { DEFAULT_WORKSPACE_ROOT } from '@mempengy/core/provisioning/types';
 import { startHttpServer, type HttpServerOptions } from './http-server';
@@ -18,8 +19,8 @@ import type { Deployment } from './roles';
 
 // The control role: the stores, the sign-in, the HTTP and WebSocket API, and the loop. Loaded only by a process that runs it.
 
-function hubFactory(config: HubConfig | undefined): HttpServerOptions['createHub'] {
-  return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'] }) : undefined;
+function hubFactory(config: HubConfig | undefined, identities: PersonIdentities | undefined): HttpServerOptions['createHub'] {
+  return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'], identities }) : undefined;
 }
 
 /** What each user may store, when there is a Hub to say. */
@@ -36,6 +37,10 @@ function startProvisioning(
   const kind =
     hubConfig?.compute.provisioner !== 'none' && hubConfig?.compute.provisioner ? hubConfig.compute.provisioner : (process.env['PENGY_PROVISIONER'] ?? 'none');
   if (kind === 'none') {
+    if (hubConfig && hubConfig.locations.length > 0) {
+      console.warn('[mempengy-server] The Hub config lists locations, but no provisioner starts computers, so nothing delivers them.');
+    }
+
     return;
   }
 
@@ -49,14 +54,24 @@ function startProvisioning(
   }
 
   const { provisioner, hubUrl, where } = createProvisioner(kind, settings, { dataDir, port });
-  provisioning.use(provisioner, hubUrl, {
-    agentMayProvision: policy,
-    maxRuntimesPerUser: settings.maxRuntimesPerUser ?? Number(process.env['PENGY_MAX_RUNTIMES_PER_USER'] ?? 3),
-    readyTimeoutMs: (settings.readyTimeoutSec ?? 60) * 1000,
-    workspaceRoot: settings.workspaceRoot ?? DEFAULT_WORKSPACE_ROOT,
-    idleExitMinutes: settings.idleExitMinutes ?? 30
-  });
+  provisioning.use(
+    provisioner,
+    hubUrl,
+    {
+      agentMayProvision: policy,
+      maxRuntimesPerUser: settings.maxRuntimesPerUser ?? Number(process.env['PENGY_MAX_RUNTIMES_PER_USER'] ?? 3),
+      readyTimeoutMs: (settings.readyTimeoutSec ?? 60) * 1000,
+      workspaceRoot: settings.workspaceRoot ?? DEFAULT_WORKSPACE_ROOT,
+      idleExitMinutes: settings.idleExitMinutes ?? 30
+    },
+    { locations: hubConfig?.locations, knownAttributes: attributeNamesOf(hubConfig) }
+  );
   console.log(`[mempengy-server] Chats may start a computer (${policy}), ${where}.`);
+}
+
+/** Every attribute name some authenticator maps, which is what a template may name. */
+function attributeNamesOf(config: HubConfig | undefined): Set<string> {
+  return new Set(config?.authenticators.flatMap((authenticator) => Object.keys(authenticator.attributes)));
 }
 
 function printAccess(url: string, token: string, hubConfig: HubConfig | undefined) {
@@ -124,7 +139,7 @@ export async function runControl({ deployment, hubConfig, argValue }: ControlOpt
       isReady: core.isReady,
       roles: [...deployment.roles],
       state,
-      createHub: hubFactory(hubConfig),
+      createHub: hubFactory(hubConfig, core.provisioning.identities),
       allowByokHttp: process.env.PENGY_ALLOW_BYOK_HTTP === 'true',
       onLogout: core.clearModelAuthorizations,
       staticDir: existsSync(staticDir) ? staticDir : undefined,

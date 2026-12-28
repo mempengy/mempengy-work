@@ -221,6 +221,27 @@
           "columns": ["owner_id", "created_at"]
         }
       ]
+    },
+    "compute_identities": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "groups": {
+          "type": "text",
+          "notNull": true
+        },
+        "attributes": {
+          "type": "text",
+          "notNull": true
+        },
+        "updated_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      }
     }
   }
 }

@@ -76,7 +76,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && rm -rf /var/lib/apt/lists/* \
   && useradd --uid 10001 --create-home --shell /bin/bash pengy \
   && mkdir -p /data /workspace \
-  && chown -R pengy:pengy /app /data /workspace
+  && chown -R pengy:pengy /app /data /workspace \
+  && chmod 1777 /data
+# A started computer may run as the person's own user and group ids, which have no entry here: /data is writable by any of them, and the
+# server sets HOME for it. Nothing in the image may depend on user 10001.
 # Bubblewrap needs user namespaces, which the default container profiles block. Where it cannot start, this container is the boundary
 # (the network is whatever the container's network allows), so commands run in it as they are rather than being refused.
 ENV PENGY_ROLES=compute \

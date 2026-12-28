@@ -150,7 +150,12 @@ function createDirectoryAuthenticator(
   };
 }
 
-function createHub(instance: Authenticator, overrides: Partial<AuthenticatorConfig> = {}, clock = { now: Date.now() }) {
+function createHub(
+  instance: Authenticator,
+  overrides: Partial<AuthenticatorConfig> = {},
+  clock = { now: Date.now() },
+  identities?: ConstructorParameters<typeof HubAuth>[0]['identities']
+) {
   const sessions = new ServerAuth(undefined, undefined, undefined, true);
   const config: AuthenticatorConfig = {
     id: 'ldap',
@@ -169,6 +174,7 @@ function createHub(instance: Authenticator, overrides: Partial<AuthenticatorConf
     box: new SecretBox('test'),
     throttle: new LoginThrottle({ maxFailures: 3, windowMs: 60_000 }),
     logger: silentLogger,
+    identities,
     now: () => clock.now
   });
 
@@ -188,6 +194,22 @@ describe('HubAuth', () => {
     const user = hub.userOf(record!);
     assert.equal(user?.credentials?.accessToken, 'access-secret');
     assert.equal(user?.issuer, 'ldap');
+  });
+
+  it('tells what the sign-in said about the person, from the session and nowhere else', async () => {
+    const heard: { ownerId: string; groups: string[]; attributes: Record<string, string | number> }[] = [];
+    const { hub, sessions } = createHub(
+      createDirectoryAuthenticator({ verify: 0, refresh: 0, logout: 0 }),
+      {},
+      { now: Date.now() },
+      {
+        note: (ownerId, identity) => heard.push({ ownerId, ...identity })
+      }
+    );
+    const { sessionId } = await hub.verify('ldap', { username: 'ada', password: 'right' }, '1.1.1.1');
+    assert.equal(heard.length, 0, 'signing in is not a request that needs it');
+    hub.userOf((await sessions.getSession(sessionId))!);
+    assert.deepEqual(heard, [{ ownerId: 'ldap:ada', groups: ['researchers'], attributes: { uid: 1001, username: 'ada' } }]);
   });
 
   it('keeps a module inside its own namespace and does not trust its group claim beyond the mapping', async () => {

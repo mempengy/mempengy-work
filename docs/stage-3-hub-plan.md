@@ -211,6 +211,8 @@ Highest-risk step. **Start with a design spike** before building.
 
 ## 3.6 Server locations (shared mounts and home directories)
 
+> **Built for the Docker and Kubernetes provisioners** (not `stage` delivery, per-project locations or the browse check); see "Locations and the person's own identity" in [the topology spike](stage-3-roles-and-topology-spike.md) for what exists and where it differs.
+
 Lets users use files that already live on the server, such as large datasets on a cluster's shared mounts or home directories, without downloading and re-uploading. The main use is reading and analysis; writing is supported but not the focus. Files are used **in place**; there is no import-and-index path in 1.0. A project that uses a location stores the location ID plus a relative path, never an absolute path.
 
 ### Admin configuration

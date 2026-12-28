@@ -3,7 +3,8 @@ import type { RemoteJobSource } from '../jobs';
 import type { RemoteRuntime } from '../workspace/remote';
 import { join } from 'node:path';
 import { OverflowChannel } from '../cluster';
-import { createDatabaseRuntimeStore } from '../compute-store';
+import { createDatabaseIdentityPersistence, createDatabaseRuntimeStore } from '../compute-store';
+import { PersonIdentities } from '../provisioning/identities';
 import type { EgressPolicy } from '../git-egress/egress';
 import { ComputeProvisioning } from '../provisioning/service';
 import { GitServices } from '../git-egress/services';
@@ -118,6 +119,7 @@ export function createServices(
   watchRemoteJobs(runtimes, jobs);
 
   const provisioning = new ComputeProvisioning(runtimes);
+  provisioning.identities = new PersonIdentities(createDatabaseIdentityPersistence(models.appDb));
   shutdown.add('provisioning', () => provisioning.stopAll());
   const networkApprovals = new NetworkApprovals();
   gitServices.attachTo(networkApprovals);

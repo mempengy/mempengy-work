@@ -48,7 +48,15 @@ export interface GitCredentialUsesTable {
   created_at: number;
 }
 
+export interface ComputeIdentitiesTable {
+  owner_id: string;
+  groups: string;
+  attributes: string;
+  updated_at: number;
+}
+
 export interface ComputeTables {
+  compute_identities: ComputeIdentitiesTable;
   repo_credential_uses: GitCredentialUsesTable;
   repo_credentials: GitCredentialsTable;
   compute_runtimes: ComputeRuntimesTable;

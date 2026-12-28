@@ -74,5 +74,18 @@ export const schema = defineSchema({
       created_at: col.bigint({ notNull: true })
     },
     indexes: [{ name: 'repo_credential_uses_owner', columns: ['owner_id', 'created_at'] }]
+  },
+  /**
+   * Who a person is to the sign-in, as far as starting their computer needs it: groups and the named values the administrator maps
+   * from the sign-in (such as `uid`). It is rewritten whenever the person's session says something different, so a computer is
+   * started with what the sign-in last vouched for, on whichever server starts it.
+   */
+  compute_identities: {
+    columns: {
+      owner_id: col.string(191, { primaryKey: true }),
+      groups: col.text({ notNull: true }),
+      attributes: col.text({ notNull: true }),
+      updated_at: col.bigint({ notNull: true })
+    }
   }
 });

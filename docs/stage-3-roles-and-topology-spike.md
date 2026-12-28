@@ -573,3 +573,53 @@ With a Postgres `PENGY_DATABASE_URL`, several control processes can run on one d
 **Volumes, sleeping and waking.** Kubernetes makes one `PersistentVolumeClaim` for each person and workspace (`pengy-work-<digest>-files`, `compute.volumeSize` default `5Gi`, `compute.storageClass` default the cluster's) the first time, and mounts it at the workspace root; a claim that exists is reused. Docker uses a named volume of the same name. `compute.persistWorkspace: false` goes back to a folder that ends with the pod or container. The chart's provisioner Role also lets the server create and read claims. The compute image's user is now fixed at 10001 and the pod runs as it with `fsGroup` 10001, so the volume is writable. A started computer stops itself after `compute.idleExitMinutes` (default 30, 0 for never; `PENGY_IDLE_EXIT_MINUTES`) with no request and no running job. A computer the server started (label "Started for this project") that stays away for two minutes is forgotten, so its place in the person's quota is free and the next call starts a new one on the same volume; one a person joined by hand is never forgotten. The volume is not removed when a workspace is deleted.
 
 **Tested.** The folder checks, the listing, the clone command and what it refuses, the browse path rules, the project store with the files on a computer (folders named, nothing made on the server, linked folders asked of the computer, missing folders), the root told in the hello and kept in the database, the ranking of computers, the forgetting of a started computer, the idle stop, the claim, mount, user and refusals in the Kubernetes provisioner, the Docker volume, the config, and the folder dialog's request handling. **Not run here:** a real cluster or Docker volume, a real clone from a git host, the folder dialog in a browser, and the idle stop in a real pod.
+
+## Locations and the person's own identity
+
+Section 3.6 of the Hub plan (shared mounts and home directories) is built for the Docker and Kubernetes provisioners, not for staging. What it does, and where it differs from the plan:
+
+**An example**: sign-in gives `sub`, `uid` and `gid`; each person's home is an NFS directory, and projects live in it.
+
+```yaml
+authenticators:
+  company:
+    module: '@mempengy/authenticator-oauth2'
+    options: { ... }
+    attributes:
+      username: { claim: sub, as: path-segment, required: true }
+      uid: { claim: uid, as: integer, required: true }
+      gid: { claim: gid, as: integer, required: true }
+locations:
+  - { id: home, name: My home folder, path: '/homes/{identity.username}', access: read-write, isolation: scoped }
+  - { id: datasets, name: Lab datasets, path: /mnt/datasets, access: read-only, visibleTo: [group:lab-members] }
+compute:
+  provisioner: kubernetes
+  image: registry.example.org/mempengy-compute:1
+  hubUrl: http://mempengy:47800
+  workspaceRoot: '/homes/{identity.username}/pengy'
+  homeLocation: home
+  minUid: 1000
+  backing:
+    home: { nfs: { server: nfs.example.org, path: /export/homes }, subPath: '{identity.username}' }
+    datasets: { nfs: { server: nfs.example.org, path: /export/datasets } }
+```
+
+**Who the person is.** The sign-in's `attributes` map (for example `uid`, `gid`, `username`) already reached the session. A server now tells `PersonIdentities` the groups and attributes of each request that carries a session, and writes them to the table `compute_identities` (one row a person, migration `0006`) only when they change. Starting a computer reads that row, so a computer started by a chat run, which has no browser session, on any server of the cluster, gets what the sign-in last said. Nothing comes from a client or from the model. A person who signed in with no Hub has no identity, and a template that needs one fails with `invalid_identity` and the words "Your account has no username. Ask your administrator."
+
+**Locations.** A `locations` list in the Hub config (`id`, `name`, `path`, `access`, `visibleTo: [group:name]`, `delivery`, `isolation`). Paths may use `{identity.<attribute>}`. Each value is one safe path segment: a value with a slash, `..`, a backslash or a NUL byte is refused. At start-up the list is refused when ids repeat, paths overlap (a per-person path overlaps anything that could be the same directory), or a template names an attribute no authenticator maps.
+
+**Backing.** `compute.backing` says where each location's files are, by location id: exactly one of `nfs: { server, path }`, `pvc` (an existing claim), `hostPath`, and an optional `subPath`; paths and `subPath` may name the person and `{workspaceId}`. The key `workspace` backs the person's projects instead of a generated volume. The Hub never reads what backs a location.
+
+**What a provisioner says (`serves`).** Per location: `mount`, `stage` (always false: staging is not built), `scoped` (the backing is per person), `enforcesReadOnly` (a read-only mount is enforced by the platform). `ComputeProvisioning.use` stops the server at start-up with a plain message when a location has no backing, is listed `isolation: scoped` but backed by one directory for everyone, is read-only but cannot be kept so, or the provisioner has no `serves` (the process provisioner). Kubernetes attaches `nfs`, `pvc` and `hostPath`; Docker attaches `nfs` (through the engine's `local` volume driver) and `hostPath`, not `pvc`.
+
+**Running as the person.** With `uid` and `gid` in the identity, the pod runs as them (`runAsUser`, `runAsGroup`, `runAsNonRoot`), the container with `User: uid:gid`. A `uid` without a `gid` (or the other way round), a value that is not a whole number, root, and anything below `compute.minUid` (default 1000, never below 1) are refused before anything is made. There is no `fsGroup` for storage the person owns, because network filesystems ignore it; a volume the cluster generates still gets `fsGroup: gid`. Without ids the computer runs as the image's user (10001), as before. Supplementary group ids are not passed: the plan's `groups` are group names, not numbers.
+
+**Where projects go.** `compute.workspaceRoot` may name the person (`/homes/{identity.username}/pengy`). The server renders it when it starts the computer and passes the result. When the root is inside a delivered location, the person gets no volume of their own and the computer makes the folder itself. `compute.homeLocation` names the location whose path becomes `HOME`; without it, a person running as their own ids gets `HOME=/data`. The server's own assumption of the root before a computer has spoken uses the identity it already holds; if it holds none, it assumes nothing.
+
+**The image.** `/data` is mode 1777 so any user id can write to it, and nothing in the compute image depends on user 10001.
+
+**Differences from the plan.** `{projectId}` is not a template value, because a computer belongs to a workspace, not a project (`{workspaceId}` is, in `backing` only). There is no per-project mount, and projects do not store a location id plus a relative path: a chat uses a location by its path inside the computer. There is no browse or open check on a location in the interface, so `visibleTo` is applied when the computer is started and a change of groups reaches a computer when it is next started. Provisioners are the two bundled ones, not loaded modules, so `context.render` is the shared `renderTemplate`. Claims are re-read when a session is refreshed, and a running computer keeps its identity until it ends.
+
+**Not done, said plainly.** `stage` delivery. Kerberos tickets, EOS and CephFS keyrings (a site's own CSI driver is the way; `pvc` can name a claim it provides). Supplementary groups. Clusters whose pod security admission is `baseline` or `restricted` forbid inline `nfs` and `hostPath` volumes: use `pvc` there, bound to a volume the administrator made. Nothing here ran against a real NFS server, cluster or Docker engine: the pod and container requests are checked as data against a fake API, and the sign-in, storage and start-up checks run for real.
+
+**Tested.** `locations.test.ts` (templates and unsafe values, the list and its start-up checks, backing, the ids a computer runs as, the identity store and its table), `provision-locations.test.ts` (the pod and container requests for NFS, host and claim sources, read-only mounts, ids, `HOME`, the refusals, `serves`, `use` refusing at start-up, the start with this person's root and locations, and a provisioner's refusal passing through as itself), and `hub-auth.test.ts` (the session tells the identity store, and signing in alone does not).

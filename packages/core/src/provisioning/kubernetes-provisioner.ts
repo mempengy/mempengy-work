@@ -2,7 +2,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { callApi, type ApiTarget } from './api-client';
 import { computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
-import { DEFAULT_WORKSPACE_ROOT, type ComputeProvisioner, type ProvisionStart } from './types';
+import type { LocationConfig, LocationService } from './locations';
+import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSource, type ResolvedSource, type RunAs } from './mounts';
+import { ProvisionRefused, type ComputeProvisioner, type ProvisionStart } from './types';
 
 export interface KubernetesProvisionerOptions {
   image: string;
@@ -24,6 +26,51 @@ export interface KubernetesProvisionerOptions {
   /** The volume's size (default `5Gi`) and storage class (default: the cluster's). */
   volumeSize?: string;
   storageClass?: string;
+  /** Where each location's files are, by location id; `workspace` is where the person's projects go instead of a generated claim. */
+  backing?: Record<string, BackingSource>;
+  /** The location that is the person's home: `HOME` is set to it. */
+  homeLocation?: string;
+  /** With a user and group id from the sign-in, the computer runs as them; lower ids are refused (default 1000). */
+  minUid?: number;
+}
+
+/** What each kind of source needs from a pod. */
+const SOURCES = ['nfs', 'pvc', 'hostPath'] as const;
+
+/**
+ * The person's own ids when the sign-in gave them, so the filesystem decides what they may touch. There is no fsGroup for storage that
+ * is theirs (network filesystems ignore it); a volume the cluster made is root's, so it needs the group. Without ids, the compute
+ * image's user, for the same reason.
+ */
+function securityContextOf(runAs: RunAs | undefined, hasGeneratedVolume: boolean) {
+  if (!runAs) {
+    return { runAsUser: COMPUTE_USER, runAsGroup: COMPUTE_USER, fsGroup: COMPUTE_USER };
+  }
+
+  return { runAsUser: runAs.uid, runAsGroup: runAs.gid, runAsNonRoot: true, ...(hasGeneratedVolume ? { fsGroup: runAs.gid } : {}) };
+}
+
+function resourcesOf(profile: ComputeProfile | undefined) {
+  const limits = { ...(profile?.memoryMb ? { memory: `${profile.memoryMb}Mi` } : {}), ...(profile?.cpus ? { cpu: String(profile.cpus) } : {}) };
+
+  return Object.keys(limits).length > 0 ? { resources: { limits, requests: limits } } : {};
+}
+
+/** The pod's volume and mount for a source, mounted at `path`. */
+function attach(name: string, source: ResolvedSource, path: string, isReadOnly: boolean) {
+  const mount = { name, mountPath: path, ...(isReadOnly ? { readOnly: true } : {}) };
+  if (source.kind === 'nfs') {
+    return { volume: { name, nfs: { server: source.server, path: source.path, ...(isReadOnly ? { readOnly: true } : {}) } }, mount };
+  }
+
+  if (source.kind === 'pvc') {
+    return {
+      volume: { name, persistentVolumeClaim: { claimName: source.claim, ...(isReadOnly ? { readOnly: true } : {}) } },
+      mount: { ...mount, ...(source.subPath ? { subPath: source.subPath } : {}) }
+    };
+  }
+
+  return { volume: { name, hostPath: { path: source.path, type: 'Directory' } }, mount };
 }
 
 /** The id of the user the compute image runs as (set in the Dockerfile). */
@@ -73,17 +120,51 @@ export class KubernetesProvisioner implements ComputeProvisioner {
     return (this.options.profiles ?? []).map(({ id, label }) => ({ id, label }));
   }
 
+  serves(location: LocationConfig): LocationService {
+    return serviceFor(this.options.backing?.[location.id], SOURCES, location);
+  }
+
+  /** The volumes and mounts for the person's locations, and for their projects unless those already sit inside a location. */
+  private storageFor(request: ProvisionStart, root: string, generated: string | undefined) {
+    const volumes: Record<string, unknown>[] = [];
+    const mounts: Record<string, unknown>[] = [];
+    for (const [i, location] of (request.locations ?? []).entries()) {
+      const backing = this.options.backing?.[location.id];
+      if (!backing) {
+        throw new ProvisionRefused('failed', `Location ${location.id} has no backing configured.`);
+      }
+
+      const attached = attach(`location-${i}`, resolveSource(backing, request.identity, request.workspaceId), location.path, location.access === 'read-only');
+      volumes.push(attached.volume);
+      mounts.push(attached.mount);
+    }
+
+    const projects = this.options.backing?.['workspace'];
+    if (!isRootInLocations(root, request.locations)) {
+      const attached = projects
+        ? attach('workspace', resolveSource(projects, request.identity, request.workspaceId), root, false)
+        : {
+            volume: { name: 'workspace', ...(generated ? { persistentVolumeClaim: { claimName: generated } } : { emptyDir: {} }) },
+            mount: { name: 'workspace', mountPath: root }
+          };
+      volumes.push(attached.volume);
+      mounts.push(attached.mount);
+    }
+
+    return { volumes, mounts };
+  }
+
   async start(request: ProvisionStart): Promise<void> {
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
     const name = resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
-    const root = request.workspaceRoot || DEFAULT_WORKSPACE_ROOT;
-    const claim = this.options.persistWorkspace === false ? undefined : resourceNameOf('pengy-work', digest, 'files');
+    const plan = planStart(request, this.options);
+    const claim = this.options.persistWorkspace === false || plan.isOwnStorage ? undefined : resourceNameOf('pengy-work', digest, 'files');
+    const storage = this.storageFor(request, plan.root, claim);
     if (claim) {
       await this.ensureVolume(claim, digest);
     }
 
-    const limits = { ...(profile?.memoryMb ? { memory: `${profile.memoryMb}Mi` } : {}), ...(profile?.cpus ? { cpu: String(profile.cpus) } : {}) };
     await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/pods`, {
       apiVersion: 'v1',
       kind: 'Pod',
@@ -91,30 +172,32 @@ export class KubernetesProvisioner implements ComputeProvisioner {
       spec: {
         restartPolicy: 'Never',
         automountServiceAccountToken: false,
-        // The compute image's user, so a volume (made by the cluster, owned by root) is writable by it.
-        securityContext: { runAsUser: COMPUTE_USER, runAsGroup: COMPUTE_USER, fsGroup: COMPUTE_USER },
-        ...(this.options.imagePullSecrets?.length ? { imagePullSecrets: this.options.imagePullSecrets.map((secret) => ({ name: secret })) } : {}),
-        ...(this.options.nodeSelector ? { nodeSelector: this.options.nodeSelector } : {}),
+        securityContext: securityContextOf(plan.runAs, !!claim),
+        ...this.placement(),
         containers: [
           {
             name: 'compute',
             image: this.options.image,
-            env: Object.entries(computeEnvironment(request)).map(([variable, value]) => ({ name: variable, value })),
-            ...(Object.keys(limits).length > 0 ? { resources: { limits, requests: limits } } : {}),
+            env: Object.entries(computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home })).map(([variable, value]) => ({
+              name: variable,
+              value
+            })),
+            ...resourcesOf(profile),
             securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } },
-            volumeMounts: [
-              { name: 'data', mountPath: '/data' },
-              { name: 'workspace', mountPath: root }
-            ]
+            volumeMounts: [{ name: 'data', mountPath: '/data' }, ...storage.mounts]
           }
         ],
-        volumes: [
-          { name: 'data', emptyDir: {} },
-          { name: 'workspace', ...(claim ? { persistentVolumeClaim: { claimName: claim } } : { emptyDir: {} }) }
-        ]
+        volumes: [{ name: 'data', emptyDir: {} }, ...storage.volumes]
       }
     });
     this.started.add(name);
+  }
+
+  private placement() {
+    return {
+      ...(this.options.imagePullSecrets?.length ? { imagePullSecrets: this.options.imagePullSecrets.map((secret) => ({ name: secret })) } : {}),
+      ...(this.options.nodeSelector ? { nodeSelector: this.options.nodeSelector } : {})
+    };
   }
 
   /** The person's volume, made the first time and found there after: it keeps their projects while no pod runs. */

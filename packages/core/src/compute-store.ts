@@ -1,6 +1,7 @@
 import type { Selectable } from 'kysely';
 import type { AppDb, ComputeRuntimesTable } from './domains';
 import { runUnscoped } from './ownership';
+import type { IdentityPersistence } from './provisioning/identities';
 import type { RuntimeStore, StoredRuntime } from './workspace/remote';
 
 const runtimeOf = (row: Selectable<ComputeRuntimesTable>): StoredRuntime => ({
@@ -105,6 +106,34 @@ export function createDatabaseRuntimeStore(db: AppDb): RuntimeStore {
     clearNode: (nodeId, runtimeId) => clearNodeOf(db, nodeId, runtimeId),
     touch: async (runtimeId, at) => {
       await runUnscoped(() => db.updateTable('compute_runtimes').set({ last_seen_at: at }).where('id', '=', runtimeId).execute());
+    }
+  };
+}
+
+/** What the sign-in said about each person, in the app database. Read across owners: the person who starts a computer is the owner. */
+export function createDatabaseIdentityPersistence(db: AppDb): IdentityPersistence {
+  return {
+    load: async (ownerId) => {
+      const row = await runUnscoped(() => db.selectFrom('compute_identities').selectAll().where('owner_id', '=', ownerId).executeTakeFirst());
+      if (!row) {
+        return undefined;
+      }
+
+      try {
+        return { groups: JSON.parse(row.groups) as string[], attributes: JSON.parse(row.attributes) as Record<string, string | number> };
+      } catch {
+        return undefined;
+      }
+    },
+    save: async (ownerId, identity) => {
+      const values = { groups: JSON.stringify(identity.groups), attributes: JSON.stringify(identity.attributes), updated_at: Date.now() };
+      await runUnscoped(() =>
+        db
+          .insertInto('compute_identities')
+          .values({ owner_id: ownerId, ...values })
+          .onConflict((conflict) => conflict.column('owner_id').doUpdateSet(values))
+          .execute()
+      );
     }
   };
 }

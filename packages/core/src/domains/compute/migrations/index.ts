@@ -5,11 +5,13 @@ import * as m_0002_join_tokens from './0002_join_tokens';
 import * as m_0003_repo_credentials from './0003_repo_credentials';
 import * as m_0004_runtime_node from './0004_runtime_node';
 import * as m_0005_runtime_workspace_root from './0005_runtime_workspace_root';
+import * as m_0006_compute_identities from './0006_compute_identities';
 
 export const migrations: NamedMigrations = {
   '0001_initial': m_0001_initial,
   '0002_join_tokens': m_0002_join_tokens,
   '0003_repo_credentials': m_0003_repo_credentials,
   '0004_runtime_node': m_0004_runtime_node,
-  '0005_runtime_workspace_root': m_0005_runtime_workspace_root
+  '0005_runtime_workspace_root': m_0005_runtime_workspace_root,
+  '0006_compute_identities': m_0006_compute_identities
 };

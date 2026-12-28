@@ -52,7 +52,10 @@ export function createProvisioner(
         socketPath: settings.socketPath,
         baseUrl: settings.dockerUrl,
         profiles: settings.profiles,
-        persistWorkspace: settings.persistWorkspace
+        persistWorkspace: settings.persistWorkspace,
+        backing: settings.backing,
+        homeLocation: settings.homeLocation,
+        minUid: settings.minUid
       }),
       hubUrl: settings.hubUrl,
       where: `as a Docker container of ${settings.image}`
@@ -69,7 +72,10 @@ export function createProvisioner(
         imagePullSecrets: settings.imagePullSecrets,
         persistWorkspace: settings.persistWorkspace,
         volumeSize: settings.volumeSize,
-        storageClass: settings.storageClass
+        storageClass: settings.storageClass,
+        backing: settings.backing,
+        homeLocation: settings.homeLocation,
+        minUid: settings.minUid
       })
     ),
     hubUrl: settings.hubUrl,

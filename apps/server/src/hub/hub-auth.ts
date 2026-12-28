@@ -51,6 +51,8 @@ export interface HubAuthOptions {
   moduleTimeoutMs?: number;
   /** Most module calls at once, per authenticator. */
   moduleConcurrency?: number;
+  /** Told what each person's session says (groups and named attributes), so computers can be started as them. */
+  identities?: { note(ownerId: string, identity: { groups: string[]; attributes: Record<string, string | number> }): void };
   now?: () => number;
 }
 
@@ -346,6 +348,7 @@ export class HubAuth {
     }
 
     const sealed = record.sealed ? this.options.box.open<Sealed>(record.sealed) : undefined;
+    this.options.identities?.note(record.user.id, { groups: record.user.groups, attributes: record.user.attributes });
 
     return {
       issuer: record.user.authenticatorId,

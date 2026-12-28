@@ -62,6 +62,8 @@ export const NOT_EXPORTED: readonly string[] = [
   // The computers joined to this server and their keys: they belong to the server, not to a user's data, and a key must never be copied out.
   'compute_runtimes',
   'compute_join_tokens',
+  // What the sign-in last said about each person (groups, uid): the server's own record of an identity provider, not user data.
+  'compute_identities',
   'repo_credentials',
   'repo_credential_uses',
   'migrations_compute',

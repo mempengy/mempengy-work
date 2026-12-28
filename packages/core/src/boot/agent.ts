@@ -211,7 +211,7 @@ function provisionAccessOf(provisioning: ComputeProvisioning, threads: ChatScope
  */
 function wireComputerFolders({ stores, services, hasLocalCompute }: AgentParts) {
   stores.projects.computer.rootOf = (ownerId, workspaceId) =>
-    services.runtimes.workspaceRootFor(ownerId, workspaceId) ?? (hasLocalCompute === false ? services.provisioning.workspaceRoot : undefined);
+    services.runtimes.workspaceRootFor(ownerId, workspaceId) ?? (hasLocalCompute === false ? services.provisioning.workspaceRootFor(ownerId) : undefined);
   stores.projects.computer.folderExistsOn = async (ownerId, workspaceId, path) => {
     const computer = services.runtimes.runtimeFor(ownerId, workspaceId);
     if (!computer?.isConnected) {

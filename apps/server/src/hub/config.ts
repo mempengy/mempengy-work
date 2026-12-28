@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
+import { parseLocations, type LocationConfig } from '@mempengy/core/provisioning/locations';
+import { parseBacking } from './backing';
 import { parseAttributeSpecs, type AttributeSpec } from './attributes';
 
 export interface AuthenticatorConfig {
@@ -31,6 +33,17 @@ export interface HubConfig {
   git: GitPolicy;
   /** Whether the server starts computers for people when a chat needs one. */
   compute: ComputeStartConfig;
+  /** Places on the server's storage people may use in place, such as shared datasets and home directories. */
+  locations: LocationConfig[];
+}
+
+/** Where a location's files really are. Exactly one of `nfs`, `pvc` and `hostPath`. */
+export interface BackingConfig {
+  nfs?: { server: string; path: string };
+  pvc?: string;
+  hostPath?: string;
+  /** A directory inside the source. */
+  subPath?: string;
 }
 
 /** The Hub config's `compute` section. */
@@ -53,6 +66,15 @@ export interface ComputeStartConfig {
   persistWorkspace?: boolean;
   volumeSize?: string;
   storageClass?: string;
+  /**
+   * How the provisioner backs each location, by the location's id, and the person's own projects under the key `workspace`. Which
+   * one source: an NFS export, an existing volume claim, or a directory on the host. Paths and `subPath` may name the person.
+   */
+  backing?: Record<string, BackingConfig>;
+  /** The location that holds the person's home directory: the computer's `HOME` is set to it. */
+  homeLocation?: string;
+  /** Computers run as the person's own `uid` and `gid` from the sign-in; ids below this are refused (default 1000). */
+  minUid?: number;
   /** Minutes without a request after which a started computer stops, to be started again when needed (default 30, 0 for never; its files stay). */
   idleExitMinutes?: number;
   /** The kinds of computer people may ask for by name. */
@@ -243,6 +265,9 @@ function parseCompute(value: unknown): ComputeStartConfig {
     persistWorkspace: flag('persistWorkspace'),
     volumeSize: text('volumeSize'),
     storageClass: text('storageClass'),
+    backing: parseBacking(compute.backing),
+    homeLocation: text('homeLocation'),
+    minUid: compute.minUid === undefined ? undefined : count('minUid', 1000),
     idleExitMinutes: compute.idleExitMinutes === 0 ? 0 : count('idleExitMinutes', 30),
     profiles: parseProfiles(compute.profiles)
   };
@@ -342,7 +367,8 @@ export function parseHubConfig(source: string, configDir: string): HubConfig {
     adminGroups: adminGroups as string[],
     storage: parseStorage(document.storage),
     git: parseGit(document.git),
-    compute: parseCompute(document.compute)
+    compute: parseCompute(document.compute),
+    locations: parseLocations(document.locations)
   };
 }
 

@@ -5,7 +5,7 @@ import type { ServerAuth } from '../auth';
 import { bundledModules } from '../modules/bundled';
 import { loadModule, type BundledModules } from '../modules/loader';
 import { resolveEnvironmentReferences, type HubConfig } from './config';
-import { HubAuth, type LoadedAuthenticator } from './hub-auth';
+import { HubAuth, type HubAuthOptions, type LoadedAuthenticator } from './hub-auth';
 import { InMemoryLoginStateStore, type LoginStateStore } from './login-state';
 import { SecretBox } from './secret-box';
 import { LoginThrottle } from './throttle';
@@ -28,6 +28,7 @@ export interface CreateHubAuthOptions {
   bundled?: BundledModules;
   logger?: ModuleLogger;
   env?: NodeJS.ProcessEnv;
+  identities?: HubAuthOptions['identities'];
 }
 
 function checkShape(id: string, instance: Authenticator): void {
@@ -88,6 +89,7 @@ export async function createHubAuth(options: CreateHubAuthOptions): Promise<HubA
     loginState: options.loginState ?? new InMemoryLoginStateStore(),
     box: options.sessionKey ? new SecretBox(options.sessionKey) : SecretBox.random(),
     throttle: options.throttle ?? new LoginThrottle(),
-    logger
+    logger,
+    identities: options.identities
   });
 }
