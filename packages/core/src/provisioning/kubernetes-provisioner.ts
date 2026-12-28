@@ -23,20 +23,29 @@ export interface KubernetesProvisionerOptions {
 
 const SERVICE_ACCOUNT = '/var/run/secrets/kubernetes.io/serviceaccount';
 
-/** The options a server running in a pod can read for itself: the API address from the environment, the token and certificate from its service account. */
-export function inClusterOptions(options: Pick<KubernetesProvisionerOptions, 'image'> & Partial<KubernetesProvisionerOptions>): KubernetesProvisionerOptions {
-  const host = process.env['KUBERNETES_SERVICE_HOST'];
+/**
+ * The options a server running in a pod can read for itself: the API address from the environment, the token, certificate and namespace
+ * from its service account. A value in `options` wins, but only a value that is set: an unset one (such as a namespace the administrator
+ * did not give) must not wipe out what the pod knows, which once left the namespace "undefined".
+ */
+export function inClusterOptions(
+  options: Pick<KubernetesProvisionerOptions, 'image'> & Partial<KubernetesProvisionerOptions>,
+  { serviceAccountDir = SERVICE_ACCOUNT, environment = process.env }: { serviceAccountDir?: string; environment?: NodeJS.ProcessEnv } = {}
+): KubernetesProvisionerOptions {
+  const host = environment['KUBERNETES_SERVICE_HOST'];
   if (!options.baseUrl && !host) {
     throw new Error('Not running in a cluster: set the Kubernetes API address.');
   }
 
+  const given = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined && value !== ''));
+
   return {
-    baseUrl: `https://${host}:${process.env['KUBERNETES_SERVICE_PORT'] ?? '443'}`,
-    namespace: options.namespace ?? readFileSync(`${SERVICE_ACCOUNT}/namespace`, 'utf8').trim(),
-    token: readFileSync(`${SERVICE_ACCOUNT}/token`, 'utf8').trim(),
-    ca: readFileSync(`${SERVICE_ACCOUNT}/ca.crt`),
-    ...options
-  };
+    baseUrl: `https://${host}:${environment['KUBERNETES_SERVICE_PORT'] ?? '443'}`,
+    namespace: readFileSync(`${serviceAccountDir}/namespace`, 'utf8').trim(),
+    token: readFileSync(`${serviceAccountDir}/token`, 'utf8').trim(),
+    ca: readFileSync(`${serviceAccountDir}/ca.crt`),
+    ...given
+  } as KubernetesProvisionerOptions;
 }
 
 /**

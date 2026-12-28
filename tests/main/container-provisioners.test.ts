@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DockerProvisioner } from '@mempengy/core/provisioning/docker-provisioner';
-import { KubernetesProvisioner } from '@mempengy/core/provisioning/kubernetes-provisioner';
+import { inClusterOptions, KubernetesProvisioner } from '@mempengy/core/provisioning/kubernetes-provisioner';
 import type { ProvisionStart } from '@mempengy/core/provisioning/types';
 
 interface Recorded {
@@ -164,5 +164,28 @@ describe('the Kubernetes provisioner', () => {
 
     await assert.rejects(provisioner.start(request), /pods is forbidden/);
     await api.close();
+  });
+});
+
+describe('the Kubernetes provisioner in a cluster', () => {
+  it("uses the pod's own namespace, token and API address, and an unset option does not wipe them out", () => {
+    const serviceAccountDir = mkdtempSync(join(folder, 'account-'));
+    writeFileSync(join(serviceAccountDir, 'namespace'), 'pengy\n');
+    writeFileSync(join(serviceAccountDir, 'token'), 'pod-token\n');
+    writeFileSync(join(serviceAccountDir, 'ca.crt'), 'certificate');
+    const environment = { KUBERNETES_SERVICE_HOST: '10.43.0.1', KUBERNETES_SERVICE_PORT: '443' };
+
+    // What the server passes when the administrator gave no namespace: the key is there, its value is not.
+    const read = inClusterOptions(
+      { image: 'compute:1', namespace: undefined, profiles: undefined, nodeSelector: undefined },
+      { serviceAccountDir, environment }
+    );
+    assert.equal(read.namespace, 'pengy');
+    assert.equal(read.token, 'pod-token');
+    assert.equal(read.baseUrl, 'https://10.43.0.1:443');
+    assert.equal(read.image, 'compute:1');
+
+    assert.equal(inClusterOptions({ image: 'compute:1', namespace: 'work' }, { serviceAccountDir, environment }).namespace, 'work', 'a given namespace wins');
+    assert.throws(() => inClusterOptions({ image: 'compute:1' }, { serviceAccountDir, environment: {} }), /Not running in a cluster/);
   });
 });
