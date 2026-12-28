@@ -188,6 +188,22 @@ test('pull policy defaults to Always, reaches the started pods, and can be chang
   assert.match(render(['--set', 'image.pullPolicy=Sometimes']).error, /pullPolicy/);
 });
 
+test('computers run the server’s image unless computeImage names another', { skip }, () => {
+  const values = ['-f', join(chart, 'examples/topology-hub-provisioned.yaml'), '--set', 'image.tag=1.2.3'];
+  const computeImageOf = (extra: string[]) => parse(hubConfigOf(render([...values, ...extra]).manifests) ?? '').compute.image;
+  assert.equal(computeImageOf([]), 'ghcr.io/mempengy/mempengy-work-server:1.2.3');
+  assert.equal(computeImageOf(['--set', 'computeImage.repository=example.com/toolchains']), 'example.com/toolchains:1.2.3');
+  assert.equal(computeImageOf(['--set', 'computeImage.tag=java']), 'ghcr.io/mempengy/mempengy-work-server:java');
+});
+
+test('a joined computer is told its role and isolation, since the image says neither', { skip }, () => {
+  const { manifests } = render(['-f', join(chart, 'examples/topology-hub-joined-compute.yaml')]);
+  const statefulSet = JSON.stringify(manifests.find((manifest) => manifest.kind === 'StatefulSet'));
+  assert.match(statefulSet, /"name":"PENGY_ROLES","value":"compute"/);
+  assert.match(statefulSet, /"name":"PENGY_ISOLATION","value":"container"/);
+  assert.match(statefulSet, /"image":"ghcr\.io\/mempengy\/mempengy-work-server:latest"/);
+});
+
 test('debugByok turns on the key-sharing log, and is off otherwise', { skip }, () => {
   const environmentOf = (manifests: Manifest[]) =>
     JSON.stringify(

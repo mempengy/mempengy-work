@@ -2,7 +2,7 @@ apiVersion: v2
 name: mempengy
 description: Mempengy server for Kubernetes. One chart for every topology (single pod, shared team server, Hub with computers that join or that the server starts) and every authenticator (token, OIDC, OAuth 2.0, SAML, custom modules).
 type: application
-version: 0.2.0
+version: 0.3.0
 appVersion: '0.1.0'
 kubeVersion: '>=1.25.0-0'
 keywords: [mempengy, hub, agents]

@@ -13,8 +13,7 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
 secrets:
   existingSecret: mempengy
-image: { repository: ghcr.io/mempengy/mempengy-work-control, tag: latest }
-computeImage: { repository: ghcr.io/mempengy/mempengy-work-compute, tag: latest }
+image: { repository: ghcr.io/mempengy/mempengy-work-server, tag: latest } # the server's pod and every person's pod
 imagePullSecrets: [{ name: registry-credentials }]
 hub:
   enabled: true

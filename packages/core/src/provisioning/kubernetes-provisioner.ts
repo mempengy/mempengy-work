@@ -38,7 +38,7 @@ const SOURCES = ['nfs', 'pvc', 'hostPath'] as const;
 
 /**
  * The person's own ids when the sign-in gave them, so the filesystem decides what they may touch; there is no fsGroup, because network
- * filesystems ignore it and the scratch space is writable by anyone. Without ids, the compute image's user.
+ * filesystems ignore it and the scratch space is writable by anyone. Without ids, the image's user.
  */
 function securityContextOf(runAs: RunAs | undefined) {
   if (!runAs) {
@@ -71,8 +71,8 @@ function attach(name: string, source: ResolvedSource, path: string, isReadOnly: 
   return { volume: { name, hostPath: { path: source.path, type: 'Directory' } }, mount };
 }
 
-/** The id of the user the compute image runs as (set in the Dockerfile). */
-const COMPUTE_USER = 10001;
+/** The id of the user the image runs as (set in the Dockerfile). */
+const COMPUTE_USER = 1001;
 
 const SERVICE_ACCOUNT = '/var/run/secrets/kubernetes.io/serviceaccount';
 

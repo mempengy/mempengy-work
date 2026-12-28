@@ -21,15 +21,19 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
-      securityContext: { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 }
+      securityContext: { runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001 }
       containers:
         - name: compute
-          image: "{{ .Values.computeImage.repository }}:{{ .Values.computeImage.tag }}"
-          imagePullPolicy: {{ .Values.computeImage.pullPolicy }}
+          image: {{ include "mempengy.computeImage" . | quote }}
+          imagePullPolicy: {{ include "mempengy.computePullPolicy" . }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
           env:
+            - name: PENGY_ROLES
+              value: compute
+            - name: PENGY_ISOLATION
+              value: container
             - name: PENGY_WORKSPACE_ROOT
               value: /workspace
             - name: PENGY_HUB_URL

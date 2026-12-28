@@ -6,7 +6,6 @@ services:
     build:
       context: ../..
       dockerfile: apps/server/Dockerfile
-      target: runtime
     image: mempengy-work-server:latest
     restart: unless-stopped
     ports:

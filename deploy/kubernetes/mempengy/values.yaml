@@ -6,31 +6,31 @@ fullnameOverride: ''
 
 # --- What runs ---------------------------------------------------------------------------------------------------------------------
 
-# solo        One pod runs everything, people's commands included. One person. Needs the `runtime` image.
-# team        The same, for a small trusted group. With a Hub it needs `acknowledgeSharedTrust: true`. Needs the `runtime` image.
+# solo        One pod runs everything, people's commands included. One person.
+# team        The same, for a small trusted group. With a Hub it needs `acknowledgeSharedTrust: true`.
 # kubernetes  The server only (control role). Commands run on computers: pods the server starts (hub.compute.provisioner: kubernetes)
-#             or computers that join (joinedCompute, or any machine). Uses the `control` image.
+#             or computers that join (joinedCompute, or any machine).
 preset: kubernetes
 
 # Says you know that on solo and team, with a Hub, one person's commands can read the server's keys and other people's files.
 acknowledgeSharedTrust: false
 
-# The server's image. `control` target for preset: kubernetes, `runtime` (the default target) for solo and team.
+# The one image, for every preset and for computers. The preset above decides what the server's pod does.
 image:
-  repository: ghcr.io/mempengy/mempengy-work-control
+  repository: ghcr.io/mempengy/mempengy-work-server
   tag: latest
   # Always | IfNotPresent | Never. Always, so `latest` and a re-pushed tag are picked up; use IfNotPresent for a pinned tag you want cached, or
   # Never for an image you built into the node (Rancher Desktop, kind).
   pullPolicy: Always
 imagePullSecrets: []
 
-# The compute image (`docker build --target compute`): used for the pods the provisioner starts and for joinedCompute.
+# Only for computers that need an image of their own, for example `image` with your toolchains added: used for the pods the provisioner
+# starts and for joinedCompute. Each value left empty is the one from `image` (with provisioner: kubernetes the chart sets
+# hub.compute.imagePullPolicy from it unless you set that yourself).
 computeImage:
-  repository: ghcr.io/mempengy/mempengy-work-compute
-  tag: latest
-  # The same choice, for joinedCompute and, with provisioner: kubernetes, for the pods the server starts (the chart sets
-  # hub.compute.imagePullPolicy from it unless you set that yourself).
-  pullPolicy: Always
+  repository: ''
+  tag: ''
+  pullPolicy: ''
 
 # More than one server needs `database`, ReadWriteMany `persistence`, and preset: kubernetes. SAML needs one.
 replicas: 1
@@ -103,7 +103,7 @@ hub:
   # Shared folders and home directories: a list of { id, name, path, access, visibleTo, isolation }.
   locations: []
   # compute: provisioner, agentMayProvision, maxRuntimesPerUser, readyTimeoutSec, profiles, backing, workspaceRoot, homeLocation, minUid,
-  # idleExitMinutes, nodeSelector, imagePullSecrets, ... With provisioner: kubernetes the chart fills in `image` (from computeImage),
+  # idleExitMinutes, nodeSelector, imagePullSecrets, ... With provisioner: kubernetes the chart fills in `image` (the one above, or computeImage),
   # `hubUrl` (this release's service) and `namespace` (this release's) when you leave them out.
   compute: {}
 
@@ -176,7 +176,7 @@ podDisruptionBudget:
 
 # --- Pod ---------------------------------------------------------------------------------------------------------------------------
 
-# The images' own user is 1001; fsGroup makes the data volume writable by it.
+# The image's own user is 1001; fsGroup makes the data volume writable by it.
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1001
