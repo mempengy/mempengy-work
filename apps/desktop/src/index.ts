@@ -142,6 +142,8 @@ let booted: () => void;
 const ready = new Promise<void>((resolve) => (booted = resolve));
 ipcMain.handle('app:ready', () => ready);
 const shutdown = new Shutdown();
+/** The longest quitting may take, from the first Cmd+Q to the process ending. */
+const FORCE_QUIT_MS = 8000;
 let quitting = false;
 app.on('before-quit', (event) => {
   if (quitting) {
@@ -150,7 +152,16 @@ app.on('before-quit', (event) => {
 
   event.preventDefault();
   quitting = true;
-  void shutdown.run().finally(() => app.quit());
+  // Whatever keeps the process alive after the shutdown steps (a window, a helper process, a native addon) must not leave the icon in the Dock.
+  const forceQuit = setTimeout(() => {
+    console.warn(`[shutdown] The app was still running ${FORCE_QUIT_MS} ms after quitting began; exiting.`);
+    app.exit(0);
+  }, FORCE_QUIT_MS);
+  void shutdown.run().finally(() => {
+    console.log('[shutdown] done; quitting');
+    app.quit();
+  });
+  forceQuit.unref();
 });
 let publishLibrary: (value: Library | null) => void;
 const libraryReady = new Promise<Library | null>((resolve) => (publishLibrary = resolve));

@@ -13,8 +13,10 @@ export class Shutdown {
   async run() {
     for (const { name, run } of this.steps.splice(0).reverse()) {
       const report = (e: unknown) => console.warn(`[shutdown] ${name}:`, e);
+      const startedAt = Date.now();
       try {
         await this.withinTime(name, run);
+        console.log(`[shutdown] ${name} took ${Date.now() - startedAt} ms`);
       } catch (e) {
         report(e);
       }
