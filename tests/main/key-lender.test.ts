@@ -11,6 +11,7 @@ import { KeyLender, type LocalKey } from '@mempengy/core/remote/key-lender';
 import { RemoteManager } from '@mempengy/core/remote/manager';
 import { RemoteHosts } from '@mempengy/core/remote/hosts';
 import { SecretStore } from '@mempengy/core/settings/secrets';
+import { OpenAIProvider } from '@mempengy/core/agent/providers/openai';
 import { encodePlaceId } from '@mempengy/shared/place-id';
 import { chatAccessFor, TurnKeys } from '@mempengy/server/turn-keys';
 import type { DesktopKeys } from '@mempengy/server/byok';
@@ -22,8 +23,8 @@ function createLender(options: { localKey?: LocalKey; offerError?: Error } = {})
   const calls: string[] = [];
   let localKey: LocalKey | undefined = 'localKey' in options ? options.localKey : LOCAL_KEY;
   const lender = new KeyLender(
-    async (placeId, key, providerId, kind) => {
-      calls.push(`offer ${placeId} ${providerId} ${kind} ${key}`);
+    async (placeId, providerId) => {
+      calls.push(`offer ${placeId} ${providerId}`);
       if (options.offerError) {
         throw options.offerError;
       }
@@ -97,17 +98,13 @@ it("the cloud's settings show the model the person chose, since the cloud does n
 });
 
 it('shows the models again from the local key, once at a time, and never throws', async () => {
-  const { lender, calls, setLocalKey } = createLender();
+  const { lender, calls } = createLender();
   await lender.offerAgain('cloud');
   assert.deepEqual(calls, [], 'nothing was offered to this cloud');
 
   lender.noteOffered('cloud', 'openai');
   await Promise.all([lender.offerAgain('cloud'), lender.offerAgain('cloud'), lender.offerAgain('cloud')]);
-  assert.deepEqual(calls, ['offer cloud openai apiKey local-secret']);
-
-  setLocalKey(undefined);
-  await lender.offerAgain('cloud');
-  assert.equal(calls.length, 1, 'no key on this computer: nothing to offer');
+  assert.deepEqual(calls, ['offer cloud openai']);
 
   const failing = createLender({ offerError: new Error('offline') });
   failing.lender.noteOffered('cloud', 'openai');
@@ -179,14 +176,22 @@ it("a message carries the chosen model's key to the cloud, other calls carry non
   const dir = mkdtempSync(join(tmpdir(), 'pengy-key-lender-'));
   const { server, received } = await serverWithTurnKeys();
   const { manager, place } = pairedManager(server.url, dir);
-  const offered = mock.method(RemoteTransport.prototype, 'shareKey', async () => undefined);
+  const listed: { apiKey?: string }[] = [];
+  mock.method(OpenAIProvider.prototype, 'listModels', async (context?: { apiKey?: string }) => {
+    listed.push({ apiKey: context?.apiKey });
+
+    return [{ provider: 'openai', id: 'gpt-5' }];
+  });
+  const offered = mock.method(RemoteTransport.prototype, 'offerModels', async () => undefined);
   try {
     const threadId = encodePlaceId({ placeId: place.id, id: 'chat-1' });
     await manager.invokeScoped(place.id, 'chat:submit', [threadId, 'no choice yet']);
     assert.deepEqual(received.splice(0), ['submit chat-1 no choice yet no key']);
 
-    await manager.shareKey(place.id, 'first-key', 'openai');
+    await manager.shareKey(place.id, 'openai');
     assert.equal(offered.mock.callCount(), 1);
+    assert.deepEqual(listed, [{ apiKey: 'local-secret' }], 'the models are listed here, with the key on this computer');
+    assert.deepEqual(offered.mock.calls[0].arguments, ['openai', [{ provider: 'openai', id: 'gpt-5' }]], 'the cloud is told the models, not the key');
     const settings = (await manager.invokeScoped(place.id, 'settings:update', [{ activeModel: MODEL }])) as {
       activeModel: string;
       orchestrator: { isOn: boolean };

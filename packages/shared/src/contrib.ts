@@ -135,6 +135,8 @@ export interface ContractOptions<Api, Events> {
    * handler runs. A method that takes a chat ID and is not listed here is a failing test (`tenancy-contracts`), so none is left unchecked.
    */
   chats?: Partial<Record<keyof Api & string, readonly number[]>>;
+  /** Methods that can make the host use a model, so a person's lent key travels with the call (`ChannelRouting.usesModel`). */
+  usesModel?: readonly (keyof Api & string)[];
   results?: { [Method in keyof Api]?: Api[Method] extends (...args: never[]) => infer Result ? ScopeValue<Awaited<Result>> : never };
   events?: { [Name in keyof Events]?: ScopeValue<Events[Name]> };
 }
@@ -144,6 +146,7 @@ export interface ContractRouting {
   id: string;
   scoped?: Readonly<Partial<Record<string, readonly number[]>>>;
   chats?: Readonly<Partial<Record<string, readonly number[]>>>;
+  usesModel?: readonly string[];
   results?: Readonly<Partial<Record<string, ScopeValue<unknown>>>>;
   events?: Readonly<Partial<Record<string, ScopeValue<unknown>>>>;
 }

@@ -1,11 +1,8 @@
-import { AnthropicProvider } from '@mempengy/core/agent/providers/anthropic';
-import { GoogleProvider } from '@mempengy/core/agent/providers/google';
-import { OpenAIProvider } from '@mempengy/core/agent/providers/openai';
-import { OpenCodeProvider } from '@mempengy/core/agent/providers/opencode';
-import { OpenRouterProvider } from '@mempengy/core/agent/providers/openrouter';
+import { createLentSourceProviders, lentFetch } from '@mempengy/core/agent/providers/lent';
 import type { ModelProvider, ProviderRequestContext } from '@mempengy/core/agent/providers/types';
 import type { ModelEntry, PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { parseModelRef } from '@mempengy/shared/model-ref';
+import { parseLentModels } from '@mempengy/shared/model-lend';
 import { debugKeySharing, shortId } from '@mempengy/core/debug-key-sharing';
 import { getCurrentThreadId } from '@mempengy/core/agent/providers/thread-context';
 import { getUser } from './identity';
@@ -14,36 +11,13 @@ import { InMemoryKeyStore, type KeyStore } from './state/key-store';
 
 const EXPIRED_MESSAGE = 'Reconnect your desktop API key in the model picker and send your message again.';
 
-const DESKTOP_PROVIDER_ORIGINS: Record<string, string> = {
-  openai: 'https://api.openai.com',
-  anthropic: 'https://api.anthropic.com',
-  google: 'https://generativelanguage.googleapis.com',
-  openrouter: 'https://openrouter.ai',
-  'opencode-go': 'https://opencode.ai',
-  opencode: 'https://opencode.ai'
-};
-
-export const SHAREABLE_PROVIDER_IDS = Object.keys(DESKTOP_PROVIDER_ORIGINS);
-
 export function desktopProviderId(sourceProviderId: string): string {
   return `desktop-${sourceProviderId}`;
 }
 
-function createUnderlyingProviders(): ModelProvider[] {
-  return [
-    new OpenAIProvider(),
-    new AnthropicProvider(),
-    new GoogleProvider(),
-    new OpenRouterProvider(),
-    new OpenCodeProvider('opencode-go'),
-    new OpenCodeProvider('opencode')
-  ];
-}
-
-/** What the server knows of a provider a person lent a key to: the models it listed. Never the key, which only lives with a turn (`TurnKeys`). */
+/** What the server knows of a provider a person lent a key to: the models their desktop listed. Never the key, which only lives with a turn (`TurnKeys`). */
 export interface LentProvider {
   sourceProviderId: string;
-  authKind: 'apiKey' | 'oauth';
   models: ModelEntry[];
 }
 
@@ -69,14 +43,9 @@ class DesktopProviderAdapter implements ModelProvider {
     };
   }
 
-  async listModels(context?: ProviderRequestContext): Promise<ModelEntry[]> {
-    if (!context?.apiKey) {
-      return [];
-    }
-
-    const models = await this.base.listModels(context);
-
-    return models.map((model) => ({ ...model, provider: this.providerId, source: 'byok' as const }));
+  /** The models come from the person's desktop and are kept per session, not asked of the provider. */
+  async listModels(): Promise<ModelEntry[]> {
+    return [];
   }
 
   /** Built models are cached and shared between chats, so the key is not read here: each request takes it from the turn that makes it. */
@@ -118,7 +87,7 @@ export class DesktopKeys {
     private readonly store: KeyStore<LentProvider> = new InMemoryKeyStore<LentProvider>()
   ) {
     this.adapters = new Map();
-    for (const provider of createUnderlyingProviders()) {
+    for (const provider of createLentSourceProviders()) {
       this.adapters.set(provider.meta.id, new DesktopProviderAdapter(provider, (sourceId) => this.turnFetch(sourceId)));
     }
   }
@@ -133,24 +102,20 @@ export class DesktopKeys {
     return this.adapters.get('openai')!.meta;
   }
 
-  /** Lists the provider's models with the key, and remembers the list for this session. The key is not kept. */
-  async connect(key: string, sourceProviderId = 'openai', authKind: 'apiKey' | 'oauth' = 'apiKey') {
+  /**
+   * Keeps the models a person's desktop listed for a provider they lend, so the picker can show them. The desktop lists them with the
+   * key on their own computer; no key reaches the cloud here.
+   */
+  accept(sourceProviderId: string, models: unknown) {
     const adapter = this.adapters.get(sourceProviderId);
     if (!adapter) {
       throw new Error('This provider cannot be shared yet.');
     }
 
     const generation = getUser().sessionGeneration;
-    debugKeySharing('key offered to list models', { session: shortId(generation), user: getUser().id, provider: sourceProviderId, authKind });
-    try {
-      const models = await adapter.listModels({ apiKey: key, fetch: this.makeRequest(sourceProviderId, () => ({ key, kind: authKind })) });
-      this.store.setEntry(generation, sourceProviderId, { sourceProviderId, authKind, models });
-      debugKeySharing('models listed for the offered key', { session: shortId(generation), provider: sourceProviderId, models: models.length });
-    } catch {
-      debugKeySharing('the offered key was refused while models were listed', { session: shortId(generation), provider: sourceProviderId });
-
-      throw new Error('Could not connect your API key. Check your desktop settings.');
-    }
+    const listed = parseLentModels(models, adapter.meta.id).map((model) => ({ ...model, source: 'byok' as const }));
+    this.store.setEntry(generation, sourceProviderId, { sourceProviderId, models: listed });
+    debugKeySharing('models offered by the desktop', { session: shortId(generation), user: getUser().id, provider: sourceProviderId, models: listed.length });
   }
 
   remove(session: string, reason = 'session ended') {
@@ -249,37 +214,15 @@ export class DesktopKeys {
 
   /** What a request of the running turn sends the provider: its destination checked, the key of the chat it is made for on it. */
   turnFetch(sourceProviderId: string): typeof fetch {
-    return this.makeRequest(sourceProviderId, () => this.turnKeys.keyOf(getCurrentThreadId(), sourceProviderId));
-  }
-
-  private makeRequest(sourceProviderId: string, credential: () => { key: string; kind: 'apiKey' | 'oauth' } | undefined): typeof fetch {
-    const expectedOrigin = DESKTOP_PROVIDER_ORIGINS[sourceProviderId];
-
-    return async (input, init) => {
-      const request = new Request(input, init);
-      if (new URL(request.url).origin !== expectedOrigin) {
-        throw new Error('Invalid provider destination');
-      }
-
-      const lent = credential();
-      if (!lent) {
+    return lentFetch(
+      sourceProviderId,
+      () => this.turnKeys.keyOf(getCurrentThreadId(), sourceProviderId),
+      () => {
         debugKeySharing('request refused: the turn holds no key for this provider', { provider: sourceProviderId, threadId: getCurrentThreadId() });
 
-        throw new Error(NO_LENT_KEY);
-      }
-
-      if (sourceProviderId === 'anthropic' && lent.kind === 'apiKey') {
-        request.headers.set('x-api-key', lent.key);
-      } else {
-        request.headers.set('authorization', `Bearer ${lent.key}`);
-      }
-
-      const response = await this.send(request, { redirect: 'error' });
-      if (!response.ok) {
-        return Response.json({ error: { message: 'Personal model request failed' } }, { status: response.status });
-      }
-
-      return response;
-    };
+        return new Error(NO_LENT_KEY);
+      },
+      this.send
+    );
   }
 }

@@ -42,13 +42,11 @@ export const shellHandlers = ({ projects, remote, settings }: Deps) => {
         .map((provider) => ({ id: provider.id, label: provider.label }));
     },
     'places:shareKey': async (_event, id, providerId = 'openai') => {
-      const credential = settings.getCredential(providerId);
-      if (!remote || !credential) {
+      if (!remote) {
         throw new Error('Connect this provider on your computer first.');
       }
 
-      const token = credential.kind === 'apiKey' ? credential.apiKey : credential.accessToken;
-      await remote.shareKey(id, token, providerId, credential.kind);
+      await remote.shareKey(id, providerId);
 
       return remote.invokeScoped(id, 'settings:get', []) as Promise<ReturnType<typeof settings.public>>;
     },

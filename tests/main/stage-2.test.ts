@@ -40,6 +40,8 @@ function pairDesktop(url: string) {
   });
 }
 
+const LEND = { providerId: 'openai', key: 'secret', kind: 'apiKey' as const, model: 'desktop-openai:gpt-test' };
+
 test('desktop browser login binds a token-server session to the initiating desktop', async () => {
   const server = await startHttpServer({
     token: 'access-code',
@@ -51,21 +53,16 @@ test('desktop browser login binds a token-server session to the initiating deskt
     const session = await pairDesktop(server.url);
     const transport = new RemoteTransport(server.url, () => session);
     assert.equal(await transport.invoke('test:ping'), 'pong');
-    await assert.rejects(transport.shareKey('secret'), /HTTPS/);
+    await assert.rejects(transport.call('test:ping', [], LEND), /HTTPS/);
     transport.close();
   } finally {
     await server.close();
   }
 });
 
-test('HTTP key sharing requires both flags and a live paired session', async () => {
-  const observed: string[] = [];
-  const keys = new DesktopKeys(new TurnKeys(), async (request) => {
-    observed.push((request as Request).headers.get('x-api-key')!);
-
-    // oxlint-disable-next-line id-denylist -- Anthropic's model list uses the data field.
-    return Response.json({ data: [{ id: 'claude-test' }] });
-  });
+test('offering models needs a live paired session, and a key travels only over a connection the server allows', async () => {
+  const keys = new DesktopKeys(new TurnKeys());
+  const models = [{ id: 'claude-test', name: 'Claude' }];
 
   for (const [allowByok, allowByokHttp] of [
     [false, true],
@@ -76,32 +73,39 @@ test('HTTP key sharing requires both flags and a live paired session', async () 
       token: 'access-code',
       events: new EventHub(),
       blobs: storageRegistry.createLazyBlobStore('memory:'),
-      handlers: {},
+      handlers: { 'chat:submit': () => 'sent' },
       desktopKeys: allowByok ? keys : undefined,
       allowByokHttp
     });
     const session = await pairDesktop(server.url);
     const transport = new RemoteTransport(server.url, () => session);
-    const share = (token: string) =>
+    const offer = (token: string, body: unknown = { providerId: 'anthropic', models }) =>
       fetch(`${server.url}/api/byok`, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'x-pengy-client-id': 'test', 'content-type': 'application/json' },
-        body: JSON.stringify({ key: 'test-key', providerId: 'anthropic' })
+        body: JSON.stringify(body)
       });
     try {
-      const disconnected = await share(session);
+      const disconnected = await offer(session);
       assert.equal(disconnected.status, 403);
       await transport.connect();
-      const unpaired = await share('access-code');
+      const unpaired = await offer('access-code');
       assert.equal(unpaired.status, 403);
-      if (allowByok && allowByokHttp) {
-        await transport.shareKey('test-key', 'anthropic');
-        assert.deepEqual(observed, ['test-key']);
+      if (allowByok) {
+        await transport.offerModels('anthropic', models);
+        const malformed = await offer(session, { providerId: 'anthropic', models: 'not a list' });
+        const unknown = await offer(session, { providerId: 'nobody', models });
+        assert.deepEqual([malformed.status, unknown.status], [400, 400]);
       } else {
-        const blocked = await share(session);
-        assert.equal(blocked.status, 403);
-        await assert.rejects(transport.shareKey('test-key', 'anthropic'), /HTTPS/);
-        assert.deepEqual(observed, []);
+        const refused = await offer(session);
+        assert.equal(refused.status, 403);
+        await assert.rejects(transport.offerModels('anthropic', models), /Could not use your models/);
+      }
+
+      if (allowByok && allowByokHttp) {
+        assert.equal(await transport.call('chat:submit', ['chat-1', 'hi'], LEND), 'sent');
+      } else {
+        await assert.rejects(transport.call('chat:submit', ['chat-1', 'hi'], LEND), /HTTPS/);
       }
     } finally {
       transport.close();
@@ -135,7 +139,7 @@ test('a remote connector opens the browser only for the initiating client', asyn
   }
 });
 
-test('a lent key is read once to list models, then lives only with the chat it was lent for', async () => {
+test('the cloud keeps the models a desktop listed, never the key, and a key lives only with the chat it was lent for', async () => {
   const observed: string[] = [];
   const turnKeys = new TurnKeys();
   const keys = new DesktopKeys(turnKeys, async (request) => {
@@ -146,15 +150,19 @@ test('a lent key is read once to list models, then lives only with the chat it w
   });
   const first = serverUser('first');
   const second = serverUser('second');
-  await requestIdentity.run(first, () => keys.connect('personal-key'));
-  assert.deepEqual(observed, ['https://api.openai.com/v1/models Bearer personal-key']);
+  requestIdentity.run(first, () =>
+    keys.accept('openai', [{ id: 'gpt-test', name: 'GPT', contextWindow: 1000, bogus: 'dropped' }, { id: 5 }, 'junk', { id: 'x'.repeat(500) }])
+  );
+  assert.throws(() => requestIdentity.run(first, () => keys.accept('openai', 'not a list')), /Invalid model list/);
+  assert.throws(() => requestIdentity.run(first, () => keys.accept('nobody', [])), /cannot be shared/);
+  assert.deepEqual(observed, [], 'the cloud asked the provider for nothing: the desktop listed the models');
   const model = 'desktop-openai:gpt-test';
   // What marks a model as one run with a shared key is the field it carries, and the providers the sharing made.
   const settings = { providers: keys.providers.map((provider) => provider.meta), models: [], activeVariants: {}, orchestrator: {}, activeModel: '' };
   const shared = requestIdentity.run(first, () => keys.publicSettings(settings as never));
   assert.deepEqual(
-    shared.models.map((entry) => [entry.provider, entry.source]),
-    [['desktop-openai', 'byok']]
+    shared.models.map((entry) => [entry.provider, entry.id, entry.name, entry.contextWindow, entry.source, Object.hasOwn(entry, 'bogus')]),
+    [['desktop-openai', 'gpt-test', 'GPT', 1000, 'byok', false]]
   );
   assert.deepEqual(
     shared.providers.map((provider) => provider.id),

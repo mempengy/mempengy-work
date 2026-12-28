@@ -10,6 +10,7 @@ import { discoverRemoteHost } from './pair';
 import { remoteArguments, remoteResult, scopeRemoteEvent } from './scoped-rpc';
 import type { ModelLend } from '@mempengy/shared/model-lend';
 import { KeyLender, type LocalKey } from './key-lender';
+import { createLentSourceProviders, lentFetch } from '../agent/providers/lent';
 
 /** The calls whose answer is the cloud's settings, where the model the person chose from a lent key has to show. */
 const SETTINGS_CHANNELS: ReadonlySet<string> = new Set([
@@ -33,7 +34,7 @@ export class RemoteManager {
     private readonly onOpenExternal: (url: string) => void = () => undefined
   ) {
     this.keyLender = new KeyLender(
-      (id, key, providerId, kind) => this.shareKey(id, key, providerId, kind),
+      (id, providerId) => this.shareKey(id, providerId),
       (providerId) => this.localKeys(providerId)
     );
   }
@@ -190,15 +191,35 @@ export class RemoteManager {
     }
   }
 
-  async shareKey(id: string, key: string, providerId = 'openai', authKind: 'apiKey' | 'oauth' = 'apiKey') {
+  /**
+   * Lends a provider to a cloud: lists its models here, with the key on this computer, and tells the cloud which they are. The key
+   * stays here until a message that uses a model carries it.
+   */
+  async shareKey(id: string, providerId = 'openai') {
     const host = this.list().find((place) => place.id === id);
     if (!host?.capabilities.includes('byok')) {
       throw new Error('This cloud does not support personal API keys.');
     }
 
+    const local = this.localKeys(providerId);
+    const source = createLentSourceProviders().find((provider) => provider.meta.id === providerId);
+    if (!local || !source) {
+      throw new Error(source ? 'Connect this provider on your computer first.' : 'This provider cannot be shared yet.');
+    }
+
+    const models = await source
+      .listModels({
+        apiKey: local.key,
+        fetch: lentFetch(
+          providerId,
+          () => local,
+          () => new Error('No key')
+        )
+      })
+      .catch(() => Promise.reject(new Error('Could not connect your API key. Check your settings.')));
     const connection = this.ensureConnection(id);
     await connection.ensureSession();
-    await connection.shareKey(key, providerId, authKind);
+    await connection.offerModels(providerId, models);
     this.keyLender.noteOffered(id, providerId);
   }
 

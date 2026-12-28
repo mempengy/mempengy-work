@@ -40,6 +40,7 @@ export const manifests: FeatureManifest[] = [
 
 // Derive routing from the same manifests that register the features.
 export const scopedChannels = new Map<string, readonly number[]>();
+export const modelChannels = new Set<string>();
 export const scopedResults = new Map<string, NonNullable<ContractRouting['results']>[string]>();
 export const scopedEvents = new Map<string, NonNullable<ContractRouting['events']>[string]>();
 for (const { id, ipc } of manifests) {
@@ -55,6 +56,10 @@ for (const { id, ipc } of manifests) {
     if (positions) {
       scopedChannels.set(channelOf(id, method), positions);
     }
+  }
+
+  for (const method of ipc.usesModel ?? []) {
+    modelChannels.add(channelOf(id, method));
   }
 
   for (const [method, transform] of Object.entries(ipc.results ?? {})) {

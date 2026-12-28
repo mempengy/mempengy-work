@@ -1,4 +1,4 @@
-import { scopedChannels, scopedResults } from './features/registry';
+import { modelChannels, scopedChannels, scopedResults } from './features/registry';
 import { decodePlaceId } from './place-id';
 import { coreRouting, type ChannelRouting, type IdPath } from './ipc/routing';
 
@@ -9,7 +9,12 @@ export function routingOf(channel: string): ChannelRouting | undefined {
   }
 
   if (channel.startsWith('contrib:')) {
-    return { destination: 'byId', ids: scopedChannels.get(channel), result: scopedResults.get(channel) };
+    return {
+      destination: 'byId',
+      ids: scopedChannels.get(channel),
+      result: scopedResults.get(channel),
+      ...(modelChannels.has(channel) ? { usesModel: true as const } : {})
+    };
   }
 
   return undefined;

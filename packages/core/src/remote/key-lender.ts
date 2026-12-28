@@ -25,7 +25,8 @@ const isSettings = (value: unknown): value is ChosenSettings =>
   typeof value === 'object' && value !== null && 'activeModel' in value && 'models' in value && Array.isArray((value as { models: unknown }).models);
 
 /**
- * Lends a person's provider key to a cloud one call at a time. A cloud keeps no key: it learns the models a key offers (`offer`), and
+ * Lends a person's provider key to a cloud one call at a time. A cloud keeps no key: it is told the models the provider offers (`offer`, listed
+ * here with the key), and
  * each call that makes it use a model carries the key, read from the local settings just then, which it holds until the chat's turn
  * ends. What this keeps is only which provider was offered and which model was chosen, since the cloud does not keep that either.
  */
@@ -35,7 +36,7 @@ export class KeyLender {
   private readonly offering = new Map<string, Promise<void>>();
 
   constructor(
-    private readonly offer: (placeId: string, key: string, providerId: string, kind: 'apiKey' | 'oauth') => Promise<void>,
+    private readonly offer: (placeId: string, providerId: string) => Promise<void>,
     private readonly readLocalKey: (providerId: string) => LocalKey | undefined
   ) {}
 
@@ -108,7 +109,7 @@ export class KeyLender {
     };
   }
 
-  /** Shows the cloud the provider's models again, from the local key: it forgets them when it restarts or the connection drops. Never throws. */
+  /** Tells the cloud the provider's models again (listed here, with the local key): it forgets them when it restarts or the connection drops. Never throws. */
   offerAgain(placeId: string): Promise<void> {
     const providerId = this.offered.get(placeId);
     if (!providerId) {
@@ -127,15 +128,8 @@ export class KeyLender {
   }
 
   private async offerNow(placeId: string, providerId: string): Promise<void> {
-    const local = this.readLocalKey(providerId);
-    if (!local) {
-      debugKeySharing('models not offered again: this computer holds no such key', { place: placeId, provider: providerId });
-
-      return;
-    }
-
     try {
-      await this.offer(placeId, local.key, providerId, local.kind);
+      await this.offer(placeId, providerId);
       debugKeySharing('models offered again', { place: placeId, provider: providerId });
     } catch (e) {
       debugKeySharing('offering models again failed', { place: placeId, provider: providerId, reason: e instanceof Error ? e.message : 'unknown' });

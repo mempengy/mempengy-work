@@ -67,6 +67,8 @@ const scopeHuddle = (huddle: HuddleInfo | null, scope: (id: string) => string) =
 };
 
 export const huddleContract = defineContract<HuddleApi>('huddle', {
+  // What the user does to push a huddle on: it wakes the facilitator and the experts, whose turns use the chat's model.
+  usesModel: ['start', 'add', 'answer', 'end', 'resume', 'keepGoing', 'removeLimit'],
   scoped: {
     listHats: [0],
     promoteHat: [0],

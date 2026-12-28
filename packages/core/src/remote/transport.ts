@@ -142,6 +142,10 @@ export class RemoteTransport {
       await this.connect();
     }
 
+    if (lend) {
+      await this.assertKeyMayTravel();
+    }
+
     const prepared = await Promise.all(
       args.map(async (arg) => {
         if (!(arg instanceof Uint8Array)) {
@@ -206,25 +210,30 @@ export class RemoteTransport {
     return decodeRpcValue(result.result);
   }
 
-  async shareKey(key: string, providerId = 'openai', authKind: 'apiKey' | 'oauth' = 'apiKey') {
-    if (this.baseUrl.startsWith('http:')) {
-      // Recheck the live policy before sending a key, even if the saved host allowed HTTP.
-      const { capabilities } = await discoverRemoteHost(this.baseUrl);
-      if (!capabilities.includes('byokHttp')) {
-        throw new Error('Sharing a key requires HTTPS unless the server enables HTTP key sharing.');
-      }
-    }
-
+  /** Tells the cloud which models the person's provider offers, so the picker lists them. The key is not in it. */
+  async offerModels(providerId: string, models: unknown[]) {
     await this.connect();
     const response = await cloudFetch(`${this.baseUrl}/api/byok`, {
       method: 'POST',
       redirect: 'error',
       headers: { ...this.authHeaders(), 'content-type': 'application/json' },
-      body: JSON.stringify({ key, providerId, authKind }),
+      body: JSON.stringify({ providerId, models }),
       signal: AbortSignal.timeout(30000)
     });
     if (!response.ok) {
-      throw new Error('Could not connect your API key to this cloud.');
+      throw new Error('Could not use your models in this cloud.');
+    }
+  }
+
+  /** A key may go to a cloud over HTTPS, or over HTTP only where the server says it allows that, checked live each time. */
+  private async assertKeyMayTravel() {
+    if (!this.baseUrl.startsWith('http:')) {
+      return;
+    }
+
+    const { capabilities } = await discoverRemoteHost(this.baseUrl);
+    if (!capabilities.includes('byokHttp')) {
+      throw new Error('Sending your key requires HTTPS unless the server enables HTTP key sharing.');
     }
   }
 
