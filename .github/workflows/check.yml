@@ -87,7 +87,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v4
-      - run: helm lint deploy/kubernetes/mempengy
+      - name: The chart lints with every example (tests/helm-chart.test.ts renders them in the linux job, whose runner has helm)
+        run: |
+          for values in deploy/kubernetes/mempengy/examples/*.yaml; do
+            helm lint deploy/kubernetes/mempengy --set secrets.create=true -f "$values"
+          done
       - name: The compose files are valid
         run: |
           export PENGY_SERVER_TOKEN=a PENGY_SECRET_KEY=b POSTGRES_PASSWORD=c

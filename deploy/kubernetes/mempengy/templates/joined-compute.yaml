@@ -1,0 +1,78 @@
+{{- if .Values.joinedCompute.enabled }}
+# Computers you start yourself that join the server by its service name. Not a provisioner: a person adds each with a join code.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "mempengy.fullname" . }}-compute
+  labels: {{- include "mempengy.labels" . | nindent 4 }}
+    app.kubernetes.io/component: compute
+spec:
+  serviceName: {{ include "mempengy.fullname" . }}-compute
+  replicas: {{ .Values.joinedCompute.replicas }}
+  selector:
+    matchLabels: {{- include "mempengy.computerSelector" . | nindent 6 }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels: {{- include "mempengy.computerSelector" . | nindent 8 }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: { runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001 }
+      containers:
+        - name: compute
+          image: "{{ .Values.computeImage.repository }}:{{ .Values.computeImage.tag }}"
+          imagePullPolicy: {{ .Values.computeImage.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          env:
+            - name: PENGY_WORKSPACE_ROOT
+              value: /workspace
+            - name: PENGY_HUB_URL
+              value: {{ include "mempengy.hubUrl" . | quote }}
+            {{- if .Values.joinedCompute.joinTokenSecret }}
+            - name: PENGY_JOIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.joinedCompute.joinTokenSecret }}
+                  key: PENGY_JOIN_TOKEN
+                  optional: true
+            {{- end }}
+          {{- with .Values.joinedCompute.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - { name: state, mountPath: /data }
+            - { name: workspace, mountPath: /workspace }
+      {{- with .Values.joinedCompute.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.joinedCompute.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: state
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- if .Values.joinedCompute.storageClass }}
+        storageClassName: {{ .Values.joinedCompute.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: 1Gi
+    - metadata:
+        name: workspace
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- if .Values.joinedCompute.storageClass }}
+        storageClassName: {{ .Values.joinedCompute.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.joinedCompute.workspaceStorage }}
+{{- end }}

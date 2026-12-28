@@ -1,0 +1,187 @@
+// The Helm chart (deploy/kubernetes/mempengy) and every example values file next to it. Each example must render, its Hub config must be
+// one the server accepts, and the values the chart refuses must be refused for the reason given. Needs `helm` (HELM_BIN, else the PATH);
+// without it these tests are skipped, and the `containers` CI job, which has it, runs them.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse, parseAllDocuments } from 'yaml';
+import { parseHubConfig } from '@mempengy/server/hub/config';
+import { fromRoot } from './support/repo-paths';
+
+const helm = process.env.HELM_BIN ?? 'helm';
+const chart = fromRoot('deploy/kubernetes/mempengy');
+const isHelmAvailable = spawnSync(helm, ['version', '--short']).status === 0;
+const skip = isHelmAvailable ? false : 'helm is not installed';
+
+interface Manifest {
+  kind: string;
+  metadata: { name: string; namespace?: string };
+}
+
+/** One top-level field of a manifest (`data`, `spec`, `rules`...), read by name. */
+function field<Value>(manifest: Manifest | undefined, name: string): Value {
+  return Reflect.get(manifest ?? {}, name) as Value;
+}
+
+function hubConfigOf(manifests: Manifest[]): string | undefined {
+  const files = field<Record<string, string> | undefined>(
+    manifests.find((manifest) => manifest.kind === 'ConfigMap'),
+    'data'
+  );
+
+  return files?.['hub.yaml'];
+}
+
+function render(valueArguments: string[]): { manifests: Manifest[]; error: string } {
+  const result = spawnSync(helm, ['template', 'release', chart, '-n', 'pengy', '--kube-version', '1.30.0', '--set', 'secrets.create=true', ...valueArguments], {
+    encoding: 'utf8'
+  });
+  if (result.status !== 0) {
+    return { manifests: [], error: result.stderr };
+  }
+
+  const manifests = parseAllDocuments(result.stdout)
+    .map((document) => document.toJS() as Manifest | null)
+    .filter((manifest): manifest is Manifest => Boolean(manifest));
+
+  return { manifests, error: '' };
+}
+
+const examples = readdirSync(join(chart, 'examples')).filter((file) => file.endsWith('.yaml'));
+
+test('the chart has an example for every topology and every bundled authenticator', { skip }, () => {
+  for (const name of [
+    'topology-solo',
+    'topology-team-shared-server',
+    'topology-control-only',
+    'topology-hub-joined-compute',
+    'topology-hub-provisioned',
+    'topology-hub-ha',
+    'auth-token',
+    'auth-oidc',
+    'auth-oauth2-github',
+    'auth-saml',
+    'auth-multiple',
+    'auth-custom-module',
+    'storage-nfs-home',
+    'policy-git-and-models'
+  ]) {
+    assert.ok(examples.includes(`${name}.yaml`), `missing example ${name}`);
+  }
+});
+
+for (const example of examples) {
+  test(`example ${example} renders, and its Hub config is one the server accepts`, { skip }, () => {
+    const { manifests, error } = render(['-f', join(chart, 'examples', example)]);
+    assert.equal(error, '');
+
+    const deployment = manifests.find((manifest) => manifest.kind === 'Deployment');
+    assert.ok(deployment, 'no server Deployment');
+
+    const config = hubConfigOf(manifests);
+    if (config) {
+      const hub = parseHubConfig(config, '/config');
+      assert.ok(hub.authenticators.length > 0, 'a Hub with no authenticator');
+    }
+
+    for (const manifest of manifests) {
+      assert.ok(manifest.metadata.name.length <= 63, `${manifest.kind} name is too long`);
+    }
+  });
+}
+
+test('the provisioner example fills in what the server needs to start a computer', { skip }, () => {
+  const { manifests } = render(['-f', join(chart, 'examples/topology-hub-provisioned.yaml')]);
+  const compute = parse(hubConfigOf(manifests) ?? '').compute;
+  assert.equal(compute.hubUrl, 'http://release-hub.pengy.svc:47800');
+  assert.equal(compute.namespace, 'pengy');
+  assert.equal(compute.profiles[0].label, 'Small (1 CPU, 2 GB)');
+
+  const role = manifests.find((manifest) => manifest.kind === 'Role');
+  assert.equal(role?.metadata.namespace, 'pengy');
+  assert.deepEqual(field<unknown>(role, 'rules'), [{ apiGroups: [''], resources: ['pods'], verbs: ['create', 'get', 'list', 'delete'] }]);
+  assert.equal(manifests.filter((manifest) => manifest.kind === 'NetworkPolicy').length, 2);
+});
+
+test('without a provisioner there is no Role and the pod gets no cluster credentials', { skip }, () => {
+  const { manifests } = render(['-f', join(chart, 'examples/auth-oidc.yaml')]);
+  assert.equal(
+    manifests.some((manifest) => manifest.kind === 'Role'),
+    false
+  );
+  assert.equal(
+    field<boolean>(
+      manifests.find((manifest) => manifest.kind === 'ServiceAccount'),
+      'automountServiceAccountToken'
+    ),
+    false
+  );
+});
+
+test('several servers get a rolling update and a disruption budget; one server is replaced, not overlapped', { skip }, () => {
+  const several = render(['-f', join(chart, 'examples/topology-hub-ha.yaml')]).manifests;
+  assert.equal(
+    field<{ strategy: { type: string } }>(
+      several.find((manifest) => manifest.kind === 'Deployment'),
+      'spec'
+    ).strategy.type,
+    'RollingUpdate'
+  );
+  assert.ok(several.some((manifest) => manifest.kind === 'PodDisruptionBudget'));
+
+  const one = render(['-f', join(chart, 'examples/auth-oidc.yaml')]).manifests;
+  assert.equal(
+    field<{ strategy: { type: string } }>(
+      one.find((manifest) => manifest.kind === 'Deployment'),
+      'spec'
+    ).strategy.type,
+    'Recreate'
+  );
+  assert.equal(
+    one.some((manifest) => manifest.kind === 'PodDisruptionBudget'),
+    false
+  );
+});
+
+const REFUSED: [string, string[], RegExp][] = [
+  ['several servers without a database', ['--set', 'replicas=3'], /needs a Postgres database/],
+  ['several servers on a volume one pod can write', ['--set', 'replicas=3', '--set', 'database.secretName=db'], /ReadWriteMany/],
+  ['a Hub with no way to sign in', ['--set', 'hub.enabled=true'], /at least one authenticator/],
+  [
+    'a shared-trust Hub that did not accept the trust',
+    ['--set', 'preset=team', '--set', 'hub.enabled=true', '--set', 'hub.authenticators.a.module=x'],
+    /acknowledgeSharedTrust/
+  ],
+  [
+    'a provisioner on a preset that runs commands in the server',
+    [
+      '--set',
+      'preset=solo',
+      '--set',
+      'hub.enabled=true',
+      '--set',
+      'acknowledgeSharedTrust=true',
+      '--set',
+      'hub.authenticators.a.module=x',
+      '--set',
+      'hub.compute.provisioner=kubernetes'
+    ],
+    /needs preset: kubernetes/
+  ],
+  [
+    'SAML on several servers',
+    ['-f', join(chart, 'examples/auth-saml.yaml'), '--set', 'replicas=2', '--set', 'database.secretName=db', '--set', 'persistence.accessMode=ReadWriteMany'],
+    /SAML authenticator keeps/
+  ],
+  ['Hub settings without a Hub', ['--set', 'hub.storage.quota=1GB'], /only apply with hub.enabled/],
+  ['no keys for the server', ['--set', 'secrets.create=false', '--set', 'secrets.existingSecret='], /secrets.existingSecret/]
+];
+
+for (const [name, valueArguments, reason] of REFUSED) {
+  test(`the chart refuses ${name}`, { skip }, () => {
+    const { error } = render(valueArguments);
+    assert.match(error, reason);
+  });
+}

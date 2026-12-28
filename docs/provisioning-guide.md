@@ -158,11 +158,11 @@ compute:
     - { id: standard, label: Standard, memoryMb: 4096, cpus: 2 }
 ```
 
-With the Helm chart (`deploy/kubernetes/mempengy`), set `provisioner.enabled: true`. That adds a `Role` that allows `create`, `get`, `list` and `delete` on `pods` in the release's namespace, bound to the server's service account (`provisioner.serviceAccount`, default `default`), and nothing more. Put the Hub config in `hubConfig` and the secret names in `secrets.existingSecret` (keys `PENGY_SERVER_TOKEN`, `PENGY_SECRET_KEY`, `PENGY_DATABASE_URL`).
+With the Helm chart (`deploy/kubernetes/mempengy`), set `hub.compute.provisioner: kubernetes` (see [the Helm guide](./helm-guide.md), `topology-hub-provisioned.yaml`). The chart then adds a `Role` that allows `create`, `get`, `list` and `delete` on `pods` in the namespace where computers run (`hub.compute.namespace`, default the release's), bound to the server's service account, and nothing more. It also fills in `image`, `hubUrl` and `namespace` when you leave them out, and mounts the service account token only in this case. Put computers in a separate namespace by setting `hub.compute.namespace`; the Role goes there.
 
-More than one replica needs Postgres, `persistence.accessMode: ReadWriteMany` and the chart refuses otherwise. Connect the servers to Postgres directly or through a session pooler: `LISTEN` breaks behind PgBouncer in transaction mode.
+More than one replica needs Postgres (`database.secretName`), `persistence.accessMode: ReadWriteMany`, and `preset: kubernetes`; the chart refuses otherwise. Connect the servers to Postgres directly or through a session pooler: `LISTEN` breaks behind PgBouncer in transaction mode.
 
-**Network policy.** The chart does not install one. Add a `NetworkPolicy` for the namespace so that computer pods may reach the server's service and the hosts your users need, and nothing inside your cluster. The thinking is in [Appendix A of the Hub plan](./stage-3-hub-plan.md#appendix-a-kubernetes-with-nfs-home-directories-and-oauth2). With the sandbox's network switch there is no per-command network policy inside a container: see `PENGY_ISOLATION=container` in section 12.
+**Network policy.** `networkPolicy.enabled: true` makes two policies: one that limits who may reach the server, and one that lets computer pods reach only DNS, the server and (if `networkPolicy.computers.internet` is true) the public internet, never the private ranges, and lets nothing connect in. Add `networkPolicy.computers.extraEgress` for an internal git host. It needs a network plugin that enforces NetworkPolicy. The thinking is in [Appendix A of the Hub plan](./stage-3-hub-plan.md#appendix-a-kubernetes-with-nfs-home-directories-and-oauth2).
 
 **Pod security admission.** A namespace at `baseline` or `restricted` forbids inline `nfs` and `hostPath` volumes. Use `pvc` backing there, bound to a volume you made.
 

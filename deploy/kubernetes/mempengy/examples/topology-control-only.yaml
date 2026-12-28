@@ -1,0 +1,25 @@
+# The server only. No computer is started or run by this chart: people add their own machines (a laptop, a VM, a build box) in
+# Settings > Advanced > Your computers, each with a join code, and those dial out to this server. Needs the server reachable over https.
+preset: kubernetes
+publicUrl: https://pengy.example.com
+ingress:
+  enabled: true
+  className: nginx
+  host: pengy.example.com
+  tls: [{ secretName: pengy-tls, hosts: [pengy.example.com] }]
+  annotations:
+    # The computers hold a WebSocket open to the server for as long as they run.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
+secrets:
+  existingSecret: mempengy
+hub:
+  enabled: true
+  authenticators:
+    sso:
+      module: '@mempengy/authenticator-oidc'
+      displayName: Company SSO
+      options:
+        issuer: https://login.example.com
+        clientId: pengy
+        clientSecret: { env: OIDC_CLIENT_SECRET }

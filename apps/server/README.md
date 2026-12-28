@@ -28,4 +28,4 @@ The computer trades the code for its own key, keeps it in its data folder (`--da
 
 **`doctor`.** `mempengy-server doctor` (with the same flags and environment as the server) checks the database, the blob store, the data folder, the public address and the trust rule, and for a compute process the server's address and the join code. The server runs the same checks before it starts and says why it will not. `/healthz` is true while the process is up; `/readyz` is true while the database answers.
 
-Images: `docker build -f apps/server/Dockerfile .` makes the all-in-one image; `--target control` is the server alone and `--target compute` is a computer to join it. Examples: `deploy/team/compose.yaml`, `deploy/docker/compose.yaml`, and the chart in `deploy/kubernetes/mempengy`.
+Images: `docker build -f apps/server/Dockerfile .` makes the all-in-one image; `--target control` is the server alone and `--target compute` is a computer to join it. Examples: `deploy/team/compose.yaml`, `deploy/docker/compose.yaml`, and the chart in `deploy/kubernetes/mempengy` (see [docs/helm-guide.md](../../docs/helm-guide.md)).

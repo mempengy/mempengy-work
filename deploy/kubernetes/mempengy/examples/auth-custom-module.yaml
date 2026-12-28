@@ -1,0 +1,23 @@
+# A third-party authenticator module (see docs/hub-authentication.md, "Writing a module"). Put its folder on a volume, point `modulesDir`
+# at it, and allow it by name. Bundled `@mempengy/*` modules cannot be replaced this way. Here the folder comes from an init container
+# that copies it out of an image you built; a PersistentVolumeClaim or a ConfigMap works the same way.
+preset: kubernetes
+publicUrl: https://pengy.example.com
+secrets:
+  existingSecret: mempengy
+extraVolumes:
+  - { name: modules, emptyDir: {} }
+extraVolumeMounts:
+  - { name: modules, mountPath: /modules, readOnly: true }
+hub:
+  enabled: true
+  modulesDir: /modules
+  modules:
+    allow: ['@mempengy/authenticator-oidc', 'acme-ldap']
+  authenticators:
+    ldap:
+      module: acme-ldap
+      displayName: Directory login
+      options:
+        url: ldaps://ldap.example.com
+        bindPassword: { env: LDAP_BIND_PASSWORD }

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "mempengy.fullname" . }}-test
+  labels: {{- include "mempengy.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+spec:
+  restartPolicy: Never
+  containers:
+    - name: ready
+      image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+      command: [node, -e]
+      args:
+        - "fetch('http://{{ include "mempengy.fullname" . }}-hub:{{ .Values.service.port }}/readyz').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"

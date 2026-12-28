@@ -1,0 +1,12 @@
+{{- $enabled := .Values.podDisruptionBudget.enabled }}
+{{- if (ternary $enabled (gt (int .Values.replicas) 1) (kindIs "bool" $enabled)) }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "mempengy.fullname" . }}-hub
+  labels: {{- include "mempengy.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels: {{- include "mempengy.hubSelector" . | nindent 6 }}
+{{- end }}

@@ -104,7 +104,7 @@ Moving the app to the Trash does not delete its data. To remove that too, quit t
 
 ## Run it for a team
 
-Mempengy can also run as a server that several people sign in to, with a computer for each person that runs their commands (on the same host, in Docker, or in Kubernetes). Start with [docs/self-hosting.md](docs/self-hosting.md), then [docs/provisioning-guide.md](docs/provisioning-guide.md). The index of all design notes is [docs/README.md](docs/README.md).
+Mempengy can also run as a server that several people sign in to, with a computer for each person that runs their commands (on the same host, in Docker, or in Kubernetes). Start with [docs/self-hosting.md](docs/self-hosting.md), then [docs/provisioning-guide.md](docs/provisioning-guide.md). On Kubernetes, install with the Helm chart: [docs/helm-guide.md](docs/helm-guide.md). The index of all design notes is [docs/README.md](docs/README.md).
 
 ## Privacy and safety
 

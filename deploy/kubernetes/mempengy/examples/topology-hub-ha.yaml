@@ -1,0 +1,61 @@
+# Several servers behind one address. Needs: a Postgres database (a role without BYPASSRLS), a data volume every pod can write
+# (ReadWriteMany), and an object store for uploads. Sign-in state, pairing codes, chat changes and who runs a chat are shared through the
+# database, so any pod can answer any request. Not for SAML (its request memory is per process): use OIDC.
+#
+#   kubectl create secret generic mempengy \
+#     --from-literal=PENGY_SECRET_KEY=... --from-literal=PENGY_SESSION_KEY=... --from-literal=OIDC_CLIENT_SECRET=... \
+#     --from-literal=AWS_ACCESS_KEY_ID=... --from-literal=AWS_SECRET_ACCESS_KEY=...
+#   kubectl create secret generic mempengy-database --from-literal=PENGY_DATABASE_URL='postgres://pengy_app:...@postgres:5432/pengy'
+preset: kubernetes
+replicas: 3
+publicUrl: https://pengy.example.com
+ingress:
+  enabled: true
+  className: nginx
+  host: pengy.example.com
+  tls: [{ secretName: pengy-tls, hosts: [pengy.example.com] }]
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
+secrets:
+  existingSecret: mempengy # PENGY_SESSION_KEY must be the same for every pod, and it is: they share this Secret
+database:
+  secretName: mempengy-database
+persistence:
+  accessMode: ReadWriteMany
+  storageClass: nfs-client
+  size: 20Gi
+blob:
+  url: s3://pengy-uploads/prod?region=eu-west-1
+serviceAccount:
+  annotations: { eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/pengy } # or use the keys in the Secret
+podDisruptionBudget:
+  minAvailable: 2
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels: { app.kubernetes.io/name: mempengy, app.kubernetes.io/component: hub }
+resources:
+  requests: { cpu: 500m, memory: 1Gi }
+  limits: { memory: 2Gi }
+hub:
+  enabled: true
+  authenticators:
+    sso:
+      module: '@mempengy/authenticator-oidc'
+      options:
+        issuer: https://login.example.com
+        clientId: pengy
+        clientSecret: { env: OIDC_CLIENT_SECRET }
+        groupsClaim: groups
+  roles:
+    admin: { groups: [pengy-admins] }
+  storage: { quota: 20GB, maxUpload: 500MB }
+  compute:
+    provisioner: kubernetes
+    agentMayProvision: ask
+    maxRuntimesPerUser: 2
+networkPolicy:
+  enabled: true

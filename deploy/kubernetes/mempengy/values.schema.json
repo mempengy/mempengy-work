@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "preset": { "enum": ["solo", "team", "kubernetes"], "description": "solo and team run commands in the server's pod; kubernetes runs the server alone." },
+    "replicas": { "type": "integer", "minimum": 1 },
+    "acknowledgeSharedTrust": { "type": "boolean" },
+    "publicUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
+    "image": { "type": "object", "properties": { "repository": { "type": "string", "minLength": 1 }, "tag": { "type": ["string", "number"] } } },
+    "secrets": {
+      "type": "object",
+      "properties": { "existingSecret": { "type": "string" }, "create": { "type": "boolean" }, "extra": { "type": "object" } }
+    },
+    "database": { "type": "object", "properties": { "secretName": { "type": "string" }, "secretKey": { "type": "string", "minLength": 1 } } },
+    "blob": { "type": "object", "properties": { "url": { "type": "string", "pattern": "^(s3://.+|https?://.+)?$" } } },
+    "persistence": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "accessMode": { "enum": ["ReadWriteOnce", "ReadWriteMany", "ReadWriteOncePod"] },
+        "size": { "type": "string" }
+      }
+    },
+    "hub": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "rawConfig": { "type": "string" },
+        "authenticators": {
+          "type": "object",
+          "additionalProperties": { "type": "object", "required": ["module"], "properties": { "module": { "type": "string", "minLength": 1 } } }
+        },
+        "locations": { "type": "array" },
+        "compute": {
+          "type": "object",
+          "properties": {
+            "provisioner": {
+              "enum": ["none", "kubernetes"],
+              "description": "In a cluster: none (computers join) or kubernetes. docker and process need hub.rawConfig."
+            },
+            "agentMayProvision": { "enum": ["always", "ask", "never"] }
+          }
+        }
+      }
+    },
+    "joinedCompute": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "replicas": { "type": "integer", "minimum": 1 } } },
+    "service": {
+      "type": "object",
+      "properties": { "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] }, "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }
+    },
+    "ingress": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "host": { "type": "string" }, "tls": { "type": "array" } } },
+    "rbac": { "type": "object", "properties": { "create": { "type": "boolean" } } },
+    "networkPolicy": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
+    "podDisruptionBudget": { "type": "object", "properties": { "enabled": { "type": ["boolean", "null"] } } }
+  }
+}

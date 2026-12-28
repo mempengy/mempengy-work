@@ -1,0 +1,18 @@
+# The token authenticator: one shared access token, one user. For a lab, a first trial, or bootstrapping before the real provider is set up.
+# Several people on one token cannot be told apart, so they share one set of chats.
+preset: kubernetes
+publicUrl: https://pengy.example.com
+secrets:
+  existingSecret: mempengy # add TEAM_TOKEN (at least 16 characters) to it
+hub:
+  enabled: true
+  authenticators:
+    token:
+      module: '@mempengy/authenticator-token'
+      displayName: Access token
+      options:
+        token: { env: TEAM_TOKEN }
+        subject: admin # becomes the user id token:admin
+        groups: [pengy-admins]
+  roles:
+    admin: { groups: [pengy-admins] }

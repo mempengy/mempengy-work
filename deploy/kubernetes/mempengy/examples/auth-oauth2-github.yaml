@@ -1,0 +1,26 @@
+# Plain OAuth 2.0 with no ID token, as GitHub and many others do. Identity is read from the user-info address with the token the server
+# just obtained, so every address must be https. Redirect address to register: https://pengy.example.com/auth/github/callback
+# `subjectClaim` must be a stable id (GitHub's numeric `id`), never a login name or an email, which can be reused.
+preset: kubernetes
+publicUrl: https://pengy.example.com
+secrets:
+  existingSecret: mempengy # add GITHUB_CLIENT_SECRET to it
+hub:
+  enabled: true
+  authenticators:
+    github:
+      module: '@mempengy/authenticator-oauth2'
+      displayName: GitHub
+      options:
+        authorizationUrl: https://github.com/login/oauth/authorize
+        tokenUrl: https://github.com/login/oauth/access_token
+        userInfoUrl: https://api.github.com/user
+        clientId: Iv1.0123456789abcdef
+        clientSecret: { env: GITHUB_CLIENT_SECRET }
+        scopes: [read:user]
+        subjectClaim: id
+        nameClaim: name
+        userInfoHeaders: { user-agent: mempengy }
+      attributes:
+        username: { claim: login, as: path-segment, required: true }
+  # GitHub sends no groups, so nobody is an admin from here. Sign in once, then make someone admin in Settings.

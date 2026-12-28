@@ -1,0 +1,35 @@
+# Home folders and shared data on NFS, with each computer running as the person's own user and group ids so file ownership matches the
+# server. Needs the identity provider to send `uid` and `gid` claims. Without an `nfs`, `pvc` or `hostPath` backing, files are scratch
+# and vanish when the pod stops. A namespace enforcing Pod Security `baseline` or `restricted` forbids inline NFS: use `pvc` there.
+preset: kubernetes
+publicUrl: https://pengy.example.com
+secrets:
+  existingSecret: mempengy
+hub:
+  enabled: true
+  authenticators:
+    sso:
+      module: '@mempengy/authenticator-oidc'
+      options:
+        issuer: https://login.example.com
+        clientId: pengy
+        clientSecret: { env: OIDC_CLIENT_SECRET }
+        groupsClaim: groups
+      attributes:
+        username: { claim: preferred_username, as: path-segment, required: true }
+        uid: { claim: uid, as: integer, required: true, min: 1000, missingMessage: Ask IT to give you a Linux account. }
+        gid: { claim: gid, as: integer, required: true, min: 1000 }
+  roles:
+    admin: { groups: [pengy-admins] }
+  locations:
+    - { id: home, name: My home folder, path: '/homes/{identity.username}', access: read-write, isolation: scoped }
+    - { id: datasets, name: Lab datasets, path: /mnt/datasets, access: read-only, visibleTo: ['group:lab-members'] }
+  compute:
+    provisioner: kubernetes
+    agentMayProvision: always
+    minUid: 1000
+    homeLocation: home
+    workspaceRoot: '/homes/{identity.username}/pengy' # inside the home folder, so projects survive the pod
+    backing:
+      home: { nfs: { server: nfs.example.org, path: /export/homes }, subPath: '{identity.username}' }
+      datasets: { nfs: { server: nfs.example.org, path: /export/datasets } }

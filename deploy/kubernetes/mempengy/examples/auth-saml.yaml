@@ -1,0 +1,25 @@
+# SAML 2.0 (HTTP-Redirect out, HTTP-POST back). Give your identity provider the metadata at
+#   https://pengy.example.com/auth/corp-saml/metadata
+# (assertion consumer address: https://pengy.example.com/auth/corp-saml/callback). Assertions must be signed.
+# The request and replay memory lives in the server process, so SAML is limited to ONE replica; the chart refuses more.
+preset: kubernetes
+replicas: 1
+publicUrl: https://pengy.example.com
+secrets:
+  existingSecret: mempengy # add IDP_CERT (the provider's signing certificate, PEM) to it
+hub:
+  enabled: true
+  authenticators:
+    corp-saml:
+      module: '@mempengy/authenticator-saml'
+      displayName: Corporate login
+      options:
+        entryPoint: https://idp.example.com/sso
+        idpIssuer: https://idp.example.com/entity
+        idpCert: { env: IDP_CERT } # a list lets the provider roll its key
+        groupsAttribute: groups
+        wantAssertionsSigned: true
+      attributes:
+        username: { claim: uid, as: path-segment, required: true }
+  roles:
+    admin: { groups: [pengy-admins] }

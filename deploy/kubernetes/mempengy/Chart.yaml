@@ -1,6 +1,8 @@
 apiVersion: v2
 name: mempengy
-description: The mempengy server (the control role, with the loop inside it) for the `kubernetes` preset. Computers join it; it starts none yet.
+description: Mempengy server for Kubernetes. One chart for every topology (single pod, shared team server, Hub with computers that join or that the server starts) and every authenticator (token, OIDC, OAuth 2.0, SAML, custom modules).
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: '0.1.0'
+kubeVersion: '>=1.25.0-0'
+keywords: [mempengy, hub, agents]

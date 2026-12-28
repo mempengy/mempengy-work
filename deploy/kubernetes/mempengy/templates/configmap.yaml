@@ -1,0 +1,16 @@
+{{- if or .Values.hub.enabled .Values.modelProviders }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mempengy.fullname" . }}-config
+  labels: {{- include "mempengy.labels" . | nindent 4 }}
+data:
+  {{- if .Values.hub.enabled }}
+  hub.yaml: |
+{{ include "mempengy.hubConfig" . | indent 4 }}
+  {{- end }}
+  {{- if .Values.modelProviders }}
+  providers.yaml: |
+{{ .Values.modelProviders | indent 4 }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,34 @@
+# A small trusted group on one server. Everyone signs in (here with one shared token; swap in any authenticator from
+# `auth-*.yaml`), but their commands run inside the server's own pod. That means anyone can read the server's keys and other people's
+# files, so you must say you accept it. For people who do not trust each other use `topology-hub-provisioned.yaml`.
+preset: team
+acknowledgeSharedTrust: true
+image:
+  repository: mempengy-work-runtime
+  tag: latest
+replicas: 1
+publicUrl: https://pengy.example.com
+ingress:
+  enabled: true
+  className: nginx
+  host: pengy.example.com
+  tls: [{ secretName: pengy-tls, hosts: [pengy.example.com] }]
+secrets:
+  existingSecret: mempengy # PENGY_SERVER_TOKEN, PENGY_SECRET_KEY, PENGY_SESSION_KEY, TEAM_TOKEN
+persistence:
+  size: 50Gi
+hub:
+  enabled: true
+  authenticators:
+    team:
+      module: '@mempengy/authenticator-token'
+      displayName: Team token
+      options:
+        token: { env: TEAM_TOKEN } # at least 16 characters
+        subject: team
+        groups: [pengy-admins]
+  roles:
+    admin: { groups: [pengy-admins] }
+resources:
+  requests: { cpu: '1', memory: 2Gi }
+  limits: { memory: 8Gi }

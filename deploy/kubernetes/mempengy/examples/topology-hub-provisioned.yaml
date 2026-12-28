@@ -1,0 +1,46 @@
+# The recommended team setup. Each person gets their own pod ("computer"), started by the server the first time a chat needs one and
+# stopped after 30 idle minutes. Files in a pod are scratch space unless you name storage (see `storage-nfs-home.yaml`). The pods are
+# fenced in by a NetworkPolicy: they can reach the server and the public internet, not your cluster's services or private ranges.
+preset: kubernetes
+publicUrl: https://pengy.example.com
+ingress:
+  enabled: true
+  className: nginx
+  host: pengy.example.com
+  tls: [{ secretName: pengy-tls, hosts: [pengy.example.com] }]
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
+secrets:
+  existingSecret: mempengy
+image: { repository: registry.example.org/mempengy-control, tag: '1' }
+computeImage: { repository: registry.example.org/mempengy-compute, tag: '1' }
+imagePullSecrets: [{ name: registry-credentials }]
+hub:
+  enabled: true
+  authenticators:
+    sso:
+      module: '@mempengy/authenticator-oidc'
+      displayName: Company SSO
+      options:
+        issuer: https://login.example.com
+        clientId: pengy
+        clientSecret: { env: OIDC_CLIENT_SECRET }
+        groupsClaim: groups
+  roles:
+    admin: { groups: [pengy-admins] }
+  compute:
+    provisioner: kubernetes # the chart fills in image, hubUrl and namespace
+    agentMayProvision: ask # always | ask | never
+    maxRuntimesPerUser: 2
+    readyTimeoutSec: 120 # a cold image pull can take a while
+    idleExitMinutes: 30
+    imagePullSecrets: [registry-credentials] # the pods' own pull secret, in their namespace
+    profiles:
+      - { id: small, label: 'Small (1 CPU, 2 GB)', cpus: 1, memoryMb: 2048 }
+      - { id: large, label: 'Large (4 CPU, 8 GB)', cpus: 4, memoryMb: 8192 }
+    nodeSelector: { workload: pengy-compute }
+networkPolicy:
+  enabled: true
+  serverIngressFrom:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }

@@ -28,6 +28,7 @@ How the server splits into roles, how a computer joins and is started, and what 
 | BYOK with several servers                             | Not built; a run needs the server holding the key                              | Step 8, "Not done"                          |
 | Quota reconcile, SAML replay memory across servers    | Not built                                                                      | Hub plan, "As built"                        |
 | Unsaved-work card, secrets check before a push        | Not built                                                                      | Projects on the computer                    |
+| Helm chart for every topology and authenticator | Built (`docs/helm-guide.md`); rendered and parsed in tests, never installed on a cluster |
 | Run on a real cluster, NFS, Docker engine, git host   | Never done. Pod and container requests are checked as data against a fake API. | Each "Not run here" line                    |
 
 Wording used below: "Not done" lists were true when each step was written; the table above is the current state, and the later sections correct earlier ones.

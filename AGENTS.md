@@ -17,7 +17,7 @@ Follow [CLAUDE.md](./CLAUDE.md) for code style, naming, layout, and the checks t
 - Anything written on behalf of a run goes through the run's lease fence. Secrets (model keys, BYOK keys, connector tokens, git tokens) never go to a computer, a log, an audit row or a command line.
 - Prefer a registry to an `if (kind === …)` chain, a hook to an event when you change a result, and a small interface to the whole services bag.
 - Do not rename unrelated code, weaken or skip a test to get green, or add lint warnings. The code already has some; add none.
-- When behavior or an admin setting changes, update the doc that describes it in the same commit: `docs/provisioning-guide.md` for server and computer settings, the package README for a package, `ARCHITECTURE.md` for structure.
+- When behavior or an admin setting changes, update the doc that describes it in the same commit: `docs/provisioning-guide.md` for server and computer settings, `docs/helm-guide.md` and the example values files in `deploy/kubernetes/mempengy/examples/` for the chart (a new server setting that admins set through Helm needs a chart value and a test in `tests/helm-chart.test.ts`), the package README for a package, `ARCHITECTURE.md` for structure.
 - Say plainly what you did not verify. No Docker engine, Kubernetes cluster, NFS server or git host has been used in tests.
 
 ## Checks

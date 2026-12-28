@@ -1,0 +1,27 @@
+# OpenID Connect: Okta, Entra ID (Azure AD), Keycloak, Authentik, Google Workspace, Auth0 and anything else that publishes
+# /.well-known/openid-configuration. Authorization-code flow with PKCE. Register this redirect address with the provider:
+#   https://pengy.example.com/auth/sso/callback        (the id under `authenticators` is `sso`)
+preset: kubernetes
+publicUrl: https://pengy.example.com
+secrets:
+  existingSecret: mempengy # add OIDC_CLIENT_SECRET to it
+hub:
+  enabled: true
+  authenticators:
+    sso:
+      module: '@mempengy/authenticator-oidc'
+      displayName: Company SSO
+      options:
+        issuer: https://login.example.com/realms/company # Entra: https://login.microsoftonline.com/<tenant>/v2.0
+        clientId: pengy
+        clientSecret: { env: OIDC_CLIENT_SECRET } # leave out for a public client (PKCE only)
+        scopes: [openid, profile, email, groups]
+        groupsClaim: groups
+        postLogoutRedirectUri: https://pengy.example.com/
+      # Values the server checks before a session starts. Used for home folders and running as the person (see storage-nfs-home.yaml).
+      attributes:
+        username: { claim: preferred_username, as: path-segment, required: true }
+      refreshAfterSeconds: 3600 # re-read the person's claims this often
+      maxClaimAgeSeconds: 86400 # sign out if the provider cannot be asked for this long
+  roles:
+    admin: { groups: [pengy-admins] }

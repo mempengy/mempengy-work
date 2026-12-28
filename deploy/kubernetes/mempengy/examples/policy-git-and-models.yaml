@@ -1,0 +1,40 @@
+# Policy that sits on top of any topology: who may use git credentials and where they may push, storage limits per person, models the
+# server offers without anyone's key, and whether Desktop users may lend their own provider key for a session (kept in memory only).
+preset: kubernetes
+publicUrl: https://pengy.example.com
+secrets:
+  existingSecret: mempengy # also holds COMPANY_PROXY_KEY, read by modelProviders
+allowByok: true # over https only; allowByokHttp: true would also accept plain http
+modelProviders: |
+  version: 1
+  providers:
+    - id: company
+      name: Company models
+      protocol: openai-compatible
+      baseUrl: https://models.example.org/v1
+      headers:
+        X-Proxy-Key: { env: COMPANY_PROXY_KEY }
+      models:
+        - id: assistant
+          model: upstream-model-name
+          name: Assistant
+          contextWindow: 128000
+          capabilities: { input: [text], tools: true }
+hub:
+  enabled: true
+  authenticators:
+    sso:
+      module: '@mempengy/authenticator-oidc'
+      options:
+        issuer: https://login.example.com
+        clientId: pengy
+        clientSecret: { env: OIDC_CLIENT_SECRET }
+  storage: { quota: 20GB, maxUpload: 500MB }
+  git:
+    allowUserCredentials: true
+    allowedHosts: [github.com, git.example.org] # a credential can only be added for, and sent to, these
+    requireApproval: true # the person says yes in each chat before a credential is used
+    pushBranchPrefix: 'pengy/' # pushes may only touch branches that start with this
+  compute:
+    provisioner: kubernetes
+    agentMayProvision: ask

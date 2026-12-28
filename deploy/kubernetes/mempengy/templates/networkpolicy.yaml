@@ -1,0 +1,60 @@
+{{- if .Values.networkPolicy.enabled }}
+# The server: reachable on its port by the ingress or whoever `serverIngressFrom` names, and by computers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "mempengy.fullname" . }}-hub
+  labels: {{- include "mempengy.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "mempengy.hubSelector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { port: 47800, protocol: TCP }
+      {{- with .Values.networkPolicy.serverIngressFrom }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+# Computers (pods the provisioner starts, and joinedCompute): nothing may connect in; they may reach the server, DNS and, if allowed, the
+# public internet. They never need to reach the cluster's own services, the node, or each other.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "mempengy.fullname" . }}-computers
+  namespace: {{ include "mempengy.computeNamespace" . }}
+  labels: {{- include "mempengy.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "mempengy.computerSelector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels: {{- include "mempengy.hubSelector" . | nindent 14 }}
+      ports:
+        - { port: 47800, protocol: TCP }
+    {{- if .Values.networkPolicy.computers.internet }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            {{- with .Values.networkPolicy.computers.privateRanges }}
+            except: {{- toYaml . | nindent 14 }}
+            {{- end }}
+    {{- end }}
+    {{- with .Values.networkPolicy.computers.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

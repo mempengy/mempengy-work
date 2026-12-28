@@ -1,49 +1,191 @@
-# The control image (`docker build --target control`).
-# More than one replica needs a Postgres database (PENGY_DATABASE_URL) and a data volume every pod can write (persistence.accessMode
-# ReadWriteMany). Sign-in sessions, pairing codes, chat changes and who runs a chat are shared through the database. See the
-# "Step 8 as built" section of docs/stage-3-roles-and-topology.md for what is still per-process.
+# Mempengy server for Kubernetes. Every key here has a default that gives a single-user server signed in with a token.
+# Ready-made values for each topology and each authenticator are in `examples/`; docs/helm-guide.md explains them.
+
+nameOverride: ''
+fullnameOverride: ''
+
+# --- What runs ---------------------------------------------------------------------------------------------------------------------
+
+# solo        One pod runs everything, people's commands included. One person. Needs the `runtime` image.
+# team        The same, for a small trusted group. With a Hub it needs `acknowledgeSharedTrust: true`. Needs the `runtime` image.
+# kubernetes  The server only (control role). Commands run on computers: pods the server starts (hub.compute.provisioner: kubernetes)
+#             or computers that join (joinedCompute, or any machine). Uses the `control` image.
+preset: kubernetes
+
+# Says you know that on solo and team, with a Hub, one person's commands can read the server's keys and other people's files.
+acknowledgeSharedTrust: false
+
+# The server's image. `control` target for preset: kubernetes, `runtime` (the default target) for solo and team.
 image:
   repository: mempengy-work-control
   tag: latest
   pullPolicy: IfNotPresent
+imagePullSecrets: []
 
+# The compute image (`docker build --target compute`): used for the pods the provisioner starts and for joinedCompute.
+computeImage:
+  repository: mempengy-work-compute
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# More than one server needs `database`, ReadWriteMany `persistence`, and preset: kubernetes. SAML needs one.
 replicas: 1
 
-# What the server needs, by the name of a Secret that holds it (the chart never holds a secret itself).
-secrets:
-  # Keys: PENGY_SERVER_TOKEN, PENGY_SECRET_KEY, PENGY_DATABASE_URL
-  existingSecret: mempengy
-
+# The address people sign in at. Left empty it comes from `ingress.host`. OAuth connectors and every sign-in redirect need https.
 publicUrl: ''
 
-# A Hub config (sign-in) as YAML. Left empty, the server is single-user and signs in with PENGY_SERVER_TOKEN.
-hubConfig: ''
+# --- Secrets -----------------------------------------------------------------------------------------------------------------------
 
+secrets:
+  # The name of a Secret you made. Every key in it becomes an environment variable of the server, so it also holds what a Hub config
+  # reads with `{ env: NAME }` (OIDC_CLIENT_SECRET and so on). Keys the server reads itself:
+  #   PENGY_SERVER_TOKEN   the single-user token, and the master token without a Hub
+  #   PENGY_SECRET_KEY     encrypts stored secrets (git credentials, session state)
+  #   PENGY_SESSION_KEY    seals a Hub's session state; the same on every replica
+  existingSecret: mempengy
+  # For a trial only: the chart makes the Secret itself, with random values kept across upgrades. A secret in values ends up in the
+  # release record, so use existingSecret for anything real.
+  create: false
+  serverToken: ''
+  secretKey: ''
+  sessionKey: ''
+  # More keys for the made Secret (name: value).
+  extra: {}
+
+# --- State -------------------------------------------------------------------------------------------------------------------------
+
+# A Postgres database, as the name of a Secret and the key that holds its URL (postgres://user:password@host:5432/name). Without it the
+# server keeps SQLite on the data volume. Use a role that is not a superuser and has no BYPASSRLS: row-level security keeps people apart.
+database:
+  secretName: ''
+  secretKey: PENGY_DATABASE_URL
+
+# Where uploads and artifacts go, for example s3://bucket/prefix?region=eu-west-1 (add `&endpoint=https://minio:9000&pathStyle=1` for
+# MinIO). Credentials come from the AWS SDK's usual sources: set them in the Secret (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY), or
+# annotate the service account for a cloud role. Left empty, blobs are files on the data volume.
+blob:
+  url: ''
+
+# The data folder (/data): settings, secrets, and with no database the SQLite file.
 persistence:
+  enabled: true
+  # Use a claim you made instead of letting the chart make one.
+  existingClaim: ''
   # ReadWriteOnce for one replica; ReadWriteMany when `replicas` is more than 1.
   accessMode: ReadWriteOnce
   size: 5Gi
   storageClass: ''
+  annotations: {}
+
+# --- Sign-in, computers and policy (the Hub config) --------------------------------------------------------------------------------
+
+# Everything under `hub` becomes the server's Hub configuration file, except the keys the chart fills in for you. With `enabled: false`
+# there is no sign-in layer: one person, signed in with PENGY_SERVER_TOKEN.
+hub:
+  enabled: false
+  # Replaces the whole generated file with your own YAML.
+  rawConfig: ''
+  # Where third-party modules are read from (see extraVolumes), and which modules may load.
+  modulesDir: ''
+  modules: {}
+  # id -> { module, displayName, options, attributes, refreshAfterSeconds, maxClaimAgeSeconds }. Secrets are `{ env: NAME }`.
+  authenticators: {}
+  # roles: { admin: { groups: [pengy-admins] } }
+  roles: {}
+  # storage: { quota: 20GB, maxUpload: 500MB }
+  storage: {}
+  # git: { allowUserCredentials: true, allowedHosts: [github.com], requireApproval: true, pushBranchPrefix: 'pengy/' }
+  git: {}
+  # Shared folders and home directories: a list of { id, name, path, access, visibleTo, isolation }.
+  locations: []
+  # compute: provisioner, agentMayProvision, maxRuntimesPerUser, readyTimeoutSec, profiles, backing, workspaceRoot, homeLocation, minUid,
+  # idleExitMinutes, nodeSelector, imagePullSecrets, ... With provisioner: kubernetes the chart fills in `image` (from computeImage),
+  # `hubUrl` (this release's service) and `namespace` (this release's) when you leave them out.
+  compute: {}
+
+# Models the server offers without anyone's key: the PENGY_PROVIDERS_FILE document, as YAML. See docs/self-hosting.md.
+modelProviders: ''
+# Let Desktop users lend a provider key to the server for a session (it stays in memory). `allowByokHttp` also accepts it over http.
+allowByok: false
+allowByokHttp: false
+
+# Computers you start yourself, inside the cluster, that join the server: one StatefulSet. Most installs let the provisioner start pods
+# instead. The join code is made in Settings > Advanced > Your computers and kept in a Secret under the key PENGY_JOIN_TOKEN (first start only).
+joinedCompute:
+  enabled: false
+  replicas: 1
+  joinTokenSecret: ''
+  workspaceStorage: 10Gi
+  storageClass: ''
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+
+# --- Cluster plumbing --------------------------------------------------------------------------------------------------------------
 
 service:
+  type: ClusterIP
   port: 47800
+  annotations: {}
 
-# Lets the server start a computer as a pod for each person (hubConfig compute.provisioner: kubernetes, with compute.image and
-# compute.hubUrl). Gives the server's service account the right to create, get, list and delete pods in this namespace, and nothing else. Home directories and shared mounts (hubConfig `locations` and
-# `compute.backing`) need no further permission: the pod names the NFS export or an existing claim, and the cluster mounts it.
-provisioner:
+ingress:
   enabled: false
-  # The service account the server runs as. Left empty, the namespace's default one.
-  serviceAccount: ''
+  className: ''
+  # The web app and its event socket (/api/events) share the host. Raise your controller's read and send timeouts for the socket.
+  host: ''
+  annotations: {}
+  # Like any ingress: [{ secretName: pengy-tls, hosts: [pengy.example.com] }]
+  tls: []
 
-# A computer you start by hand that joins this server from inside the cluster: one Deployment, given a join code from Settings. Most
-# installs leave this off and let the server start one pod per person (`provisioner.enabled`, see docs/provisioning-guide.md). Leave off
-# to run computers anywhere that can reach the server.
-compute:
+serviceAccount:
+  create: true
+  name: ''
+  annotations: {}
+
+# With hub.compute.provisioner: kubernetes, lets the server's service account create, get, list and delete pods in the namespace where
+# computers run, and nothing else. Turn it off to grant that yourself.
+rbac:
+  create: true
+
+# Limits what can talk to the server and to computers. Needs a network plugin that enforces NetworkPolicy.
+networkPolicy:
   enabled: false
-  image:
-    repository: mempengy-work-compute
-    tag: latest
-  # A Secret with the key PENGY_JOIN_TOKEN, used the first time only.
-  joinTokenSecret: ''
-  storage: 10Gi
+  # Who may reach the server: peers as in a NetworkPolicy `from`. Empty means anyone who can reach the pod.
+  serverIngressFrom: []
+  computers:
+    # Let computers reach the public internet (package registries, git hosts), but not private ranges.
+    internet: true
+    privateRanges: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+    # More egress rules, in NetworkPolicy `egress` form (for example an internal git host).
+    extraEgress: []
+
+podDisruptionBudget:
+  # Left unset, a budget of minAvailable 1 is made when replicas is more than 1.
+  enabled: null
+  minAvailable: 1
+
+# --- Pod ---------------------------------------------------------------------------------------------------------------------------
+
+# The images' own user is 1001; fsGroup makes the data volume writable by it.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  fsGroup: 1001
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities: { drop: [ALL] }
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+priorityClassName: ''
+podAnnotations: {}
+podLabels: {}
+terminationGracePeriodSeconds: 30
+extraEnv: []
+extraEnvFrom: []
+# Volumes for third-party modules (hub.modulesDir), CA bundles and the like.
+extraVolumes: []
+extraVolumeMounts: []
