@@ -116,6 +116,18 @@ export default {
       genericBody: 'Check the link and try again, or ask your team or admin if this keeps happening.',
       technicalDetails: 'Technical details'
     },
+    reconnectErrors: {
+      unreachableTitle: (host: string) => `Can’t reach ${host}`,
+      unreachableBody: 'It may be offline, or your connection is down. We’ll keep trying.',
+      certificateTitle: (host: string) => `Can’t verify ${host}`,
+      certificateBody: 'Its security certificate isn’t trusted. Ask your admin to check its HTTPS setup.',
+      timeoutTitle: (host: string) => `${host} took too long to answer`,
+      timeoutBody: 'Check your connection and try signing in again.',
+      notCloudTitle: (host: string) => `${host} doesn’t look like a ${theme.brand.shortName} cloud`,
+      notCloudBody: 'The address may have moved. Ask your admin, or disconnect and add it again.',
+      genericTitle: (host: string) => `Couldn’t sign in to ${host}`,
+      genericBody: 'Try again, or ask your admin if this keeps happening.'
+    },
     reconnect: 'Sign in',
     searchPlaces: 'Search locations',
     noPlaces: 'No locations found',

@@ -10,33 +10,63 @@ export interface ConnectErrorInfo {
   detail: string | null;
 }
 
-/** Maps raw IPC/network failures from connecting a cloud into plain, actionable language. */
-export function describeConnectError(error: unknown, host: string): ConnectErrorInfo {
-  const detail = ipcErrorMessage(error).trim();
-  const lower = detail.toLowerCase();
-  const messages = copy.sidebar.footer.connectErrors;
+export type ConnectErrorKind = 'invalidUrl' | 'certificate' | 'timeout' | 'notCloud' | 'unreachable' | 'generic';
 
+/** Which kind of failure a raw IPC or network error is. */
+export function classifyConnectError(error: unknown): ConnectErrorKind {
+  const lower = ipcErrorMessage(error).trim().toLowerCase();
   if (/invalid url|https|protocol|malformed/.test(lower)) {
-    return { title: messages.invalidUrlTitle, body: messages.invalidUrlBody, detail: detail || null };
+    return 'invalidUrl';
   }
 
   if (/cert_|certificate|tls|ssl|self-signed|unable to verify/.test(lower)) {
-    return { title: messages.certificateTitle, body: messages.certificateBody, detail: detail || null };
+    return 'certificate';
   }
 
   if (/timed out|timeout|took too long|cancel|expired|aborted/.test(lower)) {
-    return { title: messages.timeoutTitle, body: messages.timeoutBody, detail: detail || null };
+    return 'timeout';
   }
 
   if (/404|not found|unexpected response|discovery|json|html|compatible/.test(lower)) {
-    return { title: messages.notCloudTitle(host), body: messages.notCloudBody, detail: detail || null };
+    return 'notCloud';
   }
 
   if (/fetch failed|can.t reach|enotfound|econnrefused|ehostunreach|enetunreach|econnreset|network|dns|socket/.test(lower)) {
-    return { title: messages.unreachableTitle(host), body: messages.unreachableBody, detail: detail || null };
+    return 'unreachable';
   }
 
-  return { title: messages.genericTitle(host), body: messages.genericBody, detail: detail || null };
+  return 'generic';
+}
+
+/** Maps raw IPC/network failures from connecting a cloud into plain, actionable language. */
+export function describeConnectError(error: unknown, host: string): ConnectErrorInfo {
+  const detail = ipcErrorMessage(error).trim() || null;
+  const messages = copy.sidebar.footer.connectErrors;
+  const byKind: Record<ConnectErrorKind, { title: string; body: string }> = {
+    invalidUrl: { title: messages.invalidUrlTitle, body: messages.invalidUrlBody },
+    certificate: { title: messages.certificateTitle, body: messages.certificateBody },
+    timeout: { title: messages.timeoutTitle, body: messages.timeoutBody },
+    notCloud: { title: messages.notCloudTitle(host), body: messages.notCloudBody },
+    unreachable: { title: messages.unreachableTitle(host), body: messages.unreachableBody },
+    generic: { title: messages.genericTitle(host), body: messages.genericBody }
+  };
+
+  return { ...byKind[classifyConnectError(error)], detail };
+}
+
+/** The same failures for signing in again to a cloud that is already saved, where the address is not in doubt. */
+export function describeReconnectError(error: unknown, host: string): { title: string; body: string } {
+  const messages = copy.sidebar.footer.reconnectErrors;
+  const byKind: Record<ConnectErrorKind, { title: string; body: string }> = {
+    invalidUrl: { title: messages.genericTitle(host), body: messages.genericBody },
+    certificate: { title: messages.certificateTitle(host), body: messages.certificateBody },
+    timeout: { title: messages.timeoutTitle(host), body: messages.timeoutBody },
+    notCloud: { title: messages.notCloudTitle(host), body: messages.notCloudBody },
+    unreachable: { title: messages.unreachableTitle(host), body: messages.unreachableBody },
+    generic: { title: messages.genericTitle(host), body: messages.genericBody }
+  };
+
+  return byKind[classifyConnectError(error)];
 }
 
 export function ConnectCloudErrorCallout({ error }: { error: ConnectErrorInfo }) {

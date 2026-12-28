@@ -1,7 +1,7 @@
 import { api } from '@/api';
 import { notice } from '@/state';
 import type { Place } from '@mempengy/shared/places';
-import { describeConnectError } from './connect-cloud-error';
+import { describeReconnectError } from './connect-cloud-error';
 
 function hostOf(url: string): string {
   try {
@@ -16,7 +16,6 @@ export async function reconnectCloud(place: Place): Promise<void> {
   try {
     await api.places.connect(place.id);
   } catch (error) {
-    const { title, body } = describeConnectError(error, hostOf(place.url));
-    notice.value = { title, body };
+    notice.value = describeReconnectError(error, hostOf(place.url));
   }
 }

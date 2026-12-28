@@ -8,7 +8,7 @@ page.addEventListener ??= () => undefined;
 page.localStorage ??= { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 const { cloudCondition, markStale, placeStatus } = await import('@mempengy/ui/state/place-status');
 const { noticeText } = await import('@mempengy/ui/state/notice');
-const { describeConnectError } = await import('@mempengy/ui/components/sidebar/connect-cloud-error');
+const { describeConnectError, describeReconnectError } = await import('@mempengy/ui/components/sidebar/connect-cloud-error');
 
 beforeEach(() => (placeStatus.value = {}));
 
@@ -46,4 +46,29 @@ test('the network error words are never what a person reads', () => {
 test('the new reachability messages still read as unreachable or slow in the connect dialog', () => {
   assert.match(describeConnectError(new Error("Can't reach pengy.example.com. It may be offline."), 'pengy.example.com').title, /Couldn’t reach/);
   assert.match(describeConnectError(new Error('pengy.example.com took too long to answer.'), 'pengy.example.com').title, /didn’t finish/);
+});
+
+test('signing in again to a saved cloud never tells a person to check the link for typos', () => {
+  const host = 'pengy.example.com';
+  const failures = [
+    new Error(`Can't reach ${host}. It may be offline.`),
+    new Error('unable to verify the first certificate'),
+    new Error(`${host} took too long to answer.`),
+    new Error('Invalid cloud discovery response'),
+    new Error('something else')
+  ];
+  const messages = failures.map((failure) => describeReconnectError(failure, host));
+  assert.deepEqual(
+    messages.map(({ title }) => title),
+    [
+      `Can’t reach ${host}`,
+      `Can’t verify ${host}`,
+      `${host} took too long to answer`,
+      `${host} doesn’t look like a Mempengy cloud`,
+      `Couldn’t sign in to ${host}`
+    ]
+  );
+  for (const { title, body } of messages) {
+    assert.doesNotMatch(`${title} ${body}`, /typo|fetch failed/i);
+  }
 });
