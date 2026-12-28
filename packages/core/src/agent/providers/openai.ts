@@ -56,6 +56,12 @@ export class OpenAIProvider implements ModelProvider {
   };
 
   private lastUsage: ProviderUsage | null = null;
+  private readonly isShared: boolean;
+
+  /** `isShared`: one object serves every user, so it remembers nobody's limits; it only tells the caller. */
+  constructor({ isShared = false }: { isShared?: boolean } = {}) {
+    this.isShared = isShared;
+  }
 
   private captureHeaders(headers: Headers, onUsage?: (usage: ProviderUsage) => void) {
     const windows = parseOpenAIRateHeaders(headers);
@@ -63,8 +69,12 @@ export class OpenAIProvider implements ModelProvider {
       return;
     }
 
-    this.lastUsage = { providerId: this.meta.id, windows, source: 'headers', updatedAt: Date.now() };
-    onUsage?.(this.lastUsage);
+    const usage: ProviderUsage = { providerId: this.meta.id, windows, source: 'headers', updatedAt: Date.now() };
+    if (!this.isShared) {
+      this.lastUsage = usage;
+    }
+
+    onUsage?.(usage);
   }
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {

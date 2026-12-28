@@ -52,6 +52,22 @@ export class ProviderAuthManager {
     }
   }
 
+  private isDisposed = false;
+  /** Sign-ins that asked the provider or are opening a port and have no flow yet. */
+  private starting = 0;
+
+  /** Whether a sign-in is starting or waiting for the person. */
+  isBusy(): boolean {
+    return this.starting > 0 || this.active.size > 0;
+  }
+
+  /** The user's manager is being closed: every sign-in is cancelled, none can start, and nobody hears of it any more. */
+  dispose(): void {
+    this.isDisposed = true;
+    this.cancel();
+    this.listeners.clear();
+  }
+
   getState(providerId: string): ProviderAuthState {
     return this.active.get(providerId)?.state ?? { providerId, status: 'idle' };
   }
@@ -100,16 +116,28 @@ export class ProviderAuthManager {
 
   /** Initiates the provider's configured interactive browser auth flow (device-code or PKCE). */
   async startDeviceAuth(providerId: string): Promise<ProviderAuthState> {
+    this.assertOpen();
     const provider = this.providers.get(providerId);
-    if (provider?.deviceCodeFlow) {
-      return this.startDeviceCodeFlow(providerId, provider.deviceCodeFlow);
-    }
+    this.starting++;
+    try {
+      if (provider?.deviceCodeFlow) {
+        return await this.startDeviceCodeFlow(providerId, provider.deviceCodeFlow);
+      }
 
-    if (provider?.pkceFlow) {
-      return this.startPkceFlow(providerId, provider.pkceFlow);
-    }
+      if (provider?.pkceFlow) {
+        return await this.startPkceFlow(providerId, provider.pkceFlow);
+      }
 
-    throw new Error(copy.system.auth.unsupported(providerId));
+      throw new Error(copy.system.auth.unsupported(providerId));
+    } finally {
+      this.starting--;
+    }
+  }
+
+  private assertOpen() {
+    if (this.isDisposed) {
+      throw new Error(copy.system.auth.cancelled);
+    }
   }
 
   private async startDeviceCodeFlow(
@@ -119,6 +147,7 @@ export class ProviderAuthManager {
     this.cancel(providerId);
 
     const auth = await startDeviceAuth(cfg, this.fetchFn);
+    this.assertOpen();
     const abort = new AbortController();
     const pending: ProviderAuthState = {
       providerId,
@@ -160,6 +189,12 @@ export class ProviderAuthManager {
     };
     const begin = cfg.hooks?.begin(hookContext);
     const listener = await listenForPkceCallback({ expectedState, timeoutMs, callbackPath: cfg.callbackPath });
+    if (this.isDisposed) {
+      void listener.result.catch(() => undefined);
+      listener.cancel();
+      this.assertOpen();
+    }
+
     const authorizeUrl = buildPkceAuthorizeUrl(
       begin ? { ...cfg, clientId: begin.clientId, extraAuthorizeParams: { ...cfg.extraAuthorizeParams, ...begin.params } } : cfg,
       listener.callbackUrl,
