@@ -8,6 +8,8 @@ import { isRetryable, kindOfOperation, operationNames, splitOperation, type Oper
 import type { FilesScope, Workspace } from '../types';
 import { API_VERSION, parseFrame, type ComputeFrame, type ControlFrame, type RequestFrame, type ResponseFrame } from './frames';
 import type { Link } from './link';
+import { openTunnel, Tunnels } from '../../git-egress/tunnels';
+import type { EgressHandler } from '../../git-egress/handler';
 
 /** The connection dropped after a request that changes things was sent. It may or may not have happened. */
 export class InterruptedError extends Error {
@@ -53,11 +55,15 @@ export interface RemoteRuntimeOptions {
   connectTimeoutMs?: number;
   /** How long a request may take before compute gives it up. Unset: no limit (a command has its own timeout). */
   requestDeadlineMs?: number;
+  /** What the server does for a computer's git traffic. Without it the computer is told there is nothing to route. */
+  egress?: EgressHandler;
 }
 
 export class RemoteRuntime {
   readonly workspace: Workspace;
   runtimeId: string | null = null;
+  /** Whose runtime this is, set when the registry makes it. */
+  ownerId = '';
   private link: Link | null = null;
   private isReady = false;
   private readonly pending = new Map<string, Pending>();
@@ -67,11 +73,14 @@ export class RemoteRuntime {
   private readonly graceMs: number;
   private readonly connectTimeoutMs: number;
   private readonly requestDeadlineMs: number | undefined;
+  private readonly egress: EgressHandler | undefined;
+  private tunnels = new Tunnels((frame) => this.send(frame));
 
   constructor(options: RemoteRuntimeOptions = {}) {
     this.requestDeadlineMs = options.requestDeadlineMs;
     this.graceMs = options.graceMs ?? 30_000;
     this.connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
+    this.egress = options.egress;
     this.workspace = buildWorkspace((operation, args, extra) => this.call(operation, args, extra));
   }
 
@@ -139,6 +148,7 @@ export class RemoteRuntime {
         this.runtimeId = frame.runtimeId;
         this.send({ type: 'welcome', apiVersion: API_VERSION });
         this.becameReady();
+        void this.sendConfig();
 
         return;
       }
@@ -165,6 +175,17 @@ export class RemoteRuntime {
 
         return;
 
+      case 'tunnel-open':
+        void openTunnel({ egress: this.egress, ownerId: this.ownerId, tunnels: this.tunnels, send: (reply) => this.send(reply) }, frame);
+
+        return;
+
+      case 'tunnel-data':
+      case 'tunnel-end':
+        this.tunnels.receive(frame);
+
+        return;
+
       case 'ping':
         this.send({ type: 'pong' });
 
@@ -172,6 +193,16 @@ export class RemoteRuntime {
 
       default:
     }
+  }
+
+  /** Tells the computer whether the server has git credentials to use for its owner, and which certificate it will answer with. */
+  async sendConfig(): Promise<void> {
+    if (!this.egress || !this.isReady) {
+      return;
+    }
+
+    const config = await this.egress.configFor(this.ownerId);
+    this.send({ type: 'config', isEgressActive: config.isActive, ...(config.isActive ? { egressCa: config.caCertificate } : {}) });
   }
 
   private becameReady(): void {
@@ -197,6 +228,7 @@ export class RemoteRuntime {
   private lost(): void {
     this.link = null;
     this.isReady = false;
+    this.tunnels.closeAll();
     if (this.pending.size > 0 && !this.graceTimer) {
       this.graceTimer = setTimeout(() => {
         this.graceTimer = null;

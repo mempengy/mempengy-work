@@ -1,7 +1,11 @@
 import type { JobInfo } from '@mempengy/shared/ipc/chats';
 import type { RemoteJobSource } from '../jobs';
 import type { RemoteRuntime } from '../workspace/remote';
+import { join } from 'node:path';
 import { createDatabaseRuntimeStore } from '../compute-store';
+import type { EgressPolicy } from '../git-egress/egress';
+import { GitServices } from '../git-egress/services';
+import type { AppPaths } from '../paths';
 import { RuntimeRegistry } from '../workspace/remote';
 import { NetworkApprovals } from '../agent/network-approvals';
 import { tryElectron } from '../ipc/electron-ui';
@@ -65,7 +69,12 @@ export function watchRemoteJobs(runtimes: RuntimeRegistry, jobs: JobManager) {
 }
 
 /** The background services the agent's tools work through. */
-export function createServices(models: Models, shutdown: Shutdown, notify: (title: () => string, body: string) => void = defaultNotifyWhenAway) {
+export function createServices(
+  models: Models,
+  shutdown: Shutdown,
+  git: { paths: AppPaths; policy?: EgressPolicy },
+  notify: (title: () => string, body: string) => void = defaultNotifyWhenAway
+) {
   const { sandbox } = models;
   const jobs = new JobManager((e) => {
     broadcast('jobs:event', e);
@@ -78,11 +87,25 @@ export function createServices(models: Models, shutdown: Shutdown, notify: (titl
   const search = new SearchService();
 
   // The compute runtimes that dial in to serve a user's chats. A user with none is served by this machine.
-  const runtimes = new RuntimeRegistry({}, createDatabaseRuntimeStore(models.appDb));
+  // What people's git credentials are, who may use them, and how they are put into a request: for commands here and on computers that join.
+  const gitServices = new GitServices({
+    db: models.appDb,
+    cipher: models.cipher,
+    authorityFolder: git.paths.private,
+    bundleFolder: join(git.paths.shared, 'egress'),
+    policy: git.policy,
+    ownerOfChat: (chatId) => models.threads.ownerOf(chatId)
+  });
+  sandbox.useEgress(gitServices.localPort);
+  const runtimes = new RuntimeRegistry({ egress: gitServices.handler }, createDatabaseRuntimeStore(models.appDb));
+  gitServices.onChange = (ownerId) => runtimes.refreshEgress(ownerId);
   shutdown.add('runtimes', () => runtimes.revokeAll());
   watchRemoteJobs(runtimes, jobs);
 
-  return { jobs, search, runtimes, networkApprovals: new NetworkApprovals() };
+  const networkApprovals = new NetworkApprovals();
+  gitServices.attachTo(networkApprovals);
+
+  return { jobs, search, runtimes, git: gitServices, networkApprovals };
 }
 
 export type Services = ReturnType<typeof createServices>;

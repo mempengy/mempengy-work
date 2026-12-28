@@ -10,6 +10,7 @@ import { tryElectron } from './electron-ui';
 import { extensionsHandlers } from './extensions';
 import { filesHandlers } from './files';
 import { computeHandlers } from './compute';
+import { gitCredentialHandlers } from './git-credentials';
 import { settingsHandlers } from './settings';
 import { shellHandlers } from './shell';
 import { threadsHandlers } from './threads';
@@ -29,6 +30,7 @@ export function createHandlers(base: IpcDeps): Record<string, (senderId: string,
     ...chatHandlers(deps),
     ...settingsHandlers(deps),
     ...computeHandlers(deps),
+    ...gitCredentialHandlers(deps),
     ...shellHandlers(deps),
     ...dataHandlers(deps),
     ...extensionsHandlers(deps),
@@ -83,6 +85,7 @@ export function registerIpc(base: IpcDeps) {
     ...chatHandlers(deps),
     ...settingsHandlers(deps),
     ...computeHandlers(deps),
+    ...gitCredentialHandlers(deps),
     ...shellHandlers(deps),
     ...dataHandlers(deps),
     ...extensionsHandlers(deps),

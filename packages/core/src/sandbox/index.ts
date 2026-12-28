@@ -1,5 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { currentChatId } from '../agent/file-stamps';
+import { egressEnv, ExecGrants, type EgressPort } from '../git-egress/port';
 import { BubblewrapProvider } from './bubblewrap';
 import { ContainerIsolatedProvider } from './container';
 import { LocalUnsandboxedProvider } from './local';
@@ -87,17 +89,41 @@ export class SandboxManager {
   private toolSetup?: (workspace: string) => ToolSetup;
   private proxy: RegistryProxy | null = null;
   private proxyPort = 0;
+  private egressPort?: EgressPort;
+  private readonly grants = new ExecGrants();
   /** Resolves when the registry proxy is listening. */
   readonly proxyReady: Promise<number>;
 
   constructor(
-    opts: { denyReadPaths?: string[]; providers?: SandboxProvider[]; registryProxy?: RegistryProxy; toolSetup?: (workspace: string) => ToolSetup } = {}
+    opts: {
+      denyReadPaths?: string[];
+      providers?: SandboxProvider[];
+      registryProxy?: RegistryProxy;
+      toolSetup?: (workspace: string) => ToolSetup;
+      /** What serves a person's git hosts with their credentials, where it is known when the manager is made. */
+      egress?: EgressPort;
+    } = {}
   ) {
     this.toolSetup = opts.toolSetup;
-    this.proxy = opts.registryProxy ?? new RegistryProxy();
+    this.egressPort = opts.egress;
+    this.proxy = opts.registryProxy ?? new RegistryProxy({ egress: this.forwardingEgress(), grants: this.grants });
     this.proxyReady = this.proxy.ready.then((port) => (this.proxyPort = port));
     this.denyReadPaths = defaultDenyReadPaths(opts.denyReadPaths);
     this.providers = opts.providers ?? [new SeatbeltProvider(), new BubblewrapProvider(), new ContainerIsolatedProvider()];
+  }
+
+  /** Where git hosts are answered, for a manager made before it exists. */
+  useEgress(port: EgressPort): void {
+    this.egressPort = port;
+  }
+
+  /** The proxy asks this, so `useEgress` can come after it was made. */
+  private forwardingEgress(): EgressPort {
+    return {
+      isActive: () => !!this.egressPort?.isActive(),
+      caBundlePath: () => this.egressPort?.caBundlePath(),
+      open: (request) => (this.egressPort ? this.egressPort.open(request) : Promise.resolve(null))
+    };
   }
 
   /** Whether a real isolation provider is available for the requested engine on this platform. */
@@ -173,12 +199,14 @@ export class SandboxManager {
     return { provider, policy };
   }
 
-  async execute(req: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): Promise<ExecResult> {
+  async execute(request: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): Promise<ExecResult> {
+    let release = () => {};
     try {
       const { provider, policy } = this.resolve(workspace, settings, call);
-      const run = this.prepare(req, policy, provider);
+      const run = this.prepare(request, policy, provider, settings);
+      release = run.release;
 
-      return await provider.execute(withProxy(run.req, run.policy), run.policy);
+      return await provider.execute(withProxy(run.request, run.policy), run.policy);
     } catch (e) {
       return {
         output: `Error: ${(e as { message?: string } | null | undefined)?.message ?? String(e)}`,
@@ -187,27 +215,66 @@ export class SandboxManager {
         sandboxed: false,
         blockedHint: 'sandbox'
       };
+    } finally {
+      release();
     }
   }
 
-  spawn(req: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): SandboxHandle {
+  spawn(request: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): SandboxHandle {
     const { provider, policy } = this.resolve(workspace, settings, call);
-    const run = this.prepare(req, policy, provider);
+    const run = this.prepare(request, policy, provider, settings);
+    try {
+      const handle = provider.spawn(withProxy(run.request, run.policy), run.policy);
+      handle.onClose(run.release);
 
-    return provider.spawn(withProxy(run.req, run.policy), run.policy);
+      return handle;
+    } catch (failure) {
+      run.release();
+      throw failure;
+    }
   }
 
-  private prepare(req: ExecRequest, policy: SandboxPolicy, provider: SandboxProvider): { req: ExecRequest; policy: SandboxPolicy } {
+  private prepare(
+    request: ExecRequest,
+    policy: SandboxPolicy,
+    provider: SandboxProvider,
+    settings: SandboxSettings
+  ): { request: ExecRequest; policy: SandboxPolicy; release: () => void } {
     const setup = this.toolSetup?.(policy.workspace);
-    if (!setup) {
-      return { req, policy };
+    const confined = provider === this.unsandboxed ? undefined : setup?.sandboxed;
+    let run = {
+      request: setup ? { ...request, env: { ...request.env, ...setup.env, ...confined?.env } } : request,
+      policy: confined ? { ...policy, extraWritePaths: [...(policy.extraWritePaths ?? []), ...confined.writePaths] } : policy,
+      release: () => {}
+    };
+    const chatId = currentChatId();
+    if (this.egressPort?.isActive() && chatId && this.proxyPort) {
+      run = this.withEgress(run, chatId, settings, provider === this.unsandboxed);
     }
 
-    const confined = provider === this.unsandboxed ? undefined : setup.sandboxed;
+    return run;
+  }
+
+  /**
+   * Points the command's tools at the proxy with a token that names its chat, so git hosts the person has a credential for are answered by
+   * the server. A sandboxed command with no network may still reach the proxy, which decides what else it may reach.
+   */
+  private withEgress<Run extends { request: ExecRequest; policy: SandboxPolicy }>(
+    run: Run,
+    chatId: string,
+    settings: SandboxSettings,
+    isUnsandboxed: boolean
+  ): Run & { release: () => void } {
+    const token = this.grants.register({ chatId, hasNetwork: run.policy.network || isUnsandboxed, hasRegistries: !!settings.registries });
+    const policy: SandboxPolicy = run.policy.network
+      ? run.policy
+      : { ...run.policy, registryPort: this.proxyPort, ...(this.proxy?.socketPath ? { registrySocket: this.proxy.socketPath } : {}) };
 
     return {
-      req: { ...req, env: { ...req.env, ...setup.env, ...confined?.env } },
-      policy: confined ? { ...policy, extraWritePaths: [...(policy.extraWritePaths ?? []), ...confined.writePaths] } : policy
+      ...run,
+      policy,
+      request: { ...run.request, env: { ...run.request.env, ...egressEnv(this.proxyPort, token, this.egressPort?.caBundlePath()) } },
+      release: () => this.grants.release(token)
     };
   }
 
@@ -220,8 +287,8 @@ export class SandboxManager {
 }
 
 /** A command that may reach the registry proxy gets the environment that points its tools at it. */
-function withProxy(req: ExecRequest, policy: SandboxPolicy): ExecRequest {
-  return policy.registryPort ? { ...req, env: { ...proxyEnv(policy.registryPort), ...req.env } } : req;
+function withProxy(request: ExecRequest, policy: SandboxPolicy): ExecRequest {
+  return policy.registryPort ? { ...request, env: { ...proxyEnv(policy.registryPort), ...request.env } } : request;
 }
 
 /** Scrubbed environment passed to agent shell commands (never leaks API keys or secrets). */

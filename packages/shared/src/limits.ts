@@ -75,6 +75,7 @@ const CORE: Record<string, Limits> = {
   bash: runs(),
   bash_start: once(),
   bash_kill: edits(),
+  credential_access: once(),
   run_checks: runs(),
   // Git and workers
   propose_instructions: once(),

@@ -133,6 +133,38 @@ export default {
       shownOnce: 'The code in this command works once, for 15 minutes. If it runs out, add the computer again.',
       done: 'Done'
     },
+    git: {
+      title: 'Git credentials',
+      detail:
+        'Let chats use git with your accounts. The token stays on the server and is added to requests there: commands and the model never see it. A chat asks you first, unless you turn that off for a credential.',
+      host: 'Host',
+      hostPlaceholder: 'github.com',
+      label: 'Name',
+      labelPlaceholder: 'Work GitHub',
+      path: 'Only for paths starting with',
+      pathPlaceholder: 'acme (optional)',
+      kind: { github: 'GitHub token', gitlab: 'GitLab token', password: 'Username and password' },
+      username: 'Username',
+      secret: { github: 'Personal access token', gitlab: 'Personal access token', password: 'Password or token' },
+      add: 'Save credential',
+      remove: 'Remove',
+      forPaths: (prefix: string) => `${prefix}/*`,
+      needsSignIn: 'The host refused it. Remove it and save a new token.',
+      askFirst: 'Ask before a chat uses it',
+      approvalOffByAdmin: 'Your administrator lets chats use credentials without asking.',
+      onlyHosts: (hosts: string) => `Your administrator allows only: ${hosts}.`,
+      recent: 'Recent use',
+      noUses: 'Nothing has used a credential yet.',
+      outcome: {
+        sent: 'Signed in',
+        anonymous: 'Sent without a credential',
+        'needs-approval': 'Waiting for your yes',
+        'rate-limited': 'Slowed down',
+        rejected: 'Refused by the host',
+        failed: 'Could not reach the host'
+      } as Record<string, string>,
+      none: 'No credentials yet.'
+    },
     cli: {
       title: 'Command line',
       detail: (name: string) => `Type mempengy in a terminal to open a folder in ${name}, in Code mode.`,

@@ -149,7 +149,7 @@ export function shellTools(deps: ShellToolDeps) {
       name: 'bash',
       responseFormat: 'content_and_artifact',
       description:
-        'Run a shell command in the workspace folder. Commands run in a sandbox with writes limited to the workspace and network access disabled by default. Set network: true only when a command genuinely needs network access. Set unsandboxed: true only if a command cannot work inside the sandbox. The user may be asked to approve either. A pipeline fails if any command in it fails. File tools take paths rooted at the project folder (such as /src/App.java); here, use relative paths from the project folder. For long-running commands or servers use bash_start instead.',
+        "Run a shell command in the workspace folder. Commands run in a sandbox with writes limited to the workspace and network access disabled by default. Set network: true only when a command genuinely needs network access. Set unsandboxed: true only if a command cannot work inside the sandbox. The user may be asked to approve either. A pipeline fails if any command in it fails. File tools take paths rooted at the project folder (such as /src/App.java); here, use relative paths from the project folder. For long-running commands or servers use bash_start instead. For git against a private repository, call credential_access first: the user's saved credential is added to the request outside the command, so never put a token in a URL.",
       schema: z.object({
         command: z.string().describe('The shell command to execute'),
         network: z

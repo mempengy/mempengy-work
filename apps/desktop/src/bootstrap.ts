@@ -83,7 +83,7 @@ export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown
   const models = createModels(paths, shutdown, library, mainFeatures);
   const stores = createStores(paths, models, library.projects);
   const extensions = createExtensions(paths, models, shutdown);
-  const services = createServices(models, shutdown, notifyWhenAway);
+  const services = createServices(models, shutdown, { paths }, notifyWhenAway);
   // oxlint-disable-next-line prefer-const -- the agent's callbacks name the run coordinator before it is made
   let runs: Runs | undefined;
   // oxlint-disable-next-line prefer-const -- the chat tools query live session state after sessions is made

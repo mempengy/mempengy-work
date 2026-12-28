@@ -27,6 +27,7 @@ export type Effect =
   | 'repo-change' // git writes, workers, project instructions
   | 'persist' // lasts beyond this chat (memory)
   | 'customize' // changes how later chats behave with what is already there: writes a skill, turns things on or off
+  | 'git-access' // asks to let a chat use the user's saved git credential for a host: asks until this chat was allowed, in every mode
   | 'install' // brings in or deletes skills, plugins, marketplaces and connectors: asks in every mode
   | 'external' // MCP tools and anything unclassified: the effects are unknown
   | 'spend'; // starts work that costs the user money: always asks, in every mode; plan mode refuses it
@@ -139,6 +140,7 @@ const CORE: Record<string, Entry> = {
   multi_edit: edit('path', CODE),
 
   // Commands
+  credential_access: entry('git-access', BOTH),
   bash: command(),
   bash_start: command(),
   run_checks: entry('shell', CODE),
@@ -189,6 +191,8 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   'ui-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
   // The card shows in every mode, auto included: it is what stands between a chat and the desktop.
   'ui-access': { ask: askForAnswer, edits: askForAnswer, auto: askForAnswer },
+  // Asks until this chat (or the credential itself) was allowed; `awaitsAnswer` carries that for the call.
+  'git-access': { ask: askForAnswer, edits: askForAnswer, auto: askForAnswer },
   'workspace-write': { ask: 'ask', edits: (context) => (context.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
   'document-write': { ask: 'ask', edits: 'allow', auto: 'allow' },
   shell: {
@@ -217,6 +221,8 @@ const PLAN: Partial<Record<Effect, PlanCell>> = {
   'repo-change': 'deny',
   customize: 'deny',
   install: 'deny',
+  // It only matters to a command, and plan mode does not run those.
+  'git-access': 'deny',
   // The effects of an MCP tool are unknown, so it asks in every mode, auto included.
   external: 'ask',
   spend: 'deny'

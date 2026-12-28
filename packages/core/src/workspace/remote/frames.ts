@@ -1,6 +1,9 @@
 // What control and compute say to each other over the executor channel. Frames are JSON text, so every link (a WebSocket, an in-process
 // pair in tests) carries the same thing and anything that cannot be written as plain data fails in the tests, not in a deployment.
+import type { TunnelData, TunnelEnd } from '../../git-egress/tunnels';
 import type { FilesScope } from '../types';
+
+type TunnelFrame = TunnelData | TunnelEnd;
 
 /** Bumped when a frame changes in a way an older side cannot read. Control refuses a runtime whose version it does not speak. */
 export const API_VERSION = 1;
@@ -80,8 +83,38 @@ export interface EventFrame {
   payload: unknown;
 }
 
-export type ControlFrame = WelcomeFrame | RefusedFrame | RequestFrame | ResumeFrame | CancelFrame | PingFrame;
-export type ComputeFrame = HelloFrame | ResponseFrame | UnknownFrame | PingFrame | EventFrame;
+/**
+ * Control to compute: what the server will do for this computer's git traffic. Sent after `welcome` and whenever it changes. With
+ * `isEgressActive` false a computer has no credential to use and its commands go out as they always did.
+ */
+export interface ConfigFrame {
+  type: 'config';
+  isEgressActive: boolean;
+  /** The certificate (never the key) of the authority whose certificates the server answers git hosts with. */
+  egressCa?: string;
+}
+
+/** Compute to control: a command wants a connection to a host the server may answer for it. */
+export interface TunnelOpenFrame {
+  type: 'tunnel-open';
+  id: string;
+  chatId: string;
+  host: string;
+  port: number;
+}
+
+/** Control to compute: the server answers for this host (`accepted`), or does not and says why. */
+export interface TunnelAnswerFrame {
+  type: 'tunnel-answer';
+  id: string;
+  isAccepted: boolean;
+  reason?: string;
+}
+
+export type { TunnelData as TunnelDataFrame, TunnelEnd as TunnelEndFrame } from '../../git-egress/tunnels';
+
+export type ControlFrame = WelcomeFrame | RefusedFrame | RequestFrame | ResumeFrame | CancelFrame | PingFrame | ConfigFrame | TunnelAnswerFrame | TunnelFrame;
+export type ComputeFrame = HelloFrame | ResponseFrame | UnknownFrame | PingFrame | EventFrame | TunnelOpenFrame | TunnelFrame;
 
 export const parseFrame = <Frame>(text: string): Frame | null => {
   try {

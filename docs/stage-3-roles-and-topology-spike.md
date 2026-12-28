@@ -462,3 +462,31 @@ What now exists, and where the design above was narrowed.
 - Windows has no engine (unchanged).
 - Not run here: bubblewrap inside Docker or Kubernetes with their default profiles, and the compute image's behaviour there. That is part of the `containers` CI job's first run.
 - `PENGY_ISOLATION=container` is not shown in Settings beyond the engine label; a per-profile `isolation` field arrives with profiles.
+
+## Step 6 as built
+
+**What a person gets.** Settings, Advanced, "Git credentials": add a GitHub token, a GitLab token, or a username and password for any host, optionally for one path prefix (`acme`), list them, remove them, choose per credential whether chats must ask first, and see what used them lately. The secret is encrypted at rest (the server's `Cipher`; with no key set the form says why it cannot save) and no channel, list, log or audit row ever returns it. A chat asks to use one with the `credential_access` tool; the model never sees the token, and nothing in a command's environment, git config or file holds it.
+
+**How a request gets its credential.** One proxy per computer (the registry proxy, extended). A command on a computer with git credentials routed gets `HTTPS_PROXY` with a token that names its chat (`ExecGrants`, released when the command ends), a CA bundle (Node's roots plus the server's egress CA, in `GIT_SSL_CAINFO`, `SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`) and dummy `GH_TOKEN` and `GITLAB_TOKEN` of `proxy-injected`. When it sends a CONNECT, the proxy asks the server (`tunnel-open` over the executor channel) whether it serves that host for that chat's owner. If yes, the connection is carried over the channel as base64 frames (`tunnel-data`, `tunnel-end`), the server ends TLS with a leaf certificate for the host from its own CA (`@peculiar/x509`, ECDSA P-256, 7-day leaves, the CA in the server's private folder), reads the HTTP requests, and for each one picks the credential (longest path prefix), applies the checks below, replaces any `Authorization` the command sent with `Basic` (git paths) or `Bearer` (`/api/` and `/graphql`, token kinds), and forwards it to the real host. If the server does not serve the host, the proxy behaves as it always did (network if the command has it, package registries if allowed, else 403). On a machine that is the control (solo, team) there is no channel: `GitServices.localPort` is the same thing in process (covered by unit tests of the pieces, not by a run with a real command).
+
+**Checks, per request.** The runtime belongs to the chat's owner; a run of that chat is in flight; the owner has a credential that matches host and path and the host is in the administrator's list (when there is one); this chat was allowed to use the credential (see below); at most 1200 requests a minute per person (429 after). A 401 from the host marks the credential "needs a new token" and it is no longer sent. A refusal is an HTTP answer with words for the model ("use the `credential_access` tool"), not a dropped connection.
+
+**Approval.** Not the spec's pause-and-ask with a timeout: `credential_access` is a tool with a policy effect (`git-access`) that asks in every permission mode, and plan mode refuses. The card is the usual tool-approval card; its answer is "this chat". It asks only until the chat is allowed for that credential, or the credential is set to not ask, or the administrator turned approval off; a host with no credential asks nothing (the tool says there is none). The chat's allowance lives in memory and is dropped with the chat or the credential. The tool is named `credential_access`, not `git_*`, because the git feature owns that prefix and the core must not name it.
+
+**Audit.** `repo_credential_uses` (domain compute): owner, credential, chat, host, method, path (no query), outcome (`sent`, `anonymous`, `needs-approval`, `rate-limited`, `rejected`, `failed`), status, time. Pruned to 30 days. Not exported with a person's data. Recent rows are shown in the settings page. Never the secret or query strings.
+
+**Administrator.** Hub config `git: { allowUserCredentials, allowedHosts, requireApproval }`, defaults `true`, `[]`, `true`. Turning off hides adding and stops use; the host list limits both adding and sending.
+
+**Tested for real.** `git-egress.test.ts`: the injection with a fake HTTPS host, the client's own `Authorization` dropped, Bearer for API paths, the audit has no secret, prefix and auto-approve, 401 handling, refusal reasons, rate limit. `git-egress-flow.test.ts`: a real `git` and `curl` in a real command on a real compute runtime joined over the channel, a real `git http-backend` behind HTTPS that wants the token: refused before approval and the host hears nothing; clone and push after; the token is nowhere in the command's environment, `.gitconfig` or `.git/config` or the audit; another chat is refused; and the same through bubblewrap with the network off. `git-credentials.test.ts` and `git-services.test.ts`: storage, encryption, owner isolation, longest prefix, the tool and the question.
+
+**Not done, said plainly.**
+
+- No GitHub device-flow or GitLab PKCE sign-in, and no Hub callback route: a person pastes a token. The `kind` field and `needsSignIn` are where they plug in.
+- No `pengy-git-credential` helper for clients that ignore `HTTPS_PROXY`, and no SSH. A client that ignores the proxy sends no credential and fails; it is not given the secret.
+- No `requireGitHubApp` flag.
+- Approval is per chat, not per project; there is no timeout because nothing waits.
+- One host per credential record. The tunnel has no backpressure (a very large clone is held in memory in the channel's queue) and no per-chat limit, only per person.
+- A chat's allowance is not kept across a server restart (it asks again).
+- A request over HTTP/2 or a client that pins its own certificates is not served; ALPN offers HTTP/1.1 only.
+- Not run here: macOS Seatbelt through the proxy, Docker, Kubernetes, real GitHub or GitLab (including a push through GitHub's own protections).
+- The settings page is not exercised by a browser test.

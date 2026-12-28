@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { ComputeEgress } from '../../git-egress/compute-egress';
 import { JobManager } from '../../jobs';
 import { SandboxManager } from '../../sandbox';
 import { SearchService } from '../../search';
@@ -33,13 +34,15 @@ export function computeUrlOf(hubUrl: string): string {
 export function createComputeRuntime(options: Pick<StartComputeOptions, 'dataDir' | 'runtimeId'>): { runtime: ComputeRuntime; jobs: JobManager } {
   mkdirSync(options.dataDir, { recursive: true });
   // The computer's own key to the server is not for the commands it runs.
-  const sandbox = new SandboxManager({ denyReadPaths: [join(options.dataDir, CREDENTIAL_FILE)] });
+  const egress = new ComputeEgress(join(options.dataDir, 'egress'));
+  const sandbox = new SandboxManager({ denyReadPaths: [join(options.dataDir, CREDENTIAL_FILE)], egress });
   // What happens to a job is told to the server as it happens, so its panel, its notices and the agent's notes work as for its own jobs.
   const push: { current: ComputeRuntime | null } = { current: null };
   const jobs = new JobManager((event) => push.current?.push('jobs', { job: event.job, reported: jobs.isReported(event.job.id) }), sandbox);
   const workspace = createLocalWorkspace({ sandbox, jobs, search: new SearchService(), snapshots: new SnapshotStore(join(options.dataDir, 'snapshots')) });
   const runtime = new ComputeRuntime(workspace, {
     runtimeId: options.runtimeId ?? randomUUID(),
+    egress,
     snapshot: () => [{ channel: 'jobs-snapshot', payload: { jobs: jobs.snapshot() } }]
   });
   push.current = runtime;

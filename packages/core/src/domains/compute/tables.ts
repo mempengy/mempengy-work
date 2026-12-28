@@ -19,7 +19,36 @@ export interface ComputeJoinTokensTable {
   expires_at: number;
 }
 
+export interface GitCredentialsTable {
+  id: string;
+  owner_id: Generated<string>;
+  label: string;
+  kind: string;
+  host: string;
+  path_prefix: Generated<string>;
+  username: Generated<string>;
+  secret: string;
+  auto_approve: Generated<number>;
+  needs_sign_in: Generated<number>;
+  created_at: number;
+}
+
+export interface GitCredentialUsesTable {
+  id: string;
+  owner_id: Generated<string>;
+  credential_id: Generated<string>;
+  chat_id: string;
+  host: string;
+  method: string;
+  path: string;
+  outcome: string;
+  status: number | null;
+  created_at: number;
+}
+
 export interface ComputeTables {
+  repo_credential_uses: GitCredentialUsesTable;
+  repo_credentials: GitCredentialsTable;
   compute_runtimes: ComputeRuntimesTable;
   compute_join_tokens: ComputeJoinTokensTable;
 }

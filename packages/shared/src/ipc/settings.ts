@@ -69,6 +69,46 @@ export interface TokenTotals {
   unreported: number;
 }
 
+/** A saved git credential, as the person sees it: never the secret. */
+export interface GitCredentialInfo {
+  id: string;
+  label: string;
+  kind: 'github' | 'gitlab' | 'password';
+  host: string;
+  /** The part of the host's paths it is for, such as `acme`. Empty for all of them. */
+  pathPrefix: string;
+  username: string;
+  /** Chats may use it without asking first. */
+  isAutoApproved: boolean;
+  /** The host turned it down: it needs a new token. */
+  needsSignIn: boolean;
+  createdAt: number;
+}
+
+/** What a person enters to save a git credential. The secret goes to the server and is not shown again. */
+export interface GitCredentialDraft {
+  label: string;
+  kind: GitCredentialInfo['kind'];
+  host: string;
+  pathPrefix?: string;
+  username?: string;
+  secret: string;
+}
+
+/** What the git credentials of the signed-in person look like to them: the list, what the administrator allows, and what was used lately. */
+export interface GitCredentialsView {
+  credentials: GitCredentialInfo[];
+  /** False when the server cannot keep a secret safely (no encryption key) or the administrator turned the feature off. */
+  canAdd: boolean;
+  /** Why not, in words. */
+  reason: string;
+  /** When not empty, the only hosts that may be added. */
+  allowedHosts: string[];
+  /** Whether a chat has to be allowed before it may use a credential. */
+  isApprovalRequired: boolean;
+  uses: { credentialId: string; host: string; method: string; path: string; outcome: string; at: number }[];
+}
+
 /** A compute runtime joined to this server: a machine that serves a user's folders and commands over its own connection. */
 export interface ComputeRuntimeInfo {
   runtimeId: string;

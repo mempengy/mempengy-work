@@ -7,6 +7,7 @@ import { operationNames, splitOperation, type OperationName } from '../ops';
 import type { Workspace } from '../types';
 import { API_VERSION, parseFrame, type ComputeFrame, type ControlFrame, type RequestFrame, type ResponseFrame } from './frames';
 import type { Link } from './link';
+import type { ComputeEgress } from '../../git-egress/compute-egress';
 
 export interface ComputeRuntimeOptions {
   runtimeId: string;
@@ -14,6 +15,8 @@ export interface ComputeRuntimeOptions {
   graceMs?: number;
   /** What to tell control about when a connection opens, so it catches up on what happened while it was away. */
   snapshot?: () => { channel: string; payload: unknown }[];
+  /** What the server says about git egress, and the connections it carries. */
+  egress?: ComputeEgress;
 }
 
 export class ComputeRuntime {
@@ -35,6 +38,7 @@ export class ComputeRuntime {
   /** Says hello on a new connection and serves it. Called again after each reconnect; what is running carries on. */
   attach(link: Link, onRefused: (reason: string) => void = () => undefined): void {
     this.link = link;
+    this.options.egress?.attach((frame) => this.send(frame));
     link.onMessage((text) => {
       if (this.link === link) {
         this.receive(text, onRefused);
@@ -43,6 +47,7 @@ export class ComputeRuntime {
     link.onClose(() => {
       if (this.link === link) {
         this.link = null;
+        this.options.egress?.attach(null);
       }
     });
     this.send({
@@ -72,6 +77,7 @@ export class ComputeRuntime {
     }
 
     this.finished.clear();
+    this.options.egress?.attach(null);
     this.link?.close();
     this.link = null;
   }
@@ -101,6 +107,16 @@ export class ComputeRuntime {
         return;
       case 'cancel':
         this.running.get(frame.id)?.abort.abort();
+
+        return;
+      case 'config':
+        this.options.egress?.configure(frame);
+
+        return;
+      case 'tunnel-answer':
+      case 'tunnel-data':
+      case 'tunnel-end':
+        this.options.egress?.receive(frame);
 
         return;
       case 'ping':

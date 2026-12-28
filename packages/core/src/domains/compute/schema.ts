@@ -29,5 +29,46 @@ export const schema = defineSchema({
       expires_at: col.bigint({ notNull: true })
     },
     indexes: [{ name: 'compute_join_tokens_owner', columns: ['owner_id'] }]
+  },
+  /**
+   * What a person lets their chats use to reach private git hosts. The secret is encrypted and leaves the server only inside a request
+   * to its own host: commands never see it. One record is one host, and optionally the part of its paths it is for (`acme/`).
+   */
+  repo_credentials: {
+    columns: {
+      id: col.string(191, { primaryKey: true }),
+      owner_id: col.string(191, { notNull: true, default: 'local' }),
+      label: col.string(191, { notNull: true }),
+      /** `github`, `gitlab` or `password`: which user name git is given with the secret. */
+      kind: col.string(32, { notNull: true }),
+      host: col.string(191, { notNull: true }),
+      /** The paths on the host this is for, such as `acme/`. Empty for all of them. */
+      path_prefix: col.string(191, { notNull: true, default: '' }),
+      /** For `password` only; the other kinds have a fixed user name. */
+      username: col.string(191, { notNull: true, default: '' }),
+      secret: col.text({ notNull: true }),
+      /** The person chose not to be asked before each chat uses it. */
+      auto_approve: col.boolean({ notNull: true, default: 0 }),
+      /** The host refused it: it needs a new secret before it is used again. */
+      needs_sign_in: col.boolean({ notNull: true, default: 0 }),
+      created_at: col.bigint({ notNull: true })
+    },
+    indexes: [{ name: 'repo_credentials_owner', columns: ['owner_id'] }]
+  },
+  /** Each request that went to a git host with a credential, or was stopped before: who, which credential, which chat, where, how it ended. Never the secret or a query string. */
+  repo_credential_uses: {
+    columns: {
+      id: col.string(191, { primaryKey: true }),
+      owner_id: col.string(191, { notNull: true, default: 'local' }),
+      credential_id: col.string(191, { notNull: true, default: '' }),
+      chat_id: col.string(191, { notNull: true }),
+      host: col.string(191, { notNull: true }),
+      method: col.string(16, { notNull: true }),
+      path: col.string(512, { notNull: true }),
+      outcome: col.string(32, { notNull: true }),
+      status: col.integer(),
+      created_at: col.bigint({ notNull: true })
+    },
+    indexes: [{ name: 'repo_credential_uses_owner', columns: ['owner_id', 'created_at'] }]
   }
 });

@@ -26,6 +26,7 @@ import type { UsageStore } from '../usage';
 import type { TranscriptStore } from '../transcript-store';
 import type { ThreadService } from '../thread-service';
 import type { CaptureSource } from '@mempengy/shared/capture';
+import type { GitServices } from '../git-egress/services';
 import type { RuntimeRegistry } from '../workspace/remote';
 import type { RemoteManager } from '../remote/manager';
 
@@ -43,6 +44,8 @@ export interface Deps {
   transcripts: TranscriptStore;
   usage: UsageStore;
   runtimes: RuntimeRegistry;
+  /** The signed-in person's git credentials and how they are used. */
+  gitCredentials: GitServices;
   artifacts: ArtifactStore;
   comments: CommentStore;
   attachments: AttachmentStore;

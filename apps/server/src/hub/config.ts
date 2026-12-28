@@ -27,6 +27,18 @@ export interface HubConfig {
   adminGroups: string[];
   /** What each user may store. */
   storage: StorageLimits;
+  /** What people may do with their git credentials. */
+  git: GitPolicy;
+}
+
+/** The administrator's say over git credentials, as in the Hub config's `git` section. */
+export interface GitPolicy {
+  /** False hides the feature: nobody can add a credential, and none is used. */
+  allowUserCredentials: boolean;
+  /** When not empty, the only hosts a credential may be added for and sent to. */
+  allowedHosts: string[];
+  /** False lets a credential be used without the person's yes in each chat. */
+  requireApproval: boolean;
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -69,6 +81,32 @@ function parseStorage(value: unknown): StorageLimits {
   const storage = value === undefined ? {} : record(value, 'storage');
 
   return { quotaBytes: parseSize(storage.quota, 'storage.quota'), maxUploadBytes: parseSize(storage.maxUpload, 'storage.maxUpload') };
+}
+
+function parseGit(value: unknown): GitPolicy {
+  const git = value === undefined ? {} : record(value, 'git');
+  const flag = (name: string, fallback: boolean) => {
+    const raw = git[name];
+    if (raw === undefined) {
+      return fallback;
+    }
+
+    if (typeof raw !== 'boolean') {
+      throw new Error(`Invalid git.${name}`);
+    }
+
+    return raw;
+  };
+  const hosts = git.allowedHosts ?? [];
+  if (!Array.isArray(hosts) || hosts.some((host) => typeof host !== 'string' || !host.trim())) {
+    throw new Error('Invalid git.allowedHosts');
+  }
+
+  return {
+    allowUserCredentials: flag('allowUserCredentials', true),
+    allowedHosts: (hosts as string[]).map((host) => host.trim().toLowerCase()),
+    requireApproval: flag('requireApproval', true)
+  };
 }
 
 function seconds(value: unknown, label: string, fallback: number | undefined): number | undefined {
@@ -163,7 +201,8 @@ export function parseHubConfig(source: string, configDir: string): HubConfig {
     allow: modules.allow as string[] | undefined,
     authenticators,
     adminGroups: adminGroups as string[],
-    storage: parseStorage(document.storage)
+    storage: parseStorage(document.storage),
+    git: parseGit(document.git)
   };
 }
 

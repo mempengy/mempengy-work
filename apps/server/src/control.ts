@@ -62,6 +62,7 @@ export async function runControl({ deployment, hubConfig, argValue }: ControlOpt
     events,
     blobs,
     storageLimits,
+    gitPolicy: hubConfig?.git,
     publicUrl,
     providersFile,
     allowByok: process.env.PENGY_ALLOW_BYOK === 'true',

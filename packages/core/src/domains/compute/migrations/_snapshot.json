@@ -84,6 +84,131 @@
           "columns": ["owner_id"]
         }
       ]
+    },
+    "repo_credentials": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "label": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "kind": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "host": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "path_prefix": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "username": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "secret": {
+          "type": "text",
+          "notNull": true
+        },
+        "auto_approve": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "needs_sign_in": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "repo_credentials_owner",
+          "columns": ["owner_id"]
+        }
+      ]
+    },
+    "repo_credential_uses": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "credential_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "chat_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "host": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "method": {
+          "type": "string",
+          "length": 16,
+          "notNull": true
+        },
+        "path": {
+          "type": "string",
+          "length": 512,
+          "notNull": true
+        },
+        "outcome": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "status": {
+          "type": "integer"
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "repo_credential_uses_owner",
+          "columns": ["owner_id", "created_at"]
+        }
+      ]
     }
   }
 }

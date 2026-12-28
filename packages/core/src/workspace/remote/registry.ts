@@ -111,6 +111,7 @@ export class RuntimeRegistry {
     this.records.set(record.runtimeId, record);
     if (!this.runtimes.has(record.runtimeId)) {
       const runtime = new RemoteRuntime(this.options);
+      runtime.ownerId = record.ownerId;
       runtime.onEvent((channel, payload) => this.eventListener?.(runtime, this.records.get(record.runtimeId) ?? record, channel, payload));
       runtime.onGaveUp((chatIds) => this.gaveUpListener?.(chatIds));
       this.runtimes.set(record.runtimeId, runtime);
@@ -209,6 +210,13 @@ export class RuntimeRegistry {
     const best = matching.sort((first, second) => rank(second) - rank(first))[0];
 
     return best ? this.runtimes.get(best.runtimeId) : undefined;
+  }
+
+  /** Tells this owner's connected computers to look again at whether the server has credentials for them: after one is added or removed. */
+  async refreshEgress(ownerId: string): Promise<void> {
+    await Promise.all(
+      [...this.records.values()].filter((record) => record.ownerId === ownerId).map((record) => this.runtimes.get(record.runtimeId)?.sendConfig())
+    );
   }
 
   /** Closes every connection, as when the server shuts down. */

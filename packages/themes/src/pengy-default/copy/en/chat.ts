@@ -338,6 +338,10 @@ export default {
       done: 'Stopped a background command',
       doing: 'Stopping a background command'
     },
+    credential_access: {
+      done: 'Used your git credential',
+      doing: 'Asking to use your git credential'
+    },
     run_checks: {
       done: 'Ran the project checks',
       doing: 'Running the project checks'

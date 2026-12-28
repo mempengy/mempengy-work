@@ -3,6 +3,9 @@ import type { Connected } from './common';
 import type {
   ComputeJoin,
   ComputeRuntimeInfo,
+  GitCredentialDraft,
+  GitCredentialInfo,
+  GitCredentialsView,
   InstructionScope,
   Profile,
   ProjectInstructions,
@@ -50,6 +53,13 @@ export interface SettingsIpc {
   'compute:join': (label: string, workspaceId?: string) => ComputeJoin;
   /** Removes a runtime of the user: its credential stops working and its connection is closed. */
   'compute:remove': (runtimeId: string) => boolean;
+  /** The signed-in person's saved git credentials (never their secrets), what may be added, and recent uses. */
+  'gitCredentials:list': () => GitCredentialsView;
+  /** Saves a credential for the signed-in person. The secret is encrypted on the server and never sent back. */
+  'gitCredentials:add': (draft: GitCredentialDraft) => GitCredentialInfo;
+  'gitCredentials:remove': (credentialId: string) => boolean;
+  /** Lets chats use the credential without asking first, or asks again. */
+  'gitCredentials:setAutoApproved': (credentialId: string, isAutoApproved: boolean) => boolean;
   /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
   'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>;
   /** Starts an OAuth device-code sign-in flow for a provider. Progress arrives via `providers:authState`. */

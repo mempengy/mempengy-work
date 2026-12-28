@@ -102,6 +102,9 @@ export function createRuns({ models, stores, services, agent: { agent, features,
     blocks: (id) => sessions.snapshot(id).state.blocks
   });
 
+  // A command's git traffic is served only while a run of its chat is going.
+  services.git.bind({ isRunning: (chatId) => runs.isBusy(chatId) });
+
   return { runs, submission, commentAsks, tracker, snapshots };
 }
 

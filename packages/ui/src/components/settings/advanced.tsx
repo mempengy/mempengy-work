@@ -6,6 +6,7 @@ import { Input } from '../ui/input';
 import { Switch } from '../ui/switch';
 import { CommandLineSection } from './command-line';
 import { ComputersSection } from './computers';
+import { GitCredentialsSection } from './git-credentials';
 import { copy } from '@mempengy/themes/active';
 import { findModel, modelLabel } from '@mempengy/shared/model-ref';
 
@@ -135,6 +136,7 @@ export function Advanced() {
     <div class="space-y-6">
       <SandboxSection />
       <ContextSection />
+      {!placeId && <GitCredentialsSection />}
       {renderSurface() !== 'web' && !placeId && <CommandLineSection />}
       {renderSurface() === 'web' && !placeId && <ComputersSection />}
     </div>

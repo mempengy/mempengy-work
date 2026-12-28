@@ -91,6 +91,7 @@ export const WORDS: Record<string, [string, string, ((arg: (key: string) => stri
   bash_output: [copy.chat.tools.bash_output.done, copy.chat.tools.bash_output.doing],
   bash_status: [copy.chat.tools.bash_status.done, copy.chat.tools.bash_status.doing],
   bash_kill: [copy.chat.tools.bash_kill.done, copy.chat.tools.bash_kill.doing],
+  credential_access: [copy.chat.tools.credential_access.done, copy.chat.tools.credential_access.doing],
   run_checks: [copy.chat.tools.run_checks.done, copy.chat.tools.run_checks.doing],
   propose_instructions: [copy.chat.tools.propose_instructions.done, copy.chat.tools.propose_instructions.doing],
   write_todos: [copy.chat.tools.write_todos.done, copy.chat.tools.write_todos.doing],

@@ -7,7 +7,7 @@ import { sensitivePath } from '@mempengy/shared/sensitive-paths';
 import { NetworkApprovals } from './network-approvals';
 import type { AgentExtension } from './extension';
 /** Effects of tools that are only there when a feature gives them: the approval list names only the ones the agent has. */
-const OPTIONAL_EFFECTS = ['ui-read', 'ui-act', 'ui-access'];
+const OPTIONAL_EFFECTS = ['ui-read', 'ui-act', 'ui-access', 'git-access'];
 
 const REVIEW = { allowedDecisions: ['approve', 'edit', 'reject'] as ('approve' | 'edit' | 'reject')[] };
 /** For changes to skills, plugins and connectors: what runs is exactly what was asked, so there is nothing to edit. */
@@ -70,7 +70,11 @@ function needsListenOk({ request, sandbox, networkApprovals }: CallToReview, thr
 }
 
 /** Whether a feature's own card waits for the user's answer to this call. */
-function awaitsAnswerOf({ tool, request, awaitsAnswer }: CallToReview, threadId: string | undefined): boolean {
+function awaitsAnswerOf({ tool, request, awaitsAnswer, networkApprovals }: CallToReview, threadId: string | undefined): boolean {
+  if (tool === 'credential_access') {
+    return networkApprovals.needsGitApproval(threadId, (request?.toolCall?.args ?? {}) as { host?: string; path?: string });
+  }
+
   return !!awaitsAnswer?.({ tool, callId: request?.toolCall?.id, args: (request?.toolCall?.args ?? {}) as Record<string, unknown>, threadId });
 }
 

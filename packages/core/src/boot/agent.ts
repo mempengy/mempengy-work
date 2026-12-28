@@ -170,6 +170,7 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     describeChat: (id) => features.privileged.describeChat(id) ?? features.describeChat(id),
     stopRun: parts.stopRun,
     canWake: parts.canWake,
+    git: services.git.access(),
     extensions: { skills: extensions.skills, plugins: extensions.plugins, mcp: extensions.mcp }
   });
 

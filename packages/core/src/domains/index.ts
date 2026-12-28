@@ -37,7 +37,7 @@ export type {
 } from './artifacts/tables';
 export type { LgCheckpointsTable, LgWritesTable } from './checkpoints/tables';
 export type { RunLeasesTable } from './leases/tables';
-export type { ComputeRuntimesTable, ComputeJoinTokensTable } from './compute/tables';
+export type { ComputeRuntimesTable, ComputeJoinTokensTable, GitCredentialsTable, GitCredentialUsesTable } from './compute/tables';
 export type { CommentsTable } from './comments/tables';
 export type { ChatModesTable, ItemsTable, SideChatsTable, ThreadKind, ThreadMetaTable, ThreadsTable, TitleSource } from './threads/tables';
 export type { BlobUsageTable, TokenUsageTable } from './usage/tables';

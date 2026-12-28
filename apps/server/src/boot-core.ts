@@ -14,6 +14,7 @@ import { openLibrary, type LibraryBackend } from '@mempengy/core/boot/library';
 import { createModels } from '@mempengy/core/boot/models';
 import { createRuns, createSessions, type Runs } from '@mempengy/core/boot/runs';
 import type { ComputeEndpoint } from '@mempengy/core/workspace/remote';
+import type { EgressPolicy } from '@mempengy/core/git-egress/egress';
 import { createServices } from '@mempengy/core/boot/services';
 import { createStores } from '@mempengy/core/boot/stores';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
@@ -63,6 +64,8 @@ export interface BootCoreOptions {
   appPath?: string;
   platform: HostPlatform;
   events: EventHub;
+  /** What the administrator allows for people's git credentials. */
+  gitPolicy?: EgressPolicy;
   /** False when this process only coordinates (a deployment that sends commands to joined computers). Default true. */
   hasLocalCompute?: boolean;
 }
@@ -156,7 +159,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     oauthCallbackUrl,
     oauthCallbackHub
   });
-  const services = createServices(models, shutdown, (title, body) => platform.notify(title(), body));
+  const services = createServices(models, shutdown, { paths, policy: options.gitPolicy }, (title, body) => platform.notify(title(), body));
 
   const headlessFeatures = mainFeatures.filter((feature) => {
     const envs = feature.manifest.environments;

@@ -2,6 +2,7 @@
 import { type ProviderId, type ProviderMeta, type ProviderUsage, type PublicSettings } from '@mempengy/shared/ipc';
 import { findModel, formatModelRef } from '@mempengy/shared/model-ref';
 import type { Answers } from './fake-answers';
+import { fakeGitCredentials } from './fake-git-credentials';
 
 const FAKE_PROVIDERS: ProviderMeta[] = [
   {
@@ -306,6 +307,7 @@ export const settingsAnswers: Answers = {
   'compute:list': async () => [{ runtimeId: 'r1', label: 'Work laptop', workspaceId: '', isConnected: true, createdAt: 0, lastSeenAt: null }],
   'compute:join': async () => ({ joinToken: 'pgj_example', expiresAt: Date.now() + 15 * 60_000 }),
   'compute:remove': async () => true,
+  ...fakeGitCredentials,
   'cli:status': async () => ({ state: 'missing', path: '/usr/local/bin/mempengy' }),
   'cli:install': async () => ({ state: 'installed', path: '/usr/local/bin/mempengy' }),
   'cli:uninstall': async () => ({ state: 'missing', path: '/usr/local/bin/mempengy' }),

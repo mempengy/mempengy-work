@@ -11,6 +11,18 @@ export class NetworkApprovals {
   /** The calls of each chat that were found to need the user's OK, by call id. */
   private held = new Map<string, Set<string>>();
 
+  /** Asked whether `credential_access` still needs the user's yes, and told when a chat is gone. Set once the git services exist. */
+  private git?: { needsApproval(threadId: string, args: { host?: string; path?: string }): boolean; forget(threadId: string): void };
+
+  bindGit(git: NonNullable<NetworkApprovals['git']>) {
+    this.git = git;
+  }
+
+  /** Whether a `credential_access` call needs the user's yes: it does until the chat was allowed to use that credential, or the credential is set to not ask. */
+  needsGitApproval(threadId: string | undefined, args: { host?: string; path?: string }): boolean {
+    return !!threadId && !!this.git && this.git.needsApproval(threadId, args);
+  }
+
   allow(threadId: string) {
     this.allowed.add(threadId);
   }
@@ -57,6 +69,7 @@ export class NetworkApprovals {
     this.allowed.delete(threadId);
     this.listening.delete(threadId);
     this.held.delete(threadId);
+    this.git?.forget(threadId);
   }
 }
 
