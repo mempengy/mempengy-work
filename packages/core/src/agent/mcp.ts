@@ -166,8 +166,8 @@ export class McpManager {
     const servers = this.config();
     const all: StructuredToolInterface[] = [];
     this.status = [];
-    for (const [name, cfg] of Object.entries(servers)) {
-      const held = this.heldConnection(name, cfg);
+    for (const [name, server] of Object.entries(servers)) {
+      const held = this.heldConnection(name, server);
       if (held) {
         all.push(...held.tools);
         this.status.push({ server: name, ok: true, tools: held.tools.map((tool) => tool.name) });
@@ -175,7 +175,7 @@ export class McpManager {
       }
 
       // One client per server, so one failure cannot hide the others.
-      const { conn, provider } = this.connection(name, cfg);
+      const { conn, provider } = this.connection(name, server);
       const client = new MultiServerMCPClient({
         mcpServers: { [name]: conn as Connection },
         prefixToolNameWithServerName: true,
@@ -195,12 +195,12 @@ export class McpManager {
         this.status.push({ server: name, ok: true, tools: loadedTools.map((tool) => tool.name) });
         (this.clients ??= []).push(client);
         // Taken now, not before: connecting may itself have refreshed the sign-in.
-        this.connections.set(client, { name, fingerprint: this.fingerprint(name, cfg), tools: loadedTools });
+        this.connections.set(client, { name, fingerprint: this.fingerprint(name, server), tools: loadedTools });
       } catch (e) {
         if (provider?.needsSignIn) {
           this.status.push({ server: name, ok: false, tools: [], needsSignIn: true });
         } else {
-          this.status.push({ server: name, ok: false, tools: [], error: hint(cfg, String((e as { message?: unknown } | undefined)?.message ?? e)) });
+          this.status.push({ server: name, ok: false, tools: [], error: hint(server, String((e as { message?: unknown } | undefined)?.message ?? e)) });
         }
 
         void client.close().catch(() => {});
@@ -215,12 +215,12 @@ export class McpManager {
   private clients?: MultiServerMCPClient[];
   private readonly connections = new WeakMap<MultiServerMCPClient, Connected>();
 
-  private fingerprint(name: string, cfg: McpServerConfig): string {
-    return JSON.stringify([cfg, this.extra()[name]?.revision, this.oauth.get(name)]);
+  private fingerprint(name: string, server: McpServerConfig): string {
+    return JSON.stringify([server, this.extra()[name]?.revision, this.oauth.get(name)]);
   }
 
-  private heldConnection(name: string, cfg: McpServerConfig): Connected | undefined {
-    const fingerprint = this.fingerprint(name, cfg);
+  private heldConnection(name: string, server: McpServerConfig): Connected | undefined {
+    const fingerprint = this.fingerprint(name, server);
 
     return (this.clients ?? [])
       .map((client) => this.connections.get(client))
@@ -464,8 +464,8 @@ export class McpManager {
     const servers = this.config();
     const keptNames = new Set<string>();
     await this.replace((connection) => {
-      const cfg = servers[connection.name];
-      if (!cfg || keptNames.has(connection.name) || connection.fingerprint !== this.fingerprint(connection.name, cfg)) {
+      const server = servers[connection.name];
+      if (!server || keptNames.has(connection.name) || connection.fingerprint !== this.fingerprint(connection.name, server)) {
         return false;
       }
 
