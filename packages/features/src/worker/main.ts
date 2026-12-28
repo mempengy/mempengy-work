@@ -1,9 +1,8 @@
-import type { MainFeature } from '@mempengy/feature-api/main';
+import type { FeatureContext, MainFeature } from '@mempengy/feature-api/main';
 import type { WorkerDatabase } from './server/store';
 import { createWorker } from './server/feature';
 import { migrations } from './server/migrations';
 import { worker } from '@mempengy/shared/features/worker/shared';
-import type { FeatureContext } from '@mempengy/feature-api/main';
 
 /**
  * MERGE: the feature context has no way to ask this yet. Core is to give `isRunningElsewhere`, backed by `RunLeases.isHeldElsewhere`.

@@ -41,7 +41,7 @@ export const huddleMain: MainFeature = {
       importData: async (exported, importedChatIds, shift) => {
         await records.flush();
         await records.reserveIds(countNumberedRows(exported));
-        await importHuddleData(database, exported, importedChatIds, shift, () => records.nextId('messages'));
+        await importHuddleData(database, exported, importedChatIds, { ...shift, nextId: () => records.nextId('messages') });
         await records.reload();
       },
       sweepOrphans: async (liveChatIds) => {

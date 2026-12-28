@@ -14,11 +14,6 @@ export { type HuddleRunner, type HuddleOptions, DEFAULT_HUDDLE_OPTIONS, type Hud
  * its turn. The facilitator is the parent chat itself, so its messages come through the same path.
  */
 export class HuddleService extends HuddleQuestions {
-  /** Whether closing now would cut something off. `elsewhere` are huddles another server is running. */
-  isBusy(elsewhere: ReadonlySet<string> = new Set()): boolean {
-    return this.isWorking(elsewhere);
-  }
-
   // The facilitator's calls
 
   /** Starts a huddle in a chat with the given experts. Each joins with its own thread and a brief. */

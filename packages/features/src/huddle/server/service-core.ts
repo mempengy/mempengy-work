@@ -1,4 +1,4 @@
-import { type Actor, agentActor, type AgentEvent, agentIdOf, DEFAULT_PARALLEL_AGENTS, type ThreadItem } from '@mempengy/shared/feature-api/shared';
+import { type Actor, type AgentEvent, agentIdOf, DEFAULT_PARALLEL_AGENTS, type ThreadItem } from '@mempengy/shared/feature-api/shared';
 import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '@mempengy/shared/features/huddle/common/hats';
 import type { ArtifactStore, ClaimStore, CommentStore, ThreadStore } from '@mempengy/feature-api/main';
 import type { HuddleEvent } from '@mempengy/shared/features/huddle/common/events';
@@ -102,7 +102,7 @@ export class HuddleCore {
   protected readonly background = new PendingWork();
 
   /** What each member is doing now. */
-  private activity: MemberActivity;
+  protected activity: MemberActivity;
 
   protected consultations: Consultations;
 
@@ -338,59 +338,6 @@ export class HuddleCore {
     const member = this.member(threadId);
     if (member) {
       this.activity.onEvent(member, ev);
-    }
-  }
-
-  /** Drops what was read about a huddle's claims, once nothing shows it. */
-  protected dropCachedClaims(huddleId: string, chatId: string) {
-    this.claimsCache.delete(chatId);
-    for (const member of this.d.huddles.everyMember(huddleId)) {
-      this.holdersCache.delete(agentActor(member.threadId));
-    }
-  }
-
-  /**
-   * Whether something is under way that closing would cut off: a huddle working or winding up (its timer with it), an expert answering,
-   * a summary still to come, or work nothing waits for. `elsewhere` are huddles another server is running.
-   */
-  protected isWorking(elsewhere: ReadonlySet<string>): boolean {
-    return (
-      this.d.huddles.unfinished().some((huddle) => (huddle.status === 'running' || huddle.status === 'ending') && !elsewhere.has(huddle.id)) ||
-      this.timers.size > 0 ||
-      this.replying.size > 0 ||
-      this.summarizing.size > 0 ||
-      this.summaryWaiting.size > 0 ||
-      this.consultations.hasWaiting() ||
-      this.background.isBusy()
-    );
-  }
-
-  /** Stops every timer and waits for what is under way. */
-  async settle() {
-    for (const huddleId of [...this.timers.keys()]) {
-      this.clearTimer(huddleId);
-    }
-
-    await this.background.settle();
-  }
-
-  /** Drops everything held in memory for a chat. */
-  protected dropMemoryOf(threadId: string) {
-    for (const huddle of this.d.huddles.ofThread(threadId)) {
-      this.dropCachedClaims(huddle.id, threadId);
-    }
-
-    // Its members' chats go with it.
-    for (const id of [threadId, ...this.d.huddles.allMembers(threadId).map((member) => member.threadId)]) {
-      this.depthOf.delete(id);
-      this.answeringUser.delete(id);
-      this.answering.delete(id);
-      this.finishedAs.delete(id);
-      this.replying.delete(id);
-      this.summarizing.delete(id);
-      this.summaryWaiting.delete(id);
-      this.activity.forget(id);
-      this.consultations.forget(id);
     }
   }
 
