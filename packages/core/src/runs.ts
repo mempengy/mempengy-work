@@ -136,6 +136,7 @@ export class RunCoordinator extends RunSteering {
         await this.prepareAndSend({ ...opts, model }, { prep, settle, itemId, text, files }, emit);
       }
     };
+
     this.enqueueAction(threadId, () => prepare().finally(settle));
 
     return true;
