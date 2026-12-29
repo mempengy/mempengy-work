@@ -7,22 +7,19 @@
 // Describing and running a feature.
 export { implement } from '@mempengy/core/contrib-host/types';
 export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature, SandboxHandle } from '@mempengy/core/contrib-host/types';
+// By the files that declare them, not the storage layer's index: a feature's working half must not bring a database with it.
 export {
   col,
   defineSchema,
-  type BlobMeta,
-  type BlobRecord,
-  type BlobStore,
   type ColumnDef,
   type FullTextColumnDef,
   type FullTextIndexDef,
   type IndexDef,
-  type MigrationBuilder,
-  type MigrationFile,
-  type NamedMigrations,
   type SchemaDef,
   type TableDef
-} from '@mempengy/core/storage';
+} from '@mempengy/core/storage/contracts/schema';
+export type { BlobMeta, BlobRecord, BlobStore } from '@mempengy/core/storage/contracts/blob';
+export type { MigrationBuilder, MigrationFile, NamedMigrations } from '@mempengy/core/storage/contracts/migration';
 export type { CommentData, CoreData } from '@mempengy/core/data/types';
 
 // Declaring a feature's data half.
@@ -42,7 +39,7 @@ export { printHtmlToPdf } from '@mempengy/core/export/print-html';
 
 // Keeping files, and running git.
 export { readJson, readText, writeAtomic, writeJson } from '@mempengy/core/json-file';
-export { gitExec, gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '@mempengy/core/git';
+export { gitExec, gitRaw, remoteUrlArgs, runGit, SAFE as SAFE_GIT_COMMANDS } from '@mempengy/core/git';
 export type { GitExecOptions, GitExecResult } from '@mempengy/core/git';
 
 // Models.
