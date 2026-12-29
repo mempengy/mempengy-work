@@ -580,7 +580,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
     },
     ready: (ownerId: string) => until(() => containers.get(ownerId), `a container of ${ownerId}`),
     /** A window's call, passed to the container. With `id`, the same call sent again. */
-    call(ownerId: string, channel: string, args: unknown[], { id = randomUUID(), senderId = 'window-1' } = {}): Promise<unknown> {
+    call(ownerId: string, channel: string, args: unknown[], { id = randomUUID() as string, senderId = 'window-1' } = {}): Promise<unknown> {
       const encoded = args.map((value) => (JSON.parse(encodeMessage({ isOk: true, value })) as { value: unknown }).value);
 
       return new Promise((resolve, reject) => {
