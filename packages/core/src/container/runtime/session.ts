@@ -2,7 +2,8 @@
 // with it. Node's own pool carries them all.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { getRunSignal } from '../../agent/providers/thread-context';
-import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type JoinAnswer, type RefusalCode } from '../protocol';
+import { ChatLends } from '../../chat-lends';
+import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type GitApproval, type JoinAnswer, type RefusalCode } from '../protocol';
 
 export class Refused extends Error {
   override readonly name = 'Refused';
@@ -42,7 +43,30 @@ export interface ControlRequest {
   signal?: AbortSignal;
 }
 
+/** The approvals of each chat, by the credential they are for, as the control plane signed them. */
+export class HeldGitApprovals {
+  private readonly tokens = new Map<string, Map<string, string>>();
+
+  keep(approvals: readonly GitApproval[]): void {
+    for (const { chatId, credentialId, token } of approvals) {
+      const held = this.tokens.get(chatId) ?? new Map<string, string>();
+      this.tokens.set(chatId, held.set(credentialId, token));
+    }
+  }
+
+  ofChat(chatId: string): string[] {
+    return [...(this.tokens.get(chatId)?.values() ?? [])];
+  }
+
+  forget(chatId: string): void {
+    this.tokens.delete(chatId);
+  }
+}
+
 export class ControlSession {
+  /** What the control plane gave this container to carry for a chat, in memory only. It cannot read the key in a lend. */
+  readonly lends = new ChatLends();
+  readonly gitApprovals = new HeldGitApprovals();
   private readonly replacedListeners: (() => void)[] = [];
   private isReplaced = false;
 

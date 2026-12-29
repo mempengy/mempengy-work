@@ -2,11 +2,11 @@
 // credential, under the same rules for hosts, pushes and approvals, and in the same audit, as the intercepting proxy of the old design.
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
 import type { GitCredential, GitCredentials } from '../../git-credentials';
-import type { GitApprovals } from '../../git-egress/approvals';
 import { authorizationFor, DEFAULT_EGRESS_POLICY, type EgressPolicy, type GitUse } from '../../git-egress/egress';
 import { pushRefusal, readPushCommands } from '../../git-egress/push-refs';
 import { readPushCapabilities, refusedPushReport } from '../../git-egress/refusal-report';
-import { CHAT_HEADER, CONTAINER_PATHS } from '../protocol';
+import { CHAT_HEADER, CONTAINER_PATHS, GIT_APPROVAL_HEADER } from '../protocol';
+import type { AccessTokens } from './access-tokens';
 import { isLfsBatch, LFS_ROUTES, rewriteBatch } from './git-lfs';
 import type { ContainerIdentity } from './leases';
 import type { AddressPolicy } from './network';
@@ -14,6 +14,7 @@ import { openOutbound } from './outbound';
 import { Redactor } from './redact';
 import { ContainerRefusal } from './refusal';
 import { relayAnswer } from './relay';
+import type { TokenAccess } from './token-access';
 
 const REQUESTS_PER_MINUTE = 1200;
 const SERVICE = /^git-(upload|receive)-pack$/;
@@ -27,17 +28,17 @@ const ALLOWED: readonly { method: string; path: RegExp }[] = [
   { method: 'POST', path: /\/info\/lfs\/locks(\/verify|\/[A-Za-z0-9_-]+\/unlock)?$/ }
 ];
 const PASSED_HEADERS = ['accept', 'content-type', 'content-length', 'content-encoding', 'git-protocol', 'user-agent'];
+/** Far more credentials than a chat is allowed to use. */
+const MAX_APPROVALS = 50;
 /** A batch answer names at most some thousands of files. */
 const MAX_BATCH_BYTES = 8 * 1024 * 1024;
 
 export interface GitAddressParts {
   credentials: Pick<GitCredentials, 'find' | 'use' | 'markNeedsSignIn' | 'recordUse'>;
-  approvals: GitApprovals;
+  tokens: Pick<AccessTokens, 'readGitApproval'>;
+  access: Pick<TokenAccess, 'chatServed'>;
   policy?: EgressPolicy;
   addresses: AddressPolicy;
-  /** The user's chats that are running in their container. */
-  runningChats: (ownerId: string) => readonly string[];
-  ownsChat: (ownerId: string, chatId: string) => Promise<boolean>;
   /** Where containers reach this server, for the addresses that answers send them back to. */
   serverUrl: string;
   /** Where a host is reached. Tests point it at a server of their own. */
@@ -87,7 +88,7 @@ class GitAddress {
   }
 
   async serve(incoming: IncomingMessage, response: ServerResponse, identity: ContainerIdentity): Promise<void> {
-    const request = await this.read(incoming, identity.ownerId);
+    const request = await this.read(incoming, identity);
     const { credential, chatId, method, path } = request;
     if (credential && chatId === undefined) {
       const message = `No running chat may use your ${credential.label} credential for ${credential.host} yet. Ask the user with the credential_access tool, then try again.`;
@@ -117,7 +118,8 @@ class GitAddress {
   }
 
   /** What is asked, of which host and with whose credential, once the rules for hosts and rate allow it. */
-  private async read(incoming: IncomingMessage, ownerId: string): Promise<GitRequest> {
+  private async read(incoming: IncomingMessage, identity: ContainerIdentity): Promise<GitRequest> {
+    const { ownerId } = identity;
     const method = incoming.method ?? 'GET';
     const { host, path, query } = readGitPath(method, incoming.url ?? '');
     const namedChatId = typeof incoming.headers[CHAT_HEADER] === 'string' ? (incoming.headers[CHAT_HEADER] as string) : null;
@@ -136,7 +138,7 @@ class GitAddress {
       const isAsked = this.policy.requireApproval && !credential.isAutoApproved;
       // One the person need not be asked about is also used with no chat running: a project is cloned before its chat starts, and
       // saved after it ended.
-      chatId = isAsked ? await this.chatThatMay(ownerId, credential, namedChatId) : (namedChatId ?? '');
+      chatId = isAsked ? await this.chatThatMay(incoming, identity, credential, namedChatId) : (namedChatId ?? '');
     }
 
     return { ownerId, method, host, path, query, namedChatId, credential, chatId };
@@ -151,11 +153,13 @@ class GitAddress {
     return times.length > REQUESTS_PER_MINUTE;
   }
 
-  /** The running chat the person allowed the credential: the one the request names, if it is one, else any of the user's. */
-  private async chatThatMay(ownerId: string, credential: GitCredential, named: string | null): Promise<string | undefined> {
-    const running = this.parts.runningChats(ownerId);
-    for (const chatId of named && running.includes(named) ? [named, ...running] : running) {
-      if (this.parts.approvals.isAllowed(chatId, credential.id) && (await this.parts.ownsChat(ownerId, chatId))) {
+  /** The chat the credential serves, by the approvals the request brings: the person's yes to this credential, for a chat that runs. */
+  private async chatThatMay(incoming: IncomingMessage, identity: ContainerIdentity, credential: GitCredential, named: string | null) {
+    const sent = String(incoming.headers[GIT_APPROVAL_HEADER] ?? '');
+    for (const text of sent.split(',').slice(0, MAX_APPROVALS)) {
+      const token = await this.parts.tokens.readGitApproval(text.trim());
+      const chatId = token?.credentialId === credential.id ? await this.parts.access.chatServed(identity, token, named) : undefined;
+      if (chatId) {
         return chatId;
       }
     }

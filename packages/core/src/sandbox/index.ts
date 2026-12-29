@@ -299,6 +299,14 @@ export const COMMAND_ENVIRONMENT = 'PENGY_COMMAND_ENV';
 /** The address git is pointed at in a container. Requests to it say which chat they are for. */
 export const GIT_ADDRESS = 'PENGY_GIT_ADDRESS';
 
+/** What git sends to the control plane beside the chat, for a chat's commands. Set by a user's container. */
+// oxlint-disable-next-line user-scopes/no-module-state -- the process is one user's container, like the variables beside it.
+let gitHeadersOf: ((chatId: string) => string[]) | undefined;
+
+export function setGitHeaders(headersOf: typeof gitHeadersOf): void {
+  gitHeadersOf = headersOf;
+}
+
 /** Scrubbed environment passed to agent shell commands (never leaks API keys or secrets). */
 export function scrubbedEnv(): Record<string, string> {
   return {
@@ -320,9 +328,12 @@ function containerEnvironment(): Record<string, string> {
   const address = environment[GIT_ADDRESS];
   if (chatId && address) {
     const count = Number(environment.GIT_CONFIG_COUNT ?? 0);
-    environment.GIT_CONFIG_COUNT = String(count + 1);
-    environment[`GIT_CONFIG_KEY_${count}`] = `http.${address}.extraHeader`;
-    environment[`GIT_CONFIG_VALUE_${count}`] = `x-pengy-chat: ${chatId}`;
+    const headers = [`x-pengy-chat: ${chatId}`, ...(gitHeadersOf?.(chatId) ?? [])];
+    environment.GIT_CONFIG_COUNT = String(count + headers.length);
+    for (const [i, header] of headers.entries()) {
+      environment[`GIT_CONFIG_KEY_${count + i}`] = `http.${address}.extraHeader`;
+      environment[`GIT_CONFIG_VALUE_${count + i}`] = header;
+    }
   }
 
   return environment;

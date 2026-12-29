@@ -17,7 +17,9 @@ export const schema = defineSchema({
       server_url: col.text({ notNull: true }),
       container_id: col.string(191, { notNull: true }),
       /** The last sign of life, in ms since 1970. */
-      last_seen_at: col.bigint({ notNull: true })
+      last_seen_at: col.bigint({ notNull: true }),
+      /** The chats the container says it is running, as JSON: any server may be asked for what only a running chat may use. */
+      running_chats: col.text()
     },
     indexes: [{ name: 'container_leases_seen', columns: ['state', 'last_seen_at'] }]
   },
@@ -53,5 +55,19 @@ export const schema = defineSchema({
     },
     primaryKey: ['owner_id', 'write_id'],
     indexes: [{ name: 'container_writes_created', columns: ['created_at'] }]
+  },
+  /**
+   * The message each chat is about to be sent, while the container and the project are made ready, so that a stop on any server holds.
+   * The server that prepares it says every moment that it still does; one that fell silent is taken over by the next message.
+   */
+  container_submissions: {
+    columns: {
+      owner_id: col.string(191, { notNull: true }),
+      chat_id: col.string(191, { notNull: true }),
+      submission_id: col.string(64, { notNull: true }),
+      is_cancelled: col.boolean({ notNull: true, default: 0 }),
+      seen_at: col.bigint({ notNull: true })
+    },
+    primaryKey: ['owner_id', 'chat_id']
   }
 });

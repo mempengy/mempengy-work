@@ -6,6 +6,7 @@ import type { MainFeature } from '../../contrib-host/types';
 import type { UsageCall } from '../../data/types';
 import type { TextFiles } from '../../json-file';
 import type { Cipher, Settings } from '../../settings';
+import type { AccessTokens } from './access-tokens';
 import { ConnectorSecrets } from './connector-secrets';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import type { GatewayRequest, GatewaySecret, SecretSource } from './gateway';
@@ -14,6 +15,7 @@ import { lentSecret, ProviderSecrets, type ProviderKey } from './provider-secret
 import { ContainerRefusal } from './refusal';
 import type { Renewals } from './renewals';
 import type { StoredSecrets } from './stored-secrets';
+import type { TokenAccess } from './token-access';
 import { openSettings } from './user-settings';
 
 export interface GatewaySecretParts {
@@ -29,8 +31,8 @@ export interface GatewaySecretParts {
   recordUsage: (ownerId: string, call: UsageCall) => Promise<void>;
   /** Whether a chat is the owner's: usage is filed under it only then. */
   ownsChat: (ownerId: string, chatId: string) => Promise<boolean>;
-  /** A key a Desktop lent for the turn a chat is running, held by this server. */
-  lentKey: (ownerId: string, chatId: string, providerId: string) => Promise<ProviderKey | undefined>;
+  tokens: Pick<AccessTokens, 'openLentKey'>;
+  access: Pick<TokenAccess, 'chatServed'>;
   /** The provider of that ID that the operator configured, if there is one. */
   managed?: (providerId: string) => ManagedRules | undefined;
 }
@@ -80,16 +82,11 @@ class GatewaySecrets {
   }
 
   private async providerSecret(request: GatewayRequest, settings: Settings): Promise<GatewaySecret | undefined> {
-    const {
-      identity: { ownerId },
-      id,
-      chatId
-    } = request;
+    const { id } = request;
     const record = this.usageRecord(request);
     const source = lentProviderOf(`${id}:`);
     if (source) {
-      const isOwn = !!chatId && (await this.parts.ownsChat(ownerId, chatId));
-      const secret = lentSecret(source, isOwn ? await this.parts.lentKey(ownerId, chatId, source) : undefined);
+      const secret = lentSecret(source, await this.lentKey(request, source));
 
       return secret && { ...secret, record };
     }
@@ -98,6 +95,16 @@ class GatewaySecrets {
     const found = rules ? managedSecret(rules) : await this.providers.storedSecret(request, settings);
 
     return found && withRecord(found, record);
+  }
+
+  /** The key a Desktop lent, from the token the request brings: for the provider it was lent for, while the chat it was lent to runs. */
+  private async lentKey({ identity, chatId, lentKey }: GatewayRequest, source: string): Promise<ProviderKey | undefined> {
+    const token = lentKey ? await this.parts.tokens.openLentKey(lentKey) : undefined;
+    if (token?.providerId !== source || !(await this.parts.access.chatServed(identity, token, chatId))) {
+      return undefined;
+    }
+
+    return { key: token.key, kind: token.kind };
   }
 
   private usageRecord({ identity, chatId, id }: GatewayRequest): GatewaySecret['record'] {

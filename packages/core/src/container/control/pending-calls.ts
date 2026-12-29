@@ -1,13 +1,29 @@
-// The calls waiting for one container's answer: sent when it is ready, given up when it takes too long or the caller cancels.
+// The calls waiting for one container's answer: sent when it is ready, given up when it takes too long or the caller cancels. A call that
+// was sent is never sent to another container, as it may have been done; one that was not is handed back to be tried again.
 import { randomUUID } from 'node:crypto';
 import { decodeValue, encodeValue } from '../../data/wire';
 import type { ContainerFrame, ControlFrame } from '../protocol';
 import type { LentModel } from '../../chat-lends';
-import type { ContainerSocket, WindowCall } from './hub';
+import type { CarriedWithCall } from './call-tokens';
+import type { ContainerSocket, WindowCall } from './hub-parts';
 import { ContainerRefusal } from './refusal';
 
+type CallFrame = Extract<ControlFrame, { type: 'call' }>;
+
+/** The call never reached a container, so another may be asked. */
+export class UndeliveredCall extends Error {
+  override readonly name = 'UndeliveredCall';
+}
+
+/** By name: it also comes from another server. */
+export const isUndelivered = (error: unknown): boolean => error instanceof Error && error.name === 'UndeliveredCall';
+
 export interface PendingCall {
-  frame: Extract<ControlFrame, { type: 'call' }>;
+  id: string;
+  /** Makes the frame, once the container is there to take it. */
+  build: () => Promise<CallFrame>;
+  frame?: CallFrame;
+  isSent: boolean;
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
 }
@@ -16,6 +32,8 @@ export interface CallTarget {
   socket?: ContainerSocket;
   isReady: boolean;
   calls: Map<string, PendingCall>;
+  /** The sending of the calls before, which keep their order. */
+  sending: Promise<void>;
   /** When something was last asked of it or done by it. */
   busyAt: number;
 }
@@ -26,14 +44,35 @@ export interface CallLimits {
   now: () => number;
 }
 
-export const sendFrame = (container: Pick<CallTarget, 'socket'>, frame: ControlFrame) => container.socket?.send(JSON.stringify(frame));
+const OPEN = 1;
 
-export function failCalls(container: Pick<CallTarget, 'calls'> | undefined, error: Error): void {
+/** Whether the frame was handed to an open connection. */
+export function sendFrame({ socket }: Pick<CallTarget, 'socket'>, frame: ControlFrame): boolean {
+  if (!socket || (socket.readyState ?? OPEN) !== OPEN) {
+    return false;
+  }
+
+  socket.send(JSON.stringify(frame));
+
+  return true;
+}
+
+/** The container is gone: calls it was sent fail with `error`, and the others may be tried elsewhere. */
+export function loseCalls(container: Pick<CallTarget, 'calls'> | undefined, error: Error): void {
   for (const call of container?.calls.values() ?? []) {
-    call.reject(error);
+    call.reject(call.isSent ? error : new UndeliveredCall(error.message));
   }
 
   container?.calls.clear();
+}
+
+/** Fails every call, for a reason that another container would not change. */
+export function failCalls(container: Pick<CallTarget, 'calls'>, error: Error): void {
+  for (const call of container.calls.values()) {
+    call.reject(error);
+  }
+
+  container.calls.clear();
 }
 
 export function answerCall(container: Pick<CallTarget, 'calls' | 'busyAt'>, frame: Extract<ContainerFrame, { type: 'answer' }>, now: () => number): void {
@@ -46,18 +85,62 @@ export function answerCall(container: Pick<CallTarget, 'calls' | 'busyAt'>, fram
   }
 }
 
-/** What of a call's lend may leave this server: the model, never the key. */
+/** What of a call's lend may be read outside this server: the model, never the key. */
 export function lentModelOf({ lend, lentModel }: WindowCall): LentModel | undefined {
   return lentModel ?? (lend && { providerId: lend.providerId, model: lend.model, variant: lend.variant });
 }
 
+/** Sends a call when those before it are, if the container is ready. One that is not gets it when it is. */
+export function sendCall(container: CallTarget, call: PendingCall): void {
+  const canSend = () => container.isReady && container.calls.has(call.id);
+  container.sending = container.sending.then(async () => {
+    try {
+      if (canSend()) {
+        call.frame ??= await call.build();
+      }
+
+      if (call.frame && canSend() && sendFrame(container, call.frame)) {
+        call.isSent = true;
+      }
+    } catch (error) {
+      call.reject(error as Error);
+    }
+  });
+}
+
 /** Puts the call on the user's container, which may still be on its way. */
-export function queueCall(container: CallTarget, request: WindowCall, { readyTimeoutMs, callTimeoutMs, now }: CallLimits): Promise<unknown> {
+export function queueCall(
+  container: CallTarget,
+  request: WindowCall,
+  tokensFor: () => Promise<CarriedWithCall>,
+  { readyTimeoutMs, callTimeoutMs, now }: CallLimits
+): Promise<unknown> {
   const { senderId, channel, args, signal } = request;
   signal?.throwIfAborted();
+  if (!container.isReady) {
+    if (request.isSentNow) {
+      throw new UndeliveredCall('The container is not connected.');
+    }
+
+    request.onWait?.();
+  }
+
   const id = randomUUID();
-  const lentModel = lentModelOf(request);
-  const frame = { type: 'call' as const, id, channel, senderId, args: args.map((arg) => encodeValue(arg)), ...(lentModel ? { lentModel } : {}) };
+  const build = async (): Promise<CallFrame> => {
+    const { lentKey, gitApprovals } = await tokensFor();
+    const lentModel = lentModelOf(request);
+
+    return {
+      type: 'call',
+      id,
+      channel,
+      senderId,
+      args: args.map((arg) => encodeValue(arg)),
+      ...(lentModel ? { lentModel: { ...lentModel, ...(lentKey ? { token: lentKey } : {}) } } : {}),
+      ...(gitApprovals ? { gitApprovals } : {})
+    };
+  };
+
   container.busyAt = now();
 
   return new Promise((resolve, reject) => {
@@ -94,10 +177,9 @@ export function queueCall(container: CallTarget, request: WindowCall, { readyTim
       resolve(value);
     };
 
-    container.calls.set(id, { frame, resolve: succeed, reject: fail });
+    const call: PendingCall = { id, build, isSent: false, resolve: succeed, reject: fail };
+    container.calls.set(id, call);
     signal?.addEventListener('abort', cancel, { once: true });
-    if (container.isReady) {
-      sendFrame(container, frame);
-    }
+    sendCall(container, call);
   });
 }

@@ -3,14 +3,14 @@
 // call that needs one and stopped when it has nothing to do.
 import { decodeValue, encodeValue } from '../../data/wire';
 import { CONTAINER_PROTOCOL_VERSION, containerFrame, type ContainerFrame, type ControlFrame, type NoticeTopic } from '../protocol';
+import { deliverCall } from './delivery';
 import type { ContainerIdentity } from './leases';
 import { ContainerRefusal } from './refusal';
 import type { ContainerHubParts, ContainerSocket, WindowCall } from './hub-parts';
-import { forwardToHolder, serveForwardedCalls } from './peers';
-import { answerCall, failCalls, queueCall, sendFrame, type PendingCall } from './pending-calls';
+import { forwardToHolder, serveForwardedCalls, type Holder } from './peers';
+import { answerCall, failCalls, loseCalls, queueCall, sendCall, sendFrame, type CallTarget } from './pending-calls';
 import { waitForStop, type Stopping } from './stopping';
 
-const CLUSTER_RUNNING = 'container:running';
 const CLUSTER_NOTICE = 'container:notice';
 
 export const IDLE_STOP_MS = 30 * 60_000;
@@ -37,15 +37,11 @@ export type { ContainerHubParts, ContainerSocket, WindowCall } from './hub-parts
 type Status = Extract<ContainerFrame, { type: 'status' }>;
 
 /** What this server knows of one user's container. */
-interface Held {
-  epoch: number;
-  socket?: ContainerSocket;
-  isReady: boolean;
-  calls: Map<string, PendingCall>;
+interface Held extends CallTarget {
+  identity: ContainerIdentity;
   /** The last event passed on: one sent again after a reconnect is not passed on twice. */
   sequence: number;
   status?: Status;
-  busyAt: number;
   /** Set while the container is stopping; settles when its lease has ended and another may start. */
   stopping?: Stopping;
 }
@@ -56,19 +52,18 @@ const isIdle = (container: Held) => container.isReady && !container.stopping && 
 export class ContainerHub {
   private readonly held = new Map<string, Held>();
   private readonly now: () => number;
-  /** The chats running in containers other servers hold. */
-  private readonly runningElsewhere = new Map<string, readonly string[]>();
+  private isClosed = false;
 
   constructor(private readonly parts: ContainerHubParts) {
     this.now = parts.now ?? Date.now;
     if (parts.cluster) {
-      serveForwardedCalls(parts.cluster, (request) => this.deliver(request));
+      serveForwardedCalls(parts.cluster, {
+        call: (request) => this.deliver(request),
+        isReady: (ownerId) => !!this.held.get(ownerId)?.isReady,
+        callTokens: parts.callTokens
+      });
     }
 
-    parts.cluster?.onNotice(CLUSTER_RUNNING, (body) => {
-      const { ownerId, runningChats } = body as { ownerId: string; runningChats: string[] };
-      this.runningElsewhere.set(ownerId, runningChats);
-    });
     parts.cluster?.onNotice(CLUSTER_NOTICE, (body) => {
       const { ownerId, topic, payload } = body as { ownerId: string; topic: NoticeTopic; payload?: unknown };
       this.noticeHere(ownerId, topic, decodeValue(payload));
@@ -91,31 +86,35 @@ export class ContainerHub {
   /** Only the rejected epoch's waiting calls may retry. No call has reached the incompatible image. */
   refuseImage(ownerId: string, epoch: number): void {
     const container = this.held.get(ownerId);
-    if (container?.epoch === epoch) {
+    if (container?.identity.epoch === epoch) {
       this.held.delete(ownerId);
       failCalls(container, new ContainerRefusal('version', 'The container image does not fit this server.'));
     }
   }
 
-  private async deliver(request: WindowCall): Promise<unknown> {
-    request.signal?.throwIfAborted();
+  private deliver(request: WindowCall): Promise<unknown> {
+    const { leases, readyTimeoutMs = READY_TIMEOUT_MS } = this.parts;
+
+    return deliverCall({ leases, readyTimeoutMs, isClosed: () => this.isClosed, send: (call, waitMs) => this.send(call, waitMs) }, request);
+  }
+
+  private async send(request: WindowCall, readyTimeoutMs: number): Promise<unknown> {
     const reached = await this.reach(request.ownerId);
     request.signal?.throwIfAborted();
-    if ('container' in reached) {
-      await this.parts.onCall?.(request);
-      const { readyTimeoutMs = READY_TIMEOUT_MS, callTimeoutMs = CALL_TIMEOUT_MS } = this.parts;
-
-      return queueCall(reached.container, request, { readyTimeoutMs, callTimeoutMs, now: this.now });
+    if ('serverId' in reached) {
+      return forwardToHolder(this.parts, reached, request);
     }
 
-    return forwardToHolder(this.parts, reached.serverId, request, () => this.deliver(request));
+    const { container } = reached;
+    const tokensFor = async () => (await this.parts.callTokens?.forContainer(container.identity, request)) ?? {};
+
+    return queueCall(container, request, tokensFor, { readyTimeoutMs, callTimeoutMs: this.parts.callTimeoutMs ?? CALL_TIMEOUT_MS, now: this.now });
   }
 
   /** Takes a container's event connection, whose credential the caller has checked. */
   attach(socket: ContainerSocket, identity: ContainerIdentity): void {
-    const { ownerId } = identity;
-    const container = this.heldFor(ownerId, identity.epoch);
-    if (container.epoch !== identity.epoch) {
+    const container = this.heldFor(identity);
+    if (container.identity.epoch !== identity.epoch) {
       socket.send(JSON.stringify({ type: 'stop', reason: 'replaced', deadlineAt: this.now() } satisfies ControlFrame));
       socket.close();
 
@@ -171,17 +170,16 @@ export class ContainerHub {
     const grace = this.parts.stopGraceMs ?? STOP_GRACE_MS;
     container.stopping = waitForStop(grace, async () => {
       try {
-        await this.parts.leases.end(ownerId, container.epoch);
+        await this.parts.leases.end(ownerId, container.identity.epoch);
       } catch (error) {
         console.warn('[containers] Could not end a stopped container’s lease:', error);
       } finally {
         container.socket?.close();
         if (this.held.get(ownerId) === container) {
           this.held.delete(ownerId);
-          this.tellRunning(ownerId, []);
         }
 
-        failCalls(container, new ContainerRefusal('unavailable', 'The container stopped before it answered.'));
+        loseCalls(container, new ContainerRefusal('unavailable', 'The container stopped before it answered.'));
       }
     });
     sendFrame(container, { type: 'stop', reason, deadlineAt: this.now() + grace });
@@ -191,6 +189,11 @@ export class ContainerHub {
   notify(ownerId: string, topic: NoticeTopic, payload?: unknown): void {
     this.noticeHere(ownerId, topic, payload);
     this.parts.cluster?.publishNotice(CLUSTER_NOTICE, { ownerId, topic, payload: payload === undefined ? undefined : encodeValue(payload) });
+  }
+
+  /** Whether the user's container has its connection to this server. */
+  isConnected(ownerId: string): boolean {
+    return !!this.held.get(ownerId)?.socket;
   }
 
   /** Whether the user has a container ready to answer a `live` call. */
@@ -204,23 +207,21 @@ export class ContainerHub {
     return lease?.state === 'ready';
   }
 
-  runningChats(ownerId: string): readonly string[] {
-    const here = this.held.get(ownerId);
-    const elsewhere = this.runningElsewhere.get(ownerId);
+  /** The chats the user's container says it is running, on whichever server it is. */
+  async runningChats(ownerId: string): Promise<readonly string[]> {
+    const lease = await this.parts.leases.current(ownerId);
 
-    return (here?.socket ? undefined : elsewhere) ?? here?.status?.runningChats ?? elsewhere ?? [];
+    return lease?.runningChats ?? [];
   }
 
   /** To be run every few seconds: ends leases that fell silent and stops containers with nothing to do. */
   async sweep(): Promise<void> {
     for (const { ownerId, epoch } of await this.parts.leases.sweep()) {
-      this.runningElsewhere.delete(ownerId);
       const container = this.held.get(ownerId);
-      if (container?.epoch === epoch) {
+      if (container?.identity.epoch === epoch) {
         container.socket?.close();
-        failCalls(container, new ContainerRefusal('unavailable', 'The container stopped answering.'));
         this.held.delete(ownerId);
-        this.tellRunning(ownerId, []);
+        loseCalls(container, new ContainerRefusal('unavailable', 'The container stopped answering.'));
       }
     }
 
@@ -238,45 +239,52 @@ export class ContainerHub {
    * that is not found again exits by itself.
    */
   close(): void {
+    this.isClosed = true;
     for (const container of this.held.values()) {
-      failCalls(container, new ContainerRefusal('unavailable', 'This server is shutting down.'));
+      loseCalls(container, new ContainerRefusal('unavailable', 'This server is shutting down.'));
       container.socket?.close();
     }
 
     this.held.clear();
   }
 
-  /** Forgets the containers that connected to another server since. */
+  /** Forgets the containers that connected to another server since, or whose lease another server ended. */
   private async letGoOfMoved(): Promise<void> {
+    const { leases, server } = this.parts;
     for (const [ownerId, container] of this.held) {
-      const lease = container.socket ? undefined : await this.parts.leases.current(ownerId);
-      if (lease && lease.serverId !== this.parts.server.serverId && !container.socket) {
-        failCalls(container, new ContainerRefusal('unavailable', 'The container went to another server before it answered.'));
+      if (container.socket || container.stopping) {
+        continue;
+      }
+
+      const lease = await leases.current(ownerId);
+      const isStillHere = lease?.epoch === container.identity.epoch && lease.serverId === server.serverId;
+      if (!isStillHere && !container.socket && this.held.get(ownerId) === container) {
         this.held.delete(ownerId);
-        this.parts.onRunningChats?.(ownerId, []);
+        loseCalls(container, new ContainerRefusal('unavailable', 'The container went to another server before it answered.'));
       }
     }
   }
 
-  private heldFor(ownerId: string, epoch: number): Held {
-    let container = this.held.get(ownerId);
-    if (!container || container.epoch < epoch) {
+  private heldFor(identity: ContainerIdentity): Held {
+    let container = this.held.get(identity.ownerId);
+    if (!container || container.identity.epoch < identity.epoch) {
+      const older = container;
+      container = { identity, isReady: false, calls: new Map(), sending: Promise.resolve(), sequence: 0, busyAt: this.now() };
+      this.held.set(identity.ownerId, container);
       // A newer container knows nothing of the calls of the one before it.
-      failCalls(container, new ContainerRefusal('unavailable', 'The container was replaced before it answered.'));
-      container = { epoch, isReady: false, calls: new Map(), sequence: 0, busyAt: this.now() };
-      this.held.set(ownerId, container);
+      loseCalls(older, new ContainerRefusal('unavailable', 'The container was replaced before it answered.'));
     }
 
     return container;
   }
 
   /** The user's container on this server, started if there is none; or the server that holds it. */
-  private async reach(ownerId: string): Promise<{ container: Held } | { serverId: string }> {
+  private async reach(ownerId: string): Promise<{ container: Held } | Holder> {
     const { leases, server } = this.parts;
     const lease = await leases.current(ownerId);
     const here = this.held.get(ownerId);
     // One that hung up here may have connected to another server.
-    if (lease && here?.epoch === lease.epoch && (here.socket || lease.serverId === server.serverId)) {
+    if (lease && here?.identity.epoch === lease.epoch && (here.socket || lease.serverId === server.serverId)) {
       if (!here.stopping) {
         return { container: here };
       }
@@ -287,15 +295,17 @@ export class ContainerHub {
     }
 
     if (lease && lease.serverId !== server.serverId) {
-      return { serverId: lease.serverId };
+      return { serverId: lease.serverId, epoch: lease.epoch };
     }
 
     const start = await leases.start(ownerId, server);
     if (!start.isStarted) {
-      return start.serverId === server.serverId ? { container: this.heldFor(ownerId, start.epoch) } : { serverId: start.serverId };
+      return start.serverId === server.serverId
+        ? { container: this.heldFor({ ownerId, containerId: start.containerId, epoch: start.epoch }) }
+        : { serverId: start.serverId, epoch: start.epoch };
     }
 
-    const container = this.heldFor(ownerId, start.epoch);
+    const container = this.heldFor({ ownerId, containerId: start.containerId, epoch: start.epoch });
     await this.provision(ownerId, container, start.joinToken, start.containerId);
 
     return { container };
@@ -306,17 +316,11 @@ export class ContainerHub {
     try {
       await provisioner.start({ role: 'agent', containerId, ownerId, workspaceId: ownerId, label: 'Container', hubUrl: server.serverUrl, joinToken });
     } catch (error) {
-      await leases.end(ownerId, container.epoch);
+      await leases.end(ownerId, container.identity.epoch);
       this.held.delete(ownerId);
       failCalls(container, error as Error);
       throw error;
     }
-  }
-
-  private tellRunning(ownerId: string, runningChats: readonly string[]): void {
-    this.runningElsewhere.delete(ownerId);
-    this.parts.onRunningChats?.(ownerId, runningChats);
-    this.parts.cluster?.publishNotice(CLUSTER_RUNNING, { ownerId, runningChats });
   }
 
   private noticeHere(ownerId: string, topic: NoticeTopic, payload?: unknown): void {
@@ -333,7 +337,7 @@ export class ContainerHub {
     }
   }
 
-  private receive(container: Held, frame: ContainerFrame, identity: ContainerIdentity): void {
+  private async receive(container: Held, frame: ContainerFrame, identity: ContainerIdentity): Promise<void> {
     switch (frame.type) {
       case 'hello':
         if (frame.protocolVersion !== CONTAINER_PROTOCOL_VERSION) {
@@ -350,15 +354,10 @@ export class ContainerHub {
         answerCall(container, frame, this.now);
         break;
       case 'event':
-        this.takeEvent(identity.ownerId, container, frame);
+        this.takeEvent(identity, container, frame);
         break;
       case 'status':
-        container.status = frame;
-        this.tellRunning(identity.ownerId, frame.runningChats);
-        if (frame.runningChats.length || frame.runningJobs || frame.waitingTimers) {
-          container.busyAt = this.now();
-        }
-
+        await this.takeStatus(container, frame, identity);
         break;
       default:
         break;
@@ -369,16 +368,28 @@ export class ContainerHub {
     container.isReady = true;
     void this.parts.leases.touch(identity, { isReady: true, server: this.parts.server });
     for (const pending of container.calls.values()) {
-      sendFrame(container, pending.frame);
+      sendCall(container, pending);
     }
   }
 
-  private takeEvent(ownerId: string, container: Held, frame: Extract<ContainerFrame, { type: 'event' }>): void {
+  private async takeStatus(container: Held, frame: Status, identity: ContainerIdentity): Promise<void> {
+    if (JSON.stringify(container.status?.runningChats) !== JSON.stringify(frame.runningChats)) {
+      await this.parts.leases.setRunningChats(identity, frame.runningChats);
+    }
+
+    container.status = frame;
+    if (frame.runningChats.length || frame.runningJobs || frame.waitingTimers) {
+      container.busyAt = this.now();
+    }
+  }
+
+  private takeEvent(identity: ContainerIdentity, container: Held, frame: Extract<ContainerFrame, { type: 'event' }>): void {
     if (frame.sequence > container.sequence) {
       container.sequence = frame.sequence;
       if (CONTAINER_EVENT_CHANNELS.has(frame.channel)) {
         const payload = decodeValue(frame.payload);
-        this.parts.sendToWindows(ownerId, frame.senderId, frame.channel, this.parts.onEvent ? this.parts.onEvent(ownerId, frame.channel, payload) : payload);
+        const shown = this.parts.onEvent ? this.parts.onEvent(identity, frame.channel, payload) : payload;
+        this.parts.sendToWindows(identity.ownerId, frame.senderId, frame.channel, shown);
       } else {
         console.warn(`[containers] Dropped an event on ${frame.channel}, which a container may not send.`);
       }

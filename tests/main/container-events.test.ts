@@ -5,6 +5,13 @@ import { containerWith, joinContainer, startControlPlane, type TestControlPlane 
 import { connectEvents, until } from '../support/event-socket';
 import { runAsOwner } from '@mempengy/core/ownership';
 
+/** Whether Alice's container says it runs this many chats. */
+async function isRunning(server: Pick<TestControlPlane, 'hub'>, count: number): Promise<boolean> {
+  const chats = await server.hub.runningChats('alice');
+
+  return chats.length === count;
+}
+
 test('stopping a cold submission keeps the draft and never sends the message to the agent', async () => {
   const plane = await startControlPlane('events');
   await runAsOwner('alice', () =>
@@ -87,13 +94,13 @@ test('a container is stopped after it has had nothing to do', async () => {
   const plane = await startControlPlane('events', { timing: { idleStopMs: 1000, now: () => now } });
   const events = await readyContainer(plane, 'alice');
   events.send({ type: 'status', runningChats: ['chat'], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
-  await until(() => plane.hub.runningChats('alice').length === 1);
+  await until(() => isRunning(plane, 1));
   now += 5000;
   await plane.hub.sweep();
   assert.ok(!events.frames.some((frame) => frame.type === 'stop'), 'a running chat keeps it');
 
   events.send({ type: 'status', runningChats: [], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
-  await until(() => plane.hub.runningChats('alice').length === 0);
+  await until(() => isRunning(plane, 0));
   now += 5000;
   await plane.hub.sweep();
   await until(() => events.frames.some((frame) => frame.type === 'stop'));

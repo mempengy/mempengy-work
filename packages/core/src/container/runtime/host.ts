@@ -111,7 +111,7 @@ async function openRuns({ options, workspace, models, services, stores, extensio
     shutdown: cleanup
   });
   connectSessions({ models, stores, extensions, agent, sessions }, cleanup);
-  runs = createRuns({ paths, models, stores, services, agent, sessions, access: openChatLends(models.settings, models.threads) });
+  runs = createRuns({ paths, models, stores, services, agent, sessions, access: openChatLends(session.lends, models.settings, models.threads) });
   const { runs: coordinator } = runs;
   cleanup.add('runs', () => coordinator.close(), 10_000);
 
@@ -230,12 +230,13 @@ export async function openAgentHost(options: HostOptions) {
   const { mcp } = extensions;
   const workspace = createLocalWorkspace({ sandbox, jobs, search, snapshots });
 
+  const git = openGitAccess(() => setup.gitCredentials, networkApprovals, session.gitApprovals);
   const { agent, runs } = await openRuns({
     options,
     workspace,
     documents,
     models: { threads, transcripts, settings, providers, sandbox, appData: core },
-    services: { jobs, search, networkApprovals, git: openGitAccess(() => setup.gitCredentials, networkApprovals) },
+    services: { jobs, search, networkApprovals, git },
     stores,
     extensions,
     sessions,

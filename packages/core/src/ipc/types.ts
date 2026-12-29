@@ -79,7 +79,7 @@ export interface Deps {
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
   rootIfAny: (threadId?: string) => Promise<string | null> | string | null;
   /** Whether a chat is running, as far as this process knows. */
-  isBusy: (threadId: string) => boolean;
+  isBusy: (threadId: string) => boolean | Promise<boolean>;
   /** The window that asked, as somewhere to send chat changes. */
   sinkFor: (wc: WebContents) => Sink;
 }

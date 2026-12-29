@@ -3,10 +3,13 @@ import type { ModelLend } from '@mempengy/shared/model-lend';
 import type { LentModel } from '../../chat-lends';
 import type { Cluster } from '../../cluster';
 import type { ComputeProvisioner } from '../../provisioning/types';
-import type { ContainerLeases, ServerAddress } from './leases';
+import type { CallTokens } from './call-tokens';
+import type { ContainerIdentity, ContainerLeases, ServerAddress } from './leases';
 
 /** A WebSocket, as much of it as the hub uses. */
 export interface ContainerSocket {
+  /** 1 when open, as for any WebSocket. */
+  readonly readyState?: number;
   send(text: string): void;
   close(): void;
   on(event: 'message', listener: (message: Buffer | string) => void): unknown;
@@ -15,10 +18,18 @@ export interface ContainerSocket {
 }
 
 export interface WindowCall {
-  /** A key lent with this call, which the server took only over a connection that keeps it private. It stays on this server. */
+  /** A key lent with this call, which the server took only over a connection that keeps it private. It leaves this server encrypted. */
   lend?: ModelLend;
+  /** The chat it was lent to, for a call that can use it. */
+  lentChatId?: string;
   /** Which model a lend is for, where the call is passed on without its key. */
   lentModel?: LentModel;
+  /** For the container that is live, or none: it is not worth starting one for, or passing on to the one that takes its place. */
+  isForLiveOnly?: boolean;
+  /** Fails with `UndeliveredCall` when it cannot be sent at once. */
+  isSentNow?: boolean;
+  /** Told each time the call has to wait for a container. */
+  onWait?: () => void;
   ownerId: string;
   senderId: string;
   channel: string;
@@ -34,15 +45,16 @@ export interface ContainerHubParts {
   /** To one window of the user's, or to all of them. */
   sendToWindows: (ownerId: string, senderId: string | null, channel: string, payload: unknown) => void;
   idleStopMs?: number;
+  /** How long a call waits for a container to be ready, or to take the place of one that was lost before the call reached it. */
   readyTimeoutMs?: number;
   /** How long a window's call may take before it is given up and cancelled. */
   callTimeoutMs?: number;
   stopGraceMs?: number;
+  /** How often the server a call was passed on from looks whether the container is still where it was. */
+  holderCheckMs?: number;
   now?: () => number;
-  /** Told which of a user's chats their container is running, and none when it is gone. */
-  onRunningChats?: (ownerId: string, runningChats: readonly string[]) => void;
   /** Sees each event of a container on its way to the windows, and returns what they are sent. */
-  onEvent?: (ownerId: string, channel: string, payload: unknown) => unknown;
-  /** Sees each window call that goes to a container held here, before it is sent. */
-  onCall?: (request: WindowCall) => Promise<void>;
+  onEvent?: (identity: ContainerIdentity, channel: string, payload: unknown) => unknown;
+  /** Makes what goes with a call for the container to carry. */
+  callTokens?: CallTokens;
 }

@@ -4,6 +4,7 @@ import type { ControlHandlers } from '../../ipc/control';
 import type { SplitPlan } from '../../ipc/split';
 import { placementOf } from '../placement';
 import type { ContainerHub, WindowCall } from './hub';
+import { isUndelivered } from './pending-calls';
 import { ContainerRefusal } from './refusal';
 import type { UserControl } from './user-control';
 
@@ -19,7 +20,21 @@ export async function answerWindowCall(control: ControlSide, containers: Contain
     case 'secret':
       return here('answers');
     case 'live':
-      return (await containers.isLive(ownerId)) ? containers.call(request) : here('atRest');
+      if (!(await containers.isLive(ownerId))) {
+        return here('atRest');
+      }
+
+      try {
+        return await containers.call({ ...request, isForLiveOnly: true });
+      } catch (error) {
+        // The container was lost before it was asked. What it was doing ended with it.
+        if (isUndelivered(error)) {
+          return here('atRest');
+        }
+
+        throw error;
+      }
+
     case 'container':
       return containers.call(request);
     case 'split': {

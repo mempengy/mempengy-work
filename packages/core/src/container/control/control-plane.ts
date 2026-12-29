@@ -10,14 +10,15 @@ import type { OperationReader } from '../../data/dispatcher';
 import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
 import type { GitCredentials } from '../../git-credentials';
-import type { GitApprovals } from '../../git-egress/approvals';
 import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '../../git-egress/egress';
 import { runAsOwner } from '../../ownership';
 import type { ComputeProvisioner } from '../../provisioning/types';
 import type { Cipher } from '../../settings';
 import type { BlobStore } from '../../storage';
 import type { NoticeTopic } from '../protocol';
+import { AccessTokens } from './access-tokens';
 import { UserArchives } from './archives';
+import { CallTokens } from './call-tokens';
 import { CONTAINER_OPERATIONS } from '../operations';
 import { createContainerData } from './container-data';
 import { UserDocuments } from './documents';
@@ -28,7 +29,6 @@ import { GitApprovalRequests } from './git-approvals';
 import { ContainerRoutes } from './http';
 import { ContainerHub, type ContainerHubParts, type WindowCall } from './hub';
 import { ContainerLeases, type ServerAddress } from './leases';
-import { LentKeys } from './lent-keys';
 import type { ManagedProvider } from './managed-secrets';
 import type { AddressPolicy } from './network';
 import { containerOperationSet, readerOf } from './operation-set';
@@ -37,6 +37,8 @@ import { recoverCutOffRuns } from './recovery';
 import { prepareSubmissions } from './prepare-submissions';
 import { Renewals } from './renewals';
 import { SavedWorkStore } from './saved-work';
+import { Submissions } from './submissions';
+import { TokenAccess } from './token-access';
 import { createStoredSecrets } from './stored-secrets';
 import { readBuiltinSkills } from './skills';
 import { openUserControl, type UserControl, type UserControlParts } from './user-control';
@@ -56,6 +58,8 @@ export interface ControlPlaneParts {
   /** Where every user's files are, narrowed to whoever is asking and counted against their limit. */
   rootBlobs: BlobStore;
   cipher: Cipher;
+  /** What the tokens given to containers are sealed and signed with. The same on every server. */
+  secretKey: string;
   provisioner: ComputeProvisioner;
   /** Its `serverId` is this server's cluster node ID. */
   server: ServerAddress;
@@ -67,16 +71,15 @@ export interface ControlPlaneParts {
   /** How long a service may take to begin its answer, and how large a request is read whole. Each has a default. */
   gatewayLimits?: Pick<GatewayParts, 'headerTimeoutMs' | 'maxBufferedBytes'>;
   gitCredentials: GitCredentials;
-  gitApprovals: GitApprovals;
   gitPolicy?: EgressPolicy;
   gitUpstreamOf?: GitAddressParts['upstreamOf'];
   /** The models the operator configured, where the server has some. */
   managedProviders?: readonly ManagedProvider[];
   storageUsage?: ProcessStores['storageUsage'];
-  /** How long a lent key waits for its chat to start. Has a default. */
-  unstartedLendMs?: number;
+  /** How long a request with a token waits for the word that its chat runs. Has a default. */
+  runningWaitMs?: number;
   /** How long a container may be idle, take to start or stop, or take over a call. Each has a default. */
-  timing?: Pick<ContainerHubParts, 'idleStopMs' | 'readyTimeoutMs' | 'callTimeoutMs' | 'stopGraceMs' | 'now'>;
+  timing?: Pick<ContainerHubParts, 'idleStopMs' | 'readyTimeoutMs' | 'callTimeoutMs' | 'stopGraceMs' | 'holderCheckMs' | 'now'>;
   /** How the control side and the sign-ins ask vendors and connectors, when not by the `fetch` that checks the address. */
   fetch?: typeof fetch;
   oauthCallback?: UserControlParts['oauthCallback'];
@@ -101,25 +104,20 @@ async function gitCredentialsOf({ gitCredentials, gitPolicy = DEFAULT_EGRESS_POL
     .map(({ id, label, host, pathPrefix, isAutoApproved }) => ({ id, label, host, pathPrefix, isAsked: gitPolicy.requireApproval && !isAutoApproved }));
 }
 
-/** A window's call, answered by whoever the contract says. A key it brings is held for the chat it is about. */
-function answerHoldingKeys(controlFor: (ownerId: string) => Promise<UserControl>, hub: ContainerHub, lentKeys: LentKeys) {
+/** A window's call, answered by whoever the contract says. A key it brings is for the chat it is about. */
+function answerWithLend(controlFor: (ownerId: string) => Promise<UserControl>, hub: ContainerHub) {
   return async (request: WindowCall) => {
     const { lend, ownerId, channel, args } = request;
     const routing = routingOf(channel);
     const chatId = routing?.ids?.length ? args[routing.ids[0]] : undefined;
-    if (lend && routing?.usesModel && typeof chatId === 'string') {
-      lentKeys.grant(ownerId, chatId, lend);
-    }
+    const lentChatId = lend && routing?.usesModel && typeof chatId === 'string' ? chatId : undefined;
 
-    return answerWindowCall(await controlFor(ownerId), hub, request);
+    return answerWindowCall(await controlFor(ownerId), hub, { ...request, ...(lentChatId ? { lentChatId } : {}) });
   };
 }
 
 /** Who answers windows: each user's control side, opened when first asked, and the containers. */
-function openWindowSide(
-  parts: ControlPlaneParts,
-  { documents, archives, hub, lentKeys }: { documents: UserDocuments; archives: UserArchives; hub: ContainerHub; lentKeys: LentKeys }
-) {
+function openWindowSide(parts: ControlPlaneParts, { documents, archives, hub }: { documents: UserDocuments; archives: UserArchives; hub: ContainerHub }) {
   const { appDb, features, featureDatabases, rootBlobs, cipher } = parts;
   const { records, core } = createWindowRecords(
     appDb,
@@ -150,7 +148,6 @@ function openWindowSide(
           fetch: parts.fetch,
           git: {
             credentials: parts.gitCredentials,
-            approvals: parts.gitApprovals,
             policy: parts.gitPolicy,
             // The hosts a container may clone from follow the credentials, and are part of its settings.
             changed: (user) => {
@@ -173,7 +170,13 @@ function openWindowSide(
     return control;
   };
 
-  const answer = prepareSubmissions(answerHoldingKeys(controlFor, hub, lentKeys), hub, records.threads, parts.sendToWindows);
+  const answer = prepareSubmissions({
+    answer: answerWithLend(controlFor, hub),
+    hub,
+    threads: records.threads,
+    submissions: new Submissions(appDb),
+    send: parts.sendToWindows
+  });
 
   const frame = async (ownerId: string, pathname: string, search?: string) => {
     const control = await controlFor(ownerId);
@@ -182,7 +185,6 @@ function openWindowSide(
   };
 
   const close = async () => {
-    lentKeys.clear();
     hub.close();
     for (const control of controls.values()) {
       const opened = await control;
@@ -232,14 +234,14 @@ function openOutwardAddresses(
   {
     documents,
     stores,
-    lentKeys,
-    hub,
+    tokens,
+    access,
     ownsChat
   }: {
     documents: UserDocuments;
     stores: DatabaseData;
-    lentKeys: LentKeys;
-    hub: ContainerHub;
+    tokens: AccessTokens;
+    access: TokenAccess;
     ownsChat: GatewaySecretParts['ownsChat'];
   }
 ) {
@@ -252,7 +254,8 @@ function openOutwardAddresses(
       stored: createStoredSecrets(documents, cipher, [...features.flatMap((feature) => feature.providers?.() ?? []), ...(parts.managedProviders ?? [])]),
       renewals: new Renewals(appDb),
       signInFetch: parts.fetch ?? createSignInFetch(addresses),
-      lentKey: (ownerId, chatId, providerId) => lentKeys.keyOf(ownerId, chatId, providerId),
+      tokens,
+      access,
       managed: (id) => parts.managedProviders?.find((provider) => provider.meta.id === id),
       cipher,
       features,
@@ -262,14 +265,13 @@ function openOutwardAddresses(
   });
   const git = createGitAddress({
     credentials: parts.gitCredentials,
-    approvals: parts.gitApprovals,
+    tokens,
+    access,
     policy: parts.gitPolicy,
     upstreamOf: parts.gitUpstreamOf,
     serverUrl: server.serverUrl,
     headerTimeoutMs: parts.gatewayLimits?.headerTimeoutMs,
-    addresses,
-    runningChats: (ownerId) => hub.runningChats(ownerId),
-    ownsChat
+    addresses
   });
 
   return { gateway, git };
@@ -304,26 +306,21 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     ...stores,
     ...createDatabaseFiles(appDb, { artifacts: rootBlobs.scope('blobs'), attachments: rootBlobs.scope('attachments') })
   };
-  const ownsChat = (ownerId: string, chatId: string) => runAsOwner(ownerId, async () => !!(await stores.threads.get(chatId)));
+  const chatOf = (ownerId: string, chatId: string) => runAsOwner(ownerId, async () => (await stores.threads.get(chatId)) ?? undefined);
+  const ownsChat = async (ownerId: string, chatId: string) => !!(await chatOf(ownerId, chatId));
 
-  const starterOf = (ownerId: string, chatId: string) =>
-    runAsOwner(ownerId, async () => {
-      const chat = await stores.threads.get(chatId);
-
-      return chat?.parentId ?? undefined;
-    });
-  const lentKeys = new LentKeys(starterOf, parts.unstartedLendMs);
+  const tokens = new AccessTokens(parts.secretKey);
   const leases = openLeases(parts, stores, (ownerId, epoch) => hub.refuseImage(ownerId, epoch));
-  const gitRequests = new GitApprovalRequests({ credentials: parts.gitCredentials, approvals: parts.gitApprovals });
+  const access = new TokenAccess({ leases, chatOf, waitMs: parts.runningWaitMs });
+  const gitRequests = new GitApprovalRequests({ credentials: parts.gitCredentials, tokens });
   const hub = new ContainerHub({
-    onEvent: (ownerId, channel, payload) => gitRequests.takeEvent(ownerId, channel, payload),
-    onCall: ({ ownerId, channel, args }) => gitRequests.takeCall(ownerId, channel, args),
+    onEvent: (identity, channel, payload) => gitRequests.takeEvent(identity, channel, payload),
+    callTokens: new CallTokens(tokens, gitRequests),
     leases,
     server,
     provisioner: parts.provisioner,
     cluster: parts.cluster,
     sendToWindows: parts.sendToWindows,
-    onRunningChats: (ownerId, runningChats) => lentKeys.takeRunning(ownerId, runningChats),
     ...parts.timing
   });
 
@@ -347,7 +344,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   };
   const readerFor = readersOf(parts, core, own);
 
-  const { gateway, git } = openOutwardAddresses(parts, { documents, stores, lentKeys, hub, ownsChat });
+  const { gateway, git } = openOutwardAddresses(parts, { documents, stores, tokens, access, ownsChat });
   const routes = new ContainerRoutes({
     leases,
     operations: createContainerOperations({ appDb, leases, readerFor }),
@@ -367,7 +364,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     savedWork,
     stores,
     core,
-    ...openWindowSide(parts, { documents, archives, hub, lentKeys })
+    tokens,
+    ...openWindowSide(parts, { documents, archives, hub })
   };
 }
 

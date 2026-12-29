@@ -12,18 +12,27 @@ interface GeminiModel {
   inputTokenLimit?: unknown;
 }
 
+/** What the SDK's client is asked with: the request, and options that hold for it alone. */
+type SentArguments = [request: unknown, options?: object];
+
 /**
  * The SDK splits a stream in two: the chunks, and a promise of the whole answer that the model class never reads. When a stream is
  * cancelled or breaks, that promise fails with nobody listening, which ends a process. The chunks' reader is told of the failure anyway.
  */
 class Gemini extends ChatGoogleGenerativeAI {
-  constructor(fields: ConstructorParameters<typeof ChatGoogleGenerativeAI>[0]) {
+  constructor(fields: ConstructorParameters<typeof ChatGoogleGenerativeAI>[0], requestHeaders?: () => Record<string, string>) {
     super(fields);
     // Private to the class, but the only place the promise can be reached.
     const client = this['client'];
     const send = client.generateContentStream.bind(client);
-    client.generateContentStream = async (...args: Parameters<typeof send>) => {
-      const result = await send(...args);
+    const answer = client.generateContent.bind(client);
+    const withHeaders = ([request, options]: SentArguments): SentArguments =>
+      requestHeaders
+        ? [request, { ...options, customHeaders: { ...(fields.customHeaders as Record<string, string>), ...requestHeaders() } }]
+        : [request, options];
+    client.generateContent = (...args: SentArguments) => answer(...withHeaders(args));
+    client.generateContentStream = async (...args: SentArguments) => {
+      const result = await send(...withHeaders(args));
       result.response.catch(() => undefined);
 
       return result;
@@ -64,12 +73,15 @@ export class GoogleProvider implements ModelProvider {
 
     const through = ctx.through?.('https://generativelanguage.googleapis.com');
 
-    return new Gemini({
-      model: modelId,
-      callbacks: ctx.callbacks,
-      apiKey: ctx.apiKey,
-      ...(through ? { baseUrl: through.baseUrl, customHeaders: through.headers } : {})
-    });
+    return new Gemini(
+      {
+        model: modelId,
+        callbacks: ctx.callbacks,
+        apiKey: ctx.apiKey,
+        ...(through ? { baseUrl: through.baseUrl, customHeaders: through.headers } : {})
+      },
+      through?.requestHeaders
+    );
   }
 
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {

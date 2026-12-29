@@ -124,38 +124,53 @@ A container sends chat changes for all of the user's windows (`senderId` null), 
 
 A container is connected to one server; a window may be on any. All of them share the database, the files and `Cluster`.
 
-- A window's call, and its cancel, are passed to the server that holds the container, so that a yes to a git credential is taken
-  where git is served. So is every notice. Each server tells the others which of a user's chats run, at each `status`.
+- A window's call, and its cancel, are passed to the server that holds the container, once that server says the container is ready
+  there. A key lent with the call goes along encrypted. So is every notice passed.
+- Which chats a container runs is kept with its lease (`container_leases.running_chats`), written before the `status` that told it is
+  done with, so a server that has just started knows it too.
+- A message being prepared for a chat is a row (`container_submissions`). See "Calls while there is no container".
 - Events and `app:openExternal` reach windows on other servers by the server's own event bus.
 - A connector's sign-in comes back to a public address, so to any server: the one that took the call announces its `state`, and
   the server the browser reaches passes the address back to it.
 - What stays on one server, held in memory: a provider's sign-in under way (cancelling it, or opening its page again, works only
-  there), a key lent from Desktop (see the gateway), and git approvals. **Known fault:** where all servers share one address, as
-  behind a Kubernetes Service, a container's request can reach a server that lacks them, and is refused. The next section replaces
-  this. Until it is built, run one control plane.
+  there), and the question a person is asked about a git credential. A server that restarts before the answer approves nothing, and
+  the agent asks again. The user chose this over keeping the question in PostgreSQL.
 
-### Decided, not built yet: tokens for lent keys and git approvals
+### Tokens for lent keys and git approvals
 
-Any server can check these tokens, with keys derived from `PENGY_SECRET_KEY`, which all servers share. Neither lent keys nor approvals are stored in
-PostgreSQL. The container keeps the tokens in memory.
+All servers may share one address, as behind a Kubernetes Service, so a container's request can reach any of them. The container
+therefore carries what the request needs, and any server can check it (`access-tokens.ts`, `token-access.ts`), with keys derived from
+`PENGY_SECRET_KEY`, which all servers share. Neither lent keys nor approvals are stored in PostgreSQL. The container keeps the tokens in
+memory.
 
-- **Lent Desktop key: an encrypted token.** The control plane encrypts the key and sends it to the container with the message. The
-  container sends the token with each model request; the server that receives it decrypts it, adds the real key and calls the
-  provider. The container never sees the key, so signing alone is not enough.
-- **Git approval: a signed JWT.** Only the control plane issues it, and only from the person's own approval. It never holds the git
-  credential. Without one, the request is refused and the agent asks in the chat. Auto-approved credentials need none.
+- **Lent Desktop key: an encrypted token** (`lentModel.token` of the call frame, then the header `x-pengy-lent-key`). The control plane
+  encrypts the key and sends it to the container with the message. The container sends it with each request to that provider's lent
+  models; the server that receives it decrypts it, adds the real key and calls the provider. The container never sees the key.
+- **Git approval: a signed JWT** (`gitApprovals` of the call frame, then the header `x-pengy-git-approval`, several separated by
+  commas). Only the control plane issues it, and only from the person's own approval. It never holds the git credential. Without one,
+  the request is refused and the agent asks in the chat. Auto-approved credentials need none.
 - **Bound to:** the user, chat, container ID and lease number (epoch), plus the provider or the git credential.
 - **No time limit and no renewal.** Every request is checked instead: the container's own credential is valid and matches the token;
   the lease is still the user's current one; the token's chat, or a chat it started, is running; for git, the credential still exists.
+  A chat named in the request has to be the token's or one it started. A request can overtake the `status` that says its chat runs, so
+  the check waits up to 2 seconds for it.
 - **A new container** needs a new git approval, and gets the lent key with the person's next message.
 - **Accepted trade-off:** withdrawing only a git approval takes effect when the container is replaced. Deleting the credential stops
   access at once.
-- **How git sends it:** as an `http.<git address>.extraHeader`, which each command's environment already carries for the container's
-  credential and the chat, and which git sends only to the control plane. The relay for `gh` adds it for `gh`.
-- **Running chats are recorded with the lease in PostgreSQL.** Today servers tell each other in notices kept in memory, which a server
-  that restarts has missed. A model request can arrive just after its turn starts, so the record must be written before it is checked.
-- **An open question is not kept.** The question a person is asked about a credential stays in one server's memory. If that server
-  restarts before the answer, the approval is not taken and the agent asks again. The user chose this over keeping it in PostgreSQL.
+- **How git sends it:** as an `http.<git address>.extraHeader` in each command's environment, beside the container's credential and the
+  chat, which git sends only to the control plane. A chat sends the approvals of the chats that started it too.
+
+### Calls while there is no container
+
+- **A call that no container was sent** is not lost with the container or the server that held it. For as long as a container may take
+  to start (2 minutes unless the operator set another time) it waits for the container to connect again or for the next one, and is
+  sent once (`delivery.ts`).
+- **A call that was sent is never sent to another container**, as it may have been done: it fails. The same container is sent it again
+  after a reconnect, and answers from memory if it did it.
+- **A `live` call** is only for the container that was live. When that one is gone it is answered as for a chat at rest.
+- **`chat:submit`** first asks the container to make the project ready, and the windows are told ("Starting your session…"). Until then
+  a stop at any server cancels the row of that message. The server that prepares it looks every second, and once more in the step
+  that ends the preparing, just before the message is sent. A row whose server fell silent for 5 seconds is taken over.
 
 ## The gateway
 
@@ -183,12 +198,10 @@ PostgreSQL. The container keeps the tokens in memory.
 - **Usage** is read from the answer here and recorded here, also for an answer that was cut off. The model is the one the request
   names (its path for Google). A streamed chat completion is made to ask for its usage. A request to a model is not sent
   compressed. What the container reports is not used; `usage.record` is not in a container's table.
-- **Lent Desktop keys** are used for the provider `desktop-<provider>`, by the chat header, and only they are: a stored key never
-  takes their place. A key comes with a window's call that can use a model (`WindowCall.lend`), is held in memory by that server
-  for that chat (and a chat it starts) until the chat stops running, or for 10 minutes when it never starts. It is not passed to
-  another server: a call that lands on a server which does not hold the container brings no key. The container is told only which
-  provider, model and variant a call lends (`lentModel` of the call frame), so that the chat runs on that model; it has the
-  `desktop-<provider>` providers built in.
+- **Lent Desktop keys** are used for the provider `desktop-<provider>`, by the token the request brings, and only they are: a stored key never
+  takes their place. A key comes with a window's call that can use a model (`WindowCall.lend`) and is given to the container as a
+  token it cannot read (see "Tokens for lent keys and git approvals"). `lentModel` of the call frame also names the provider, model
+  and variant, so that the chat runs on that model; the container has the `desktop-<provider>` providers built in.
 - **Managed models** are authorised here for each request by the check the server makes for itself, take only chat completions
   and responses under their base address, only the headers `content-type`, `accept` and `user-agent` of the request, and give
   only the status of an error. The authorizer is asked about the user without a session's claims.
@@ -197,7 +210,7 @@ A container cannot know which models the operator configured: `ContainerSetup.pr
 and its models' two names (`managed`). The control plane lists them into a user's settings when those are read, asking who may
 use which, and refuses a key or a sign-in for them.
 
-In the container each provider's `fetch` rewrites addresses with `gatewayUrl`, and Google, which does not take a `fetch`, is given such an address as its base.
+In the container each provider's `fetch` rewrites addresses with `gatewayUrl`, and Google, which does not take a `fetch`, is given such an address as its base and the chat's headers for each request.
 
 ## Git
 
@@ -210,12 +223,12 @@ that git shows it; a compressed push cannot be checked and is refused where push
 address in a batch answer, that are on the host itself are pointed back at `<git>/<host>/`, without the authorisation the host put
 in the answer. Storage elsewhere is reached directly. The credential is masked in every answer.
 
-A credential the person is asked about is used for a user's container when one of that user's running chats was allowed it. One they need not be asked about (auto-approved, or a server that asks for none) is used whenever the container asks: a project is cloned before its chat runs and saved after it ended. A private project therefore needs such a credential to be cloned. **Approvals are given only
+A credential the person is asked about is used when the request brings the person's approval for a running chat. One they need not be asked about (auto-approved, or a server that asks for none) is used whenever the container asks: a project is cloned before its chat runs and saved after it ended. A private project therefore needs such a credential to be cloned. **Approvals are given only
 by a window call.** `setup.read` names the credentials without their secrets (`gitCredentials`), and the container's
 `credential_access` asks the person each time one is marked `isAsked`; allowing does nothing in the container. The control plane
 notes the question as it passes to the window (and shows it without a description of the container's), and when `agent:resume`
-approves it, records the approval itself. Two different questions of one chat before an answer approve nothing. A server that
-restarted has forgotten both, and the agent asks again.
+approves it, signs the approval itself and sends it along with that call. Two different questions of one chat before an answer approve
+nothing, nor does an answer that reaches another container than the one that asked.
 
 `gh` is configured to use a local socket (`http_unix_socket`); a relay in the container passes its requests to `<gateway>/git-account/<host>/`.
 

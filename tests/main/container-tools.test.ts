@@ -46,7 +46,7 @@ const command = (cwd: string, script: string) => run('bash', ['-c', script], { c
 test('commands and our own git calls go through the control plane, and people are shown the real address', async (context) => {
   const { control, session, dir } = await setUp(context);
   const bare = control.createRepository(HOST, 'team/app.git', { 'readme.md': 'hello\n' });
-  const environment = openCommandEnvironment(session, { dataDir: dir, hosts: () => [HOST] });
+  const environment = openCommandEnvironment(session, { dataDir: dir, hosts: () => [HOST], approvalsOf: (chatId) => [chatId, 'chat-starter'] });
   context.after(() => environment.close());
 
   await runInThread('chat-3', () =>
@@ -87,7 +87,7 @@ test('gh’s socket passes requests to the gateway for the hosts that are served
     target: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
     headers: { authorization: 'token the-account' }
   });
-  const environment = openCommandEnvironment(session, { dataDir: dir, hosts: () => ['github.com'] });
+  const environment = openCommandEnvironment(session, { dataDir: dir, hosts: () => ['github.com'], approvalsOf: (chatId) => [chatId] });
   context.after(() => environment.close());
   const socket = join(dir, 'gh.sock');
   assert.match(readFileSync(join(scrubbedEnv().GH_CONFIG_DIR, 'config.yml'), 'utf8'), /http_unix_socket/);
@@ -322,4 +322,33 @@ test('a call that is given up ends the git, search and commands started for it',
   // Outside a call nothing is cut short.
   const version = await gitExec(folder, ['--version']);
   assert.equal(version.code, 0);
+});
+
+/** The approvals git is told to send to the control plane for a chat. */
+const approvalsSent = (chatId: string) =>
+  runInThread(chatId, () => {
+    const environment = scrubbedEnv();
+
+    return Array.from({ length: Number(environment.GIT_CONFIG_COUNT) }, (_, i) =>
+      [environment[`GIT_CONFIG_VALUE_${i}`]].filter((value) => value.startsWith('x-pengy-git-approval'))
+    ).flat();
+  });
+
+test('git carries the approvals of its chat and of the chats that started it, and no other’s', async (context) => {
+  const { session, dir } = await setUp(context);
+  const environment = openCommandEnvironment(session, {
+    dataDir: dir,
+    hosts: () => [HOST],
+    approvalsOf: (chatId) => (chatId === 'worker' ? ['worker', 'chat'] : [chatId])
+  });
+  context.after(() => environment.close());
+  const approval = (chatId: string, credentialId: string, token: string) => ({ chatId, credentialId, token });
+  session.gitApprovals.keep([approval('chat', 'work', 'old'), approval('other', 'work', 'others')]);
+  session.gitApprovals.keep([approval('chat', 'work', 'first'), approval('chat', 'home', 'second')]);
+
+  assert.deepEqual(await approvalsSent('chat'), ['x-pengy-git-approval: first,second']);
+  assert.deepEqual(await approvalsSent('worker'), ['x-pengy-git-approval: first,second']);
+  assert.deepEqual(await approvalsSent('other'), ['x-pengy-git-approval: others']);
+  session.gitApprovals.forget('chat');
+  assert.deepEqual(await approvalsSent('chat'), []);
 });

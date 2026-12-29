@@ -15,7 +15,6 @@ import { setEventHub } from '@mempengy/core/push';
 import { PLACED_CHANNELS } from '@mempengy/core/container/placement';
 import { FILE_PART_CHANNEL, type FilePart } from '@mempengy/core/container/protocol';
 import { GitCredentials } from '@mempengy/core/git-credentials';
-import { GitApprovals } from '@mempengy/core/git-egress/approvals';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { currentOwnerId, runAsOwner, setMissingOwnerPolicy } from '@mempengy/core/ownership';
 import { isDatabaseReady } from '@mempengy/core/storage';
@@ -202,6 +201,7 @@ async function openPlane(
     rootBlobs: storage.stores.rootBlobs,
     storageUsage: storage.stores.storageUsage,
     cipher: platform.cipher,
+    secretKey: process.env.PENGY_SECRET_KEY!,
     provisioner,
     server: { serverId: storage.nodeId, serverUrl: hubUrl },
     cluster: storage.cluster,
@@ -217,7 +217,6 @@ async function openPlane(
     addresses,
     managedProviders,
     gitCredentials,
-    gitApprovals: new GitApprovals(),
     gitPolicy: hubConfig?.git,
     oauthCallback: publicUrl ? { url: connectorCallbackUrl(publicUrl)!, hub: oauthCallbackHub } : undefined,
     builtinSkillsDir: join(process.cwd(), 'skills'),

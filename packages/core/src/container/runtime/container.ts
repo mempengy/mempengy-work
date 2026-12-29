@@ -126,6 +126,21 @@ function answerWindows(host: AgentHost, connection: ControlConnection): Record<s
   );
 }
 
+/** How far up the chats that started a chat are asked, as the control plane does. */
+const MAX_STARTERS = 5;
+
+/** A chat, and those that started it. */
+function startersOf({ threads }: AgentHost, chatId: string): string[] {
+  const chain: string[] = [];
+  let current: string | null | undefined = chatId;
+  while (current && chain.length <= MAX_STARTERS) {
+    chain.push(current);
+    current = threads.cached(current)?.parentId;
+  }
+
+  return chain;
+}
+
 /** What still waits to be saved when a newer container takes over is refused, and nobody waits for it. */
 const hearRejection = (error: unknown) => {
   if (!(error instanceof Refused && error.code === 'replaced')) {
@@ -143,12 +158,13 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
   let calls: Record<string, Call> = {};
   let onStop: (reason: StopReason, deadlineAt: number) => void = () => undefined;
   const connection = new ControlConnection(session, workspaceRoot, {
-    call: async (channel, senderId, args, { signal, lentModel }) => {
+    call: async (channel, senderId, args, { signal, lentModel, gitApprovals = [] }) => {
       const call = calls[channel];
       if (!call) {
         throw new Error(`This container does not answer ${channel}.`);
       }
 
+      session.gitApprovals.keep(gitApprovals);
       const answer = () => runAsOwner(session.ownerId, () => call(senderId, ...args));
 
       return runWithCallSignal(signal, () => carryingLend(lentModel, answer));
@@ -167,7 +183,12 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
 
   const paths = appPaths(dataDir, join(dataDir, 'cache'));
   const host = await openAgentHost({ session, clients, notices, paths, workspaceRoot, mainFeatures, builtinSkillsDir, providers });
-  const environment = openCommandEnvironment(session, { dataDir, proxy: env.PENGY_OUTGOING_PROXY, hosts: host.gitHosts });
+  const environment = openCommandEnvironment(session, {
+    dataDir,
+    proxy: env.PENGY_OUTGOING_PROXY,
+    hosts: host.gitHosts,
+    approvalsOf: (chatId) => startersOf(host, chatId)
+  });
   const refresh = async () => {
     await host.refreshSetup();
     environment.apply();

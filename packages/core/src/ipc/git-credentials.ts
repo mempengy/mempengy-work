@@ -7,7 +7,8 @@ import type { Handlers } from './types';
 /** What these channels use of the server's git services. */
 export interface GitCredentialAccess {
   credentials: Pick<GitCredentials, 'canStore' | 'recentUses' | 'list' | 'add' | 'remove' | 'setAutoApproved'>;
-  approvals: Pick<GitApprovals, 'forgetCredential'>;
+  /** Where approvals are kept, on a server that keeps them. A token that a container carries is worth nothing without its credential. */
+  approvals?: Pick<GitApprovals, 'forgetCredential'>;
   policy: EgressPolicy;
   changed(ownerId: string): Promise<void>;
 }
@@ -73,7 +74,7 @@ export const gitCredentialHandlers = ({ gitCredentials: git }: { gitCredentials:
     'gitCredentials:remove': async (_e, credentialId) => {
       const ownerId = currentOwnerId();
       const isRemoved = await git.credentials.remove(ownerId, String(credentialId));
-      git.approvals.forgetCredential(String(credentialId));
+      git.approvals?.forgetCredential(String(credentialId));
       await git.changed(ownerId);
 
       return isRemoved;

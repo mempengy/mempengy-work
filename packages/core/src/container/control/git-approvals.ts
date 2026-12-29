@@ -1,9 +1,11 @@
 // The person's yes to a git credential, taken from their own answer and not from the container's word. The control plane sees the
-// question as it passes to the window and the window's answer as it passes to the container, and records the approval itself.
+// question as it passes to the window and the window's answer as it passes to the container, and signs the approval itself.
 import type { Decision } from '@mempengy/shared/events';
 import { isRecord } from '@mempengy/shared/guards';
 import type { GitCredentials } from '../../git-credentials';
-import type { GitApprovals } from '../../git-egress/approvals';
+import type { GitApproval } from '../protocol';
+import type { AccessTokens } from './access-tokens';
+import type { ContainerIdentity } from './leases';
 
 const TOOL = 'credential_access';
 
@@ -13,7 +15,7 @@ type Asked = AskedCall[] | 'unclear';
 
 export interface GitApprovalParts {
   credentials: Pick<GitCredentials, 'find'>;
-  approvals: Pick<GitApprovals, 'allow'>;
+  tokens: Pick<AccessTokens, 'signGitApproval'>;
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -54,8 +56,8 @@ function approvedIn(call: AskedCall, decision: Decision | undefined): AskedCall 
 }
 
 export class GitApprovalRequests {
-  /** By user and chat. */
-  private readonly pending = new Map<string, Asked>();
+  /** By user and chat, with the container that asked. Only here: after a restart of this server the agent asks again. */
+  private readonly pending = new Map<string, { asked: Asked; containerId: string }>();
 
   constructor(private readonly parts: GitApprovalParts) {}
 
@@ -63,7 +65,7 @@ export class GitApprovalRequests {
    * Sees an event on its way from a container to the windows, and returns what the window is shown: a request for a git credential
    * without the description, so that the card says only what the call itself says.
    */
-  takeEvent(ownerId: string, channel: string, payload: unknown): unknown {
+  takeEvent({ ownerId, containerId }: ContainerIdentity, channel: string, payload: unknown): unknown {
     const found = runEventIn(channel, payload);
     if (!found) {
       return payload;
@@ -87,29 +89,32 @@ export class GitApprovalRequests {
     const requests = event.requests.map(readRequest);
     const asked: Asked = requests.map((request) => request.asked);
     if (asked.some(Boolean) || this.pending.has(key)) {
-      const before = this.pending.get(key);
+      const open = this.pending.get(key);
+      const before = open?.containerId === containerId ? open.asked : undefined;
       // A second, different question before an answer: the person may be answering either, so neither is taken as approved.
-      this.pending.set(key, before && JSON.stringify(before) !== JSON.stringify(asked) ? 'unclear' : asked);
+      this.pending.set(key, { containerId, asked: before && JSON.stringify(before) !== JSON.stringify(asked) ? 'unclear' : asked });
     }
 
     return { ...found.payload, item: { ...item, event: { ...event, requests: requests.map((request) => request.shown) } } };
   }
 
-  /** Sees a window's call on its way to the container, and approves what the person approved in it. */
-  async takeCall(ownerId: string, channel: string, args: readonly unknown[]): Promise<void> {
+  /** Sees a window's call on its way to a container, and signs what the person approved in it, for that container if it is the one that asked. */
+  async takeCall(identity: ContainerIdentity, channel: string, args: readonly unknown[]): Promise<GitApproval[]> {
+    const { ownerId, containerId } = identity;
     const [chatId, decisions] = args;
     if (channel !== 'agent:resume' || typeof chatId !== 'string' || !Array.isArray(decisions)) {
-      return;
+      return [];
     }
 
     const key = JSON.stringify([ownerId, chatId]);
-    const asked = this.pending.get(key);
+    const question = this.pending.get(key);
     this.pending.delete(key);
-    if (!asked || asked === 'unclear') {
-      return;
+    if (!question || question.asked === 'unclear' || question.containerId !== containerId) {
+      return [];
     }
 
-    for (const [i, call] of asked.entries()) {
+    const approvals: GitApproval[] = [];
+    for (const [i, call] of question.asked.entries()) {
       const decision = decisions[i] as Decision | undefined;
       const wanted = approvedIn(call, decision);
       if (!call || !wanted) {
@@ -118,8 +123,10 @@ export class GitApprovalRequests {
 
       const credential = await this.parts.credentials.find(ownerId, wanted.host, wanted.path);
       if (credential) {
-        this.parts.approvals.allow(chatId, credential.id);
+        approvals.push({ chatId, credentialId: credential.id, token: await this.parts.tokens.signGitApproval({ ...identity, chatId }, credential.id) });
       }
     }
+
+    return approvals;
   }
 }

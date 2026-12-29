@@ -12,7 +12,6 @@ import type { DatabaseData } from '../../data/database';
 import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
 import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '../../git-egress/egress';
-import type { GitApprovals } from '../../git-egress/approvals';
 import type { GitCredentials } from '../../git-credentials';
 import { createHeadlessFrameServer, type FrameServer } from '../../frame-scheme';
 import { createControlHandlers, type ControlDeps, type ControlHandlers } from '../../ipc/control';
@@ -62,8 +61,8 @@ export interface UserControlParts {
   addresses: AddressPolicy;
   /** How vendors and connectors are asked, when not by the checked `fetch`. */
   fetch?: typeof fetch;
-  git: { credentials: GitCredentials; approvals: GitApprovals; policy?: EgressPolicy; changed: (ownerId: string) => void };
-  runningChats: (ownerId: string) => readonly string[];
+  git: { credentials: GitCredentials; policy?: EgressPolicy; changed: (ownerId: string) => void };
+  runningChats: (ownerId: string) => Promise<readonly string[]>;
   sendToWindows: (ownerId: string, senderId: string | null, channel: string, payload: unknown) => void;
   /** Where a connector's sign-in comes back to, on a server that has a public address. */
   oauthCallback?: { url: string; hub: OAuthCallbackHub };
@@ -211,10 +210,13 @@ function controlDeps(parts: UserControlParts, ownerId: string, { services, opene
     comments: stores.comments,
     sessions,
     searchFeatures: features.search,
-    isBusy: (threadId) => parts.runningChats(ownerId).includes(threadId),
+    isBusy: async (threadId) => {
+      const running = await parts.runningChats(ownerId);
+
+      return running.includes(threadId);
+    },
     gitCredentials: {
       credentials: parts.git.credentials,
-      approvals: parts.git.approvals,
       policy: parts.git.policy ?? DEFAULT_EGRESS_POLICY,
       changed: async (user) => parts.git.changed(user)
     },

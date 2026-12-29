@@ -33,12 +33,18 @@
         "last_seen_at": {
           "type": "bigint",
           "notNull": true
+        },
+        "running_chats": {
+          "type": "text"
         }
       },
       "indexes": [
         {
           "name": "container_leases_seen",
-          "columns": ["state", "last_seen_at"]
+          "columns": [
+            "state",
+            "last_seen_at"
+          ]
         }
       ]
     },
@@ -121,12 +127,49 @@
           "notNull": true
         }
       },
-      "primaryKey": ["owner_id", "write_id"],
+      "primaryKey": [
+        "owner_id",
+        "write_id"
+      ],
       "indexes": [
         {
           "name": "container_writes_created",
-          "columns": ["created_at"]
+          "columns": [
+            "created_at"
+          ]
         }
+      ]
+    },
+    "container_submissions": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "chat_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "submission_id": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "is_cancelled": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "seen_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "primaryKey": [
+        "owner_id",
+        "chat_id"
       ]
     }
   }

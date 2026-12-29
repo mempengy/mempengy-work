@@ -2,7 +2,7 @@
 import { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +12,6 @@ import { createContainerControlPlane, type ControlPlaneParts } from '@mempengy/c
 import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type JoinAnswer } from '@mempengy/core/container/protocol';
 import { DATA_INTERFACE_VERSION, decodeMessage, encodeMessage, type DataResponse } from '@mempengy/core/data/wire';
 import { GitCredentials } from '@mempengy/core/git-credentials';
-import { GitApprovals } from '@mempengy/core/git-egress/approvals';
 import type { ProvisionStart } from '@mempengy/core/provisioning/types';
 import type { Cipher } from '@mempengy/core/settings';
 import { scopeBlobsToOwner } from '@mempengy/core/owned-stores';
@@ -53,7 +52,7 @@ type ServerParts = Omit<ControlPlaneParts, 'server' | 'sendToWindows' | 'cluster
   Partial<Pick<ControlPlaneParts, 'provisioner' | 'sendToWindows'>>;
 
 /** A control-plane server on a port of its own. `cluster` joins it to the others on the same database. */
-async function mountServer(shared: ServerParts, serverId: string, cluster?: Cluster) {
+async function mountServer(shared: ServerParts, serverId: string, cluster?: Cluster, serverUrl?: string) {
   const started: ProvisionStart[] = [];
   const sent: Sent[] = [];
   // Set below, before any request can arrive.
@@ -72,7 +71,7 @@ async function mountServer(shared: ServerParts, serverId: string, cluster?: Clus
   plane = createContainerControlPlane({
     ...shared,
     provisioner: shared.provisioner ?? { id: 'stand-in', profiles: () => [], start: async (request) => void started.push(request), stopAll: () => undefined },
-    server: { serverId, serverUrl: url },
+    server: { serverId, serverUrl: serverUrl ?? url },
     cluster,
     sendToWindows: shared.sendToWindows ?? ((ownerId, senderId, channel, payload) => void sent.push({ ownerId, senderId, channel, payload }))
   });
@@ -81,7 +80,15 @@ async function mountServer(shared: ServerParts, serverId: string, cluster?: Clus
     await cluster?.close();
   });
 
-  return { ...plane, url, started, sent, cluster };
+  /** As when its process ends: nothing it held in memory is left. */
+  const crash = async () => {
+    server.closeAllConnections();
+    server.close();
+    await plane.close();
+    await cluster?.close();
+  };
+
+  return { ...plane, url, started, sent, cluster, crash };
 }
 
 async function prepare(database: string, overrides: Partial<ControlPlaneParts>) {
@@ -91,20 +98,21 @@ async function prepare(database: string, overrides: Partial<ControlPlaneParts>) 
   // Where a server keeps features' tables: on PostgreSQL in the same database as everything else, so a write's transaction covers them.
   const openFeature = databaseFor(database) ? backend.openFeature.bind(backend) : openFeatureDatabases(join(dir, 'databases'));
   const gitCredentials = new GitCredentials(appDb, testCipher);
-  const gitApprovals = new GitApprovals();
   const shared: ServerParts = {
     appDb,
     features: mainFeatures,
     featureDatabases: createFeatureDatabases(openFeature),
     rootBlobs: scopeBlobsToOwner(storageRegistry.createLazyBlobStore('memory:')),
     cipher: testCipher,
+    secretKey: 'the-secret-all-servers-share',
+    // Long enough for a word on another connection, and short for the tests of what is refused.
+    runningWaitMs: 200,
     addresses: { allowedInternalHosts: ['127.0.0.1'] },
     gitCredentials,
-    gitApprovals,
     ...overrides
   };
 
-  return { shared, appDb, openFeature, featureDatabases: shared.featureDatabases, gitCredentials, gitApprovals, notifications: backend.notifications };
+  return { shared, appDb, openFeature, featureDatabases: shared.featureDatabases, gitCredentials, notifications: backend.notifications };
 }
 
 export async function startControlPlane(database: string, overrides: Partial<ControlPlaneParts> = {}) {
@@ -121,6 +129,50 @@ export async function startTwoServers(database: string, overridesOf: (serverId: 
   const join = (nodeId: 'one' | 'two') => mountServer({ ...shared, ...overridesOf(nodeId) }, nodeId, new Cluster(made.appDb, notifications, { nodeId }));
 
   return { one: { ...(await join('one')), ...made }, two: { ...(await join('two')), ...made } };
+}
+
+/**
+ * Servers on one database behind one address, as on Kubernetes: each request goes to the next of them, and the event connection to the
+ * one `route.events` names. More may join, and one that ends is taken out of `route.urls`.
+ */
+export async function startBehindOneAddress(database: string, overrides: Partial<ControlPlaneParts> = {}) {
+  const { shared, ...made } = await prepare(database, overrides);
+  const notifications = made.notifications ?? createMemoryNotifications();
+  const route = { urls: [] as string[], events: '' };
+  let next = 0;
+  const pass = (incoming: IncomingMessage, url: string) => httpRequest(new URL(incoming.url!, url), { method: incoming.method, headers: incoming.headers });
+  const { url, server } = await listen((incoming, response) => {
+    const sending = pass(incoming, route.urls[next++ % route.urls.length]);
+    sending.on('response', (answer) => {
+      response.writeHead(answer.statusCode!, answer.headers);
+      answer.pipe(response);
+    });
+    sending.on('error', () => response.destroy());
+    incoming.pipe(sending);
+  });
+  server.on('upgrade', (incoming, socket) => {
+    const sending = pass(incoming, route.events);
+    sending.on('upgrade', (answer, upstream) => {
+      const headers = answer.rawHeaders.reduce((text, part, i) => `${text}${part}${i % 2 ? '\r\n' : ': '}`, '');
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\n${headers}\r\n`);
+      socket.pipe(upstream).pipe(socket);
+      socket.on('error', () => upstream.destroy());
+      upstream.on('error', () => socket.destroy());
+      socket.on('close', () => upstream.destroy());
+      upstream.on('close', () => socket.destroy());
+    });
+    sending.on('error', () => socket.destroy());
+    sending.end();
+  });
+  const join = async (serverId: string) => {
+    const joined = await mountServer(shared, serverId, new Cluster(made.appDb, notifications, { nodeId: serverId }), url);
+    route.urls.push(joined.url);
+    route.events ||= joined.url;
+
+    return joined;
+  };
+
+  return { ...made, url, route, join };
 }
 
 export type TestControlPlane = Awaited<ReturnType<typeof startControlPlane>>;

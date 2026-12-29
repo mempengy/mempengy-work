@@ -34,20 +34,22 @@ While a container starts, the chat shows one line where the reply will appear: "
 
 ## Phase 4: what is left
 
-A review on 29 December 2026 found the faults below. The user decided how to fix each one, and asked for documents only: **the code needs their go-ahead.** Until the first three are fixed, run one control plane.
+A review on 29 December 2026 found six faults. The user decided how to fix each one, and asked for all six to be built, with this page kept current after each step.
 
-| Fault                                                                                                                                      | How it was found | Decision                                                                                                                                                                |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A lent Desktop key is refused when the container's request reaches another control plane copy. On Kubernetes all copies share one address. | Reproduced       | Encrypted token, carried by the container                                                                                                                               |
-| Git approvals have the same fault: each copy keeps its own in memory.                                                                      | Read in the code | Signed JWT, carried by the container                                                                                                                                    |
-| Stop, pressed while a session starts, can reach another copy, and the message is still sent (`prepare-submissions.ts`).                    | Reproduced       | Record the message being prepared in Postgres. Stop cancels the record, and the copy checks it just before sending                                                      |
-| On Docker, about 29 users can have a session at once. Each gets a network, and Docker's default address ranges run out.                    | Reproduced       | Keep one isolated network per user, with 16 addresses each, from a range the operator can set (`docker-network.ts`)                                                     |
-| When a container or its copy dies, requests it never received fail.                                                                        | Reproduced       | Wait up to 2 minutes for the container to reconnect or be replaced, then send once. Show "Starting your session…", and Stop works. Never send a delivered request again |
-| "Starting your session…" stays on screen if the control plane dies at that moment.                                                         | Read in the code | When the request fails or the connection is lost, show "Couldn't start your session" with Try again. The message stays in the box, and nothing is sent without a click  |
+| Fault                                                                                                      | Fix                                                                                                                                                  | State |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| A lent Desktop key was refused when the container's request reached another control plane copy.            | Encrypted token, carried by the container (`access-tokens.ts`, `call-tokens.ts`, `token-access.ts`)                                                  | Built |
+| Git approvals had the same fault.                                                                          | Signed JWT, carried by the container                                                                                                                 | Built |
+| Stop, pressed while a session starts, could reach another copy, and the message was still sent.            | The message being prepared is a row in Postgres (`submissions.ts`, `prepare-submissions.ts`)                                                         | Built |
+| When a container or its copy died, requests it never received failed.                                      | They wait up to 2 minutes and are sent once (`delivery.ts`, `pending-calls.ts`, `peers.ts`). A delivered request is never sent again                 | Built |
+| "Starting your session…" stays on screen if the control plane dies at that moment.                         | When the request fails or the connection is lost, show "Couldn't start your session" with Try again. The message stays in the box, nothing is resent | To do |
+| On Docker, about 29 users can have a session at once: each gets a network, and the address ranges run out. | Keep one isolated network per user, with 16 addresses each, from a range the operator can set (`docker-network.ts`)                                  | To do |
 
-The token design is in the [container contract](container-contract.md), under "Decided, not built yet". One shared Docker network was considered and dropped: with `enable_icc=false`, the agent cannot reach the control plane either.
+How the first four work is in the [container contract](container-contract.md), under "More than one control-plane server". Their tests are `container-tokens.test.ts` (two copies behind one address: `startBehindOneAddress`) and `container-servers.test.ts`.
 
-Tests to add for the tokens: two control planes behind one address; a copy that restarts mid-turn; a token used by another user, chat or container; a token from a replaced container; a token whose chat has stopped; a chat that resumes after a long wait for the user. If the copy restarts during that wait, the expected result is that the agent asks for the git approval again. Each other fix also needs a test, using two copies for Stop.
+One shared Docker network was considered and dropped: with `enable_icc=false`, the agent cannot reach the control plane either.
+
+After the two that are left: one full check (`npm test`, types, format, lint) and one run on PostgreSQL.
 
 ## Branches
 
@@ -78,9 +80,10 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 ## Known limits
 
-- With several control plane copies, lent Desktop keys and git approvals can be refused, and Stop can be missed. See [Phase 4: what is left](#phase-4-what-is-left).
+- Withdrawing only a git approval takes effect when the container is replaced. Deleting the credential stops access at once. The user accepted this.
+- If the control plane copy that saw a question about a git credential restarts before the answer, the agent asks again. The user chose this.
 - The copies of the folder made before and after each turn (`packages/core/src/snapshots.ts`) are lost when a container restarts. After that, rewinding a chat cannot put files back. The files themselves are saved work and are kept.
-- A container that dies without saying so is replaced only after 30 seconds of silence (`LEASE_SILENCE_MS`). In a trial, the first call after the kill failed after 31 seconds and the next one worked.
+- A container that dies without saying so is replaced only after 30 seconds of silence (`LEASE_SILENCE_MS`). A call made in that time waits for the new container; one the dead container was already sent fails.
 - Containers as processes are not isolation between users. They are for trials and tests.
 - The managed model list is fixed when the server starts.
 - The control plane refuses to start behind an outgoing proxy.

@@ -6,7 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { BusEventHub, InMemoryEventBus } from '../../apps/server/src/state/event-bus';
 import { OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
-import { runAsOwner } from '@mempengy/core/ownership';
+import { PREPARE_CHAT_CHANNEL } from '@mempengy/core/container/protocol';
+import { runAsOwner, runUnscoped } from '@mempengy/core/ownership';
 import { containerWith, startTwoServers, type TestControlPlane } from '../support/control-plane';
 import { connectEvents, until } from '../support/event-socket';
 
@@ -26,6 +27,13 @@ async function containerOnOne(one: Server) {
   assert.equal(await first, 'tree');
 
   return { ...events, headers: container.headers };
+}
+
+/** Whether Alice's container says it runs this many chats. */
+async function isRunning(server: Pick<TestControlPlane, 'hub'>, count: number): Promise<boolean> {
+  const chats = await server.hub.runningChats('alice');
+
+  return chats.length === count;
 }
 
 test('a call made on one server is answered by the container another holds, with its bytes and its error', async () => {
@@ -92,9 +100,9 @@ test('what the container sends, and whether a chat runs, reach the windows of th
   ]);
 
   events.send({ type: 'status', runningChats: ['chat'], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
-  await until(() => two.hub.runningChats('alice').length === 1);
+  await until(() => isRunning(two, 1));
   events.send({ type: 'status', runningChats: [], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
-  await until(() => two.hub.runningChats('alice').length === 0);
+  await until(() => isRunning(two, 0));
   events.socket.close();
 });
 
@@ -102,7 +110,7 @@ test('a container that connects to another server is called there, and is not ta
   const { one, two } = await startTwoServers('servers');
   const events = await containerOnOne(one);
   events.send({ type: 'status', runningChats: ['chat'], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
-  await until(() => two.hub.runningChats('alice').length === 1);
+  await until(() => isRunning(two, 1));
   const cutOff = assert.rejects(ask(one, 'alice', 'files:read', 'chat', 'slow'), /another server/);
   await until(() => events.calls().length === 2);
 
@@ -110,7 +118,7 @@ test('a container that connects to another server is called there, and is not ta
   const moved = connectEvents(two.url, events.headers);
   await until(() => moved.frames.some((frame) => frame.type === 'welcome'));
   moved.send({ type: 'status', runningChats: [], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
-  await until(() => one.hub.runningChats('alice').length === 0);
+  await until(() => isRunning(one, 0));
 
   const answered = ask(one, 'alice', 'files:read', 'chat', 'a.txt');
   await until(() => moved.calls().length === 1);
@@ -122,26 +130,169 @@ test('a container that connects to another server is called there, and is not ta
 
   two.hub.stop('alice', 'idle');
   moved.socket.close();
-  await until(() => two.hub.runningChats('alice').length === 0);
-  assert.deepEqual(one.hub.runningChats('alice'), []);
+  await until(() => isRunning(two, 0));
+  assert.deepEqual(await one.hub.runningChats('alice'), []);
 });
 
-test('a call fails quickly when the server that held the container is gone, then succeeds once the container reconnects', async () => {
+test('a call made while the holder’s server is gone waits for the container to connect again, and is sent to it once', async () => {
   const { one, two } = await startTwoServers('servers');
   const events = await containerOnOne(one);
-  await one.cluster?.close();
-
-  await assert.rejects(ask(two, 'alice', 'files:read', 'chat', 'a.txt'), /reconnecting/);
-
-  events.socket.close();
-  const moved = connectEvents(two.url, events.headers);
-  await until(() => moved.frames.some((frame) => frame.type === 'welcome'));
-
+  await one.crash();
   const answered = ask(two, 'alice', 'files:read', 'chat', 'a.txt');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(two.started.length, 0, 'its container may still come back');
+
+  const moved = connectEvents(two.url, events.headers);
   await until(() => moved.calls().length === 1);
   moved.answer(moved.calls()[0], 'reconnected');
   assert.equal(await answered, 'reconnected');
+  assert.equal(moved.calls().length, 1);
   moved.socket.close();
+});
+
+/** Alice's container falls silent for longer than a lease allows, and a server notices. */
+async function loseContainer(server: Server) {
+  await runUnscoped(() => server.appDb.updateTable('container_leases').set({ last_seen_at: 0 }).where('owner_id', '=', 'alice').execute());
+  await server.hub.sweep();
+}
+
+test('a call its container never got goes to the next container, once, and one it got is not sent again', async () => {
+  const { one, two } = await startTwoServers('servers');
+  const events = await containerOnOne(one);
+  const sent = assert.rejects(ask(one, 'alice', 'files:read', 'chat', 'sent'), /stopped answering/);
+  await until(() => events.calls().length === 2);
+  events.socket.close();
+  await until(() => !one.hub.isConnected('alice'));
+
+  const unsent = ask(one, 'alice', 'files:read', 'chat', 'unsent');
+  const passed = ask(two, 'alice', 'files:read', 'chat', 'passed');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await loseContainer(one);
+  await sent;
+  await until(() => one.started.length + two.started.length === (one.started.length ? 2 : 1));
+  const holder = one.started.length === 2 ? one : two;
+  const container = await containerWith(holder.url, holder.started.at(-1)!.joinToken);
+  const next = connectEvents(holder.url, container.headers);
+  await until(() => next.calls().length === 2);
+  assert.deepEqual(
+    next
+      .calls()
+      .map((call) => call.args[1])
+      .sort(),
+    ['passed', 'unsent']
+  );
+  next.calls().forEach((call) => next.answer(call, call.args[1]));
+  assert.deepEqual([await unsent, await passed], ['unsent', 'passed']);
+  next.socket.close();
+});
+
+test('a wait for a container ends after the time a container has to start', async () => {
+  const { one, two } = await startTwoServers('servers', () => ({ timing: { readyTimeoutMs: 600 } }));
+  await containerOnOne(one).then((events) => events.socket.close());
+  await one.crash();
+  await assert.rejects(ask(two, 'alice', 'files:read', 'chat', 'a.txt'), /could not be reached/);
+});
+
+test('a call that was passed on fails when the server it went to is lost, and is not sent again', async () => {
+  const { one, two } = await startTwoServers('servers', () => ({ timing: { holderCheckMs: 30 } }));
+  const events = await containerOnOne(one);
+  const passed = assert.rejects(ask(two, 'alice', 'files:read', 'chat', 'a.txt'), /before it answered/);
+  await until(() => events.calls().length === 2);
+  // Nothing the first server says is heard any more.
+  await one.cluster!.close();
+  const moved = connectEvents(two.url, events.headers);
+  await until(() => moved.frames.some((frame) => frame.type === 'welcome'));
+  await passed;
+  assert.equal(moved.calls().length, 0);
+  moved.socket.close();
+});
+
+test('what only a live container can do is answered at rest when that container is lost, and starts no other', async () => {
+  const { one } = await startTwoServers('servers');
+  const events = await containerOnOne(one);
+  await addChat(one);
+  events.socket.close();
+  await until(() => !one.hub.isConnected('alice'));
+  const stopped = ask(one, 'alice', 'agent:stop', 'chat');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await loseContainer(one);
+  await stopped;
+  assert.equal(one.started.length, 1);
+});
+
+const addChat = (server: Server) =>
+  runAsOwner('alice', () =>
+    server.appDb.insertInto('threads').values({ id: 'chat', title: 'T', model: 'm', mode: 'work', created_at: 1, updated_at: 1 }).execute()
+  );
+
+const phasesOf = (server: Server) =>
+  server.sent.flatMap(({ payload }) => {
+    const { event } = (payload as { item?: { event?: { type: string; phase?: string } } }).item ?? {};
+
+    return event?.type === 'workspace_status' ? [event.phase] : [];
+  });
+
+test('a stop on another server than the one that prepares the message sends nothing', async () => {
+  const { one, two } = await startTwoServers('servers');
+  await addChat(one);
+  const submitted = ask(one, 'alice', 'chat:submit', 'chat', 'draft', []);
+  await until(() => one.started.length === 1);
+  assert.equal(await ask(two, 'alice', 'chat:submit', 'chat', 'another', []), 'notSent', 'one at a time, on any server');
+  await ask(two, 'alice', 'agent:stop', 'chat');
+
+  const container = await containerWith(one.url, one.started[0].joinToken);
+  const events = connectEvents(one.url, container.headers);
+  await until(() => events.calls().length === 1 || events.frames.some((frame) => frame.type === 'welcome'));
+  // The container may be ready before the server has looked: the last look, just before the message is sent, sees the stop.
+  events.calls().forEach((call) => events.answer(call, undefined));
+  assert.equal(await submitted, 'notSent');
+  assert.ok(!events.calls().some((call) => call.channel === 'chat:submit'));
+  assert.deepEqual(phasesOf(one), ['session', 'ready']);
+
+  // Nothing of it stays: the next message is taken.
+  const again = ask(two, 'alice', 'chat:submit', 'chat', 'next', []);
+  await until(() => events.calls().some((call) => call.channel === PREPARE_CHAT_CHANNEL && !call.args.includes('draft') && call !== events.calls()[0]));
+  events.answer(events.calls().at(-1)!, undefined);
+  await until(() => events.calls().some((call) => call.channel === 'chat:submit'));
+  events.answer(events.calls().at(-1)!, 'sent');
+  assert.equal(await again, 'sent');
+  events.socket.close();
+});
+
+test('a message waits for the next container when its own was lost, the window says so, and a stop still works', async () => {
+  const { one } = await startTwoServers('servers');
+  const events = await containerOnOne(one);
+  await addChat(one);
+  events.socket.close();
+  await until(() => !one.hub.isConnected('alice'));
+
+  const stopped = ask(one, 'alice', 'chat:submit', 'chat', 'first', []);
+  await until(() => phasesOf(one).length === 1);
+  const stopping = ask(one, 'alice', 'agent:stop', 'chat');
+  assert.equal(await stopped, 'notSent');
+  assert.deepEqual(phasesOf(one), ['session', 'ready']);
+
+  const submitted = ask(one, 'alice', 'chat:submit', 'chat', 'second', []);
+  await until(() => phasesOf(one).length === 3);
+  await loseContainer(one);
+  await stopping;
+  await until(() => one.started.length === 2);
+  const container = await containerWith(one.url, one.started[1].joinToken);
+  const next = connectEvents(one.url, container.headers);
+  await until(() => next.calls().length === 1);
+  next.answer(next.calls()[0], undefined);
+  await until(() => next.calls().length === 2);
+  next.answer(next.calls()[1], 'sent');
+  assert.equal(await submitted, 'sent');
+  assert.deepEqual(
+    next.calls().map((call) => [call.channel, call.args[1]]),
+    [
+      [PREPARE_CHAT_CHANNEL, undefined],
+      ['chat:submit', 'second']
+    ]
+  );
+  assert.deepEqual(phasesOf(one), ['session', 'ready', 'session', 'ready']);
+  next.socket.close();
 });
 
 test('a change made on one server is told to the container on the other', async () => {

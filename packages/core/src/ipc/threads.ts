@@ -10,6 +10,12 @@ import { hasSnapshots } from '../thread-service';
 import { joinHits } from '../search-hits';
 import { copy } from '@mempengy/themes/active';
 
+async function isAnyBusy(isBusy: Deps['isBusy'], threadIds: readonly string[]): Promise<boolean> {
+  const answers = await Promise.all(threadIds.map((id) => isBusy(id)));
+
+  return answers.some(Boolean);
+}
+
 const SEARCH_LIMIT = 20;
 const PERMISSIONS: string[] = PERMISSION_MODES.map((mode) => mode.id);
 
@@ -55,7 +61,7 @@ const setupHandlers = ({
       threads.setPermission(id, permission);
     },
     'threads:setSandbox': async (_e, id, isEnabled) => {
-      if ((await threads.sandboxFollowers(id)).some(isBusy)) {
+      if (await isAnyBusy(isBusy, await threads.sandboxFollowers(id))) {
         throw new Error(copy.system.chats.sandboxLocked);
       }
 
@@ -153,7 +159,7 @@ export const threadDataHandlers = (
 const environmentOf = async ({ threads, isBusy }: Pick<Deps, 'threads' | 'isBusy'>, id: string, folderOf: () => Promise<string | null> | string | null) => ({
   folder: await folderOf(),
   sandbox: await threads.sandboxChoice(id),
-  isSandboxLocked: (await threads.sandboxFollowers(id)).some(isBusy)
+  isSandboxLocked: await isAnyBusy(isBusy, await threads.sandboxFollowers(id))
 });
 
 /** The `threads` channels that need the agent or the chat's files. */

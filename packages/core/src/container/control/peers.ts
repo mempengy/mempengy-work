@@ -7,9 +7,10 @@ import { reviveError } from '../../data/errors';
 import { encodeFailure } from '../../data/dispatcher';
 import { decodeMessage, decodeValue, encodeMessage, encodeValue, type DataResponse } from '../../data/wire';
 import type { LentModel } from '../../chat-lends';
-import type { WindowCall, ContainerHubParts } from './hub';
+import type { CallTokens } from './call-tokens';
+import type { WindowCall, ContainerHubParts } from './hub-parts';
 import { ContainerRefusal } from './refusal';
-import { lentModelOf } from './pending-calls';
+import { lentModelOf, UndeliveredCall } from './pending-calls';
 
 const CALL = 'container:call';
 const CHECK = 'container:check';
@@ -19,15 +20,50 @@ const SIGN_IN_NOTICE = 'container:signInStarted';
 /** Longer than a connector waits for the person to come back from signing in. */
 const SIGN_IN_KEEP_MS = 10 * 60_000;
 
+/** How often a server that passed a call on looks whether the container is still where it was. */
+const HOLDER_CHECK_MS = 5000;
+/** How long a server asked whether a container is ready waits for it to be. */
+const READY_WAIT_MS = 1000;
+const READY_PAUSE_MS = 50;
+
+/** Which server holds a container, and which container. */
+export interface Holder {
+  serverId: string;
+  epoch: number;
+}
+
+/** What goes along with a passed call, beside its arguments. The lend is encrypted: what servers tell each other passes through the database. */
+interface PassedWith {
+  lentModel: LentModel | null;
+  lend: string | null;
+  isSentNow: boolean;
+  isForLiveOnly: boolean;
+}
+
+export interface ForwardedCallParts {
+  call: (request: WindowCall) => Promise<unknown>;
+  /** Whether the user's container is connected here and takes calls. */
+  isReady: (ownerId: string) => boolean;
+  callTokens?: CallTokens;
+}
+
 /** Takes the window calls other servers pass here, where the user's container is, and the cancelling of them. */
-export function serveForwardedCalls(cluster: Cluster, call: (request: WindowCall) => Promise<unknown>): void {
+export function serveForwardedCalls(cluster: Cluster, { call, isReady, callTokens }: ForwardedCallParts): void {
   const running = new Map<string, AbortController>();
   const keyOf = (ownerId: string, id: unknown) => JSON.stringify([ownerId, id]);
+  const waitUntilReady = async (ownerId: string) => {
+    const givenUpAt = Date.now() + READY_WAIT_MS;
+    while (!isReady(ownerId) && Date.now() < givenUpAt) {
+      await new Promise((resolve) => setTimeout(resolve, READY_PAUSE_MS));
+    }
+
+    return isReady(ownerId);
+  };
 
   cluster.serve(
     async (method, args, ownerId) => {
       if (method === CHECK) {
-        return true;
+        return waitUntilReady(ownerId);
       }
 
       if (method === CANCEL) {
@@ -36,17 +72,21 @@ export function serveForwardedCalls(cluster: Cluster, call: (request: WindowCall
         return null;
       }
 
-      const [id, senderId, channel, sent, lentModel] = args as [string, string, string, unknown[], LentModel | null];
+      const [id, senderId, channel, sent, passed] = args as [string, string, string, unknown[], PassedWith];
       const controller = new AbortController();
       running.set(keyOf(ownerId, id), controller);
       try {
+        const { lentModel, lend, isSentNow, isForLiveOnly } = passed;
         const value = await call({
           ownerId,
           senderId,
           channel,
           args: sent.map(decodeValue),
           signal: controller.signal,
-          ...(lentModel ? { lentModel } : {})
+          isSentNow,
+          isForLiveOnly,
+          ...(lentModel ? { lentModel } : {}),
+          ...(lend ? await callTokens?.takeLend(ownerId, lend) : {})
         });
 
         return encodeMessage({ isOk: true, value });
@@ -60,58 +100,72 @@ export function serveForwardedCalls(cluster: Cluster, call: (request: WindowCall
   );
 }
 
-/** A lease can still point to a dead server while its container reconnects. Check before sending
- * a call with effects, so moving to the new holder never requires repeating a dispatched call. */
-async function hasPeer(cluster: Cluster, serverId: string, ownerId: string): Promise<boolean> {
-  return cluster.call(serverId, CHECK, [], { ownerId, timeoutMs: 2000 }).then(
-    () => true,
-    () => false
-  );
-}
-
-export async function forwardToHolder(parts: ContainerHubParts, serverId: string, request: WindowCall, retry: () => Promise<unknown>) {
-  const { cluster, leases } = parts;
+/**
+ * Passes a call on once the holder says that the container is ready there, so that a holder that is lost while the container is on its
+ * way never had the call, and it can go to the next one.
+ */
+export async function forwardToHolder(parts: ContainerHubParts, holder: Holder, request: WindowCall): Promise<unknown> {
+  const { cluster } = parts;
   if (!cluster) {
     throw new ContainerRefusal('unavailable', 'Another server holds this container and cannot be reached.');
   }
 
-  if (!(await hasPeer(cluster, serverId, request.ownerId))) {
-    const lease = await leases.current(request.ownerId);
-    if (lease && lease.serverId !== serverId) {
-      return retry();
-    }
-
-    throw new ContainerRefusal('unavailable', 'The session is reconnecting. Try again in a moment.');
+  const isReady = await cluster.call(holder.serverId, CHECK, [], { ownerId: request.ownerId, timeoutMs: READY_WAIT_MS + 2000 }).catch(() => false);
+  if (isReady !== true) {
+    throw new UndeliveredCall('The session is reconnecting.');
   }
 
   request.signal?.throwIfAborted();
-  const timeoutMs = (parts.callTimeoutMs ?? 600_000) + (parts.readyTimeoutMs ?? 120_000) + 10_000;
 
-  return forwardCall(cluster, serverId, request, timeoutMs);
+  return forwardCall(parts, cluster, holder, request);
 }
 
-/** Passes a window call to the server that holds the user's container. The key lent with a call does not go along. */
-export async function forwardCall(cluster: Cluster, serverId: string, request: WindowCall, timeoutMs: number): Promise<unknown> {
-  const { ownerId, senderId, channel, args, signal } = request;
+/** Fails once the container is no longer where the call was passed to: that server may be gone, and with it the answer. */
+function watchHolder({ leases, holderCheckMs = HOLDER_CHECK_MS }: ContainerHubParts, { serverId, epoch }: Holder, ownerId: string) {
+  let timer: NodeJS.Timeout;
+  const lost = new Promise<never>((_resolve, reject) => {
+    let missed = 0;
+    timer = setInterval(() => {
+      void leases.current(ownerId).then(
+        (lease) => {
+          missed = lease?.serverId === serverId && lease.epoch === epoch ? 0 : missed + 1;
+          // Twice, so that an answer already on its way arrives first.
+          if (missed > 1) {
+            reject(new ContainerRefusal('unavailable', 'The container went to another server before it answered.'));
+          }
+        },
+        () => undefined
+      );
+    }, holderCheckMs);
+    timer.unref();
+  });
+
+  return { lost, stop: () => clearInterval(timer) };
+}
+
+async function forwardCall(parts: ContainerHubParts, cluster: Cluster, holder: Holder, request: WindowCall): Promise<unknown> {
+  const { serverId } = holder;
+  const { ownerId, senderId, channel, args, signal, isSentNow = false, isForLiveOnly = false } = request;
   const id = randomUUID();
   const cancel = () => void cluster.call(serverId, CANCEL, [id], ownerId).catch((error: unknown) => console.warn('[containers] Could not cancel:', error));
-  const sent = [id, senderId, channel, args.map(encodeValue), lentModelOf(request) ?? null];
-  const answered = cluster.call(serverId, CALL, sent, { ownerId, timeoutMs });
+  const lend = (await parts.callTokens?.passLend(request)) ?? null;
+  const passed: PassedWith = { lentModel: lentModelOf(request) ?? null, lend, isSentNow, isForLiveOnly };
+  signal?.throwIfAborted();
+  const timeoutMs = (parts.callTimeoutMs ?? 600_000) + (parts.readyTimeoutMs ?? 120_000) + 10_000;
+  const answered = cluster.call(serverId, CALL, [id, senderId, channel, args.map(encodeValue), passed], { ownerId, timeoutMs });
   // Sent after the call, on the same channel, so it cannot arrive first.
-  if (signal?.aborted) {
-    cancel();
-  } else {
-    signal?.addEventListener('abort', cancel, { once: true });
-  }
+  signal?.addEventListener('abort', cancel, { once: true });
+  const watch = watchHolder(parts, holder, ownerId);
 
   try {
-    const response = decodeMessage((await answered) as string) as DataResponse;
+    const response = decodeMessage((await Promise.race([answered, watch.lost])) as string) as DataResponse;
     if (!response.isOk) {
       throw reviveError(response.error);
     }
 
     return response.value;
   } finally {
+    watch.stop();
     signal?.removeEventListener('abort', cancel);
   }
 }

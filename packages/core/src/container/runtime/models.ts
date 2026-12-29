@@ -7,7 +7,7 @@ import { lentProviderOf } from '@mempengy/shared/model-lend';
 import { createDesktopProviders } from '../../agent/providers/lent';
 import { getCurrentThreadId } from '../../agent/providers/thread-context';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '../../agent/providers/types';
-import { chatAccessFor, ChatLends } from '../../chat-lends';
+import { chatAccessFor, type ChatLends } from '../../chat-lends';
 import type { Settings } from '../../settings';
 import type { ThreadStore } from '../../threads';
 import type { ContainerProvider, ManagedContainerModels } from '../protocol';
@@ -73,8 +73,7 @@ export function createContainerModels(configured: readonly ContainerProvider[]):
 }
 
 /** Which lent model each chat runs on, as the calls that started its turns said. */
-export function openChatLends(settings: Settings, threads: Pick<ThreadStore, 'cached'>) {
-  const lends = new ChatLends();
+export function openChatLends(lends: ChatLends, settings: Settings, threads: Pick<ThreadStore, 'cached'>) {
   settings.sessionModel = () => lends.modelOf(getCurrentThreadId());
   settings.sessionVariant = (model) => lends.variantOf(getCurrentThreadId(), model);
 

@@ -27,7 +27,8 @@ export interface ServerAddress {
 }
 
 export type LeaseStart =
-  { isStarted: true; epoch: number; containerId: string; joinToken: string } | { isStarted: false; epoch: number; serverId: string; isReady: boolean };
+  | { isStarted: true; epoch: number; containerId: string; joinToken: string }
+  | { isStarted: false; epoch: number; containerId: string; serverId: string; isReady: boolean };
 
 export interface ContainerLeaseOptions {
   onVersionMismatch?: (ownerId: string, epoch: number) => void;
@@ -65,7 +66,7 @@ export class ContainerLeases {
         const row = await this.lock(ownerId);
         const allowedSilence = row.state === 'starting' ? JOIN_TOKEN_MS : LEASE_SILENCE_MS;
         if (row.state !== 'ended' && this.now() - Number(row.last_seen_at) < allowedSilence) {
-          return { isStarted: false, epoch: Number(row.epoch), serverId: row.server_id, isReady: row.state === 'ready' };
+          return { isStarted: false, epoch: Number(row.epoch), containerId: row.container_id, serverId: row.server_id, isReady: row.state === 'ready' };
         }
 
         previous = row.container_id || undefined;
@@ -80,7 +81,8 @@ export class ContainerLeases {
             server_id: server.serverId,
             server_url: server.serverUrl,
             container_id: containerId,
-            last_seen_at: this.now()
+            last_seen_at: this.now(),
+            running_chats: null
           })
           .where('owner_id', '=', ownerId)
           .execute();
@@ -220,11 +222,41 @@ export class ContainerLeases {
     return Number(result.numUpdatedRows) > 0;
   }
 
+  /** Keeps which chats the container says it runs, for every server to read. False when it was replaced. */
+  async setRunningChats({ ownerId, epoch }: ContainerIdentity, chatIds: readonly string[]): Promise<boolean> {
+    const result = await runUnscoped(() =>
+      this.db
+        .updateTable('container_leases')
+        .set({ running_chats: JSON.stringify(chatIds) })
+        .where('owner_id', '=', ownerId)
+        .where('epoch', '=', epoch)
+        .where('state', '!=', 'ended')
+        .executeTakeFirst()
+    );
+
+    return Number(result.numUpdatedRows) > 0;
+  }
+
+  /** The chats running in this container: none when it no longer is the user's. */
+  async runningChats({ ownerId, epoch }: Pick<ContainerIdentity, 'ownerId' | 'epoch'>): Promise<readonly string[]> {
+    const lease = await this.current(ownerId);
+
+    return lease?.epoch === epoch ? lease.runningChats : [];
+  }
+
   /** The user's container, if one holds the lease. */
   async current(ownerId: string) {
     const row = await runUnscoped(() => this.db.selectFrom('container_leases').selectAll().where('owner_id', '=', ownerId).executeTakeFirst());
 
-    return row && row.state !== 'ended' ? { epoch: Number(row.epoch), serverId: row.server_id, containerId: row.container_id, state: row.state } : undefined;
+    return row && row.state !== 'ended'
+      ? {
+          epoch: Number(row.epoch),
+          serverId: row.server_id,
+          containerId: row.container_id,
+          state: row.state,
+          runningChats: row.running_chats ? (JSON.parse(row.running_chats) as string[]) : []
+        }
+      : undefined;
   }
 
   /** The container of this epoch is gone: its lease ends and what it was doing is recovered. */

@@ -2,17 +2,18 @@
 // reconnects with growing pauses, sends unconfirmed events again and never runs a call twice.
 import type { LentModel } from '../../chat-lends';
 import { WebSocket } from 'ws';
-import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type ContainerFrame, type ControlFrame } from '../protocol';
+import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type ContainerFrame, type ControlFrame, type GitApproval } from '../protocol';
 import { decodeMessage, encodeMessage } from '../../data/wire';
 import { describeError } from '../../data/errors';
 import { pauseFor, type ControlSession } from './session';
 
 export type StatusReport = Omit<Extract<ContainerFrame, { type: 'status' }>, 'type'>;
 
-/** What goes with one call: what ends it, and the model lent for the turn it may start. */
+/** What goes with one call: what ends it, the model lent for the turn it may start, and the git credentials the person approved in it. */
 export interface CallScope {
   signal: AbortSignal;
   lentModel?: LentModel;
+  gitApprovals?: GitApproval[];
 }
 
 export interface ConnectionHandlers {
@@ -188,7 +189,7 @@ export class ControlConnection {
     }
   }
 
-  private async answer({ id, channel, senderId, args, lentModel }: Extract<ControlFrame, { type: 'call' }>): Promise<void> {
+  private async answer({ id, channel, senderId, args, lentModel, gitApprovals }: Extract<ControlFrame, { type: 'call' }>): Promise<void> {
     const kept = this.answers.get(id);
     if (kept !== undefined) {
       this.socket?.send(kept);
@@ -204,7 +205,7 @@ export class ControlConnection {
     this.running.set(id, controller);
     let frame: ContainerFrame;
     try {
-      const value = await this.handlers.call(channel, senderId, args.map(decode), { signal: controller.signal, lentModel });
+      const value = await this.handlers.call(channel, senderId, args.map(decode), { signal: controller.signal, lentModel, gitApprovals });
       frame = { type: 'answer', id, isOk: true, ...(value === undefined ? {} : { value: encode(value) }) };
     } catch (error) {
       frame = { type: 'answer', id, isOk: false, error: describeError(error) };

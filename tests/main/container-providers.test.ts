@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBuiltinProviders, ProviderRegistry } from '@mempengy/core/agent/providers/registry';
 import { runInThread } from '@mempengy/core/agent/providers/thread-context';
-import { providerTransport } from '@mempengy/core/container/runtime/gateway';
+import { CHAT_HEADER, LENT_KEY_HEADER } from '@mempengy/core/container/protocol';
+import { createGatewayFetch, providerTransport } from '@mempengy/core/container/runtime/gateway';
+import { createContainerModels } from '@mempengy/core/container/runtime/models';
 import { ControlSession } from '@mempengy/core/container/runtime/session';
 import { ContainerSettings } from '@mempengy/core/container/runtime/settings';
 import { startControl } from '../support/container-control';
@@ -235,5 +237,44 @@ for (const vendor of VENDORS) {
       })
     );
     await control.until(() => upstream.seen.at(-1)!.isClosedEarly, 'the vendor to see the request closed');
+  });
+}
+
+for (const source of ['openai', 'google', 'anthropic']) {
+  test(`a lent ${source} model sends the encrypted key of the chat that asks, though the model is shared`, async (context) => {
+    const vendor = VENDORS.find((each) => each.provider === source)!;
+    const control = await startControl();
+    const upstream = await startUpstream(vendor);
+    context.after(async () => {
+      upstream.close();
+      await control.close();
+    });
+    control.upstreams.set(vendor.origin, { target: upstream.url, headers: {} });
+    const session = await ControlSession.join(control.url, control.startContainer('ada'), 'test');
+    const id = `desktop-${source}`;
+    const lend = { model: `${id}:${vendor.model}`, providerId: source };
+    session.lends.grant('chat-1', { ...lend, token: 'sealed-1' });
+    session.lends.grant('chat-2', { ...lend, token: 'sealed-2' });
+    const provider = createContainerModels([]).find((each) => each.meta.id === id)!;
+    const model = await provider.createChatModel(vendor.model, '', { fetch, ...providerTransport(session)(id) });
+    const sentIn = async (chatId: string) => {
+      await runInThread(chatId, async () => {
+        for await (const chunk of await model.stream('hi')) {
+          assert.ok(chunk);
+        }
+      });
+      const { headers } = control.log.gateway.at(-1)!;
+
+      return [headers[CHAT_HEADER], headers[LENT_KEY_HEADER]];
+    };
+
+    assert.deepEqual(await sentIn('chat-1'), ['chat-1', 'sealed-1']);
+    assert.deepEqual(await sentIn('chat-2'), ['chat-2', 'sealed-2']);
+    session.lends.release('chat-1');
+    assert.deepEqual(await sentIn('chat-1'), ['chat-1', undefined]);
+
+    const own = createGatewayFetch(session, 'provider', source);
+    await runInThread('chat-2', () => own(`${vendor.origin}/v1/models`));
+    assert.equal(control.log.gateway.at(-1)!.headers[LENT_KEY_HEADER], undefined, 'only to the lent provider');
   });
 }

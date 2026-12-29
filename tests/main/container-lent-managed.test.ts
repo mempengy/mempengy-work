@@ -6,66 +6,16 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LentKeys } from '@mempengy/core/container/control/lent-keys';
-import { gatewayUrl, CHAT_HEADER } from '@mempengy/core/container/protocol';
+import { gatewayUrl, CHAT_HEADER, LENT_KEY_HEADER } from '@mempengy/core/container/protocol';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { openSettings } from '@mempengy/core/container/control/user-settings';
 import { loadManagedModels, type ManagedModelProvider } from '@mempengy/server/managed-models';
 import type { ModelLend } from '@mempengy/shared/model-lend';
 import { joinContainer, listen, startControlPlane, testCipher } from '../support/control-plane';
+import { connectEvents, until } from '../support/event-socket';
 import { fieldOf } from '../support/field';
 
 const LENT: ModelLend = { providerId: 'openai', key: 'sk-lent-for-this-turn-123456', kind: 'apiKey', model: 'desktop-openai:gpt-5' };
-
-test('a lent key is held while its chat runs, and not after, and not for long when the chat never starts', async () => {
-  const keys = new LentKeys(async (_owner, chat) => (chat === 'worker' ? 'chat' : undefined), 50);
-  keys.grant('alice', 'chat', LENT);
-  assert.equal(await fieldOf(keys.keyOf('alice', 'chat', 'openai'), 'key'), LENT.key);
-  assert.equal(await keys.keyOf('alice', 'chat', 'anthropic'), undefined);
-  assert.equal(await keys.keyOf('bob', 'chat', 'openai'), undefined);
-  assert.equal(await keys.keyOf('alice', 'other', 'openai'), undefined);
-  keys.takeRunning('alice', ['chat']);
-  // A chat this one started uses its key, and keeps it while it runs itself.
-  assert.equal(await fieldOf(keys.keyOf('alice', 'worker', 'openai'), 'key'), LENT.key);
-  keys.takeRunning('alice', ['worker']);
-  assert.equal(await keys.keyOf('alice', 'chat', 'openai'), undefined);
-  assert.equal(await fieldOf(keys.keyOf('alice', 'worker', 'openai'), 'key'), LENT.key);
-  keys.takeRunning('alice', []);
-  assert.equal(await keys.keyOf('alice', 'worker', 'openai'), undefined);
-  keys.grant('alice', 'never', LENT);
-  await new Promise((resolve) => setTimeout(resolve, 80));
-  assert.equal(await keys.keyOf('alice', 'never', 'openai'), undefined);
-});
-
-test('a key lent again while its chat runs lasts as long as the chat, though no new status comes', async () => {
-  const keys = new LentKeys(async (_owner, chat) => (chat === 'worker' ? 'chat' : undefined), 50);
-  const keyOf = async (chat: string) => {
-    const found = await keys.keyOf('alice', chat, 'openai');
-
-    return found?.key;
-  };
-
-  keys.grant('alice', 'chat', LENT);
-  keys.takeRunning('alice', ['chat', 'worker']);
-  // A message sent during the turn, and a chat that asks for its first key when it was already reported as running.
-  keys.grant('alice', 'chat', LENT);
-  assert.equal(await keyOf('worker'), LENT.key);
-  await new Promise((resolve) => setTimeout(resolve, 80));
-  assert.deepEqual([await keyOf('chat'), await keyOf('worker')], [LENT.key, LENT.key]);
-  keys.takeRunning('alice', []);
-  assert.deepEqual([await keyOf('chat'), await keyOf('worker')], [undefined, undefined]);
-});
-
-test('a key that comes just before a turn ends is there for the next one', async () => {
-  const keys = new LentKeys(undefined, 50);
-  keys.grant('alice', 'chat', LENT);
-  keys.takeRunning('alice', ['chat']);
-  keys.grant('alice', 'chat', LENT);
-  keys.takeRunning('alice', []);
-  assert.equal(await fieldOf(keys.keyOf('alice', 'chat', 'openai'), 'key'), LENT.key);
-  await new Promise((resolve) => setTimeout(resolve, 80));
-  assert.equal(await keys.keyOf('alice', 'chat', 'openai'), undefined);
-});
 
 test('a window’s message brings the key, which serves that chat’s requests to its provider’s own host and nothing else', async () => {
   const plane = await startControlPlane('lent', {
@@ -89,9 +39,16 @@ test('a window’s message brings the key, which serves that chat’s requests t
       sandbox: null
     })
   );
+  const events = connectEvents(plane.url, alice.headers);
+  await until(() => events.frames.some((frame) => frame.type === 'welcome'));
+  const carried: { token?: string } = {};
   const ask = async (target: string, chatId = chat.id) => {
     const path = new URL(gatewayUrl(plane.url, 'provider', 'desktop-openai', target)).pathname;
-    const answer = await alice.request(path, { method: 'POST', headers: { [CHAT_HEADER]: chatId }, body: '{"model":"gpt-5"}' });
+    const answer = await alice.request(path, {
+      method: 'POST',
+      headers: { [CHAT_HEADER]: chatId, ...(carried.token ? { [LENT_KEY_HEADER]: carried.token } : {}) },
+      body: '{"model":"gpt-5"}'
+    });
 
     return { status: answer.status, text: await answer.text() };
   };
@@ -102,8 +59,14 @@ test('a window’s message brings the key, which serves that chat’s requests t
   assert.match(before.text, /your own model key/);
 
   const answered = plane.answer({ ownerId: 'alice', senderId: 'window', channel: 'agent:send', args: [chat.id, 'hello', []], lend: LENT });
-  answered.catch(() => undefined);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await until(() => events.calls().length === 1);
+  const [call] = events.calls();
+  assert.doesNotMatch(JSON.stringify(call), /sk-lent/, 'the container is not given the key itself');
+  carried.token = call.lentModel!.token;
+  assert.equal(await fieldOf(ask(real), 'status'), 403, 'its chat does not run');
+  events.send({ type: 'status', runningChats: [chat.id], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
+  events.answer(call, undefined);
+  await answered;
   const sent = await ask(real);
   assert.match(sent.text, /api\.openai\.com could not be looked up/);
   assert.equal(await fieldOf(ask('http://127.0.0.1:9/v1/responses'), 'status'), 403, 'nowhere else');

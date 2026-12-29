@@ -6,7 +6,7 @@ import { request as httpRequest, type IncomingMessage, type ServerResponse } fro
 import { gzipSync } from 'node:zlib';
 import { NetworkApprovals } from '@mempengy/core/agent/network-approvals';
 import { openGitAccess } from '@mempengy/core/container/runtime/git-access';
-import { CHAT_HEADER, CONTAINER_PATHS, type ContainerSetup } from '@mempengy/core/container/protocol';
+import { CHAT_HEADER, CONTAINER_PATHS, GIT_APPROVAL_HEADER, type ContainerSetup } from '@mempengy/core/container/protocol';
 import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '@mempengy/core/git-egress/egress';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { connectEvents, until } from '../support/event-socket';
@@ -94,13 +94,22 @@ async function setUp(database: string, policy: Partial<EgressPolicy> = {}) {
     });
   const running = async (chats: string[]) => {
     events.send({ type: 'status', runningChats: chats, runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
-    await until(() => plane.hub.runningChats('alice').join() === chats.join());
+    await until(async () => {
+      const told = await plane.hub.runningChats('alice');
+
+      return told.join() === chats.join();
+    });
   };
 
   await until(() => events.frames.some((frame) => frame.type === 'welcome'));
   await running([chat.id]);
+  /** What the container was given to carry for the chat. */
+  const approvals: string[] = [];
+  const carried = () => ({ [CHAT_HEADER]: chat.id, ...(approvals.length ? { [GIT_APPROVAL_HEADER]: approvals.join(',') } : {}) });
+  /** As a yes to the card does. */
+  const approve = async () => void approvals.push(await plane.tokens.signGitApproval({ ...alice, chatId: chat.id }, credential.id));
   const git = (path: string, init: RequestInit = {}) =>
-    alice.request(`${CONTAINER_PATHS.git}/git.example${path}`, { redirect: 'manual', ...init, headers: { [CHAT_HEADER]: chat.id, ...init.headers } });
+    alice.request(`${CONTAINER_PATHS.git}/git.example${path}`, { redirect: 'manual', ...init, headers: { ...carried(), ...init.headers } });
   const fetchRefs = () => git('/repo.git/info/refs?service=git-upload-pack');
 
   /** The agent asks for the credential, and the person answers the card. */
@@ -111,12 +120,14 @@ async function setUp(database: string, policy: Partial<EgressPolicy> = {}) {
   const reply = async (type: 'approve' | 'reject') => {
     const answered = plane.answer({ ownerId: 'alice', senderId: 'window', channel: 'agent:resume', args: [chat.id, [{ type }]] });
     await until(() => events.calls().length > 0);
-    events.answer(events.calls().shift()!, undefined);
+    const call = events.calls().shift()!;
+    approvals.push(...(call.gitApprovals ?? []).map(({ token }) => token));
+    events.answer(call, undefined);
     events.frames.length = 0;
     await answered;
   };
 
-  return { host, plane, alice, credential, chat, events, emit, running, git, fetchRefs, ask, reply };
+  return { host, plane, alice, credential, chat, events, emit, running, git, fetchRefs, ask, reply, approve, carried };
 }
 
 test('git is refused until the person says yes to the card, and works when it tries again', async () => {
@@ -162,16 +173,16 @@ test('a no, a yes to another host and an unclear question approve nothing', asyn
 });
 
 test('the credential serves only while a chat that was allowed runs', async () => {
-  const { plane, credential, chat, running, fetchRefs } = await setUp('git');
-  plane.gitApprovals.allow(chat.id, credential.id);
+  const { approve, running, fetchRefs } = await setUp('git');
+  await approve();
   assert.equal(await fieldOf(fetchRefs(), 'status'), 200);
   await running([]);
   assert.equal(await fieldOf(fetchRefs(), 'status'), 403);
 });
 
 test('a redirect on the host and a large file on the host come back through the control plane, without the credential', async () => {
-  const { host, plane, credential, chat, git } = await setUp('git');
-  plane.gitApprovals.allow(chat.id, credential.id);
+  const { host, plane, git, approve } = await setUp('git');
+  await approve();
   const base = `${plane.url}${CONTAINER_PATHS.git}/git.example`;
   const moved = await git('/old.git/info/refs?service=git-upload-pack');
   assert.equal(moved.headers.get('location'), `${base}/repo.git/info/refs?service=git-upload-pack`);
@@ -190,8 +201,8 @@ test('a redirect on the host and a large file on the host come back through the 
 });
 
 test('a compressed push is refused when pushes are checked, as the old proxy does, and the audit says what happened', async () => {
-  const { plane, credential, chat, git } = await setUp('git', { pushBranchPrefix: 'pengy/' });
-  plane.gitApprovals.allow(chat.id, credential.id);
+  const { plane, chat, git, approve } = await setUp('git', { pushBranchPrefix: 'pengy/' });
+  await approve();
   const answer = await git('/repo.git/git-receive-pack', { method: 'POST', body: gzipSync('0000'), headers: { 'content-encoding': 'gzip' } });
   assert.equal(answer.status, 403);
   assert.match(await answer.text(), /compressed/);
@@ -222,9 +233,9 @@ function raw(url: string, path: string, headers: Record<string, string>) {
 }
 
 test('no address leads the credential to another host, port or path', async () => {
-  const { host, plane, alice, credential, chat } = await setUp('git');
-  plane.gitApprovals.allow(chat.id, credential.id);
-  const headers = { ...alice.headers, [CHAT_HEADER]: chat.id };
+  const { host, plane, alice, approve, carried } = await setUp('git');
+  await approve();
+  const headers = { ...alice.headers, ...carried() };
   const ask = (address: string) => raw(plane.url, `${CONTAINER_PATHS.git}/${address}`, headers);
   const refs = 'info/refs?service=git-upload-pack';
   for (const address of [
@@ -256,17 +267,17 @@ test('no address leads the credential to another host, port or path', async () =
 });
 
 test('one user’s credential is never used for another', async () => {
-  const { host, plane, chat, credential } = await setUp('git');
-  plane.gitApprovals.allow(chat.id, credential.id);
+  const { host, plane, approve, carried } = await setUp('git');
+  await approve();
   const bob = await joinContainer(plane, 'bob');
-  const answer = await bob.request(`${CONTAINER_PATHS.git}/git.example/repo.git/info/refs?service=git-upload-pack`, { headers: { [CHAT_HEADER]: chat.id } });
+  const answer = await bob.request(`${CONTAINER_PATHS.git}/git.example/repo.git/info/refs?service=git-upload-pack`, { headers: carried() });
   assert.equal(answer.status, 200);
   assert.equal(host.requests[0].authorization, undefined);
 });
 
 test('a host’s refusal of the credential does not say the credential back', async () => {
-  const { host, plane, chat, credential, fetchRefs } = await setUp('git');
-  plane.gitApprovals.allow(chat.id, credential.id);
+  const { host, plane, approve, fetchRefs } = await setUp('git');
+  await approve();
   host.state.status = 401;
   const answer = await fetchRefs();
   assert.equal(answer.status, 401);

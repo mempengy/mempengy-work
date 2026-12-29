@@ -1,7 +1,7 @@
 // The gateway (docs/container-contract.md): a container's request to a service that needs a secret. The address says which secret and
 // which target; the secret is added here, only for an origin it was saved for, and nothing of it comes back.
 import type { IncomingHttpHeaders, IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
-import { CHAT_HEADER, CONTAINER_PATHS, type GatewayKind } from '../protocol';
+import { CHAT_HEADER, CONTAINER_PATHS, GIT_APPROVAL_HEADER, LENT_KEY_HEADER, type GatewayKind } from '../protocol';
 import type { ContainerIdentity } from './leases';
 import { askForUsage, isGeneration, parseBody, requestedModel } from './model-request';
 import type { AddressPolicy } from './network';
@@ -18,6 +18,8 @@ export interface GatewayRequest {
   target: URL;
   /** The chat the request says it is for: a guide for usage and lent keys, never a proof. */
   chatId: string | null;
+  /** The encrypted key of a lent model, as the container was given it. */
+  lentKey?: string;
 }
 
 /** What a request says, for a secret that depends on it. */
@@ -80,7 +82,9 @@ const DROPPED_FROM_REQUEST: ReadonlySet<string> = new Set([
   'x-rewrite-url',
   'x-http-method-override',
   'x-method-override',
-  CHAT_HEADER
+  CHAT_HEADER,
+  LENT_KEY_HEADER,
+  GIT_APPROVAL_HEADER
 ]);
 /** Headers a secret sets whose values are no secret. */
 const OPEN_HEADERS: ReadonlySet<string> = new Set([
@@ -331,7 +335,8 @@ export function createGateway(parts: GatewayParts) {
 
     const chatHeader = incoming.headers[CHAT_HEADER];
     const chatId = typeof chatHeader === 'string' && chatHeader.length <= 200 ? chatHeader : null;
-    const found = allowedFor(target, await secretOf({ identity, kind, id, target, chatId }));
+    const lentKey = incoming.headers[LENT_KEY_HEADER];
+    const found = allowedFor(target, await secretOf({ identity, kind, id, target, chatId, ...(typeof lentKey === 'string' ? { lentKey } : {}) }));
     const asked = { incoming, response, kind, target };
     const { secret, body, parsed } = await prepare(asked, found, maxBufferedBytes);
     const sending: Sending = { ...asked, body };

@@ -4,9 +4,9 @@ import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type ContainerFrame, type 
 
 type Call = Extract<ControlFrame, { type: 'call' }>;
 
-export async function until(isDone: () => boolean): Promise<void> {
+export async function until(isDone: () => boolean | Promise<boolean>): Promise<void> {
   const givenUpAt = Date.now() + 10_000;
-  while (!isDone()) {
+  while (!(await isDone())) {
     if (Date.now() > givenUpAt) {
       throw new Error('What was waited for did not happen.');
     }

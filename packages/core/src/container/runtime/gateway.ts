@@ -2,11 +2,20 @@
 // credential says whose.
 import { getCurrentThreadId } from '../../agent/providers/thread-context';
 import type { ProviderRequestContext } from '../../agent/providers/types';
-import { CHAT_HEADER, CONTAINER_PATHS, gatewayUrl, type GatewayKind } from '../protocol';
+import { lentProviderOf } from '@mempengy/shared/model-lend';
+import { CHAT_HEADER, CONTAINER_PATHS, gatewayUrl, LENT_KEY_HEADER, type GatewayKind } from '../protocol';
 import type { ControlSession } from './session';
 
 /** What a client may have put a key in. The gateway drops these anyway; they are not sent at all. */
 const CREDENTIAL_HEADERS = ['authorization', 'x-api-key', 'x-goog-api-key', 'cookie'];
+
+/** What a request says of the chat it is made for: which it is, and the encrypted key where a Desktop lent one for this provider. */
+function chatHeaders({ lends }: ControlSession, kind: GatewayKind, id: string): Record<string, string> {
+  const chatId = getCurrentThreadId();
+  const lend = chatId && kind === 'provider' && lentProviderOf(`${id}:`) ? lends.lendOf(chatId) : undefined;
+
+  return { ...(chatId ? { [CHAT_HEADER]: chatId } : {}), ...(lend?.token ? { [LENT_KEY_HEADER]: lend.token } : {}) };
+}
 
 export function createGatewayFetch(session: ControlSession, kind: GatewayKind, id: string, send: typeof fetch = fetch): typeof fetch {
   const gateway = session.url(`${CONTAINER_PATHS.gateway}/`).href;
@@ -17,10 +26,7 @@ export function createGatewayFetch(session: ControlSession, kind: GatewayKind, i
     const headers = new Headers(request.headers);
     CREDENTIAL_HEADERS.forEach((name) => headers.delete(name));
     headers.set('authorization', session.authorization);
-    const chatId = getCurrentThreadId();
-    if (chatId) {
-      headers.set(CHAT_HEADER, chatId);
-    }
+    Object.entries(chatHeaders(session, kind, id)).forEach(([name, value]) => headers.set(name, value));
 
     const response = await send(url, {
       method: request.method,
@@ -45,7 +51,8 @@ export function providerTransport(session: ControlSession) {
     fetch: createGatewayFetch(session, 'provider', providerId),
     through: (target) => ({
       baseUrl: gatewayUrl(session.serverUrl, 'provider', providerId, target).replace(/\/+$/, ''),
-      headers: { authorization: session.authorization }
+      headers: { authorization: session.authorization },
+      requestHeaders: () => chatHeaders(session, 'provider', providerId)
     })
   });
 }

@@ -8,6 +8,7 @@ export interface ContainerLeasesTable {
   server_url: string;
   container_id: string;
   last_seen_at: number;
+  running_chats: string | null;
 }
 
 export interface ContainerJoinTokensTable {
@@ -34,9 +35,18 @@ export interface ContainerWritesTable {
   created_at: number;
 }
 
+export interface ContainerSubmissionsTable {
+  owner_id: string;
+  chat_id: string;
+  submission_id: string;
+  is_cancelled: number;
+  seen_at: number;
+}
+
 export interface ContainersTables {
   container_leases: ContainerLeasesTable;
   container_join_tokens: ContainerJoinTokensTable;
   container_credentials: ContainerCredentialsTable;
   container_writes: ContainerWritesTable;
+  container_submissions: ContainerSubmissionsTable;
 }
