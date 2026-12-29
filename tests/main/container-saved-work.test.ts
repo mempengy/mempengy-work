@@ -9,6 +9,7 @@ import { createClients } from '@mempengy/core/container/runtime/data';
 import { gitEnvironment, setCommandEnvironment } from '@mempengy/core/container/runtime/git';
 import { ContainerProjects } from '@mempengy/core/container/runtime/projects';
 import { SavedWorkKeeper } from '@mempengy/core/container/runtime/saved-work';
+import { SAVE_LIMITS } from '@mempengy/core/container/runtime/saved-work/snapshot';
 import { ControlSession } from '@mempengy/core/container/runtime/session';
 import { startControl } from '../support/container-control';
 
@@ -35,11 +36,11 @@ async function setUp(context: { after(hook: () => unknown): void }) {
   const control = await startControl();
   context.after(() => control.close());
   control.createRepository(HOST, 'team/app.git', { 'readme.md': 'hello\n', 'gone.txt': 'to be removed\n', 'moved.txt': 'a file that is renamed\n' });
-  const container = async () => {
+  const container = async (limits = SAVE_LIMITS) => {
     const session = await ControlSession.join(control.url, control.startContainer('ada'), 'test');
     setCommandEnvironment(gitEnvironment(session, [HOST]));
     const root = mkdtempSync(join(tmpdir(), 'workspace-'));
-    const keeper = new SavedWorkKeeper(session, createClients(session).container, mkdtempSync(join(tmpdir(), 'scratch-')));
+    const keeper = new SavedWorkKeeper(session, createClients(session).container, mkdtempSync(join(tmpdir(), 'scratch-')), limits);
     context.after(() => rmSync(root, { recursive: true, force: true }));
 
     return { keeper, folder: join(root, 'app'), copy: { projectId: 'p1', folder: join(root, 'app'), remoteUrl: REPOSITORY } };
@@ -226,6 +227,30 @@ test('saved work that this container did not restore or save is neither replaced
   const [stillKept] = await keeper.saveAll();
   assert.match(stillKept, /not cleared/);
   assert.deepEqual(control.saved.get('ada/p1'), other);
+});
+
+test('the saved work of a repository that the search no longer reaches is kept', async (context) => {
+  const { control, container } = await setUp(context);
+  const limits = { ...SAVE_LIMITS };
+  const { keeper, folder, copy } = await container(limits);
+  await keeper.open(copy);
+  const inner = join(folder, 'deep', 'inner');
+  mkdirSync(inner, { recursive: true });
+  git(inner, 'init', '-q');
+  writeFileSync(join(inner, 'only-copy.txt'), 'precious\n');
+  assert.deepEqual(await keeper.saveAll(), []);
+  const savedFolders = () => control.saved.get('ada/p1')?.map((work) => work.folder);
+  assert.deepEqual(savedFolders(), ['deep/inner']);
+
+  // The project grew past what is searched.
+  limits.folders = 1;
+  const [told] = await keeper.saveAll();
+  assert.match(told, /more than 1 folders/);
+  assert.deepEqual(savedFolders(), ['deep/inner']);
+
+  rmSync(inner, { recursive: true });
+  await keeper.saveAll();
+  assert.deepEqual(savedFolders(), []);
 });
 
 test('work in a linked worktree is saved, and the worktree is there again at the same place', async (context) => {
