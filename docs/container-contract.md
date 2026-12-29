@@ -131,10 +131,16 @@ A container sends chat changes for all of the user's windows (`senderId` null), 
 - **Lent Desktop keys** are used for the provider `desktop-<provider>`, by the chat header, and only they are: a stored key never
   takes their place. A key comes with a window's call that can use a model (`WindowCall.lend`), is held in memory by that server
   for that chat (and a chat it starts) until the chat stops running, or for 10 minutes when it never starts. It is not passed to
-  another server: a call that lands on a server which does not hold the container brings no key.
+  another server: a call that lands on a server which does not hold the container brings no key. The container is told only which
+  provider, model and variant a call lends (`lentModel` of the call frame), so that the chat runs on that model; it has the
+  `desktop-<provider>` providers built in.
 - **Managed models** are authorised here for each request by the check the server makes for itself, take only chat completions
   and responses under their base address, only the headers `content-type`, `accept` and `user-agent` of the request, and give
   only the status of an error. The authorizer is asked about the user without a session's claims.
+
+A container cannot know which models the operator configured: `ContainerSetup.providers` names each with its label, its base address
+and its models' two names (`managed`). The control plane lists them into a user's settings when those are read, asking who may
+use which, and refuses a key or a sign-in for them.
 
 In the container each provider's `fetch` rewrites addresses with `gatewayUrl`, and Google, which does not take a `fetch`, is given such an address as its base.
 

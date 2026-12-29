@@ -1,5 +1,6 @@
 // What the control plane and a user's container say to each other (docs/container-contract.md). Both sides import this file and nothing
 // else of each other. Everything a container sends is untrusted: the agent runs as the same user and can say whatever the loop can.
+import type { LentModel } from '../chat-lends';
 import { z } from 'zod';
 
 /** Raised when a message changes in a way an older side cannot read. The control plane also speaks the version before. */
@@ -74,7 +75,7 @@ const failure = z.strictObject({ name: z.string().max(200), message: z.string().
 export type ControlFrame =
   | { type: 'welcome' }
   /** A window's call. Sent once; an unanswered one is sent again after a reconnect and has to be known by its ID. */
-  | { type: 'call'; id: string; channel: string; senderId: string; args: unknown[] }
+  | { type: 'call'; id: string; channel: string; senderId: string; args: unknown[]; lentModel?: LentModel }
   | { type: 'cancel'; id: string }
   /** Something the container holds a copy of changed. Not kept for later: after a reconnect everything is read again. */
   | { type: 'notice'; topic: NoticeTopic; payload?: unknown }
@@ -132,6 +133,15 @@ export interface ContainerProvider {
   isConnected: boolean;
   /** Where its requests may go. */
   origins: string[];
+  /** A provider the operator configured, which the container cannot know about otherwise. */
+  managed?: ManagedContainerModels;
+}
+
+export interface ManagedContainerModels {
+  label: string;
+  baseUrl: string;
+  /** Each model's configured ID and the name the operator's service knows it by. */
+  models: { id: string; model: string }[];
 }
 
 /** A connector the user set up. One that runs a command also brings the values it was given: it cannot work without them. */
