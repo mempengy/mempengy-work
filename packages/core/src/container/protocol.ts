@@ -150,6 +150,18 @@ export interface ContainerSetup {
   documents: Record<string, string>;
 }
 
+/** An entry of a list in a feature's file, told apart from the others by its number. */
+export type DocumentEntry = { id: number } & Record<string, unknown>;
+
+/** One change of a feature's file, made on the file as the control plane holds it when the change arrives. */
+export type DocumentChange =
+  | { type: 'set'; key: string; value: unknown }
+  | { type: 'delete'; key: string }
+  | { type: 'addEntry'; key: string; entry: DocumentEntry }
+  | { type: 'putEntry'; key: string; entry: DocumentEntry }
+  | { type: 'removeEntry'; key: string; id: number }
+  | { type: 'clear' };
+
 /** A connector the agent adds: an address or a command, never a key. */
 export type NewConnector = { url: string } | { command: string; args: string[] };
 
@@ -185,13 +197,10 @@ export interface ContainerData {
     putMarketplace(name: string, archive: Uint8Array): Promise<{ hash: string }>;
     removeMarketplace(name: string): Promise<void>;
     setBuiltinMarketplaces(repos: string[]): Promise<void>;
-    /**
-     * A feature's file that its working half changed: only one the feature declares (`agentDocuments`). `base` is what the container
-     * changed it from (null for a new one), so that what was changed elsewhere meanwhile is kept.
-     */
-    writeDocument(name: string, base: string | null, text: string): Promise<void>;
-    /** The skills the agent switched off. */
-    setDisabledSkills(ids: string[]): Promise<void>;
+    /** What a feature's working half changed in one of the files it declares (`agentDocuments`). */
+    changeDocument(name: string, changes: DocumentChange[]): Promise<void>;
+    /** A skill the agent switched off or on. */
+    setSkillEnabled(id: string, isEnabled: boolean): Promise<void>;
     setPluginEnabled(folder: string, isEnabled: boolean): Promise<void>;
     /** Refused when the name is taken, or a sign-in is still kept for it: an address can never take over another's secrets. */
     addConnector(name: string, connector: NewConnector): Promise<void>;

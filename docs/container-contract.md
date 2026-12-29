@@ -60,22 +60,24 @@ Kept in the control plane as archives, one for each skill, installed plugin and 
 
 Everything a container writes to its own disk, and where it has to go:
 
-| What                                                                   | Kept as                                                  |
-| ---------------------------------------------------------------------- | -------------------------------------------------------- |
-| Chats, transcripts, checkpoints, documents, comments, uploads          | Rows, by the data operations, as they happen             |
-| Memory notes and scratchpad notes                                      | Rows (user documents), by `setup.writeDocument`          |
-| Files in a chat's `outputs/` folder                                    | Rows and blobs (artifacts), when a turn ends             |
-| Skills, plugins and marketplaces the agent made, installed, removed    | Archives, by `setup.putSkill` and the like               |
-| Skills and plugins the agent switched on or off                        | Rows, by `setup.setDisabledSkills`, `setPluginEnabled`   |
-| Connectors the agent added or removed (never with a key)               | Rows, by `setup.addConnector`, `removeConnector`         |
-| Git work of projects, linked worktrees and nested repositories with it | Saved work (see below)                                   |
-| Summarised history and oversized tool results (`history/spill`)        | May go: copies of messages that are rows                 |
-| Snapshots of turns for rewinding files (`history/snapshots`)           | May go: the files themselves are saved work. A rewind after a restart cannot put files back |
-| Repository caches of code review, code indexes, tool caches, logs      | May go: made again when needed                           |
-| Background jobs and their output                                       | May go: they end with the container                      |
-| Where GitHub skills came from (`github-sources.json`)                  | May go: the skill itself is kept                         |
-| Settings, connectors and marketplace state copied from the control plane | May go: copies                                         |
-| Anything else in a folder that is no git repository                    | May go, by decision; the person is told in the chat that first writes such a file |
+| What                                                                     | Kept as                                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Chats, transcripts, checkpoints, documents, comments, uploads            | Rows, by the data operations, as they happen                                                |
+| Memory notes and scratchpad notes                                        | Rows (user documents), by `setup.changeDocument`                                            |
+| Files in a chat's `outputs/` folder                                      | Rows and blobs (artifacts), when a turn ends                                                |
+| Skills, plugins and marketplaces the agent made, installed, removed      | Archives, by `setup.putSkill` and the like                                                  |
+| Skills and plugins the agent switched on or off                          | Rows, by `setup.setSkillEnabled`, `setPluginEnabled`                                        |
+| Connectors the agent added or removed (never with a key)                 | Rows, by `setup.addConnector`, `removeConnector`                                            |
+| Git work of projects, linked worktrees and nested repositories with it   | Saved work (see below)                                                                      |
+| Summarised history and oversized tool results (`history/spill`)          | May go: copies of messages that are rows                                                    |
+| Snapshots of turns for rewinding files (`history/snapshots`)             | May go: the files themselves are saved work. A rewind after a restart cannot put files back |
+| Repository caches of code review, code indexes, tool caches, logs        | May go: made again when needed                                                              |
+| Background jobs and their output                                         | May go: they end with the container                                                         |
+| Where GitHub skills came from (`github-sources.json`)                    | May go: the skill itself is kept                                                            |
+| Settings, connectors and marketplace state copied from the control plane | May go: copies                                                                              |
+| Anything else in a folder that is no git repository                      | May go, by decision; the person is told in the chat that first writes such a file           |
+
+A change is sent as that change (this field, this note added or removed, this switch) and made on the current row under its lock. No two copies are compared, and applying one twice does nothing more.
 
 ## Events and window calls
 
