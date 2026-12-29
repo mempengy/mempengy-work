@@ -403,3 +403,50 @@ for (const [name, connect] of Object.entries(connections)) {
     assert.deepEqual(await asAlice(() => kept.comments.list('alices-chat')), []);
   });
 }
+
+for (const [name, connect] of Object.entries(connections)) {
+  test(`${name}: an artifact is saved only from the state it was read in, and is its owner's alone`, async () => {
+    const { kept, alices } = await setUp(connect);
+    const read = await asAlice(() => kept.artifacts.read('alices-chat', alices.id));
+    assert.ok(read);
+    const base = { version: read.artifact.version, revision: read.artifact.revision, fileKey: read.fileKey };
+    const change = { set: { title: 'New name', revision: base.revision + 1 }, isSnapshot: true };
+    const saved = await asAlice(() => kept.artifacts.save('alices-chat', alices.id, base, change));
+    assert.equal(saved.isSaved && saved.artifact.artifact.title, 'New name');
+    assert.deepEqual(await asAlice(() => kept.artifacts.save('alices-chat', alices.id, base, change)), { isSaved: false });
+    const versions = await asAlice(() => kept.artifacts.versions('alices-chat', alices.id));
+    assert.equal(versions.length, 1);
+
+    assert.equal(await asBob(() => kept.artifacts.read('alices-chat', alices.id)), null);
+    assert.deepEqual(await asBob(() => kept.artifacts.list('alices-chat')), []);
+    assert.deepEqual(await asBob(() => kept.artifacts.save('alices-chat', alices.id, { ...base, revision: base.revision + 1 }, change)), {
+      isSaved: false
+    });
+    const born = { updatedAt: 1, editor: 'persona' as const, editorName: null, actor: 'persona' as const, author: 'persona' as const, authorName: null };
+    await assert.rejects(asBob(() => kept.artifacts.create('alices-chat', { ...born, title: 'Mine', kind: 'doc', markdown: '', blocks: [] })));
+    await assert.rejects(asBob(() => kept.artifacts.copyThread('bobs-chat', 'alices-chat')));
+    await asBob(() => kept.artifacts.remove('alices-chat', alices.id));
+    const left = await asAlice(() => kept.artifacts.list('alices-chat'));
+    assert.equal(left.length, 1);
+  });
+
+  test(`${name}: a file and an attachment come back byte for byte`, async () => {
+    const { kept } = await setUp(connect);
+    const bytes = Uint8Array.from([80, 75, 3, 4, 0, 255]);
+    const born = { updatedAt: 1, editor: 'persona' as const, editorName: null, actor: 'persona' as const, author: 'persona' as const, authorName: null };
+    const file = { bytes, filename: 'Deck.pptx', contentType: 'application/octet-stream' };
+    const made = await asAlice(() =>
+      kept.artifacts.create('alices-chat', { ...born, title: 'Deck', kind: 'file', format: 'pptx', markdown: 'Slides', blocks: [], file })
+    );
+    const read = await asAlice(() => kept.artifacts.bytes('alices-chat', made.artifact.id));
+    assert.deepEqual([...(read ?? [])], [...bytes]);
+
+    const id = await asAlice(() => kept.attachments.add('notes.txt', 'text/plain', bytes));
+    const meta = await asAlice(() => kept.attachments.meta(id));
+    assert.deepEqual([meta?.name, meta?.mime, meta?.size], ['notes.txt', 'text/plain', bytes.length]);
+    const attached = await asAlice(() => kept.attachments.bytes(id));
+    assert.deepEqual([...(attached ?? [])], [...bytes]);
+    await asAlice(() => kept.attachments.remove(id));
+    assert.equal(await asAlice(() => kept.attachments.meta(id)), null);
+  });
+}
