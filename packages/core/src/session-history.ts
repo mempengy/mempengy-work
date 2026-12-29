@@ -1,5 +1,5 @@
 import { fromItems } from '@mempengy/shared/transcript';
-import type { ThreadStore } from './db';
+import type { ThreadStore } from './threads';
 import type { ChatSession } from './session-events';
 import type { TranscriptStore } from './transcript-store';
 

@@ -3,9 +3,9 @@ import { provisionalTitle } from '@mempengy/shared/title';
 import type { AgentEvent } from '@mempengy/shared/events';
 import type { Attachment } from '@mempengy/shared/attachments';
 import type { ContentHit, ThreadItem } from '@mempengy/shared/ipc';
-import type { ThreadStore } from './db';
+import type { ThreadStore } from './threads';
 import type { SavedUserMessage, ScopedContentHit, TranscriptData, TranscriptSearch } from './data/types';
-import { currentAudience, runAsOwner, runUnscoped } from './ownership';
+import { currentAudience, runAsOwner } from './ownership';
 import type { TurnRecord } from './snapshots';
 
 /** What was said in each chat, user messages and agent events in order: appending, reading back, searching, and cutting or copying at an earlier message. */
@@ -15,7 +15,7 @@ export class TranscriptStore {
 
   constructor(
     private readonly transcripts: TranscriptData,
-    private readonly threads: Pick<ThreadStore, 'setProvisionalTitle' | 'touch'>
+    private readonly threads: Pick<ThreadStore, 'ownerOf'>
   ) {}
 
   async appendUser(
@@ -51,12 +51,8 @@ export class TranscriptStore {
       payload.checkpointId = checkpointId;
     }
 
-    const id = await this.insert(threadId, 'user', payload);
-    // First message names the thread.
-    await this.threads.setProvisionalTitle(threadId, provisionalTitle(text, attachments[0]?.name));
-    await this.threads.touch(threadId);
-
-    return id;
+    // The first message names the thread.
+    return this.insert(threadId, 'user', payload, { isActivity: true, provisionalTitle: provisionalTitle(text, attachments[0]?.name) });
   }
 
   /**
@@ -108,7 +104,6 @@ export class TranscriptStore {
   async truncateFromItem(threadId: string, itemId: number): Promise<void> {
     this.pending.delete(threadId);
     await this.transcripts.truncateFromItem(threadId, itemId);
-    await this.threads.touch(threadId);
   }
 
   /** Whether a saved transcript contains this text (an id), so a fork can tell which huddles it still has. */
@@ -130,29 +125,27 @@ export class TranscriptStore {
         pending.text += e.text;
       } else {
         await this.flush(threadId);
-        this.pending.set(threadId, { type: e.type, ns: e.ns, task: e.task, text: e.text, startedAt: Date.now(), ownerId: currentAudience()?.ownerId });
+        this.pending.set(threadId, {
+          type: e.type,
+          ns: e.ns,
+          task: e.task,
+          text: e.text,
+          startedAt: Date.now(),
+          ownerId: currentAudience()?.ownerId ?? this.threads.ownerOf(threadId)
+        });
       }
 
       return;
     }
 
     await this.flush(threadId);
-    await this.insert(threadId, 'event', e);
-    await this.threads.touch(threadId);
+    await this.insert(threadId, 'event', e, { isActivity: true });
   }
 
   async load(threadId: string): Promise<ThreadItem[]> {
     await this.flush(threadId);
 
     return this.transcripts.load(threadId);
-  }
-
-  /**
-   * Chats whose log says a run started and never ended: the app quit or crashed mid-run. A run that stopped to ask the user
-   * ends with `run_end` too (reason "interrupted"), so those are not listed.
-   */
-  orphanedRuns(): Promise<string[]> {
-    return this.transcripts.orphanedRuns();
   }
 
   /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
@@ -193,19 +186,24 @@ export class TranscriptStore {
 
     this.pending.delete(threadId);
     const { startedAt, ownerId, ...event } = pending;
-    const save = () => this.insert(threadId, 'event', event satisfies AgentEvent, startedAt);
+    const save = () => this.insert(threadId, 'event', event satisfies AgentEvent, { at: startedAt });
     // What waits belongs to whoever it was said for, not to whoever asks for it to be saved: shutdown, say, is nobody.
     await (ownerId ? runAsOwner(ownerId, save) : save());
   }
 
+  /** Saves what is still waiting in any chat, each as the user it was said for. */
   async flushAll(): Promise<void> {
     for (const id of [...this.pending.keys()]) {
-      // With no owner known, the save may be of any user's chat.
-      await (this.pending.get(id)?.ownerId ? this.flush(id) : runUnscoped(() => this.flush(id)));
+      await this.flush(id);
     }
   }
 
-  private insert(threadId: string, kind: 'user' | 'event', payload: unknown, at = Date.now()): Promise<number> {
-    return this.transcripts.append(threadId, { kind, json: JSON.stringify(payload), at });
+  private insert(
+    threadId: string,
+    kind: 'user' | 'event',
+    payload: unknown,
+    { at = Date.now(), ...effects }: { at?: number; isActivity?: boolean; provisionalTitle?: string } = {}
+  ): Promise<number> {
+    return this.transcripts.append(threadId, { kind, json: JSON.stringify(payload), at, ...effects });
   }
 }

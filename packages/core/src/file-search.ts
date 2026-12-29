@@ -1,7 +1,7 @@
 import { basename, dirname, join } from 'node:path';
 import type { ThreadMode } from '@mempengy/shared/events';
 import type { FileHit } from '@mempengy/shared/ipc';
-import type { ThreadStore } from './db';
+import type { ThreadStore } from './threads';
 import type { ProjectStore } from './projects';
 import type { WorkspacePanel, WorkspaceSearch } from './workspace';
 

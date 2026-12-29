@@ -4,6 +4,7 @@ import type { Attachment } from '@mempengy/shared/attachments';
 import type { AgentEvent } from '@mempengy/shared/events';
 import type { ContentHit, ThreadItem } from '@mempengy/shared/ipc';
 import type { AppDb } from '../../domains';
+import { copy } from '@mempengy/themes/active';
 import { ownedBySql } from '../../ownership';
 import { fenced } from '../../run-leases';
 import { buildSearchSnippet } from '../../storage';
@@ -12,7 +13,11 @@ import { listedSql, userChatsOnlySql } from './chat-kinds';
 import type { NewTranscriptItem, SavedUserMessage, ScopedContentHit, TranscriptData, TranscriptSearch } from '../types';
 
 export class DatabaseTranscripts implements TranscriptData {
-  constructor(private readonly db: AppDb) {}
+  /** `onRetitled` is told of a chat that was given its first name by what was saved in it. */
+  constructor(
+    private readonly db: AppDb,
+    private readonly onRetitled: (threadId: string) => Promise<unknown>
+  ) {}
 
   /**
    * An item hangs on a chat and has no owner of its own, so the chat is looked up first: that read is narrowed to the caller, and
@@ -25,13 +30,38 @@ export class DatabaseTranscripts implements TranscriptData {
     }
   }
 
-  append(threadId: string, { kind, json, at }: NewTranscriptItem): Promise<number> {
+  async append(threadId: string, { kind, json, at, isActivity, provisionalTitle }: NewTranscriptItem): Promise<number> {
+    let isRetitled = false;
     // A run that lost the chat to another server writes nothing more to its transcript.
-    return fenced(this.db, threadId, async (tx) => {
+    const itemId = await fenced(this.db, threadId, async (tx) => {
       await this.assertOwnChat(tx, threadId);
+      const id = await this.db.primitives.insertReturningId(tx, tx.insertInto('items').values({ thread_id: threadId, kind, json, at }));
+      if (isActivity) {
+        await this.touch(tx, threadId);
+      }
 
-      return this.db.primitives.insertReturningId(tx, tx.insertInto('items').values({ thread_id: threadId, kind, json, at }));
+      if (provisionalTitle) {
+        const title = provisionalTitle.trim() || copy.system.artifacts.untitled;
+        const result = await tx
+          .updateTable('threads')
+          .set({ title, title_source: 'provisional' })
+          .where('id', '=', threadId)
+          .where('title_source', '=', 'default')
+          .executeTakeFirst();
+        isRetitled = Number(result.numUpdatedRows) > 0;
+      }
+
+      return id;
     });
+    if (isRetitled) {
+      await this.onRetitled(threadId);
+    }
+
+    return itemId;
+  }
+
+  private async touch(executor: Pick<AppDb, 'updateTable'>, threadId: string): Promise<void> {
+    await executor.updateTable('threads').set({ updated_at: Date.now() }).where('id', '=', threadId).execute();
   }
 
   async setTurnTrees(itemId: number, trees: Partial<TurnRecord>): Promise<void> {
@@ -176,7 +206,10 @@ export class DatabaseTranscripts implements TranscriptData {
   }
 
   async truncateFromItem(threadId: string, itemId: number): Promise<void> {
-    await this.db.deleteFrom('items').where('thread_id', '=', threadId).where('id', '>=', itemId).execute();
+    await this.db.transaction().execute(async (tx) => {
+      await tx.deleteFrom('items').where('thread_id', '=', threadId).where('id', '>=', itemId).execute();
+      await this.touch(tx, threadId);
+    });
   }
 
   async has(threadId: string, text: string): Promise<boolean> {
@@ -215,24 +248,6 @@ export class DatabaseTranscripts implements TranscriptData {
 
       return { kind: 'user', text, attachments, ...(quiet ? { quiet: true } : {}), ...(replyTo ? { replyTo } : {}), at: row.at };
     });
-  }
-
-  /**
-   * Chats whose log says a run started and never ended: the app quit or crashed mid-run. A run that stopped to ask the user
-   * ends with `run_end` too (reason "interrupted"), so those are not listed.
-   */
-  async orphanedRuns(): Promise<string[]> {
-    const eventType = this.db.primitives.jsonExtract(sql`i.json`, 'type');
-    const result = await sql<{ thread_id: string }>`
-      SELECT t.id AS thread_id FROM threads t
-      WHERE ${ownedBySql('t')} AND (
-        SELECT ${eventType} FROM items i
-        WHERE i.thread_id = t.id AND i.kind = 'event'
-          AND ${eventType} IN ('run_start', 'run_end')
-        ORDER BY i.id DESC LIMIT 1
-      ) = 'run_start'`.execute(this.db);
-
-    return result.rows.map((row) => row.thread_id);
   }
 
   private async searchItems(query: string, filters: ReturnType<typeof sql>[], limit: number): Promise<ScopedContentHit[]> {

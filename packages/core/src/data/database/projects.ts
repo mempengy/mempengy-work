@@ -5,7 +5,7 @@ import type { Selectable, Transaction } from 'kysely';
 import type { ThreadMode } from '@mempengy/shared/events';
 import type { ProjectInfo, WorkspaceInfo, WorkspaceTree } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
-import { ownerChatOfAsync } from '../../chat-owner';
+import { ownerChatOf } from './chat-owner';
 import type { AppDatabase, AppDb, ProjectsTable, WorkspacesTable } from '../../domains';
 import { MAX_INSTRUCTIONS } from '../../instructions';
 import type { ChatPlace, NewProject, ProjectChanges, ProjectData } from '../types';
@@ -308,7 +308,7 @@ export class DatabaseProjects implements ProjectData {
   }
 
   async placeOf(threadId: string): Promise<ChatPlace> {
-    const taskId = await ownerChatOfAsync(this.db, threadId);
+    const taskId = await ownerChatOf(this.db, threadId);
     const chat = await this.db.selectFrom('threads').select(['mode', 'owner_id', 'workspace_id', 'project_id']).where('id', '=', taskId).executeTakeFirst();
     const project = chat?.project_id ? await this.find(chat.project_id, this.db) : null;
 

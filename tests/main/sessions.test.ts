@@ -9,7 +9,7 @@ import type { AgentEvent } from '@mempengy/shared/events';
 const wire = <Value>(value: Value): Value => JSON.parse(JSON.stringify(value)); // what survives IPC
 
 async function setup() {
-  const { threads, transcripts } = openStores();
+  const { threads, transcripts, findOrphans } = openStores();
   const sessions = new SessionStore(threads, transcripts);
   const thread = await threads.create(null, 'm');
   const window = () => {
@@ -19,7 +19,7 @@ async function setup() {
     return { got, sink };
   };
 
-  return { threads, transcripts, sessions, id: thread.id, window };
+  return { threads, transcripts, findOrphans, sessions, id: thread.id, window };
 }
 
 const run = (id: string): AgentEvent[] => [
@@ -229,7 +229,7 @@ test('context usage survives a restart; a rewind forgets it and the queue', asyn
 });
 
 test('startup recovery ends a run the last quit cut short, halts its tools and holds its queue', async () => {
-  const { sessions, threads, id, transcripts } = await setup();
+  const { sessions, threads, id, transcripts, findOrphans } = await setup();
   await sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_start', threadId: id });
   sessions.emit(id, { type: 'tool_start', ns: [], call: { id: 'a', name: 'ls', args: {} } });
@@ -237,7 +237,7 @@ test('startup recovery ends a run the last quit cut short, halts its tools and h
   await sessions.flush(id);
 
   const restarted = new SessionStore(threads, transcripts);
-  assert.deepEqual(await restarted.recover(), [id]);
+  assert.deepEqual(await restarted.recover(findOrphans), [id]);
   await restarted.ensure(id);
   const state = restarted.snapshot(id).state;
   assert.equal(state.status, 'stopped');
@@ -246,11 +246,11 @@ test('startup recovery ends a run the last quit cut short, halts its tools and h
     'stopped'
   );
   assert.equal(state.queue?.paused, true);
-  assert.deepEqual(await new SessionStore(threads, transcripts).recover(), [], 'a second start finds nothing more to fix');
+  assert.deepEqual(await new SessionStore(threads, transcripts).recover(findOrphans), [], 'a second start finds nothing more to fix');
 });
 
 test('startup recovery leaves runs that finished or stopped to ask the user alone', async () => {
-  const { sessions, threads, id, transcripts } = await setup();
+  const { sessions, threads, id, transcripts, findOrphans } = await setup();
   const asking = (await threads.create(null, 'm')).id;
   await sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_start', threadId: id });
@@ -261,7 +261,7 @@ test('startup recovery leaves runs that finished or stopped to ask the user alon
   sessions.emit(asking, { type: 'run_end', threadId: asking, reason: 'interrupted' });
   await sessions.flush();
   const restarted = new SessionStore(threads, transcripts);
-  assert.deepEqual(await restarted.recover(), []);
+  assert.deepEqual(await restarted.recover(findOrphans), []);
   await restarted.ensure(asking);
   await restarted.ensure(id);
   assert.equal(restarted.snapshot(asking).state.status, 'approval');
@@ -269,13 +269,13 @@ test('startup recovery leaves runs that finished or stopped to ask the user alon
 });
 
 test('a resumed run is not mistaken for an orphan, and one cut short after resuming is', async () => {
-  const { sessions, threads, id, transcripts } = await setup();
+  const { sessions, threads, id, transcripts, findOrphans } = await setup();
   sessions.emit(id, { type: 'run_start', threadId: id });
   sessions.emit(id, { type: 'run_end', threadId: id, reason: 'interrupted' });
   sessions.emit(id, { type: 'decision', decisions: [{ type: 'approve' }] });
   sessions.emit(id, { type: 'run_start', threadId: id });
   await sessions.flush(id);
-  assert.deepEqual(await new SessionStore(threads, transcripts).recover(), [id]);
+  assert.deepEqual(await new SessionStore(threads, transcripts).recover(findOrphans), [id]);
 });
 
 test('idle chats beyond the limit leave memory, and come back from the log unchanged', async () => {
@@ -332,7 +332,7 @@ test('numbers stay above what a window has seen after a chat is rebuilt, so the 
 });
 
 test('recovery checks the last run boundary per chat even when messages and other events follow', async () => {
-  const { threads, transcripts, sessions, id } = await setup();
+  const { threads, transcripts, sessions, id, findOrphans } = await setup();
   const done = (await threads.create(null, 'm')).id;
   const neverStarted = (await threads.create(null, 'm')).id;
   assert.equal(sessions.hasRunningChat(), false);
@@ -349,7 +349,11 @@ test('recovery checks the last run boundary per chat even when messages and othe
   }
 
   await sessions.flush();
-  assert.deepEqual(await transcripts.orphanedRuns(), [id]);
-  assert.deepEqual(await new SessionStore(threads, transcripts).recover(), [id]);
-  assert.deepEqual(await transcripts.orphanedRuns(), []);
+  const orphans = await findOrphans();
+  assert.deepEqual(
+    orphans.map((run) => run.threadId),
+    [id]
+  );
+  assert.deepEqual(await new SessionStore(threads, transcripts).recover(findOrphans), [id]);
+  assert.deepEqual(await findOrphans(), []);
 });

@@ -19,7 +19,7 @@ import type { WindowObserver } from '../window-observers';
 import type { FileEngine } from '../file-engine';
 import type { PartRules } from '../agent/tools/claim-rules';
 import type { ClaimAccess } from '../agent/tools/claim-guard';
-import type { ThreadStore } from '../db';
+import type { ThreadStore } from '../threads';
 import type { Settings } from '../settings';
 import type { FrameServer } from '../frame-scheme';
 import type { TranscriptStore } from '../transcript-store';

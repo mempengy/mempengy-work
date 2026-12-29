@@ -4,13 +4,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DOMAIN_MIGRATIONS, openAppDatabase } from '@mempengy/core/domains';
-import { ThreadStore } from '@mempengy/core/db';
 import { StorageRegistry, storageRegistry, type BlobProvider, type BlobStore, type RdbmsProvider } from '@mempengy/core/storage';
 import { migrations as computerMigrations } from '@mempengy/features/computer/server/migrations';
 import { migrations as workerMigrations } from '@mempengy/features/worker/server/migrations';
 import { migrations as codeReviewMigrations } from '@mempengy/features/code-review/server/migrations';
 import { migrations as huddleMigrations } from '@mempengy/features/huddle/server/migrations';
 import { migrations as visualsMigrations } from '@mempengy/features/visuals/server/migrations';
+import { storesOn } from '../support/stores';
 
 describe('Pluggable storage registry & domain-owned migrations', () => {
   it('opens an in-memory database, runs per-domain migrations, and queries with defaults', async () => {
@@ -40,11 +40,11 @@ describe('Pluggable storage registry & domain-owned migrations', () => {
     const file = join(dir, 'app.sqlite');
     try {
       const db1 = await openAppDatabase(await storageRegistry.openDatabase(`sqlite:${file}`));
-      const thread = await new ThreadStore(db1).create(null, 'm', { title: 'Migration history' });
+      const thread = await storesOn(db1).threads.create(null, 'm', { title: 'Migration history' });
       await db1.destroy();
 
       const db2 = await openAppDatabase(await storageRegistry.openDatabase(`sqlite:${file}`));
-      const hits = await new ThreadStore(db2).searchTitles('mig hist', 'work');
+      const hits = await storesOn(db2).threads.searchTitles('mig hist', 'work');
       assert.deepEqual(
         hits.map((hit) => hit.id),
         [thread.id]

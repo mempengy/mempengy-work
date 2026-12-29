@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { AgentService } from '@mempengy/core/agent/service';
 import { ProviderRegistry, createBuiltinProviders } from '@mempengy/core/agent/providers';
 import { Settings } from '@mempengy/core/settings';
-import { ThreadStore } from '@mempengy/core/db';
+import { createDatabaseData } from '@mempengy/core/data/database';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
 import { ArtifactStore } from '@mempengy/core/artifacts';
@@ -48,7 +48,18 @@ function connect(paths: AppPaths) {
 async function createWorkbench(providers: ProviderRegistry, model: string, mainFeatures: readonly MainFeature[]) {
   const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'));
   const appDb = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
-  const th = await new ThreadStore(appDb).create(ws, model, { title: 'e2e' });
+  const th = await createDatabaseData(appDb).threads.create({
+    title: 'e2e',
+    titleSource: 'user',
+    workspace: ws,
+    model,
+    projectId: null,
+    parentId: null,
+    workspaceId: null,
+    mode: 'work',
+    permission: null,
+    sandbox: null
+  });
   const store = new ArtifactStore(appDb);
   const cs = new DatabaseComments(appDb);
   const win = new BrowserWindow({ width: 900, height: 700, show: false });

@@ -7,7 +7,7 @@ import type { McpManager } from '../agent/mcp';
 import type { ArtifactStore } from '../artifacts';
 import type { AttachmentStore } from '../attachments';
 import type { CommentData, UsageData } from '../data/types';
-import type { ThreadStore } from '../db';
+import type { ThreadStore } from '../threads';
 import type { WorkspaceGit, WorkspaceTracker } from '../workspace';
 import type { JobManager } from '../jobs';
 import type { PluginManager } from '../plugins';

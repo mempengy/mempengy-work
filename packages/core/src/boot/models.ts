@@ -16,7 +16,6 @@ import { ownerDirectory } from '../owned-stores';
 import type { Shutdown } from '../shutdown';
 import { toolSetup } from '../tool-setup';
 import { TranscriptStore } from '../transcript-store';
-import { createDatabaseData } from '../data/database';
 import { createUsageRecorder } from '../usage';
 
 export interface ModelsPlatform {
@@ -49,7 +48,7 @@ function defaultModelsPlatform(): ModelsPlatform {
 export function createProcessModels(
   paths: AppPaths,
   shutdown: Shutdown,
-  { estimateDatabaseBytes, openFeature, appDb, threads, notifications }: Library,
+  { estimateDatabaseBytes, openFeature, appDb, appData, threads, notifications }: Library,
   platform: ModelsPlatform = defaultModelsPlatform()
 ) {
   // Who runs a chat. The name is kept in the config folder, so a restarted server takes back the chats it was running.
@@ -60,7 +59,7 @@ export function createProcessModels(
     ? new Cluster(appDb, notifications, { nodeId: leases.holderId, onFailure: (failure) => console.warn(`[cluster] ${failure.message}`) })
     : undefined;
   if (cluster) {
-    threads.joinCluster(cluster);
+    appData.threads.joinCluster(cluster);
     shutdown.add('cluster', async () => {
       await cluster.close();
       await notifications?.close();
@@ -70,7 +69,6 @@ export function createProcessModels(
   // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
   const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
-  const appData = createDatabaseData(appDb);
   const transcripts = new TranscriptStore(appData.transcripts, threads);
   shutdown.add('transcripts', () => transcripts.flushAll());
   const { cipher } = platform;

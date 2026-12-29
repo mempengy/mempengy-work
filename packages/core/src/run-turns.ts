@@ -6,7 +6,7 @@ import { PLAN_NOTE } from './agent/plan-mode';
 import type { NetworkApprovals } from './agent/network-approvals';
 import type { AgentService } from './agent/service';
 import type { AttachmentStore } from './attachments';
-import type { ThreadStore } from './db';
+import type { ThreadStore } from './threads';
 import type { WorkspaceTracker } from './workspace';
 import type { JobManager } from './jobs';
 import type { ProjectStore } from './projects';

@@ -1,6 +1,6 @@
 import { getWriter } from '@langchain/langgraph';
 import { currentChatId } from '../agent/file-stamps';
-import type { ThreadStore } from '../db';
+import type { ThreadStore } from '../threads';
 import type { ComputeProvisioning } from '../provisioning/service';
 
 /** What a workspace call says when no computer is attached and the server can start one. */

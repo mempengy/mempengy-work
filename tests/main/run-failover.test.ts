@@ -170,7 +170,7 @@ test('a loop that lost the chat writes nothing more to its transcript', async ()
 });
 
 test('startup leaves a run another server is running, and ends one that was cut off as lost, ready to resume', async () => {
-  const { appDb, threads, transcripts } = openStores();
+  const { appDb, threads, transcripts, findOrphans } = openStores();
   let clock = 1_000;
   const leasesOf = (holderId: string) => new RunLeases(appDb, { holderId, ttlMs: 100, now: () => clock });
   const thread = await threads.create(null, 'm');
@@ -182,10 +182,10 @@ test('startup leaves a run another server is running, and ends one that was cut 
   assert.equal(running, 1);
 
   const second = new SessionStore(threads, transcripts, undefined, leasesOf('second'));
-  assert.deepEqual(await second.recover(), [], 'the first server still holds the chat');
+  assert.deepEqual(await second.recover(findOrphans), [], 'the first server still holds the chat');
 
   clock += 500;
-  assert.deepEqual(await second.recover(), [thread.id]);
+  assert.deepEqual(await second.recover(findOrphans), [thread.id]);
   await second.ensure(thread.id);
   const { state } = second.snapshot(thread.id);
   assert.equal(state.status, 'stopped');

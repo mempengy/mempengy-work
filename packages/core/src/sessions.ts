@@ -1,6 +1,7 @@
 import { liveChatFrom, SEQ_PER_EPOCH, type Cluster } from './cluster';
 import { LeaseLostError, type RunLeases } from './run-leases';
 import { recoverLostRuns } from './session-recovery';
+import type { OrphanedRun } from './data/database/control-plane';
 import { readHistory } from './session-history';
 import type { Attachment } from '@mempengy/shared/attachments';
 import { currentOwnerId, isUnscopedNow } from './ownership';
@@ -9,7 +10,7 @@ import type { AgentEvent } from '@mempengy/shared/events';
 import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type SessionItem } from '@mempengy/shared/session';
 import { fromItems, type Status, type TState } from '@mempengy/shared/transcript';
 import { randomUUID } from 'node:crypto';
-import type { ThreadStore } from './db';
+import type { ThreadStore } from './threads';
 import type { TranscriptStore } from './transcript-store';
 import { ChatSession, isMoment, NOT_SAVED, TRANSIENT } from './session-events';
 
@@ -41,7 +42,7 @@ export class SessionStore {
 
   constructor(
     private threads: Pick<ThreadStore, 'get' | 'meta' | 'setQueue' | 'setUsage' | 'cachedResourceThreadId'> & Partial<Pick<ThreadStore, 'ownerOf'>>,
-    private transcripts: Pick<TranscriptStore, 'orphanedRuns' | 'appendEvent' | 'appendUser' | 'load' | 'forget'>,
+    private transcripts: Pick<TranscriptStore, 'appendEvent' | 'appendUser' | 'load' | 'forget'>,
     private maxIdle = MAX_IDLE,
     private leases?: RunLeases
   ) {}
@@ -116,12 +117,11 @@ export class SessionStore {
     return this.sessions.get(threadId)?.state.status ?? null;
   }
 
-  /**
-   * Run once at startup. A run that was under way when the app quit has no end in its log: end it as stopped, so it reads
-   * as stopped everywhere, and hold its queue (the user decides whether the waiting messages still make sense). Returns the chats fixed.
-   */
-  async recover(): Promise<string[]> {
-    return recoverLostRuns({ threads: this.threads, transcripts: this.transcripts, leases: this.leases, isRunning: (id) => this.statusOf(id) === 'running' });
+  /** Run once at startup: ends the runs that were under way when the app quit (see `recoverLostRuns`). Returns the chats fixed. */
+  async recover(findOrphans: () => Promise<OrphanedRun[]>): Promise<string[]> {
+    const { threads, transcripts, leases } = this;
+
+    return recoverLostRuns({ threads, transcripts, leases, findOrphans, isRunning: (id) => this.statusOf(id) === 'running' });
   }
 
   /** Ensure a chat's transcript and meta are loaded into memory from the database. */

@@ -77,11 +77,24 @@ export class DatabaseComments implements CommentData {
     return placed && document ? blocksOfSpan(document.blocks, [placed.spans[0][0], placed.spans[placed.spans.length - 1][1]]) : null;
   }
 
+  /**
+   * A comment hangs on a chat and a document and has no owner of its own, so both are looked up first: that read is narrowed to the
+   * caller, and nobody can write onto another user's document by naming it.
+   */
+  private async assertOwnDocument(threadId: string, docId: number): Promise<void> {
+    const document = await this.db.selectFrom('artifacts').select('id').where('id', '=', docId).where('thread_id', '=', threadId).executeTakeFirst();
+    if (!document) {
+      throw new Error(`There is no artifact #${docId}.`);
+    }
+  }
+
   async add(threadId: string, docId: number, { quote, body, author, anchor, pin }: NewComment): Promise<Comment> {
     const text = body.trim();
     if (!text) {
       throw new Error(catalog.system.comments.emptyComment);
     }
+
+    await this.assertOwnDocument(threadId, docId);
 
     const kept = quote.trim().slice(0, 2000);
     const found = anchor ?? (await this.anchorInDocument(threadId, docId, kept));
@@ -228,6 +241,11 @@ export class DatabaseComments implements CommentData {
     }
 
     await this.db.transaction().execute(async (tx) => {
+      const target = await tx.selectFrom('threads').select('id').where('id', '=', toThreadId).executeTakeFirst();
+      if (!target) {
+        throw new Error(catalog.system.chats.conversationNotFound);
+      }
+
       const copy = async (row: (typeof rows)[number], parentId: number | null) => {
         return insertReturningId(
           tx,

@@ -1,4 +1,4 @@
-import type { ThreadStore } from './db';
+import type { ThreadStore } from './threads';
 import type { SandboxSettings } from './sandbox';
 import type { Settings } from './settings';
 

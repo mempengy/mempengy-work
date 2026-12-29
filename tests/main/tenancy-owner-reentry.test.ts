@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { EventBus } from '@mempengy/core/event-bus';
 import { currentOwnerId, runAsOwner, runUnscoped } from '@mempengy/core/ownership';
+import { readEveryChat } from '@mempengy/core/data/database/control-plane';
 
 test('work done about a chat with no request behind it runs as the chat’s owner', async () => {
   const { threads } = openStores();
@@ -26,10 +27,10 @@ test('work done about a chat with no request behind it runs as the chat’s owne
 });
 
 test('a restart still knows every user’s chats', async () => {
-  const { threads } = openStores();
+  const { threads, appDb } = openStores();
   const alice = await runAsOwner('hub:alice', () => threads.create(null, 'm'));
   const bob = await runAsOwner('hub:bob', () => threads.create(null, 'm'));
-  await threads.hydrateCache();
+  threads.prime(await readEveryChat(appDb));
   assert.equal(threads.ownerOf(alice.id), 'hub:alice');
   assert.equal(threads.ownerOf(bob.id), 'hub:bob');
 });

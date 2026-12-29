@@ -1,8 +1,16 @@
 // Every operation on the core's data, named once. The type fails the build when a method of a family has no entry here, or an entry is
 // left behind after its method is removed.
 import { z } from 'zod';
-import { read, write, type OperationTable } from './operation-table';
+import { PERMISSION_MODES, type PermissionMode } from '@mempengy/shared/events';
+import { DEFAULT_REQUEST_LENGTH, read, write, type OperationTable } from './operation-table';
 import type { CoreData } from './types';
+
+/**
+ * One message or event with all it holds, pasted text and tool results included. Far above what the app makes (a window's request to a
+ * server is at most 16 MiB): a limit that is reached loses somebody's work.
+ */
+const MESSAGE_LENGTH = 100_000_000;
+const PERMISSION_MODE_IDS = PERMISSION_MODES.map((mode) => mode.id) as [PermissionMode, ...PermissionMode[]];
 
 /** Lengths that are far above anything the app makes, and far below what would hurt the database. */
 const id = z.string().min(1).max(200);
@@ -54,11 +62,70 @@ const usageCall = z.strictObject({
   reported: z.boolean()
 });
 
+const threadMode = z.enum(['work', 'code']);
+const permission = z.enum(PERMISSION_MODE_IDS);
+const sideSource = z.strictObject({ type: z.enum(['chat', 'doc', 'general']), label: words, quote: words });
+const attachment = z.strictObject({ id, name, kind: z.enum(['image', 'text', 'document']), mime: name, size: count });
+/** Messages typed while the agent is busy: as long as what a person can paste. */
+const queue = z.strictObject({
+  items: z.array(z.strictObject({ id, text: z.string().max(MESSAGE_LENGTH), attachments: z.array(attachment).max(100), to: id.optional() })).max(1000),
+  paused: z.boolean()
+});
+const newChat = z.strictObject({
+  title: name,
+  titleSource: z.enum(['default', 'provisional', 'generated', 'user']),
+  workspace: path.nullable(),
+  model: z.string().max(500),
+  projectId: id.nullable(),
+  parentId: id.nullable(),
+  workspaceId: id.nullable(),
+  mode: threadMode,
+  permission: permission.nullable(),
+  sandbox: z.boolean().nullable()
+});
+const chatFilter = z.strictObject({
+  projectId: scope,
+  workspaceId: scope,
+  parentThreadId: scope,
+  includeInternal: z.boolean().optional(),
+  limit: z.number().int().positive().max(10_000).optional()
+});
+
 export const CORE_OPERATIONS: OperationTable<CoreData> = {
+  'threads.get': read(z.tuple([id])),
+  'threads.create': write(z.tuple([newChat])),
+  'threads.list': read(z.tuple([])),
+  'threads.page': read(z.tuple([z.number(), z.number()])),
+  'threads.searchTitles': read(z.tuple([words, threadMode])),
+  'threads.summary': read(z.tuple([id])),
+  'threads.listScoped': read(z.tuple([chatFilter])),
+  'threads.sideChats': read(z.tuple([id])),
+  'threads.orphanedAgentChats': read(z.tuple([])),
+  'threads.meta': read(z.tuple([id])),
+  'threads.setQueue': write(z.tuple([id, queue]), 2 * MESSAGE_LENGTH),
+  'threads.setUsage': write(z.tuple([id, z.strictObject({ input: z.number(), limit: z.number() }).nullable()])),
+  'threads.resourceThreadId': read(z.tuple([id])),
+  'threads.sandboxChoice': read(z.tuple([id])),
+  'threads.sandboxFollowers': read(z.tuple([id])),
+  'threads.hasMode': read(z.tuple([id, id])),
+  'threads.move': write(z.tuple([id, id.nullable()])),
+  'threads.moveWorkspace': write(z.tuple([id, id.nullable()])),
+  'threads.setPlan': write(z.tuple([id, z.boolean()])),
+  'threads.setMode': write(z.tuple([id, id, z.boolean()])),
+  'threads.setPermission': write(z.tuple([id, permission])),
+  'threads.setSandbox': write(z.tuple([id, z.boolean()])),
+  'threads.setModel': write(z.tuple([id, z.string().max(500)])),
+  'threads.setKind': write(z.tuple([id, id])),
+  'threads.markSideChat': write(z.tuple([id, sideSource]), 3_000_000),
+  'threads.canRetitle': read(z.tuple([id])),
+  'threads.setGeneratedTitle': write(z.tuple([id, name])),
+  'threads.rename': write(z.tuple([id, name])),
+  'threads.delete': write(z.tuple([id])),
+
   'usage.record': write(z.tuple([usageCall, time.optional()])),
   'usage.spentBy': read(z.tuple([z.array(id).max(1000), time])),
   'usage.byModel': read(z.tuple([id])),
-  'usage.daily': read(z.tuple([z.number(), time.optional()])),
+  'usage.daily': read(z.tuple([z.number(), z.strictObject({ timeZone: z.string().min(1).max(100), now: time.optional() })])),
 
   'claims.list': read(z.tuple([rowId])),
   'claims.lapsingHolders': read(z.tuple([time])),
@@ -84,7 +151,20 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'comments.delete': write(z.tuple([id, rowId])),
   'comments.copyThread': write(z.tuple([id, id, z.array(z.tuple([rowId, rowId])).max(10_000)])),
 
-  'transcripts.append': write(z.tuple([id, z.strictObject({ kind: z.enum(['user', 'event']), json: z.string().max(50_000_000), at: time })]), 60_000_000),
+  'transcripts.append': write(
+    z.tuple([
+      id,
+      z.strictObject({
+        kind: z.enum(['user', 'event']),
+        json: z.string().max(MESSAGE_LENGTH),
+        at: time,
+        isActivity: z.boolean().optional(),
+        provisionalTitle: name.optional()
+      })
+    ]),
+    // The JSON travels inside JSON, which may escape every character.
+    2 * MESSAGE_LENGTH + DEFAULT_REQUEST_LENGTH
+  ),
   'transcripts.setTurnTrees': write(z.tuple([rowId, turnTrees])),
   'transcripts.turnOf': read(z.tuple([rowId])),
   'transcripts.latestUserItem': read(z.tuple([id])),
@@ -96,7 +176,6 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'transcripts.has': read(z.tuple([id, z.string().max(1000)])),
   'transcripts.rename': write(z.tuple([id, z.array(z.tuple([id, id])).max(10_000)])),
   'transcripts.load': read(z.tuple([id])),
-  'transcripts.orphanedRuns': read(z.tuple([])),
   'transcripts.search': read(z.tuple([words, rowId])),
   'transcripts.searchScoped': read(z.tuple([words, transcriptSearch])),
   'transcripts.mentions': read(z.tuple([id])),

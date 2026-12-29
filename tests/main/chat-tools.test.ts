@@ -1,20 +1,18 @@
-import { DatabaseTranscripts } from '@mempengy/core/data/database/transcripts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
 import { wrapTestDb } from '../support/db-fixture';
-import { ThreadStore } from '@mempengy/core/db';
-import { TranscriptStore } from '@mempengy/core/transcript-store';
 import { SessionStore } from '@mempengy/core/sessions';
 import { chatTools } from '@mempengy/core/agent/tools/chat-tools';
+import { storesOn } from '../support/stores';
+import { readEveryChat } from '@mempengy/core/data/database/control-plane';
 
 async function setup() {
   const db = createTestDb();
   migrateDatabase(db);
   const appDb = wrapTestDb(db);
-  const threads = new ThreadStore(appDb);
-  const transcripts = new TranscriptStore(new DatabaseTranscripts(appDb), threads);
+  const { threads, transcripts } = storesOn(appDb);
   const sessions = new SessionStore(threads, transcripts);
   let workerId = '';
 
@@ -44,7 +42,7 @@ async function setup() {
   const workerThread = await threads.create('/tmp/wt', 'openai:gpt-4', { title: 'Worker auth-tests', projectId: 'proj1', workspaceId: 'ws1', mode: 'code' });
   workerId = workerThread.id;
   db.prepare(`UPDATE threads SET kind = 'worker', parent_thread_id = ? WHERE id = ?`).run(main.id, workerThread.id);
-  await threads.hydrateCache();
+  threads.prime(await readEveryChat(appDb));
 
   // Populate transcripts
   await transcripts.appendUser(sibling.id, 'Debug the OAuth token refresh failure');

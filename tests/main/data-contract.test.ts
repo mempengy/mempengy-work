@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { ArtifactStore } from '@mempengy/core/artifacts';
 import { createDatabaseData } from '@mempengy/core/data/database';
 import { DataRequestError } from '@mempengy/core/data/errors';
-import { createLoopbackData } from '@mempengy/core/data/loopback';
+import { createLoopbackData, createLoopbackNotices } from '@mempengy/core/data/loopback';
 import { CORE_OPERATIONS } from '@mempengy/core/data/operations';
-import type { CoreData } from '@mempengy/core/data/types';
+import type { ChatChange, ChatNotices, CoreData, NewChat } from '@mempengy/core/data/types';
 import { NO_BLOCK } from '@mempengy/shared/block-ids';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { openAppDatabase, type AppDb } from '@mempengy/core/domains';
@@ -17,9 +17,19 @@ import { RunLeases } from '@mempengy/core/run-leases';
 import { openTestDb } from '../support/db-fixture';
 import { databaseFor } from '../support/postgres';
 
-const connections: Record<string, (db: AppDb) => CoreData> = {
-  database: createDatabaseData,
-  loopback: (db) => createLoopbackData(CORE_OPERATIONS, createDatabaseData(db))
+type Connection = CoreData & { notices: ChatNotices };
+
+const connections: Record<string, (db: AppDb) => Connection> = {
+  database: (db) => {
+    const database = createDatabaseData(db);
+
+    return { ...database, notices: database.threads };
+  },
+  loopback: (db) => {
+    const database = createDatabaseData(db);
+
+    return { ...createLoopbackData(CORE_OPERATIONS, database), notices: createLoopbackNotices(database.threads) };
+  }
 };
 
 const critic = 'agent:m1' as const;
@@ -49,7 +59,7 @@ afterEach(async () => {
 });
 
 /** Alice's and Bob's chats, each with a document. */
-async function setUp(connect: (db: AppDb) => CoreData) {
+async function setUp(connect: (db: AppDb) => Connection) {
   const appDb = await openDatabase();
   const artifacts = new ArtifactStore(appDb);
   const documentOf = async (ownerId: string) => {
@@ -79,13 +89,13 @@ for (const [name, connect] of Object.entries(connections)) {
     const [model] = await asAlice(() => kept.usage.byModel('alices-chat'));
     assert.deepEqual(model, { provider: 'p', model: 'm', input: 6, cached: 4, output: 2, calls: 1, unreported: 0 });
     assert.deepEqual(await asAlice(() => kept.usage.byModel('alices-chat')), [model]);
-    const report = await asAlice(() => kept.usage.daily(1));
+    const report = await asAlice(() => kept.usage.daily(1, { timeZone: 'UTC' }));
     assert.equal(report.days[0].calls, 2);
     assert.equal(await asAlice(() => kept.usage.spentBy(['alices-chat'], 0)), 8);
 
     assert.deepEqual(await asBob(() => kept.usage.byModel('alices-chat')), []);
     assert.equal(await asBob(() => kept.usage.spentBy(['alices-chat'], 0)), 0);
-    const bobsReport = await asBob(() => kept.usage.daily(1));
+    const bobsReport = await asBob(() => kept.usage.daily(1, { timeZone: 'UTC' }));
     assert.equal(bobsReport.days[0].calls, 0);
   });
 
@@ -282,5 +292,108 @@ for (const [name, connect] of Object.entries(connections)) {
     const updated = await asAlice(() => kept.projects.get(project.id));
     assert.deepEqual(updated?.allowedCommands, ['ls']);
     assert.deepEqual(await asAlice(() => kept.projects.deleteWorkspace(workspace.id)), [project.id]);
+  });
+}
+
+const newChat: NewChat = {
+  title: 'New',
+  titleSource: 'default',
+  workspace: null,
+  model: 'm',
+  projectId: null,
+  parentId: null,
+  workspaceId: null,
+  mode: 'work',
+  permission: null,
+  sandbox: null
+};
+
+for (const [name, connect] of Object.entries(connections)) {
+  test(`${name}: a chat is made, set up and told of, and stays with its owner`, async () => {
+    const { kept } = await setUp(connect);
+    const changes: ChatChange[] = [];
+    kept.notices.subscribe((change) => changes.push(change));
+    const chat = await asAlice(() => kept.threads.create(newChat));
+    assert.equal(chat.ownerId, 'alice');
+    await asAlice(() => kept.threads.setPlan(chat.id, true));
+    await asAlice(() => kept.threads.setMode(chat.id, 'huddle', true));
+    const queue = { items: [{ id: 'q1', text: 'x'.repeat(2_000_000), attachments: [] }], paused: true };
+    await asAlice(() => kept.threads.setQueue(chat.id, queue));
+    await asAlice(() => kept.threads.setUsage(chat.id, { input: 3, limit: 10 }));
+    assert.deepEqual(await asAlice(() => kept.threads.meta(chat.id)), { queue, usage: { input: 3, limit: 10 } });
+    assert.deepEqual(
+      changes.map((change) => [change.id, change.chat?.plan, change.chat?.modes]),
+      [
+        [chat.id, false, []],
+        [chat.id, true, []],
+        [chat.id, true, ['huddle']]
+      ]
+    );
+
+    assert.equal(await asBob(() => kept.threads.get(chat.id)), null);
+    const bobsList = await asBob(() => kept.threads.list());
+    assert.deepEqual(
+      bobsList.map((listed) => listed.id),
+      ['bobs-chat']
+    );
+    assert.equal(await asBob(() => kept.threads.rename(chat.id, 'Mine')), null);
+    assert.equal(await asBob(() => kept.threads.setPlan(chat.id, false)), null);
+    await asBob(() => kept.threads.delete(chat.id));
+    const attempts: (() => Promise<unknown>)[] = [
+      () => kept.threads.setQueue(chat.id, queue),
+      () => kept.threads.setUsage(chat.id, null),
+      () => kept.threads.setMode(chat.id, 'other', true),
+      () => kept.threads.markSideChat(chat.id, { type: 'chat', label: 'l', quote: 'q' }),
+      () => kept.threads.create({ ...newChat, parentId: chat.id })
+    ];
+    for (const refused of attempts) {
+      await assert.rejects(asBob(refused), /Chat not found|conversation/i);
+    }
+
+    const project = await asAlice(async () => {
+      const workspace = await kept.projects.createWorkspace('W');
+
+      return kept.projects.createProject({ workspaceId: workspace.id, name: 'P', instructions: '', folderPath: null, mode: 'work', extraFolders: [] });
+    });
+    const moved = await asAlice(() => kept.threads.move(chat.id, project.id));
+    assert.equal(moved?.workspaceId, project.workspaceId);
+    // Naming another user's project gives nothing of it away: the chat takes nothing from it.
+    const bobsMove = await asBob(() => kept.threads.move('bobs-chat', project.id));
+    assert.equal(bobsMove?.workspaceId, null);
+
+    await asAlice(() => kept.threads.delete(chat.id));
+    assert.deepEqual(changes.at(-1), { id: chat.id, chat: null });
+  });
+
+  test(`${name}: a message is saved with the name and the time it gives its chat`, async () => {
+    const { kept } = await setUp(connect);
+    const chat = await asAlice(() => kept.threads.create(newChat));
+    const titles: (string | undefined)[] = [];
+    kept.notices.subscribe((change) => titles.push(change.chat?.title));
+    await asAlice(() => kept.transcripts.append(chat.id, { ...userItem('first'), isActivity: true, provisionalTitle: 'First' }));
+    await asAlice(() => kept.transcripts.append(chat.id, { ...userItem('second'), isActivity: true, provisionalTitle: 'Second' }));
+    const saved = await asAlice(() => kept.threads.get(chat.id));
+    assert.equal(saved?.title, 'First');
+    assert.ok(saved.updatedAt >= chat.updatedAt);
+    assert.deepEqual(titles, ['First']);
+    assert.equal(await asAlice(() => kept.threads.canRetitle(chat.id)), true);
+  });
+
+  test(`${name}: nobody comments on another's document, or copies comments into another's chat`, async () => {
+    const { kept, alices, bobs } = await setUp(connect);
+    const comment = { quote: 'Ten.', body: 'Why?', author: 'user' as const };
+    for (const [chat, document] of [
+      ['alices-chat', alices.id],
+      ['bobs-chat', alices.id]
+    ] as const) {
+      await assert.rejects(
+        asBob(() => kept.comments.add(chat, document, comment)),
+        /no artifact/
+      );
+    }
+
+    await asBob(() => kept.comments.add('bobs-chat', bobs.id, comment));
+    await assert.rejects(asBob(() => kept.comments.copyThread('bobs-chat', 'alices-chat', [[bobs.id, alices.id]])));
+    assert.deepEqual(await asAlice(() => kept.comments.list('alices-chat')), []);
   });
 }

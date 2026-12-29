@@ -1,6 +1,6 @@
 // A chat id comes from the window, so it is held to its owner before anything is done with it. The database already narrows what is
 // stored; what is kept in memory (runs, queues, open documents, the chat cache) does not, so the call is refused before its handler.
-import type { ThreadStore } from '../db';
+import type { ThreadStore } from '../threads';
 import type { Channel } from '@mempengy/shared/ipc';
 import type { Handlers } from './types';
 

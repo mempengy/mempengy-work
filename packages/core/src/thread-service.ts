@@ -4,7 +4,7 @@ import type { NetworkApprovals } from './agent/network-approvals';
 import type { AgentService } from './agent/service';
 import type { ArtifactStore } from './artifacts';
 import type { CommentData } from './data/types';
-import type { ThreadStore } from './db';
+import type { ThreadStore } from './threads';
 import type { TranscriptStore } from './transcript-store';
 import type { WorkspaceTracker } from './workspace';
 import type { JobManager } from './jobs';

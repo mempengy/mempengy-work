@@ -1,12 +1,23 @@
-import { DatabaseTranscripts } from '@mempengy/core/data/database/transcripts';
-import { ThreadStore } from '@mempengy/core/db';
+import { createDatabaseData } from '@mempengy/core/data/database';
+import { findOrphanedRuns } from '@mempengy/core/data/database/control-plane';
+import type { AppDb } from '@mempengy/core/domains';
+import { ThreadStore } from '@mempengy/core/threads';
 import { TranscriptStore } from '@mempengy/core/transcript-store';
 import { openTestDb } from './db-fixture';
 
-/** The app's database with the stores for chats and for what was said in them, as startup makes them. In memory unless given a path. */
+/** The stores for chats and for what was said in them on a database, as startup makes them. */
+export function storesOn(appDb: AppDb) {
+  const appData = createDatabaseData(appDb);
+  const threads = new ThreadStore(appData.threads, appData.threads);
+
+  const transcripts = new TranscriptStore(appData.transcripts, threads);
+
+  return { appData, threads, transcripts, findOrphans: () => findOrphanedRuns(appDb) };
+}
+
+/** The app's database with those stores. In memory unless given a path. */
 export function openStores(path = ':memory:') {
   const { db, appDb } = openTestDb(path);
-  const threads = new ThreadStore(appDb);
 
-  return { db, appDb, threads, transcripts: new TranscriptStore(new DatabaseTranscripts(appDb), threads) };
+  return { db, appDb, ...storesOn(appDb) };
 }

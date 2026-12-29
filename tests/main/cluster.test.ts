@@ -1,6 +1,5 @@
 // Two servers on one Postgres: each is its own set of stores, leases, cluster and sessions, as two processes would have. Needs a
 // disposable database (PENGY_TEST_POSTGRES).
-import { DatabaseTranscripts } from '@mempengy/core/data/database/transcripts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -16,7 +15,6 @@ import { Shutdown } from '@mempengy/core/shutdown';
 import { Settings } from '@mempengy/core/settings';
 import { createDatabaseRuntimeStore } from '@mempengy/core/compute-store';
 import { createComputeRuntime, createLinkPair, RuntimeRegistry } from '@mempengy/core/workspace/remote';
-import { ThreadStore } from '@mempengy/core/db';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { chatHandlers } from '@mempengy/core/ipc/chat';
 import { forwardWorkspaceChannels } from '@mempengy/core/ipc/workspace-forwarding';
@@ -24,9 +22,9 @@ import type { Deps } from '@mempengy/core/ipc/types';
 import { RunLeases } from '@mempengy/core/run-leases';
 import { SessionStore, type Sink } from '@mempengy/core/sessions';
 import { storageRegistry } from '@mempengy/core/storage';
-import { TranscriptStore } from '@mempengy/core/transcript-store';
 import type { ChatDelta } from '@mempengy/shared/session';
 import { databaseFor } from '../support/postgres';
+import { storesOn } from '../support/stores';
 
 const postgres = databaseFor('cluster');
 
@@ -34,8 +32,7 @@ async function openServer(nodeId: string, stopped: string[] = []) {
   const backend = await storageRegistry.openDatabase(postgres!);
   const appDb = await openAppDatabase(backend);
   const notifications = backend.notifications!;
-  const threads = new ThreadStore(appDb);
-  const transcripts = new TranscriptStore(new DatabaseTranscripts(appDb), threads);
+  const { appData, threads, transcripts } = storesOn(appDb);
   const leases = new RunLeases(appDb, { holderId: nodeId });
   const cluster = new Cluster(appDb, notifications, { nodeId, onFailure: (failure) => assert.fail(failure.message) });
   const sessions = new SessionStore(threads, transcripts, undefined, leases);
@@ -50,6 +47,7 @@ async function openServer(nodeId: string, stopped: string[] = []) {
 
   return {
     nodeId,
+    appData,
     threads,
     transcripts,
     leases,
@@ -209,8 +207,8 @@ test('the chats and settings one server changes are read again by the other', { 
   const second = await openServer('node-b');
   const dir = mkdtempSync(join(tmpdir(), 'cluster-settings-'));
   try {
-    first.threads.joinCluster(first.cluster);
-    second.threads.joinCluster(second.cluster);
+    first.appData.threads.joinCluster(first.cluster);
+    second.appData.threads.joinCluster(second.cluster);
     const openSettings = () => new Settings(dir, { available: () => false, encrypt: (text) => text, decrypt: (text) => text });
     // Each server has the local user's container open, as one that had served them would.
     const settingsOf = async (server: typeof first) => {

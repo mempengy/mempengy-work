@@ -1,4 +1,3 @@
-import { DatabaseTranscripts } from '@mempengy/core/data/database/transcripts';
 import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,16 +8,15 @@ import { bootCore } from '@mempengy/server/boot-core';
 import { getUser, runAsUser } from '@mempengy/server/identity';
 import { startHttpServer } from '@mempengy/server/http-server';
 import { Cluster } from '@mempengy/core/cluster';
-import { ThreadStore } from '@mempengy/core/db';
 import { openAppDatabase, APP_OWNERSHIP } from '@mempengy/core/domains';
 import { currentOwnerId, OwnerScopePlugin, runAsOwner, runUnscoped, scopeSettings, setMissingOwnerPolicy } from '@mempengy/core/ownership';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { SessionStore } from '@mempengy/core/sessions';
 import { isDatabaseReady, storageRegistry, type Notifications } from '@mempengy/core/storage';
-import { TranscriptStore } from '@mempengy/core/transcript-store';
 import { RuntimeRegistry } from '@mempengy/core/workspace/remote';
 import { API_VERSION } from '@mempengy/core/workspace/remote/frames';
 import type { Link } from '@mempengy/core/workspace/remote/link';
+import { storesOn } from '../support/stores';
 
 const NO_USER = /No user is behind this work/;
 
@@ -104,8 +102,7 @@ describe('a database bound to one owner', () => {
 describe('a chat brought up by work that has no user', () => {
   it('belongs to its owner, and what it was saying is saved', async () => {
     const db = await openDatabase();
-    const threads = new ThreadStore(db);
-    const transcripts = new TranscriptStore(new DatabaseTranscripts(db), threads);
+    const { threads, transcripts, findOrphans } = storesOn(db);
     const sessions = new SessionStore(threads, transcripts);
     const chat = await runAsOwner('alice', () => threads.create(null, 'm'));
     const heard: string[] = [];
@@ -125,14 +122,14 @@ describe('a chat brought up by work that has no user', () => {
 
     // A run cut short is ended by the start-up sweep, which sees everyone.
     await runAsOwner('alice', () => transcripts.appendEvent(chat.id, { type: 'run_start', threadId: chat.id }));
-    assert.deepEqual(await runUnscoped(() => sessions.recover()), [chat.id]);
+    assert.deepEqual(await sessions.recover(findOrphans), [chat.id]);
     await db.destroy();
   });
 
   it('is not made for a person who does not own it', async () => {
     const db = await openDatabase();
-    const threads = new ThreadStore(db);
-    const sessions = new SessionStore(threads, new TranscriptStore(new DatabaseTranscripts(db), threads));
+    const { threads, transcripts } = storesOn(db);
+    const sessions = new SessionStore(threads, transcripts);
     const chat = await runAsOwner('alice', () => threads.create(null, 'm'));
 
     assert.throws(() => runAsOwner('bob', () => sessions.snapshot(chat.id)), /Chat not found/);

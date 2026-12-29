@@ -10,8 +10,15 @@ type UsageRow = Selectable<TokenUsageTable>;
 const MAX_DAYS = 366;
 /** What a token read from the provider's cache counts for against a budget: about what it costs, next to an uncached one. */
 const CACHE_READ_WEIGHT = 0.1;
-const two = (value: number) => String(value).padStart(2, '0');
-const dayOf = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+const DAY_MS = 86_400_000;
+
+/** Names the calendar day, as YYYY-MM-DD, that a time falls on in a zone. */
+function dayNamer(timeZone: string): (time: number) => string {
+  const format = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+  return (time) => format.format(time);
+}
+
 const none = (): TokenTotals => ({ input: 0, cached: 0, output: 0, calls: 0, unreported: 0 });
 
 function add(totals: TokenTotals, row: UsageRow) {
@@ -92,20 +99,25 @@ export class DatabaseUsage implements UsageData {
     await this.db.deleteFrom('token_usage').where('at', '<', cutoff).execute();
   }
 
-  async daily(days: number, nowMs = Date.now()): Promise<UsageReport> {
-    const now = new Date(nowMs);
+  async daily(days: number, { timeZone, now = Date.now() }: { timeZone: string; now?: number }): Promise<UsageReport> {
+    const dayOf = dayNamer(timeZone);
     const count = Math.min(MAX_DAYS, Math.max(1, Math.floor(days) || 1));
     const byDay = new Map<string, TokenTotals>();
-    // Stepping by calendar date, not by 24 hours, keeps the days right across a clock change.
+    // Stepping back through dates, not by 24 hours from now, keeps the days right across a clock change.
+    const today = Date.parse(`${dayOf(now)}T00:00:00Z`);
     for (let back = count - 1; back >= 0; back--) {
-      byDay.set(dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back)), none());
+      byDay.set(new Date(today - back * DAY_MS).toISOString().slice(0, 10), none());
     }
 
-    const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (count - 1)).getTime();
-    const rows = await this.db.selectFrom('token_usage').selectAll().where('at', '>=', since).execute();
+    // A day more than asked for, whatever the zone's offset: what falls outside the days is left out below.
+    const rows = await this.db
+      .selectFrom('token_usage')
+      .selectAll()
+      .where('at', '>=', today - count * DAY_MS)
+      .execute();
     const inRange: UsageRow[] = [];
     for (const row of rows) {
-      const day = byDay.get(dayOf(new Date(row.at)));
+      const day = byDay.get(dayOf(row.at));
       if (!day) {
         continue;
       }

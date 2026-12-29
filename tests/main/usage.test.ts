@@ -20,6 +20,7 @@ const store = () => {
   return new DatabaseUsage(wrapTestDb(db));
 };
 
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const call = { threadId: 't1', provider: 'anthropic', model: 'm', input: 100, output: 10, cacheRead: 60, cacheWrite: 5, reported: true };
 
 test('calls are summed by local day, with cached tokens taken out of input', async () => {
@@ -29,7 +30,7 @@ test('calls are summed by local day, with cached tokens taken out of input', asy
   await usage.record(call, new Date(2026, 2, 10, 23, 59).getTime());
   await usage.record({ ...call, model: 'other', input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reported: false }, new Date(2026, 2, 9, 23, 59).getTime());
   await usage.record(call, new Date(2026, 2, 3, 23, 59).getTime()); // the day before the range
-  const summary = await usage.daily(7, now.getTime());
+  const summary = await usage.daily(7, { timeZone, now: now.getTime() });
   assert.equal(summary.days.length, 7);
   assert.equal(summary.days[0].day, '2026-03-04');
   assert.deepEqual(summary.days[6], { day: '2026-03-10', input: 80, cached: 120, output: 20, calls: 2, unreported: 0 });
@@ -41,6 +42,21 @@ test('calls are summed by local day, with cached tokens taken out of input', asy
       ['other', 1]
     ]
   );
+});
+
+test("days are those of the caller's time zone, whatever the zone of the side that has the data", async () => {
+  const usage = store();
+  const now = Date.UTC(2026, 2, 10, 12);
+  await usage.record(call, Date.UTC(2026, 2, 9, 23, 30));
+  const dayOfCall = async (zone: string) => {
+    const { days } = await usage.daily(3, { timeZone: zone, now });
+
+    return days.find((day) => day.calls)?.day;
+  };
+
+  assert.equal(await dayOfCall('UTC'), '2026-03-09');
+  assert.equal(await dayOfCall('Asia/Tokyo'), '2026-03-10');
+  assert.equal(await dayOfCall('America/New_York'), '2026-03-09');
 });
 
 test('a budget counts a cached token at a tenth of an uncached one', async () => {
@@ -117,10 +133,10 @@ test('a model is recorded when invoked, streamed, or rebuilt with tools', async 
   await model
     .bindTools([{ type: 'function', function: { name: 'f', description: 'f', parameters: { type: 'object', properties: {} } } }])
     .invoke([new HumanMessage('hi')]);
-  const [day] = (await s.daily(1)).days;
+  const [day] = (await s.daily(1, { timeZone })).days;
   assert.deepEqual([day.calls, day.input, day.cached, day.output, day.unreported], [3, 180, 120, 21, 0]);
   assert.deepEqual(
-    (await s.daily(1)).models.map((entry) => [entry.provider, entry.model, entry.calls]),
+    (await s.daily(1, { timeZone })).models.map((entry) => [entry.provider, entry.model, entry.calls]),
     [['openrouter', 'vendor/m', 3]]
   );
 });
@@ -128,6 +144,6 @@ test('a model is recorded when invoked, streamed, or rebuilt with tools', async 
 test('a reply with no counts is still counted as a call, and marked unreported', async () => {
   const { s, model } = await modelFor(undefined);
   await model.invoke([new HumanMessage('hi')]);
-  const [day] = (await s.daily(1)).days;
+  const [day] = (await s.daily(1, { timeZone })).days;
   assert.deepEqual([day.calls, day.input, day.output, day.unreported], [1, 0, 0, 1]);
 });

@@ -101,7 +101,7 @@ export { SILENT_MARKER } from '@mempengy/core/agent/silent';
 export { Changed } from '@mempengy/core/changes';
 export type { Wait } from '@mempengy/core/claim-line';
 export { ClaimStore, locksOf } from '@mempengy/core/claims';
-export type { ThreadStore } from '@mempengy/core/db';
+export type { ThreadStore } from '@mempengy/core/threads';
 export { lineOfAnchor } from '@mempengy/core/file-engine';
 export type { FirstPartyFeature } from '@mempengy/core/first-party';
 export type { RunHooks, TurnOutcome, UserMessage } from '@mempengy/core/run-hooks';

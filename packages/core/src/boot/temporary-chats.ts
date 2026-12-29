@@ -1,6 +1,6 @@
 // What a chat on a computer the server started, whose files go when it stops, is given: a check for unsaved work and a way to keep its files.
 import type { ArtifactStore } from '../artifacts';
-import type { ThreadStore } from '../db';
+import type { ThreadStore } from '../threads';
 import { freshComputerCommand, outputsCommand, parseOutputs, publishOutputs, type OutputsPublisher } from '../outputs-sync';
 import { scrubbedEnv } from '../sandbox';
 import { branchOf, parseUnsavedWork, unsavedWorkCommand, type UnsavedWorkChecker } from '../unsaved-work';

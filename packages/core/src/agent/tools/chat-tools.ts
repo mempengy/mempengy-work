@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { maskSecrets } from '@mempengy/shared/mask-secrets';
 import { HIT_END, HIT_START } from '@mempengy/shared/search';
 import { fromItems, type Block, type Status } from '@mempengy/shared/transcript';
-import type { ChatSummaryRow, ThreadStore } from '../../db';
+import type { ChatSummaryRow, ThreadStore } from '../../threads';
 import type { TranscriptStore } from '../../transcript-store';
 import { safe, threadOf, type ToolConfig } from './tool-helpers';
 

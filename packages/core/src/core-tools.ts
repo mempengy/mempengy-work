@@ -19,7 +19,7 @@ import { shellTools } from './agent/tools/shell-tools';
 import { toolGroupTools } from './agent/tool-groups';
 import { MAX_OFFICE_BYTES, type ArtifactStore } from './artifacts';
 import type { CommentData } from './data/types';
-import type { ThreadStore } from './db';
+import type { ThreadStore } from './threads';
 import type { TranscriptStore } from './transcript-store';
 import type { Status } from '@mempengy/shared/transcript';
 import type { FirstParty } from './first-party';

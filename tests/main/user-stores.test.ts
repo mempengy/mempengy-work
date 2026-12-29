@@ -429,7 +429,7 @@ test('a usage row is the owner the recorder was made for, or else whoever is act
 
   const callsOf = (ownerId: string) =>
     runAsOwner(ownerId, async () => {
-      const report = await usage.daily(1);
+      const report = await usage.daily(1, { timeZone: 'UTC' });
 
       return report.models.reduce((calls, model) => calls + model.calls, 0);
     });

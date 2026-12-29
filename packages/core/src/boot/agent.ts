@@ -1,3 +1,4 @@
+import { readEveryChat } from '../data/database/control-plane';
 import type { BrowserWindow, WebContents } from 'electron';
 import { join } from 'node:path';
 import { CONTRIB_EVENT, type ContribEvent } from '@mempengy/shared/contrib';
@@ -278,7 +279,7 @@ export async function openAgentState(
     },
     { hasLocalCompute, ...createCodeAttach(services.provisioning, threads) }
   );
-  await threads.hydrateCache();
+  threads.prime(await readEveryChat(appDb));
   const checkpointer = await DatabaseSaver.open(appDb);
   // Their engines and part rules are code with no state, and each database is migrated once: both are every user's.
   registerFeatureStatics(features);

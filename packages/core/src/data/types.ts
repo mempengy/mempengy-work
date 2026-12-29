@@ -2,8 +2,21 @@
 // bytes), so the data can be in this process or across a network. None takes an owner: it is the context's.
 import type { Actor } from '@mempengy/shared/actor';
 import type { Attachment } from '@mempengy/shared/attachments';
-import type { ThreadMode } from '@mempengy/shared/events';
-import type { Comment, ContentHit, FileAnchor, ProjectInfo, ThreadItem, TokenTotals, UsageReport, WorkspaceInfo, WorkspaceTree } from '@mempengy/shared/ipc';
+import type { PermissionMode, ThreadMode } from '@mempengy/shared/events';
+import type {
+  Comment,
+  ContentHit,
+  FileAnchor,
+  ProjectInfo,
+  SideChatSource,
+  ThreadItem,
+  ThreadRow,
+  TokenTotals,
+  UsageReport,
+  WorkspaceInfo,
+  WorkspaceTree
+} from '@mempengy/shared/ipc';
+import type { Queue } from '@mempengy/shared/queue';
 import type { ThreadKind } from '@mempengy/shared/thread-kinds';
 import type { TurnRecord } from '../snapshots';
 import type { QuoteAnchor } from '@mempengy/shared/quote-anchor';
@@ -29,8 +42,8 @@ export interface UsageData {
   spentBy(threadIds: string[], since: number): Promise<number>;
   /** One chat's tokens by model, the largest first. */
   byModel(threadId: string): Promise<ModelTokens[]>;
-  /** The last `days` calendar days up to `now`. */
-  daily(days: number, now?: number): Promise<UsageReport>;
+  /** The last `days` calendar days up to `now`, as the days fall in `timeZone` (an IANA name): that of the person who is looking. */
+  daily(days: number, range: { timeZone: string; now?: number }): Promise<UsageReport>;
 }
 
 export interface ClaimRow {
@@ -145,11 +158,18 @@ export interface SavedUserMessage {
   turn?: Partial<TurnRecord>;
 }
 
-/** One item of a transcript as it is saved: a `SavedUserMessage` or an agent event, as JSON. */
+/**
+ * One item of a transcript as it is saved: a `SavedUserMessage` or an agent event, as JSON. What it does to its chat is saved with it,
+ * so neither can happen without the other.
+ */
 export interface NewTranscriptItem {
   kind: 'user' | 'event';
   json: string;
   at: number;
+  /** Something happened in the chat: it moves up the list. */
+  isActivity?: boolean;
+  /** A name for the chat until a better one is written. Taken only while the chat still has the one it was made with. */
+  provisionalTitle?: string;
 }
 
 export interface ScopedContentHit extends ContentHit {
@@ -179,12 +199,12 @@ export interface TranscriptData {
   trailingCompactionCut(threadId: string): Promise<{ beforeItemId: number; upToCheckpointId?: string | null } | null>;
   userRow(threadId: string, userIndex: number): Promise<{ id: number; text: string; attachments?: Attachment[]; checkpointId?: string | null } | null>;
   focusAfter(threadId: string, userIndex: number): Promise<string | null>;
+  /** Deletes the item and every one after it; the chat moves up the list. */
   truncateFromItem(threadId: string, itemId: number): Promise<void>;
   has(threadId: string, text: string): Promise<boolean>;
   /** Swaps each first text for the second in every item of a chat. */
   rename(threadId: string, renames: [string, string][]): Promise<void>;
   load(threadId: string): Promise<ThreadItem[]>;
-  orphanedRuns(): Promise<string[]>;
   search(query: string, limit: number): Promise<ContentHit[]>;
   searchScoped(query: string, search: TranscriptSearch): Promise<ScopedContentHit[]>;
   mentions(shownId: string): Promise<boolean>;
@@ -235,8 +255,116 @@ export interface ProjectData {
   placeOf(threadId: string): Promise<ChatPlace>;
 }
 
+/** A chat as it is kept: what a window is shown of it, whose it is, and what a feature made of it. */
+export interface ChatRecord extends ThreadRow {
+  ownerId: string;
+  kind: ThreadKind | null;
+}
+
+/** A chat to be made. `workspace` is its folder; a parent it names must be a chat of the caller's. */
+export interface NewChat {
+  title: string;
+  titleSource: 'default' | 'provisional' | 'generated' | 'user';
+  workspace: string | null;
+  model: string;
+  projectId: string | null;
+  parentId: string | null;
+  workspaceId: string | null;
+  mode: ThreadMode;
+  permission: PermissionMode | null;
+  sandbox: boolean | null;
+}
+
+/** What a chat summary carries for cross-chat inspection. */
+export interface ChatSummaryRow {
+  id: string;
+  title: string;
+  kind: ThreadKind | null;
+  mode: ThreadMode;
+  projectId: string | null;
+  workspaceId: string | null;
+  parentId: string | null;
+  updatedAt: number;
+}
+
+export interface ChatScopeFilter {
+  projectId?: string | null;
+  workspaceId?: string | null;
+  parentThreadId?: string | null;
+  includeInternal?: boolean;
+  limit?: number;
+}
+
+export interface ContextUsage {
+  input: number;
+  limit: number;
+}
+
+/** A chat changed, in this process or another: what it is now, or null when it is gone. */
+export interface ChatChange {
+  id: string;
+  chat: ChatRecord | null;
+}
+
+/** Changes to chats, told as they happen to whoever keeps a copy of what chats are. A subscription, not an operation. */
+export interface ChatNotices {
+  /** Returns how to stop. */
+  subscribe(listener: (change: ChatChange) => void): () => void;
+}
+
+/**
+ * The chats: what each is, what it is called, how it is set up and what waits in it. What was said in them is `TranscriptData`. A
+ * change to what a chat is returns the chat as it is afterwards, or null when the caller has no such chat.
+ */
+export interface ThreadData {
+  get(id: string): Promise<ChatRecord | null>;
+  create(chat: NewChat): Promise<ChatRecord>;
+  /** The chats shown in the chat list, the latest first. */
+  list(): Promise<ChatRecord[]>;
+  page(offset: number, size: number): Promise<{ rows: ChatRecord[]; more: boolean }>;
+  /** Titles match a prefix of every word. */
+  searchTitles(query: string, mode: ThreadMode): Promise<ChatRecord[]>;
+  summary(id: string): Promise<ChatSummaryRow | null>;
+  listScoped(filter: ChatScopeFilter): Promise<ChatSummaryRow[]>;
+  sideChats(parentId: string): Promise<{ thread: ChatRecord; source: SideChatSource }[]>;
+  /** Chats a feature ran for a chat that is gone. A fork also has a missing parent, but is a chat of its own. */
+  orphanedAgentChats(): Promise<string[]>;
+  /** What a chat remembers beside its transcript: messages waiting to be sent, and the last context usage. */
+  meta(threadId: string): Promise<{ queue?: Queue; usage?: ContextUsage }>;
+  /** An empty queue is not stored. */
+  setQueue(threadId: string, queue: Queue): Promise<void>;
+  setUsage(threadId: string, usage: ContextUsage | null): Promise<void>;
+  /** The chat whose documents, folder and project this one works in. */
+  resourceThreadId(threadId: string): Promise<string>;
+  /** The sandbox choice that applies to a chat: its own, else that of the chat it works for. Null when none of them chose. */
+  sandboxChoice(id: string): Promise<boolean | null>;
+  /** The chat and every chat whose sandbox follows its choice. */
+  sandboxFollowers(id: string): Promise<string[]>;
+  hasMode(id: string, feature: string): Promise<boolean>;
+  /** Into a project, taking its workspace, or out of any. */
+  move(id: string, projectId: string | null): Promise<ChatRecord | null>;
+  moveWorkspace(id: string, workspaceId: string | null): Promise<ChatRecord | null>;
+  setPlan(id: string, isOn: boolean): Promise<ChatRecord | null>;
+  setMode(id: string, feature: string, isOn: boolean): Promise<ChatRecord | null>;
+  setPermission(id: string, permission: PermissionMode): Promise<ChatRecord | null>;
+  setSandbox(id: string, isEnabled: boolean): Promise<ChatRecord | null>;
+  setModel(id: string, model: string): Promise<ChatRecord | null>;
+  setKind(id: string, kind: ThreadKind): Promise<ChatRecord | null>;
+  /** Makes the chat a side chat of where it was started from. */
+  markSideChat(id: string, source: SideChatSource): Promise<ChatRecord | null>;
+  /** Whether a generated title may still replace this one: nobody chose it, and none was written yet. */
+  canRetitle(id: string): Promise<boolean>;
+  /** Null when the title was not replaced. */
+  setGeneratedTitle(id: string, title: string): Promise<ChatRecord | null>;
+  /** The user names the chat: no generated title replaces it from now on. */
+  rename(id: string, title: string): Promise<ChatRecord | null>;
+  /** Its transcript, documents and other records go with it. */
+  delete(id: string): Promise<void>;
+}
+
 /** The families of the core's data. */
 export interface CoreData {
+  threads: ThreadData;
   usage: UsageData;
   claims: ClaimData;
   comments: CommentData;

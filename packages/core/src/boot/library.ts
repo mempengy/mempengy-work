@@ -1,6 +1,6 @@
-import { DatabaseProjects } from '../data/database/projects';
+import { createDatabaseData } from '../data/database';
 import { join } from 'node:path';
-import { ThreadStore } from '../db';
+import { ThreadStore } from '../threads';
 import { openAppDatabase } from '../domains';
 import { storageRegistry, type LibraryBackend } from '../storage';
 import type { AppPaths } from '../paths';
@@ -32,8 +32,9 @@ export async function openLibrary(paths: AppPaths, shutdown: Shutdown, backend?:
   }
 
   shutdown.add('database', () => appDb.destroy());
-  const threads = new ThreadStore(appDb);
-  const projects = new ProjectStore(new DatabaseProjects(appDb), paths.workspaces, [paths.root, paths.cache]);
+  const appData = createDatabaseData(appDb);
+  const threads = new ThreadStore(appData.threads, appData.threads);
+  const projects = new ProjectStore(appData.projects, paths.workspaces, [paths.root, paths.cache]);
   const onboarded = readStored(join(paths.config, 'settings.json')).onboarded;
 
   return {
@@ -41,6 +42,7 @@ export async function openLibrary(paths: AppPaths, shutdown: Shutdown, backend?:
     notifications: selected.notifications,
     openFeature: selected.openFeature,
     estimateDatabaseBytes: selected.estimateDatabaseBytes,
+    appData,
     threads,
     projects,
     onboarded

@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ThreadStore } from '@mempengy/core/db';
 import { wrapTestDb } from '../support/db-fixture';
+import { storesOn } from '../support/stores';
 
 test('sidebar pages preserve order across timestamp ties and exclude private threads', async (context) => {
   const db = createTestDb();
   context.after(() => db.close());
   migrateDatabase(db);
-  const threads = new ThreadStore(wrapTestDb(db));
+  const threads = storesOn(wrapTestDb(db)).threads;
   for (let i = 0; i < 106; i++) {
     await threads.create(null, '', { title: `Meeting ${i}` });
   }
@@ -28,7 +28,7 @@ test('title search finds older chats by word prefixes and tracks renames, mode a
   const db = createTestDb();
   context.after(() => db.close());
   migrateDatabase(db);
-  const threads = new ThreadStore(wrapTestDb(db));
+  const threads = storesOn(wrapTestDb(db)).threads;
   const oldest = await threads.create(null, '', { title: 'Café recipes' });
   const codeChat = await threads.create(null, '', { title: 'Cafe recipes', mode: 'code' });
   const newest = await threads.create(null, '', { title: 'Unrelated' });

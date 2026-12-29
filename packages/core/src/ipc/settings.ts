@@ -56,7 +56,7 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
 
   return {
     'settings:get': () => settings.public(),
-    'usage:daily': (_e, days) => usage.daily(days),
+    'usage:daily': (_e, days) => usage.daily(days, { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
     'usage:chat': (_e, threadId) => usage.byModel(threadId),
     'settings:setKey': (_e, provider, key) => connections.connect(provider, key),
     'settings:connectOllama': (_e, url) => connections.connectOllama(url),

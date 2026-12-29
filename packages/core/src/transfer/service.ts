@@ -5,7 +5,7 @@ import type { DataProgress, DataUsage, ImportPreview } from '@mempengy/shared/ip
 import { exportFileName, threadToMarkdown } from '@mempengy/shared/export';
 import { copy } from '@mempengy/themes/active';
 import type { ArtifactStore } from '../artifacts';
-import type { ThreadStore } from '../db';
+import type { ThreadStore } from '../threads';
 import type { AppPaths } from '../paths';
 import { scheduleClear, scheduleReset, storageSizes } from '../stored-data';
 import type { BlobStore } from '../storage';

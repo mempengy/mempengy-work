@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { AgentEvent, RunOptions, TurnChanges } from '@mempengy/shared/events';
-import type { ThreadStore } from './db';
+import type { ThreadStore } from './threads';
 import type { ProjectStore } from './projects';
 import type { SessionStore } from './sessions';
 import type { SnapshotStore, TurnRecord, TurnTrees } from './snapshots';
