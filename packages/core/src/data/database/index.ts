@@ -1,0 +1,13 @@
+// The data as this process keeps it: in its database. Only the side that has the database makes this.
+import type { AppDb } from '../../domains';
+import type { CoreData } from '../types';
+import { DatabaseClaims } from './claims';
+import { DatabaseUsage } from './usage';
+
+export interface DatabaseData extends CoreData {
+  usage: DatabaseUsage;
+}
+
+export function createDatabaseData(db: AppDb): DatabaseData {
+  return { usage: new DatabaseUsage(db), claims: new DatabaseClaims(db) };
+}

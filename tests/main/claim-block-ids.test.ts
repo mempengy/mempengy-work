@@ -1,4 +1,5 @@
 // Locks name blocks by the IDs the store gives them, so an exact change by block operations is judged exactly, not by a guess.
+import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { test } from 'node:test';
 import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ async function setup() {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapTestDb(db));
-  const claims = new ClaimStore(wrapTestDb(db), () => 'Member');
+  const claims = new ClaimStore(new DatabaseClaims(wrapTestDb(db)), () => 'Member');
   store.locks = locksOf(claims, () => undefined);
   const tools = Object.fromEntries(
     artifactTools(store, new CommentStore(wrapTestDb(db)), {

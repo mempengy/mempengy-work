@@ -25,7 +25,7 @@ export {
   type SchemaDef,
   type TableDef
 } from '@mempengy/core/storage';
-export type { AppDb } from '@mempengy/core/domains';
+export type { CoreData } from '@mempengy/core/data/types';
 
 // Writing the agent's tools.
 export { safe, threadOf, workspaceOf } from '@mempengy/core/agent/tools/tool-helpers';

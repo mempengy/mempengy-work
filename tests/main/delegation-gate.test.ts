@@ -11,7 +11,7 @@ import { AgentService, type AgentDeps } from '@mempengy/core/agent/service';
 import { openTestDb } from '../support/db-fixture';
 import { LocalUnsandboxedProvider } from '@mempengy/core/sandbox/local';
 import { SnapshotStore } from '@mempengy/core/snapshots';
-import { UsageStore } from '@mempengy/core/usage';
+import { DatabaseUsage } from '@mempengy/core/data/database/usage';
 import { applyEvent, emptyState } from '@mempengy/shared/transcript';
 import type { AgentEvent, RunOptions } from '@mempengy/shared/events';
 import { verificationFor, type VerificationEvent } from '@mempengy/core/agent/verification';
@@ -436,7 +436,7 @@ test('a run whose helpers pass the ceiling pauses, and carries on when told to',
 });
 
 test('a chat’s totals by model match its recorded calls and leave out other chats', async () => {
-  const usage = new UsageStore(openTestDb().appDb);
+  const usage = new DatabaseUsage(openTestDb().appDb);
   const call = (threadId: string, model: string, input: number) => ({
     threadId,
     provider: 'p',

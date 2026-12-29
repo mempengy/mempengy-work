@@ -19,7 +19,7 @@ import type { RunHooks } from './run-hooks';
 import type { RunCoordinator } from './runs';
 import type { SessionStore } from './sessions';
 import type { ThreadHooks } from './thread-hooks';
-import type { UsageStore } from './usage';
+import type { UsageData } from './data/types';
 
 /** What exists only once the run coordinator does: it starts runs, so a feature that starts them is made in two steps. */
 export interface FirstPartyStartDeps {
@@ -27,7 +27,7 @@ export interface FirstPartyStartDeps {
   comments: CommentStore;
   runs: RunCoordinator;
   sessions: SessionStore;
-  usage: UsageStore;
+  usage: UsageData;
 }
 
 export interface FirstPartyFeature {

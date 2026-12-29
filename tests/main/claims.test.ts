@@ -1,3 +1,4 @@
+import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { test } from 'node:test';
 import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ async function setup() {
   const clock = { now: Date.parse('2026-12-21T14:00:00') };
   const names: Record<string, string> = { 'agent:m1': 'Critic', 'agent:m2': 'Legal' };
   const claims = new ClaimStore(
-    wrapTestDb(db),
+    new DatabaseClaims(wrapTestDb(db), () => clock.now),
     (actorId: Actor) => names[actorId] ?? 'Member',
     () => clock.now
   );

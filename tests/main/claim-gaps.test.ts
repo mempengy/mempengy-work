@@ -1,4 +1,5 @@
 // Each way a claim used to let another member's change through, or failed to hold.
+import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { replaceByTool } from './edit-text';
 import { wrapTestDb } from '../support/db-fixture';
 import { test } from 'node:test';
@@ -34,7 +35,7 @@ async function setup({ isHuddle = true } = {}) {
   const clock = { now: 1_000_000 };
   const waiting = new Set<Actor>();
   const claims = new ClaimStore(
-    wrapTestDb(db),
+    new DatabaseClaims(wrapTestDb(db), () => clock.now),
     (actor) => (actor === 'agent:m1' ? 'Critic' : 'Legal'),
     () => clock.now,
     (actor) => waiting.has(actor)

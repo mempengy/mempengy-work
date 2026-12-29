@@ -61,7 +61,7 @@ function scheduleMaintenance({
     [
       // The first run also prepares its own skills, even when this warmup is deferred.
       { name: 'skills', run: () => extensions.skillSources(null) },
-      { name: 'usage', run: () => models.usageStore.prune() },
+      { name: 'usage', run: () => models.appData.usage.prune() },
       // A slow provider must not hold up local work.
       { name: 'models', run: () => refreshModels(paths, models) },
       { name: 'marketplaces', run: () => extensions.plugins.prepareMarketplaces() }

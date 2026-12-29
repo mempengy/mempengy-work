@@ -12,7 +12,7 @@ import { huddle } from '@mempengy/shared/features/huddle/shared';
 export const huddleMain: MainFeature = {
   manifest: huddle,
   async setup(context) {
-    const { db, threads, transcripts, settings } = context.core!;
+    const { appData, threads, transcripts, settings } = context.core!;
     const database = await context.database<HuddleDatabase>(migrations);
     const records = await HuddleRecords.open(database);
     const elsewhere = await huddlesRunningElsewhere(records, context.isRunningElsewhere);
@@ -21,7 +21,7 @@ export const huddleMain: MainFeature = {
       hooks,
       ...parts
     } = createHuddle({
-      db,
+      appData,
       database: records,
       threads,
       transcripts,

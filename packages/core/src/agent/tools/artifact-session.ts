@@ -39,7 +39,7 @@ export class ArtifactSession {
     readonly claims: ClaimAccess | undefined,
     private readonly identity: Identity
   ) {
-    this.guard = new ClaimGuard(claims, identity);
+    this.guard = new ClaimGuard(claims, identity, (threadId, artifactId) => store.listBlocks(threadId, artifactId));
   }
 
   readonly titles = async (taskId: string) => new Map((await this.store.list(taskId)).map((doc) => [doc.id, doc.title]));

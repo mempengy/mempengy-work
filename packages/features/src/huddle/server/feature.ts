@@ -6,7 +6,7 @@ import { type Actor, type ThreadItem, agentActor, agentIdOf, DEFAULT_PERSONA } f
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
 import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 import {
-  type AppDb,
+  type CoreData,
   type ArtifactStore,
   type ClaimAccess,
   ClaimStore,
@@ -72,9 +72,9 @@ const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string)
   [...PRESET_HATS, ...hats.list(), ...chatHats.listAll()].some((hat) => hat.name.toLowerCase() === name.toLowerCase());
 
 /** A member's claims are named after it, and outlast their time while it waits for an answer. */
-const claimStoreOf = (db: AppDb, huddles: HuddleStore, isWaiting: (threadId: string) => boolean) => {
+const claimStoreOf = (claimData: CoreData['claims'], huddles: HuddleStore, isWaiting: (threadId: string) => boolean) => {
   const claims = new ClaimStore(
-    db,
+    claimData,
     (actor) => huddles.member(agentIdOf(actor) ?? '')?.name ?? huddleCopy.memberNotification,
     Date.now,
     (actor) => isWaiting(agentIdOf(actor) ?? '')
@@ -123,8 +123,8 @@ const toolsOf = (service: HuddleService | undefined, huddleSettings: HuddleSetti
   service && huddleSettings.get().isEnabled ? huddleTools(service, { hatch: huddleSettings.get().canHatch }) : [];
 
 export interface HuddleParts {
-  /** The app's database: the claims on documents are kept there. */
-  db: AppDb;
+  /** The app's data: the claims on documents are kept there. */
+  appData: CoreData;
   /** Hydrated huddle records for synchronous hooks. */
   database: HuddleRecords;
   threads: ThreadStore;
@@ -136,7 +136,7 @@ export interface HuddleParts {
   elsewhere?: ReadonlySet<string>;
 }
 
-export function createHuddle({ db, database, threads, transcripts, settings, huddleSettings, elsewhere = new Set() }: HuddleParts): ClosableFeature {
+export function createHuddle({ appData, database, threads, transcripts, settings, huddleSettings, elsewhere = new Set() }: HuddleParts): ClosableFeature {
   let isClosed = false;
   let stopListening: (() => void) | undefined;
   /** For each chat: what its members have spent and what was said in it, as last read. */
@@ -154,7 +154,7 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
   const huddles = new HuddleStore(database, (threadId) => threads.setKind(threadId, 'agent'));
   const teams = new TeamStore(database);
   const { hats, chatHats, hatOf } = expertStores(database, settings);
-  const claims = claimStoreOf(db, huddles, (threadId) => !!service?.isWaiting(threadId) || huddles.hasInbox(threadId));
+  const claims = claimStoreOf(appData.claims, huddles, (threadId) => !!service?.isWaiting(threadId) || huddles.hasInbox(threadId));
   const claiming = claimingOf(huddles, claims, (huddleId) => service?.publish(huddleId));
   // The last thing each chat said in its latest run (a facilitator's summary is what it writes when a huddle ends). The service is made once the run coordinator exists, as it starts runs.
   const lastSaid = new Map<string, string>();

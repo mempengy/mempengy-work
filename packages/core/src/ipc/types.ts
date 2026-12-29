@@ -24,7 +24,7 @@ import type { DataTransfer } from '../transfer/service';
 import type { WorkspaceFiles } from '../workspace-files';
 import type { FileSearch } from '../file-search';
 import type { SkillStore } from '../skills';
-import type { UsageStore } from '../usage';
+import type { UsageData } from '../data/types';
 import type { TranscriptStore } from '../transcript-store';
 import type { ThreadService } from '../thread-service';
 import type { CaptureSource } from '@mempengy/shared/capture';
@@ -46,7 +46,7 @@ export interface Deps {
   providerAuth: ProviderAuthManager;
   threads: ThreadStore;
   transcripts: TranscriptStore;
-  usage: UsageStore;
+  usage: UsageData;
   runtimes: RuntimeRegistry;
   /** Browsing and cloning on the person's computer, for a server whose projects are on computers. */
   computerProjects: ComputerProjects;

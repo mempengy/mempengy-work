@@ -12,7 +12,8 @@ import { runAsOwner } from '@mempengy/core/ownership';
 import { PluginManager } from '@mempengy/core/plugins';
 import { Settings, type Cipher } from '@mempengy/core/settings';
 import { SkillStore } from '@mempengy/core/skills';
-import { UsageStore } from '@mempengy/core/usage';
+import { createUsageRecorder } from '@mempengy/core/usage';
+import { DatabaseUsage } from '@mempengy/core/data/database/usage';
 import { chatAccessFor, carryingLend, TurnKeys } from '@mempengy/server/turn-keys';
 import type { ProviderAuthState, ProviderUsage } from '@mempengy/shared/ipc';
 import type { ModelLend } from '@mempengy/shared/model-lend';
@@ -416,15 +417,15 @@ test("a user cannot attach a key to another user's chat, or run on the key it ho
 test('a usage row is the owner the recorder was made for, or else whoever is acting', async () => {
   const db = createTestDb();
   migrateDatabase(db);
-  const usage = new UsageStore(wrapTestDb(db));
-  const finish = async (recorder: ReturnType<UsageStore['recorder']>, runId: string) => {
+  const usage = new DatabaseUsage(wrapTestDb(db));
+  const finish = async (recorder: ReturnType<typeof createUsageRecorder>, runId: string) => {
     await recorder.handleChatModelStart!({} as never, [], runId, undefined, undefined, undefined, { thread_id: runId });
     await recorder.handleLLMEnd!({ generations: [] }, runId);
   };
 
-  await finish(usage.recorder('openai', 'gpt', 'alice'), 'bound-with-nobody-acting');
-  await runAsOwner('bob', () => finish(usage.recorder('openai', 'gpt', 'alice'), 'bound-while-bob-acts'));
-  await runAsOwner('bob', () => finish(usage.recorder('openai', 'gpt'), 'unbound'));
+  await finish(createUsageRecorder(usage, 'openai', 'gpt', 'alice'), 'bound-with-nobody-acting');
+  await runAsOwner('bob', () => finish(createUsageRecorder(usage, 'openai', 'gpt', 'alice'), 'bound-while-bob-acts'));
+  await runAsOwner('bob', () => finish(createUsageRecorder(usage, 'openai', 'gpt'), 'unbound'));
 
   const callsOf = (ownerId: string) =>
     runAsOwner(ownerId, async () => {

@@ -1,4 +1,5 @@
 // Two members and the user work in one document at once, through the real tools and stores: what a Huddle does, without a model.
+import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { test } from 'node:test';
 import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
@@ -21,7 +22,7 @@ async function setup() {
   const store = new ArtifactStore(wrapTestDb(db));
   const comments = new CommentStore(wrapTestDb(db));
   const names: Record<string, string> = { 'agent:m1': 'Writer', 'agent:m2': 'Critic' };
-  const claims = new ClaimStore(wrapTestDb(db), (actor) => names[actor] ?? 'Member');
+  const claims = new ClaimStore(new DatabaseClaims(wrapTestDb(db)), (actor) => names[actor] ?? 'Member');
   store.locks = locksOf(claims, () => undefined);
   const tools = Object.fromEntries(
     artifactTools(store, comments, {

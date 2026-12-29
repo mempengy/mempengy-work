@@ -1,0 +1,48 @@
+// Every operation on the core's data, named once. The type fails the build when a method of a family has no entry here, or an entry is
+// left behind after its method is removed.
+import { z } from 'zod';
+import { read, write, type OperationTable } from './operation-table';
+import type { CoreData } from './types';
+
+/** Lengths that are far above anything the app makes, and far below what would hurt the database. */
+const id = z.string().min(1).max(200);
+const actor = z.custom<`agent:${string}` | 'user' | 'persona'>((value) => typeof value === 'string' && value.length > 0 && value.length <= 200);
+const part = z.string().max(2000);
+/** Empty for a part that is not a block. */
+const blockId = z.string().max(200);
+const rowId = z.number().int().nonnegative();
+const time = z.number().nonnegative();
+const count = z.number().int().nonnegative();
+const actors = z.array(actor).max(1000);
+const wait = z.strictObject({ artifactId: rowId, part, blockId, actor });
+
+const usageCall = z.strictObject({
+  threadId: id.nullable(),
+  provider: id,
+  model: z.string().max(500),
+  input: count,
+  output: count,
+  cacheRead: count,
+  cacheWrite: count,
+  reported: z.boolean()
+});
+
+export const CORE_OPERATIONS: OperationTable<CoreData> = {
+  'usage.record': write(z.tuple([usageCall, time.optional()])),
+  'usage.spentBy': read(z.tuple([z.array(id).max(1000), time])),
+  'usage.byModel': read(z.tuple([id])),
+  'usage.daily': read(z.tuple([z.number(), time.optional()])),
+
+  'claims.list': read(z.tuple([rowId])),
+  'claims.lapsingHolders': read(z.tuple([time])),
+  'claims.renew': write(z.tuple([actor, rowId.optional()])),
+  'claims.claim': write(z.tuple([z.strictObject({ artifactId: rowId, part, blockId, actor, ttlMs: time }), actors])),
+  'claims.release': write(z.tuple([z.strictObject({ artifactId: rowId, part, actor, blockId: blockId.optional() }), actors])),
+  'claims.releaseAll': write(z.tuple([actor, actors])),
+  'claims.releaseIn': write(z.tuple([z.array(rowId).max(10_000), actor, actors])),
+  'claims.follow': write(z.tuple([rowId, actors])),
+  'claims.joinLine': write(z.tuple([wait, actor, actors])),
+  'claims.leaveLine': write(z.tuple([actor, rowId.nullable().optional(), part.optional()])),
+  'claims.waitsOf': read(z.tuple([actor])),
+  'claims.holdersAhead': read(z.tuple([actor, actors]))
+};

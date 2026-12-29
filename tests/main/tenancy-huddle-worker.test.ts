@@ -1,4 +1,5 @@
 // The huddle, the workers and the meeting tool are set up once per user, many times in one process, over one shared database each.
+import { createDatabaseData } from '@mempengy/core/data/database';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,7 +50,7 @@ async function startProcess() {
       rootOf: () => null,
       isRunningElsewhere: async (threadId: string) => runsElsewhere.has(threadId),
       core: {
-        db: stores.appDb,
+        appData: createDatabaseData(stores.appDb),
         threads: stores.threads,
         transcripts: stores.transcripts,
         settings: {

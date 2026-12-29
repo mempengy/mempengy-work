@@ -1,0 +1,136 @@
+// What the data operations promise, run once on the database implementation and once on a client that reaches it over the encoded
+// interface.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ArtifactStore } from '@mempengy/core/artifacts';
+import { createDatabaseData } from '@mempengy/core/data/database';
+import { DataRequestError } from '@mempengy/core/data/errors';
+import { createLoopbackData } from '@mempengy/core/data/loopback';
+import { CORE_OPERATIONS } from '@mempengy/core/data/operations';
+import type { CoreData } from '@mempengy/core/data/types';
+import { NO_BLOCK } from '@mempengy/shared/block-ids';
+import { runAsOwner } from '@mempengy/core/ownership';
+import type { AppDb } from '@mempengy/core/domains';
+import { openTestDb } from '../support/db-fixture';
+
+const connections: Record<string, (db: AppDb) => CoreData> = {
+  database: createDatabaseData,
+  loopback: (db) => createLoopbackData(CORE_OPERATIONS, createDatabaseData(db))
+};
+
+const critic = 'agent:m1' as const;
+const legal = 'agent:m2' as const;
+const call = { threadId: 'alices-chat', provider: 'p', model: 'm', input: 10, output: 2, cacheRead: 4, cacheWrite: 1, reported: true };
+
+/** Alice's and Bob's chats, each with a document. */
+async function setUp(connect: (db: AppDb) => CoreData) {
+  const { db, appDb } = openTestDb();
+  const artifacts = new ArtifactStore(appDb);
+  const documentOf = async (ownerId: string) => {
+    const chat = `${ownerId}s-chat`;
+    db.prepare("INSERT INTO threads (id, owner_id, title, model, created_at, updated_at) VALUES (?, ?, 'T', 'm', 1, 1)").run(chat, ownerId);
+
+    return runAsOwner(ownerId, () => artifacts.create(chat, 'Brief', '# Pricing\n\nTen.\n'));
+  };
+
+  const alices = await documentOf('alice');
+  const bobs = await documentOf('bob');
+
+  return { kept: connect(appDb), alices, bobs };
+}
+
+const asAlice = <Result>(work: () => Promise<Result>) => runAsOwner('alice', work);
+const asBob = <Result>(work: () => Promise<Result>) => runAsOwner('bob', work);
+
+for (const [name, connect] of Object.entries(connections)) {
+  test(`${name}: usage is added up for its owner alone, and reading it again gives the same`, async () => {
+    const { kept } = await setUp(connect);
+    await asAlice(() => kept.usage.record(call));
+    await asAlice(() => kept.usage.record({ ...call, threadId: null }));
+    const [model] = await asAlice(() => kept.usage.byModel('alices-chat'));
+    assert.deepEqual(model, { provider: 'p', model: 'm', input: 6, cached: 4, output: 2, calls: 1, unreported: 0 });
+    assert.deepEqual(await asAlice(() => kept.usage.byModel('alices-chat')), [model]);
+    const report = await asAlice(() => kept.usage.daily(1));
+    assert.equal(report.days[0].calls, 2);
+    assert.equal(await asAlice(() => kept.usage.spentBy(['alices-chat'], 0)), 8);
+
+    assert.deepEqual(await asBob(() => kept.usage.byModel('alices-chat')), []);
+    assert.equal(await asBob(() => kept.usage.spentBy(['alices-chat'], 0)), 0);
+    const bobsReport = await asBob(() => kept.usage.daily(1));
+    assert.equal(bobsReport.days[0].calls, 0);
+  });
+
+  test(`${name}: a part is one holder's, and goes to the next in line when released`, async () => {
+    const { kept, alices } = await setUp(connect);
+    const request = { artifactId: alices.id, part: 'page', blockId: NO_BLOCK, actor: critic, ttlMs: 60_000 };
+    const taken = await asAlice(() => kept.claims.claim(request, []));
+    assert.equal(taken.isTaken, true);
+    const refused = await asAlice(() => kept.claims.claim({ ...request, actor: legal }, []));
+    assert.equal(!refused.isTaken && refused.heldBy.actor, critic);
+
+    const wait = { artifactId: alices.id, part: 'page', blockId: NO_BLOCK, actor: legal };
+    assert.equal(await asAlice(() => kept.claims.joinLine(wait, critic, [])), 'joined');
+    assert.equal(await asAlice(() => kept.claims.joinLine({ ...wait, actor: critic }, legal, [])), 'wouldDeadlock');
+    assert.deepEqual(await asAlice(() => kept.claims.holdersAhead(legal, [])), [critic]);
+    assert.deepEqual(await asAlice(() => kept.claims.release({ artifactId: alices.id, part: 'page', actor: critic }, [])), [{ wait, isGone: false }]);
+    const held = await asAlice(() => kept.claims.list(alices.id));
+    assert.deepEqual(
+      held.map((claim) => claim.actor),
+      [legal]
+    );
+    assert.deepEqual(await asAlice(() => kept.claims.lapsingHolders(600_000)), [legal]);
+    assert.deepEqual(await asAlice(() => kept.claims.lapsingHolders(0)), []);
+  });
+
+  test(`${name}: another user sees no claim and changes none`, async () => {
+    const { kept, alices, bobs } = await setUp(connect);
+    const request = { artifactId: alices.id, part: 'page', blockId: NO_BLOCK, actor: critic, ttlMs: 60_000 };
+    await asAlice(() => kept.claims.claim(request, []));
+    await asAlice(() => kept.claims.joinLine({ artifactId: alices.id, part: 'page', blockId: NO_BLOCK, actor: legal }, critic, []));
+
+    assert.deepEqual(await asBob(() => kept.claims.list(alices.id)), []);
+    assert.deepEqual(await asBob(() => kept.claims.lapsingHolders(600_000)), []);
+    assert.deepEqual(await asBob(() => kept.claims.waitsOf(legal)), []);
+    assert.deepEqual(await asBob(() => kept.claims.renew(critic, alices.id)), []);
+    assert.deepEqual(await asBob(() => kept.claims.releaseAll(critic, [])), []);
+    assert.equal(await asBob(() => kept.claims.leaveLine(legal)), false);
+    await assert.rejects(
+      asBob(() => kept.claims.claim({ ...request, part: 'heading:Pricing' }, [])),
+      /no artifact/
+    );
+    await assert.rejects(
+      asBob(() => kept.claims.joinLine({ artifactId: alices.id, part: 'page', blockId: NO_BLOCK, actor: critic }, legal, [])),
+      /no artifact/
+    );
+    const own = await asBob(() => kept.claims.claim({ ...request, artifactId: bobs.id }, []));
+    assert.equal(own.isTaken, true);
+
+    const claimsLeft = await asAlice(() => kept.claims.list(alices.id));
+    const waitsLeft = await asAlice(() => kept.claims.waitsOf(legal));
+    assert.deepEqual([claimsLeft.length, waitsLeft.length], [1, 1]);
+  });
+}
+
+test('arguments of the wrong shape or size do not reach the data', async () => {
+  const { kept } = await setUp(connections.loopback);
+  await assert.rejects(
+    asAlice(() => kept.usage.record({ ...call, input: -1 })),
+    DataRequestError
+  );
+  await assert.rejects(
+    asAlice(() => kept.usage.record({ ...call, extra: 1 } as never)),
+    DataRequestError
+  );
+  await assert.rejects(
+    asAlice(() => kept.usage.spentBy(Array.from({ length: 1001 }, String), 0)),
+    DataRequestError
+  );
+  await assert.rejects(
+    asAlice(() => kept.claims.holdersAhead('x'.repeat(201) as never, [])),
+    DataRequestError
+  );
+  await assert.rejects(
+    asAlice(() => kept.claims.list('1' as never)),
+    DataRequestError
+  );
+});

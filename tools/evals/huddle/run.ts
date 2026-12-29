@@ -4,6 +4,7 @@
  * Setups: `solo` is an ordinary chat with the request; `hub` is a huddle where members speak only through the facilitator;
  * `threads` is the default huddle, where members talk to each other directly.
  */
+import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import type { HuddleEvent } from '@mempengy/shared/features/huddle/common/events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,7 +90,7 @@ function createStores() {
   const artifacts = new ArtifactStore(appDb);
   const comments = new CommentStore(appDb);
   const huddles = newHuddleStore(db);
-  const claims = new ClaimStore(appDb, (actor) => {
+  const claims = new ClaimStore(new DatabaseClaims(appDb), (actor) => {
     const member = huddles.member(agentIdOf(actor) ?? '');
 
     return member ? member.name : 'a member';

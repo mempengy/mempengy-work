@@ -37,40 +37,41 @@ const implementation: Families = {
   }
 };
 
-const data = createLoopbackData(table, implementation);
+const client = createLoopbackData(table, implementation);
 
 test('values cross the interface as they are, bytes included', async () => {
   const value = { bytes: new Uint8Array([0, 1, 255]), list: [1, null, 'two'], nested: { $bytes: 'not bytes', $$other: true }, isNone: false };
-  assert.deepEqual(await data.notes.echo(value), value);
-  assert.deepEqual(await data.notes.echo('left out', undefined), 'left out');
+  assert.deepEqual(await client.notes.echo(value), value);
+  assert.deepEqual(await client.notes.echo('left out', undefined), 'left out');
 });
 
 test('a value that could not cross a network is refused before it is sent', async () => {
   for (const value of [new Map(), new Date(), () => 1, Number.NaN, [undefined]]) {
-    await assert.rejects(data.notes.echo(value), TypeError);
+    await assert.rejects(client.notes.echo(value), TypeError);
   }
 });
 
 test('the owner and the lease of the caller reach the operation', async () => {
-  const saved = await runAsOwner('mira', () => runWithLease({ threadId: 't1', epoch: 7 }, () => data.notes.save('hello')));
+  const saved = await runAsOwner('mira', () => runWithLease({ threadId: 't1', epoch: 7 }, () => client.notes.save('hello')));
   assert.deepEqual(saved, { owner: 'mira', epoch: 7 });
-  assert.deepEqual(await runAsOwner('mira', () => data.notes.save('hello')), { owner: 'mira', epoch: null });
+  assert.deepEqual(await runAsOwner('mira', () => client.notes.save('hello')), { owner: 'mira', epoch: null });
 });
 
 test('an error the caller tells apart is the same error on its side', async () => {
-  await assert.rejects(data.notes.lose('t1'), (error: unknown) => error instanceof LeaseLostError && error.threadId === 't1');
+  await assert.rejects(client.notes.lose('t1'), (error: unknown) => error instanceof LeaseLostError && error.threadId === 't1');
 });
 
 test('malformed, oversized and unknown requests are refused', async () => {
-  await assert.rejects(data.notes.save('far too long for this'), DataRequestError);
-  await assert.rejects(data.notes.save(3 as never), DataRequestError);
-  await assert.rejects(data.notes.save('x'.repeat(2000)), DataRequestError);
+  await assert.rejects(client.notes.save('far too long for this'), DataRequestError);
+  await assert.rejects(client.notes.save(3 as never), DataRequestError);
+  await assert.rejects(client.notes.save('x'.repeat(2000)), DataRequestError);
 
   const dispatch = createDispatcher(table, implementation);
   const writeId = '8a0c5e0e-59f5-4b8f-9c1a-5f4b1e9a2c11';
   const answer = async (request: string) => decodeMessage(await dispatch(request, { ownerId: 'mira' })) as DataResponse;
   const base = { version: DATA_INTERFACE_VERSION, operation: 'notes.save', args: ['a'], writeId };
-  assert.equal((await answer(encodeMessage(base))).isOk, true);
+  const accepted = await answer(encodeMessage(base));
+  assert.equal(accepted.isOk, true);
   const refused = [
     'not json',
     '{}',
@@ -90,6 +91,6 @@ test('malformed, oversized and unknown requests are refused', async () => {
 
 test('the dispatcher runs a request without the lease it happens to be called under', async () => {
   const dispatch = createDispatcher(table, implementation);
-  const client = createDataClient(table, (request) => runWithLease({ threadId: 't9', epoch: 1 }, () => dispatch(request, { ownerId: 'mira' })));
-  assert.deepEqual(await client.notes.save('a'), { owner: 'mira', epoch: null });
+  const wrapped = createDataClient(table, (request) => runWithLease({ threadId: 't9', epoch: 1 }, () => dispatch(request, { ownerId: 'mira' })));
+  assert.deepEqual(await wrapped.notes.save('a'), { owner: 'mira', epoch: null });
 });

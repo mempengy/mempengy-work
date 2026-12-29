@@ -1,3 +1,4 @@
+import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { test } from 'node:test';
 import { wrapTestDb } from '../support/db-fixture';
 import { replaceByTool } from './edit-text';
@@ -21,7 +22,7 @@ async function setup(areRequired: boolean) {
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapTestDb(db));
   const names: Record<string, string> = { 'agent:m1': 'Critic', 'agent:m2': 'Legal' };
-  const claims = new ClaimStore(wrapTestDb(db), (actorId: Actor) => names[actorId] ?? 'Member');
+  const claims = new ClaimStore(new DatabaseClaims(wrapTestDb(db)), (actorId: Actor) => names[actorId] ?? 'Member');
   store.locks = locksOf(claims, () => undefined);
   const options = {
     resourceThreadId: (id: string) => (id.startsWith('m') ? 't1' : id),

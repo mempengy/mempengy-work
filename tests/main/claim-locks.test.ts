@@ -1,4 +1,5 @@
 // Locks on document sections stay with their section as the text changes, and the store itself refuses another agent's change.
+import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { saveText } from './save-text';
 import { wrapTestDb } from '../support/db-fixture';
 import { replaceByTool } from './edit-text';
@@ -24,7 +25,7 @@ async function setup() {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapTestDb(db));
-  const claims = new ClaimStore(wrapTestDb(db), (actor) => (actor === critic ? 'Critic' : 'Legal'));
+  const claims = new ClaimStore(new DatabaseClaims(wrapTestDb(db)), (actor) => (actor === critic ? 'Critic' : 'Legal'));
   store.locks = locksOf(claims, () => undefined);
   const access = { store: claims, areRequired: () => true, changed: () => undefined };
   const actorOf = (id: string): Actor => (id.startsWith('m') ? `agent:${id}` : 'persona');
@@ -78,10 +79,10 @@ test('writing one of two equal sections takes only that one', async () => {
 test('a lock stays on its section when text is added above it or the section is moved', async () => {
   const { claim, edit, userSaves, partsOf } = await setup();
   await claim('heading:Notes#2');
-  userSaves((markdown) => markdown.replace('Intro.', 'Intro.\n\nMore.\n\n## Scope\n\nAll.'));
+  await userSaves((markdown) => markdown.replace('Intro.', 'Intro.\n\nMore.\n\n## Scope\n\nAll.'));
   assert.match(await edit('B.', 'Beta.'), HELD);
   await claim('heading:Pricing');
-  userSaves((markdown) => `${markdown.replace('## Pricing\n\nTen.\n\n', '')}\n## Pricing\n\nTen.\n`);
+  await userSaves((markdown) => `${markdown.replace('## Pricing\n\nTen.\n\n', '')}\n## Pricing\n\nTen.\n`);
   assert.ok((await partsOf()).includes('agent:m1 heading:Pricing'));
   assert.match(await edit('Ten.', 'Twelve.'), HELD);
 });
@@ -150,7 +151,7 @@ test('words that two paragraphs share do not name one', async () => {
 
 test('a member that cannot take a section takes the paragraph it wrote in it', async () => {
   const { claim, edit, userSaves, partsOf } = await setup();
-  userSaves((markdown) => markdown.replace('Ten.', 'Ten.\n\nMonthly.'));
+  await userSaves((markdown) => markdown.replace('Ten.', 'Ten.\n\nMonthly.'));
   await claim('block:Ten.');
   assert.match(await edit('Monthly.', 'Yearly.'), /Changed/);
   assert.deepEqual(await partsOf(), ['agent:m1 block:Ten.', 'agent:m2 block:Yearly.']);

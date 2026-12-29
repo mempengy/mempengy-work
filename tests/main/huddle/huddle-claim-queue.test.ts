@@ -1,4 +1,5 @@
 // A refused member stands in line for the part, and is woken when it is free. Nobody polls.
+import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { toFeatureEvent } from '@mempengy/shared/features/huddle/common/events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ async function setup() {
   const items: ThreadItem[] = [];
   const said: { text: string; replyTo?: string }[] = [];
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
-  const claims = new ClaimStore(appDb, () => 'Someone');
+  const claims = new ClaimStore(new DatabaseClaims(appDb), () => 'Someone');
   const userSays = (text: string) => void items.push({ kind: 'user', text } as ThreadItem);
   const service: HuddleService = new HuddleService({
     huddles,

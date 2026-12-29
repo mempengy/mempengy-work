@@ -31,7 +31,7 @@
   "packages/core/src/agent/tools/ask-tools.ts": 2,
   "packages/core/src/agent/tools/chat-tools.ts": 8,
   "packages/core/src/agent/tools/check-tools.ts": 5,
-  "packages/core/src/agent/tools/claim-guard.ts": 24,
+  "packages/core/src/agent/tools/claim-guard.ts": 21,
   "packages/core/src/agent/tools/doc-tools.ts": 4,
   "packages/core/src/agent/tools/edit-hints.ts": 2,
   "packages/core/src/agent/tools/edit-tools.ts": 3,

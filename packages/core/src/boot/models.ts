@@ -16,7 +16,8 @@ import { ownerDirectory } from '../owned-stores';
 import type { Shutdown } from '../shutdown';
 import { toolSetup } from '../tool-setup';
 import { TranscriptStore } from '../transcript-store';
-import { UsageStore } from '../usage';
+import { createDatabaseData } from '../data/database';
+import { createUsageRecorder } from '../usage';
 
 export interface ModelsPlatform {
   cipher: Cipher;
@@ -71,10 +72,10 @@ export function createProcessModels(
   shutdown.add('sandbox', () => sandbox.dispose());
   const transcripts = new TranscriptStore(appDb, threads);
   shutdown.add('transcripts', () => transcripts.flushAll());
-  const usageStore = new UsageStore(appDb);
+  const appData = createDatabaseData(appDb);
   const { cipher } = platform;
 
-  return { platform, cluster, cipher, sandbox, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, usageStore, leases };
+  return { platform, cluster, cipher, sandbox, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, appData, leases };
 }
 
 export type ProcessModels = ReturnType<typeof createProcessModels>;
@@ -99,14 +100,14 @@ export function createUserModels(
   processModels: ProcessModels,
   { ownerId, mainFeatures, cleanup }: { ownerId: string; mainFeatures: readonly MainFeature[]; cleanup: Shutdown }
 ) {
-  const { platform, usageStore } = processModels;
+  const { platform, appData } = processModels;
   // Built-in and feature providers keep what they last heard of an account, so each user gets their own. Managed ones are shared.
   const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? []), ...(platform.providers ?? [])];
   const settings = openSettings(paths, processModels, ownerId, builtinProviders);
   const providers = new ProviderRegistry(settings, {
     providers: builtinProviders,
     fetch: createRejectedRequestFetch(join(paths.history, 'rejected-requests')),
-    callbacksFor: (provider, model) => [usageStore.recorder(provider, model, ownerId)]
+    callbacksFor: (provider, model) => [createUsageRecorder(appData.usage, provider, model, ownerId)]
   });
   const providerAuth = new ProviderAuthManager(settings, providers, { openExternal: platform.openExternal });
   cleanup.add('providers', () => {

@@ -172,13 +172,22 @@ export function migrateDatabase(raw: TestDb): void {
   }
 }
 
+/** One handle for each connection, as the app has: two would not wait for each other's transactions. */
+const wrapped = new WeakMap<TestDb, AppDb>();
+
 /** Wraps a raw test `DatabaseSync` into an `AppDb` handle. */
 export function wrapTestDb(raw: TestDb): AppDb {
-  // The same owner narrowing as the real database, so every test runs the way the Hub does.
-  return Object.assign(new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw), plugins: [new OwnerScopePlugin(APP_OWNERSHIP.map)] }), {
-    primitives: sqlitePrimitives,
-    compiler: sqliteCompiler
-  });
+  let handle = wrapped.get(raw);
+  if (!handle) {
+    // The same owner narrowing as the real database, so every test runs the way the Hub does.
+    handle = Object.assign(new Kysely<AppDatabase>({ dialect: new NodeSqliteDialect(raw), plugins: [new OwnerScopePlugin(APP_OWNERSHIP.map)] }), {
+      primitives: sqlitePrimitives,
+      compiler: sqliteCompiler
+    });
+    wrapped.set(raw, handle);
+  }
+
+  return handle;
 }
 
 /** Wraps a feature's raw `DatabaseSync` into a `FeatureDb<Schema>`. */

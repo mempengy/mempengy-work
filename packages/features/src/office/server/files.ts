@@ -122,7 +122,7 @@ export class OfficeFiles {
     { actorOf = () => 'persona', claims }: Callers = {}
   ) {
     this.actorOf = actorOf;
-    this.guard = new ClaimGuard(claims, { resourceThreadId, actorOf });
+    this.guard = new ClaimGuard(claims, { resourceThreadId, actorOf }, (threadId, artifactId) => store.listBlocks(threadId, artifactId));
   }
 
   readonly taskOf = (cfg: Parameters<typeof threadOf>[0]) => threadOf(cfg, this.resourceThreadId);

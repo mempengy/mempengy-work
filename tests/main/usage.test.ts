@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { HumanMessage } from '@langchain/core/messages';
 import { migrateDatabase } from '../support/db-fixture';
 import { wrapTestDb } from '../support/db-fixture';
-import { UsageStore } from '@mempengy/core/usage';
+import { createUsageRecorder } from '@mempengy/core/usage';
+import { DatabaseUsage } from '@mempengy/core/data/database/usage';
 import { ProviderRegistry, createBuiltinProviders } from '@mempengy/core/agent/providers';
 import { Settings, type Cipher } from '@mempengy/core/settings';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -16,7 +17,7 @@ const store = () => {
   const db = createTestDb();
   migrateDatabase(db);
 
-  return new UsageStore(wrapTestDb(db));
+  return new DatabaseUsage(wrapTestDb(db));
 };
 
 const call = { threadId: 't1', provider: 'anthropic', model: 'm', input: 100, output: 10, cacheRead: 60, cacheWrite: 5, reported: true };
@@ -28,7 +29,7 @@ test('calls are summed by local day, with cached tokens taken out of input', asy
   await usage.record(call, new Date(2026, 2, 10, 23, 59).getTime());
   await usage.record({ ...call, model: 'other', input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reported: false }, new Date(2026, 2, 9, 23, 59).getTime());
   await usage.record(call, new Date(2026, 2, 3, 23, 59).getTime()); // the day before the range
-  const summary = await usage.daily(7, now);
+  const summary = await usage.daily(7, now.getTime());
   assert.equal(summary.days.length, 7);
   assert.equal(summary.days[0].day, '2026-03-04');
   assert.deepEqual(summary.days[6], { day: '2026-03-10', input: 80, cached: 120, output: 20, calls: 2, unreported: 0 });
@@ -53,7 +54,7 @@ test('a budget counts a cached token at a tenth of an uncached one', async () =>
 test('calls older than a year are deleted, and newer ones kept', async () => {
   const db = createTestDb();
   migrateDatabase(db);
-  const usageStore = new UsageStore(wrapTestDb(db));
+  const usageStore = new DatabaseUsage(wrapTestDb(db));
   const now = new Date(2026, 2, 10, 12);
   await usageStore.record(call, new Date(2025, 2, 8, 23, 59).getTime());
   await usageStore.record(call, new Date(2025, 2, 9, 0, 1).getTime());
@@ -95,7 +96,7 @@ async function modelFor(usage: object | undefined) {
   const providers = new ProviderRegistry(settings, {
     providers: createBuiltinProviders(),
     fetch: endpoint(usage),
-    callbacksFor: (providerId, model) => [usageStore.recorder(providerId, model)]
+    callbacksFor: (providerId, model) => [createUsageRecorder(usageStore, providerId, model)]
   });
 
   return {

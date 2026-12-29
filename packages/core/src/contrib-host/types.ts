@@ -1,6 +1,6 @@
 import type { ImportShift } from '../transfer/shift';
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
-import type { AppDb } from '../domains';
+import type { CoreData } from '../data/types';
 import type { BlobStore } from '../storage';
 import type { FeatureDb, FeatureMigrations } from './feature-database';
 import type { StructuredToolInterface } from '@langchain/core/tools';
@@ -50,7 +50,8 @@ export interface LocalAccess {
 }
 
 export interface CoreAccess {
-  db: AppDb;
+  /** The app's data operations. */
+  appData: CoreData;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   settings: Settings;

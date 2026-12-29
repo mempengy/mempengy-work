@@ -23,7 +23,9 @@ export interface Identity {
 export class ClaimGuard {
   constructor(
     private readonly claims: ClaimAccess | undefined,
-    private readonly identity: Identity
+    private readonly identity: Identity,
+    /** A document's blocks, for a claim on what was written in it. */
+    private readonly blocksOf: (threadId: string, artifactId: number) => Promise<Identified[]>
   ) {}
 
   private readonly taskOf = (cfg: ToolConfig) => threadOf(cfg, this.identity.resourceThreadId);
@@ -71,9 +73,9 @@ export class ClaimGuard {
   }
 
   /** `take` for a rewrite of an artifact's text. */
-  async takeChanged(cfg: ToolConfig, before: string, after: Pick<Artifact, 'id' | 'kind' | 'markdown'>): Promise<void> {
+  async takeChanged(config: ToolConfig, before: string, after: Pick<Artifact, 'id' | 'kind' | 'markdown'>): Promise<void> {
     // Only a document's parts are blocks.
-    const blocks = after.kind === 'doc' && this.isMemberAmongOthers(cfg) ? await this.claims!.store.blocks.list(after.id) : [];
-    await this.take(cfg, after.id, changedParts(after.kind, before, after.markdown, blocks), blocks);
+    const blocks = after.kind === 'doc' && this.isMemberAmongOthers(config) ? await this.blocksOf(this.taskOf(config), after.id) : [];
+    await this.take(config, after.id, changedParts(after.kind, before, after.markdown, blocks), blocks);
   }
 }

@@ -1,0 +1,102 @@
+// What the agent loop and the features keep, as operations. Every method is asynchronous and takes and gives plain values (JSON and
+// bytes), so the data can be in this process or across a network. None takes an owner: it is the context's.
+import type { Actor } from '@mempengy/shared/actor';
+import type { TokenTotals, UsageReport } from '@mempengy/shared/ipc';
+import type { Part } from '../agent/tools/claim-rules';
+
+/** The tokens of one model call. Counts only: never what was said. */
+export interface UsageCall {
+  threadId: string | null;
+  provider: string;
+  model: string;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  reported: boolean;
+}
+
+export type ModelTokens = TokenTotals & { provider: string; model: string };
+
+export interface UsageData {
+  record(call: UsageCall, at?: number): Promise<void>;
+  /** What these chats have used of a budget since a time, with tokens read from a cache counted at about what they cost. */
+  spentBy(threadIds: string[], since: number): Promise<number>;
+  /** One chat's tokens by model, the largest first. */
+  byModel(threadId: string): Promise<ModelTokens[]>;
+  /** The last `days` calendar days up to `now`. */
+  daily(days: number, now?: number): Promise<UsageReport>;
+}
+
+export interface ClaimRow {
+  artifactId: number;
+  part: string;
+  /** The document block the lock is on; `NO_BLOCK` for a part that is not one. */
+  blockId: string;
+  actor: Actor;
+  expiresAt: number;
+}
+
+/** A place in the line for a part that another holds. */
+export type Wait = Part & { artifactId: number; actor: Actor };
+
+/** One who reached the head of a line: the part is theirs now, or `isGone` and there is no such part any more. */
+export interface Grant {
+  wait: Wait;
+  isGone: boolean;
+}
+
+export interface ClaimRequest {
+  artifactId: number;
+  part: string;
+  blockId: string;
+  actor: Actor;
+  ttlMs: number;
+}
+
+export type ClaimOutcome = { isTaken: true; claim: ClaimRow } | { isTaken: false; heldBy: ClaimRow };
+
+export interface ReleaseRequest {
+  artifactId: number;
+  part: string;
+  actor: Actor;
+  /** One block of that name; every one when left out. */
+  blockId?: string;
+}
+
+/**
+ * The claims on parts of artifacts and the lines waiting for them. A claim expires unless its holder is one of `keptActors`: whoever
+ * waits for an answer keeps what it holds, and only the caller knows who that is. Whatever frees a part also serves the line, in the
+ * same step, and says who was served.
+ */
+export interface ClaimData {
+  /** Every claim on an artifact, expired ones too. */
+  list(artifactId: number): Promise<ClaimRow[]>;
+  /** Everyone with a claim that has run out, or will within `withinMs`: those the caller has to say whether it keeps. */
+  lapsingHolders(withinMs: number): Promise<Actor[]>;
+  /** Gives the actor's claims their full time again, on one artifact or all, and returns the claims on that artifact. */
+  renew(actor: Actor, artifactId?: number): Promise<ClaimRow[]>;
+  /** Takes the part for the actor, or renews it, unless another holds it. Claims that have run out are dropped first. */
+  claim(request: ClaimRequest, keptActors: Actor[]): Promise<ClaimOutcome>;
+  release(request: ReleaseRequest, keptActors: Actor[]): Promise<Grant[]>;
+  releaseAll(actor: Actor, keptActors: Actor[]): Promise<Grant[]>;
+  releaseIn(artifactIds: number[], actor: Actor, keptActors: Actor[]): Promise<Grant[]>;
+  /**
+   * Keeps a document's locks with their blocks, which are stored already: a lock whose block is gone goes too, and one whose block
+   * was renamed is called by the new name. Says whether what any claim is called changed.
+   */
+  follow(artifactId: number, keptActors: Actor[]): Promise<{ isChanged: boolean; grants: Grant[] }>;
+  /** Puts the actor in line, unless the holder is waiting, directly or through others, for something the actor holds. */
+  joinLine(wait: Wait, holder: Actor, keptActors: Actor[]): Promise<'joined' | 'wouldDeadlock'>;
+  /** Takes the actor out of line: for one part, or for everything. Whether it was in line. */
+  leaveLine(actor: Actor, artifactId?: number | null, part?: string): Promise<boolean>;
+  waitsOf(actor: Actor): Promise<Wait[]>;
+  /** Those this actor waits for. */
+  holdersAhead(actor: Actor, keptActors: Actor[]): Promise<Actor[]>;
+}
+
+/** The families of the core's data. */
+export interface CoreData {
+  usage: UsageData;
+  claims: ClaimData;
+}
