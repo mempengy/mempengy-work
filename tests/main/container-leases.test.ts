@@ -16,6 +16,10 @@ import type { AppDb } from '@mempengy/core/domains';
 import { runAsOwner, runUnscoped } from '@mempengy/core/ownership';
 import { openControlDatabase } from '../support/control-database';
 
+const isOkOf = <Value>(value: Promise<{ isOk: Value }>) => value.then(({ isOk }) => isOk);
+const isStartedOf = <Value>(value: Promise<{ isStarted: Value }>) => value.then(({ isStarted }) => isStarted);
+const lengthOf = <Value>(value: Promise<{ length: Value }>) => value.then(({ length }) => length);
+
 const HERE = { serverId: 'one', serverUrl: 'http://one' };
 const THERE = { serverId: 'two', serverUrl: 'http://two' };
 
@@ -82,7 +86,7 @@ test('a container of another protocol version is refused, and the lease is free 
   const start = await leases.start('alice', HERE);
   assert.ok(start.isStarted);
   await assert.rejects(leases.join({ joinToken: start.joinToken, protocolVersion: 99, imageVersion: 'i' }), refusedAs('version'));
-  assert.ok((await leases.start('alice', HERE)).isStarted);
+  assert.ok(await isStartedOf(leases.start('alice', HERE)));
 });
 
 test('a lease ends after 30 seconds without a sign of life, and the older container is replaced', async () => {
@@ -108,8 +112,8 @@ test('a lease ends after 30 seconds without a sign of life, and the older contai
 });
 
 function operationsOf(appDb: AppDb, leases: ContainerLeases) {
-  const data = createDatabaseData(appDb) as unknown as CoreData;
-  const reader = createOperationReader(CORE_OPERATIONS, data);
+  const stores = createDatabaseData(appDb) as unknown as CoreData;
+  const reader = createOperationReader(CORE_OPERATIONS, stores);
   const ask = createContainerOperations({ appDb, leases, readerFor: async () => reader });
 
   return async (identity: Parameters<typeof ask>[1], operation: string, args: unknown[], writeId?: string) => {
@@ -146,7 +150,7 @@ test('a write sent again is answered as before and not done again, and its ID ca
 
   // Another user's container may use the same ID for a write of its own.
   const bob = await join(leases, 'bob');
-  assert.equal((await ask(bob.identity, 'projects.createWorkspace', newWorkspace('Plans'), writeId)).isOk, true);
+  assert.equal(await isOkOf(ask(bob.identity, 'projects.createWorkspace', newWorkspace('Plans'), writeId)), true);
 });
 
 test('an old epoch changes and reads nothing', async () => {
@@ -167,9 +171,9 @@ test('an operation that fails leaves nothing behind, and its ID is free', async 
   const { leases } = clockedLeases(appDb);
   const { identity } = await join(leases, 'alice');
   let failuresLeft = 1;
-  const data = createDatabaseData(appDb) as unknown as CoreData;
-  const create = data.projects.createWorkspace.bind(data.projects);
-  data.projects.createWorkspace = async (name) => {
+  const stores = createDatabaseData(appDb) as unknown as CoreData;
+  const create = stores.projects.createWorkspace.bind(stores.projects);
+  stores.projects.createWorkspace = async (name) => {
     const made = await create(name);
     if (failuresLeft-- > 0) {
       throw new Error('failed after writing');
@@ -178,7 +182,7 @@ test('an operation that fails leaves nothing behind, and its ID is free', async 
     return made;
   };
 
-  const reader = createOperationReader(CORE_OPERATIONS, data);
+  const reader = createOperationReader(CORE_OPERATIONS, stores);
   const ask = createContainerOperations({ appDb, leases, readerFor: async () => reader });
   const request = encodeMessage({
     version: DATA_INTERFACE_VERSION,
@@ -196,8 +200,8 @@ test('answers are kept while the lease lasts, and at least an hour', async () =>
   const { appDb } = await openControlDatabase('control');
   const { leases, clock } = clockedLeases(appDb);
   const { identity } = await join(leases, 'alice');
-  const data = createDatabaseData(appDb) as unknown as CoreData;
-  const reader = createOperationReader(CORE_OPERATIONS, data);
+  const stores = createDatabaseData(appDb) as unknown as CoreData;
+  const reader = createOperationReader(CORE_OPERATIONS, stores);
   const ask = createContainerOperations({ appDb, leases, readerFor: async () => reader, now: () => clock.time });
   await ask(
     encodeMessage({ version: DATA_INTERFACE_VERSION, operation: 'projects.createWorkspace', args: newWorkspace('A'), writeId: randomUUID() }),
@@ -211,24 +215,24 @@ test('answers are kept while the lease lasts, and at least an hour', async () =>
   }
 
   await leases.sweep();
-  assert.equal((await kept()).length, 1, 'kept past the hour while the lease lasts');
+  assert.equal(await lengthOf(kept()), 1, 'kept past the hour while the lease lasts');
   await leases.end('alice', 1);
   await leases.sweep();
-  assert.equal((await kept()).length, 0);
+  assert.equal(await lengthOf(kept()), 0);
 });
 
 test('runs that were cut off are ended, for this user only', async () => {
   const { appDb } = await openControlDatabase('control');
-  const data = createDatabaseData(appDb);
+  const stores = createDatabaseData(appDb);
   for (const ownerId of ['alice', 'bob']) {
     await runAsOwner(ownerId, async () => {
       const id = `${ownerId}s-chat`;
       await appDb.insertInto('threads').values({ id, title: 'T', model: 'm', mode: 'work', created_at: 1, updated_at: 1 }).execute();
-      await data.transcripts.append(id, { kind: 'event', json: JSON.stringify({ type: 'run_start', threadId: id }), at: 1 });
+      await stores.transcripts.append(id, { kind: 'event', json: JSON.stringify({ type: 'run_start', threadId: id }), at: 1 });
     });
   }
 
-  assert.deepEqual(await recoverCutOffRuns(appDb, data, 'alice'), ['alices-chat']);
-  assert.deepEqual(await recoverCutOffRuns(appDb, data, 'alice'), []);
-  assert.deepEqual(await recoverCutOffRuns(appDb, data, 'bob'), ['bobs-chat']);
+  assert.deepEqual(await recoverCutOffRuns(appDb, stores, 'alice'), ['alices-chat']);
+  assert.deepEqual(await recoverCutOffRuns(appDb, stores, 'alice'), []);
+  assert.deepEqual(await recoverCutOffRuns(appDb, stores, 'bob'), ['bobs-chat']);
 });
