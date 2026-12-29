@@ -50,8 +50,6 @@ const CONTROL_PLANE = [
  * stays on, so the debt cannot hide.
  */
 const NOT_YET_CONVERTED: string[] = [
-  'packages/core/src/agent/agent-deps.ts',
-  'packages/core/src/agent/checkpointer.ts',
   'packages/core/src/contrib-host/host.ts',
   'packages/core/src/contrib-host/types.ts',
   'packages/feature-api/src/main.ts',

@@ -1,16 +1,12 @@
-import { fenced } from '../run-leases';
-import { runUnscoped } from '../ownership';
 import { MemorySaver, type BaseCheckpointSaver } from '@langchain/langgraph';
-import type { Selectable, Transaction } from 'kysely';
-import type { AppDatabase, AppDb, LgCheckpointsTable, LgWritesTable } from '../domains';
+import type { CheckpointData, SaveMissing, StoredMessage } from '../data/checkpoint-types';
+import { joinCheckpoint, joinWrite, splitCheckpoint, splitWrite } from './checkpoint-messages';
 import { isCompactionNote, typeOf } from './internal-messages';
 
-type CheckpointRow = Selectable<LgCheckpointsTable>;
-type WriteRow = Selectable<LgWritesTable>;
-const buf = (bytes: Uint8Array) => Buffer.from(bytes);
-const u8 = (bytes: Uint8Array) => new Uint8Array(bytes);
-
 type MsgLike = NonNullable<Parameters<typeof isCompactionNote>[0]>;
+
+/** How long the state of a chat nobody is running stays in memory after it was last asked for. */
+const IDLE_MS = 10 * 60_000;
 
 /** Whether the last turn in these messages is a manual compaction: its note, or the reply to it. */
 function endsInCompactTurn(msgs: MsgLike[] | undefined): boolean {
@@ -36,6 +32,27 @@ function rootAncestors(saver: MemorySaver, threadId: string, checkpointId: strin
   return keep;
 }
 
+/** The newest checkpoint of the root graph: their ids sort by the time they were made. */
+const latestRootOf = (saver: MemorySaver, threadId: string): string | null =>
+  Object.keys(saver.storage[threadId]?.[''] ?? {})
+    .sort()
+    .at(-1) ?? null;
+
+/** Drops from memory every write of a thread that `isDropped`. */
+function dropWrites(saver: MemorySaver, threadId: string, isDropped: (namespace: string, checkpointId: string) => boolean): void {
+  const prefix = `${JSON.stringify([threadId]).slice(0, -1)},`;
+  for (const key of Object.keys(saver.writes)) {
+    if (!key.startsWith(prefix)) {
+      continue;
+    }
+
+    const [, namespace, checkpointId] = JSON.parse(key) as [string, string, string];
+    if (isDropped(namespace, checkpointId)) {
+      delete saver.writes[key];
+    }
+  }
+}
+
 /** Drops from memory every checkpoint and write of a thread that is not in `keep`, nested namespaces included. */
 function pruneInMemory(saver: MemorySaver, threadId: string, keep: Set<string>): void {
   const namespaces = saver.storage[threadId];
@@ -52,99 +69,153 @@ function pruneInMemory(saver: MemorySaver, threadId: string, keep: Set<string>):
     }
   }
 
-  const prefix = `${JSON.stringify([threadId]).slice(0, -1)},`;
-  for (const key of Object.keys(saver.writes)) {
-    if (!key.startsWith(prefix)) {
-      continue;
-    }
-
-    const [, namespace, checkpointId] = JSON.parse(key) as [string, string, string];
-    if (namespace !== '' || !keep.has(checkpointId)) {
-      delete saver.writes[key];
-    }
-  }
+  dropWrites(saver, threadId, (namespace, checkpointId) => namespace !== '' || !keep.has(checkpointId));
 }
 
-/** LangGraph checkpointer backed by the app database. Open existing stores before accepting runs. */
-export class DatabaseSaver extends MemorySaver {
-  private readonly latestRoot = new Map<string, string>();
+/** A chat whose saved state is in memory, or on its way there. */
+interface LoadedChat {
+  ready: Promise<void>;
+  /** The hashes of the messages the data is known to have, so that only new ones are sent. */
+  sent: Set<string>;
+  holds: number;
+  idle?: ReturnType<typeof setTimeout>;
+}
 
-  constructor(private readonly appDb: AppDb) {
+const threadOf = (config: { configurable?: Record<string, unknown> }) => config.configurable?.thread_id as string;
+const namespaceOf = (config: { configurable?: Record<string, unknown> }) => (config.configurable?.checkpoint_ns ?? '') as string;
+
+/**
+ * LangGraph checkpointer on the chats' saved state. A chat's state is loaded when it is first asked for and let go once it has been idle;
+ * each save sends the messages the data does not have yet, and no others.
+ */
+export class DatabaseSaver extends MemorySaver implements ThreadCheckpointer {
+  private readonly loaded = new Map<string, LoadedChat>();
+
+  constructor(
+    private readonly kept: CheckpointData,
+    private readonly idleMs: number = IDLE_MS
+  ) {
     super();
   }
 
-  static async open(db: AppDb): Promise<DatabaseSaver> {
-    const saver = new DatabaseSaver(db);
-    // The runs of every user's chats: which chat is whose is checked before a run of it is asked for.
-    await runUnscoped(() => saver.hydrate());
-
-    return saver;
-  }
-
-  private async hydrate(): Promise<void> {
-    const cpRows = await this.appDb.selectFrom('lg_checkpoints').select(['thread', 'ns', 'id', 'checkpoint', 'metadata', 'parent']).execute();
-    for (const row of cpRows) {
-      this.remember(row);
+  /** The chat's state, loaded if it is not in memory. */
+  private async chat(threadId: string): Promise<LoadedChat> {
+    let chat = this.loaded.get(threadId);
+    if (!chat) {
+      const entry: LoadedChat = { ready: Promise.resolve(), sent: new Set(), holds: 0 };
+      entry.ready = this.read(threadId, entry).catch((e) => {
+        this.letGo(threadId);
+        throw e;
+      });
+      this.loaded.set(threadId, entry);
+      chat = entry;
     }
 
-    const wRows = await this.appDb.selectFrom('lg_writes').select(['thread', 'ns', 'checkpoint_id', 'task_id', 'idx', 'channel', 'value', 'path']).execute();
-    for (const row of wRows) {
-      this.rememberWrite(row);
+    this.restartIdle(threadId, chat);
+    await chat.ready;
+
+    return chat;
+  }
+
+  private async read(threadId: string, chat: LoadedChat): Promise<void> {
+    const state = await this.kept.load(threadId);
+    const messages = new Map<string, Uint8Array>(state.messages.map(({ hash, message }) => [hash, message]));
+    for (const row of state.checkpoints) {
+      this.storage[threadId] ??= Object.create(null);
+      this.storage[threadId][row.ns] ??= Object.create(null);
+      this.storage[threadId][row.ns][row.id] = [joinCheckpoint(row.checkpoint, row.holds, messages), row.metadata, row.parent ?? undefined];
+    }
+
+    for (const row of state.writes) {
+      const key = JSON.stringify([threadId, row.ns, row.checkpointId]);
+      this.writes[key] ??= Object.create(null);
+      this.writes[key][`${row.taskId},${row.index}`] = [row.taskId, row.channel, joinWrite(row.channel, row.value, row.holds, messages), row.path];
+    }
+
+    for (const hash of messages.keys()) {
+      chat.sent.add(hash);
     }
   }
 
-  private remember(row: Pick<CheckpointRow, 'thread' | 'ns' | 'id' | 'checkpoint' | 'metadata' | 'parent'>) {
-    this.storage[row.thread] ??= Object.create(null);
-    const threadStorage = this.storage[row.thread];
-    threadStorage[row.ns] ??= Object.create(null);
-    const namespaceStorage = threadStorage[row.ns];
-    namespaceStorage[row.id] = [u8(row.checkpoint), u8(row.metadata), row.parent ?? undefined];
-    if (row.ns === '') {
-      this.latestRoot.set(row.thread, row.id);
+  private restartIdle(threadId: string, chat: LoadedChat): void {
+    clearTimeout(chat.idle);
+    chat.idle = setTimeout(() => (chat.holds ? this.restartIdle(threadId, chat) : this.letGo(threadId)), this.idleMs);
+    chat.idle.unref?.();
+  }
+
+  /** Forgets what is in memory of a chat. It is loaded again when next asked for. */
+  private letGo(threadId: string): void {
+    clearTimeout(this.loaded.get(threadId)?.idle);
+    this.loaded.delete(threadId);
+    delete this.storage[threadId];
+    dropWrites(this, threadId, () => true);
+  }
+
+  /** Whether the chat's state is in memory. */
+  isLoaded(threadId: string): boolean {
+    return this.loaded.has(threadId);
+  }
+
+  /** Keeps a chat's state in memory while it is being run. Call the result when the run is over. */
+  hold(threadId: string): () => void {
+    void this.chat(threadId).catch(() => undefined);
+    const chat = this.loaded.get(threadId)!;
+    chat.holds++;
+
+    return () => {
+      chat.holds--;
+    };
+  }
+
+  /** Sends a save with the messages the data is not known to have, and again with those it says it is missing. */
+  private async send(chat: LoadedChat, holds: string[], messages: StoredMessage[], save: (unsent: StoredMessage[]) => Promise<SaveMissing>): Promise<void> {
+    const unsent = messages.filter((message) => !chat.sent.has(message.hash));
+    let { missing } = await save(unsent);
+    if (missing.length) {
+      const wanted = new Set([...missing, ...unsent.map((message) => message.hash)]);
+      ({ missing } = await save(messages.filter((message) => wanted.has(message.hash))));
+    }
+
+    if (missing.length) {
+      throw new Error('The conversation could not be saved: some of its messages are missing.');
+    }
+
+    for (const hash of holds) {
+      chat.sent.add(hash);
     }
   }
 
-  private rememberWrite(row: WriteRow) {
-    const key = JSON.stringify([row.thread, row.ns, row.checkpoint_id]);
-    this.writes[key] ??= Object.create(null);
-    const checkpointWrites = this.writes[key];
-    checkpointWrites[`${row.task_id},${row.idx}`] = [row.task_id, row.channel, u8(row.value), row.path];
+  override async getTuple(config: Parameters<MemorySaver['getTuple']>[0]) {
+    await this.chat(threadOf(config));
+
+    return super.getTuple(config);
+  }
+
+  override async *list(...[config, options]: Parameters<MemorySaver['list']>) {
+    if (threadOf(config) !== undefined) {
+      await this.chat(threadOf(config));
+    }
+
+    yield* super.list(config, options);
+  }
+
+  override async getDeltaChannelHistory(options: Parameters<MemorySaver['getDeltaChannelHistory']>[0]) {
+    await this.chat(threadOf(options.config));
+
+    return super.getDeltaChannelHistory(options);
   }
 
   override async put(...[config, checkpoint, metadata]: Parameters<MemorySaver['put']>) {
+    const threadId = threadOf(config);
+    const chat = await this.chat(threadId);
     const out = await super.put(config, checkpoint, metadata);
-    const thread = config.configurable!.thread_id as string;
-    const ns = (config.configurable!.checkpoint_ns ?? '') as string;
-    const [checkpointBytes, metadataBytes, parent] = this.storage[thread][ns][checkpoint.id] as [Uint8Array, Uint8Array, string | undefined];
-    await fenced(this.appDb, thread, (tx) =>
-      this.saveCheckpoint(tx, {
-        thread,
-        ns,
-        id: checkpoint.id,
-        checkpoint: buf(checkpointBytes),
-        metadata: buf(metadataBytes),
-        parent: parent ?? null
-      })
-    );
-    if (ns === '') {
-      this.latestRoot.set(thread, checkpoint.id);
-    }
+    const ns = namespaceOf(config);
+    const [checkpointBytes, metadataBytes, parent] = this.storage[threadId][ns][checkpoint.id] as [Uint8Array, Uint8Array, string | undefined];
+    const { bytes, holds, messages } = splitCheckpoint(checkpointBytes);
+    const row = { ns, id: checkpoint.id, parent: parent ?? null, checkpoint: bytes, metadata: metadataBytes, holds };
+    await this.send(chat, holds, messages, (sent) => this.kept.save(threadId, row, sent));
 
     return out;
-  }
-
-  private async saveCheckpoint(tx: AppDb | Transaction<AppDatabase>, row: CheckpointRow) {
-    await tx
-      .insertInto('lg_checkpoints')
-      .values(row)
-      .onConflict((oc) =>
-        oc.columns(['thread', 'ns', 'id']).doUpdateSet({
-          checkpoint: row.checkpoint,
-          metadata: row.metadata,
-          parent: row.parent
-        })
-      )
-      .execute();
   }
 
   override async putWrites(
@@ -153,64 +224,74 @@ export class DatabaseSaver extends MemorySaver {
     taskId: string,
     taskPath?: string
   ) {
+    const threadId = threadOf(config);
+    const chat = await this.chat(threadId);
     await super.putWrites(config, writes, taskId, taskPath);
-    const thread = config.configurable!.thread_id as string;
-    const ns = (config.configurable!.checkpoint_ns ?? '') as string;
-    const cid = config.configurable!.checkpoint_id as string;
-    const stored = this.writes[JSON.stringify([thread, ns, cid])] ?? {};
-    await fenced(this.appDb, thread, async (tx) => {
-      for (const [writeKey, [storedTaskId, channel, value, path]] of Object.entries(stored) as [string, [string, string, Uint8Array, string]][]) {
-        await tx
-          .insertInto('lg_writes')
-          .values({
-            thread,
-            ns,
-            checkpoint_id: cid,
-            task_id: storedTaskId,
-            idx: Number(writeKey.slice(writeKey.lastIndexOf(',') + 1)),
-            channel,
-            value: buf(value),
-            path: path ?? ''
-          })
-          .onConflict((oc) => oc.doNothing())
-          .execute();
-      }
-    });
+    const ns = namespaceOf(config);
+    const checkpointId = config.configurable!.checkpoint_id as string;
+    const stored = this.writes[JSON.stringify([threadId, ns, checkpointId])] ?? {};
+    const messages: StoredMessage[] = [];
+    // All of this task's writes: LangGraph names them by task and a number it picks, and saving one again changes nothing.
+    const rows = Object.entries(stored)
+      .filter(([, [writer]]) => writer === taskId)
+      .map(([key, record]) => {
+        const [, channel, value, path] = record as [string, string, Uint8Array, string];
+        const index = Number(key.slice(key.lastIndexOf(',') + 1));
+        const split = splitWrite(channel, value);
+        messages.push(...split.messages);
+
+        return { ns, checkpointId, taskId, index, channel, value: split.bytes, path: path ?? '', holds: split.holds };
+      });
+    if (rows.length) {
+      const holds = rows.flatMap((row) => row.holds);
+      await this.send(chat, holds, messages, (sent) => this.kept.saveWrites(threadId, rows, sent));
+    }
   }
 
   override async deleteThread(threadId: string) {
-    await super.deleteThread(threadId);
-    this.latestRoot.delete(threadId);
-    await this.appDb.deleteFrom('lg_checkpoints').where('thread', '=', threadId).execute();
-    await this.appDb.deleteFrom('lg_writes').where('thread', '=', threadId).execute();
+    await this.kept.delete(threadId);
+    this.letGo(threadId);
   }
 
   /** Latest root checkpoint id for a thread, or null if the thread has no saved graph state yet. */
-  latestCheckpointId(threadId: string): string | null {
-    return this.latestRoot.get(threadId) ?? null;
+  async latestCheckpointId(threadId: string): Promise<string | null> {
+    await this.chat(threadId);
+
+    return latestRootOf(this, threadId);
   }
 
   /** Walk back from the latest root checkpoint past any trailing manual-compaction turns. */
   async checkpointBeforeCompact(threadId: string): Promise<string | null> {
+    let current = await this.latestCheckpointId(threadId);
     const root = this.storage[threadId]?.[''];
-    let cur = this.latestCheckpointId(threadId);
-    if (!root || !cur) {
-      return cur;
+    if (!root || !current) {
+      return current;
     }
 
     const seen = new Set<string>();
-    while (cur && !seen.has(cur) && root[cur]) {
-      seen.add(cur);
-      const [raw, , parent] = root[cur] as [Uint8Array, Uint8Array, string | undefined];
-      const cp = (await this.serde.loadsTyped('json', raw)) as { channel_values?: { messages?: MsgLike[] } };
-      if (!endsInCompactTurn(cp?.channel_values?.messages)) {
-        return cur;
+    while (current && !seen.has(current) && root[current]) {
+      seen.add(current);
+      const [raw, , parent] = root[current] as [Uint8Array, Uint8Array, string | undefined];
+      const loadedCheckpoint = (await this.serde.loadsTyped('json', raw)) as { channel_values?: { messages?: MsgLike[] } };
+      if (!endsInCompactTurn(loadedCheckpoint?.channel_values?.messages)) {
+        return current;
       }
 
-      cur = parent ?? null;
+      current = parent ?? null;
     }
 
-    return cur;
+    return current;
+  }
+
+  /** The checkpoints that stay when a thread is cut at `checkpointId`. */
+  private async ancestors(threadId: string, checkpointId: string): Promise<string[]> {
+    await this.chat(threadId);
+    const keep = rootAncestors(this, threadId, checkpointId);
+    if (!keep.size) {
+      throw new Error(`Checkpoint ${checkpointId} was not found for this conversation.`);
+    }
+
+    return [...keep];
   }
 
   /** Rewind a thread's graph state to the exact checkpoint (or clear it when null). */
@@ -221,29 +302,9 @@ export class DatabaseSaver extends MemorySaver {
       return;
     }
 
-    const keep = rootAncestors(this, threadId, checkpointId);
-    if (!keep.size) {
-      throw new Error(`Checkpoint ${checkpointId} was not found for this conversation.`);
-    }
-
-    await this.appDb.transaction().execute(async (tx) => {
-      const rows = await tx.selectFrom('lg_checkpoints').select(['ns', 'id']).where('thread', '=', threadId).execute();
-      for (const row of rows) {
-        if (row.ns !== '' || !keep.has(row.id)) {
-          await tx.deleteFrom('lg_checkpoints').where('thread', '=', threadId).where('ns', '=', row.ns).where('id', '=', row.id).execute();
-        }
-      }
-
-      const wrows = await tx.selectFrom('lg_writes').select(['ns', 'checkpoint_id']).distinct().where('thread', '=', threadId).execute();
-      for (const row of wrows) {
-        if (row.ns !== '' || !keep.has(row.checkpoint_id)) {
-          await tx.deleteFrom('lg_writes').where('thread', '=', threadId).where('ns', '=', row.ns).where('checkpoint_id', '=', row.checkpoint_id).execute();
-        }
-      }
-    });
-
-    pruneInMemory(this, threadId, keep);
-    this.latestRoot.set(threadId, checkpointId);
+    await this.kept.truncate(threadId, await this.ancestors(threadId, checkpointId));
+    // What the data still has is read again, so that nothing is taken to be there that was just dropped.
+    this.letGo(threadId);
   }
 
   /**
@@ -256,72 +317,16 @@ export class DatabaseSaver extends MemorySaver {
       return;
     }
 
-    const keep = upToCheckpointId !== undefined ? rootAncestors(this, fromThreadId, upToCheckpointId) : null;
-    if (keep && !keep.size) {
-      throw new Error(`Checkpoint ${upToCheckpointId} was not found for this conversation.`);
-    }
-
-    const cpRows = (
-      await this.appDb
-        .selectFrom('lg_checkpoints')
-        .select(['thread', 'ns', 'id', 'checkpoint', 'metadata', 'parent'])
-        .where('thread', '=', fromThreadId)
-        .execute()
-    ).filter((row) => !keep || (row.ns === '' && keep.has(row.id)));
-    const wRows = (
-      await this.appDb
-        .selectFrom('lg_writes')
-        .select(['thread', 'ns', 'checkpoint_id', 'task_id', 'idx', 'channel', 'value', 'path'])
-        .where('thread', '=', fromThreadId)
-        .execute()
-    ).filter((row) => !keep || (row.ns === '' && keep.has(row.checkpoint_id)));
-
-    await this.appDb.transaction().execute(async (tx) => {
-      for (const row of cpRows) {
-        await this.saveCheckpoint(tx, { ...row, thread: toThreadId });
-      }
-
-      for (const row of wRows) {
-        await tx
-          .insertInto('lg_writes')
-          .values({ ...row, thread: toThreadId })
-          .onConflict((oc) => oc.doNothing())
-          .execute();
-      }
-    });
-
-    for (const row of cpRows) {
-      this.remember({ ...row, thread: toThreadId });
-    }
-
-    for (const row of wRows) {
-      this.rememberWrite({ ...row, thread: toThreadId });
-    }
+    const keep = upToCheckpointId === undefined ? null : await this.ancestors(fromThreadId, upToCheckpointId);
+    await this.kept.copy(fromThreadId, toThreadId, keep);
+    this.letGo(toThreadId);
   }
 }
 
 /** Pure in-memory `ThreadCheckpointer` with zero database dependency (default for unit tests and ephemeral agents). */
 export class InMemoryCheckpointer extends MemorySaver implements ThreadCheckpointer {
-  private readonly latestRoot = new Map<string, string>();
-
-  override async put(...[config, checkpoint, metadata]: Parameters<MemorySaver['put']>) {
-    const out = await super.put(config, checkpoint, metadata);
-    const thread = config.configurable!.thread_id as string;
-    const ns = (config.configurable!.checkpoint_ns ?? '') as string;
-    if (ns === '') {
-      this.latestRoot.set(thread, checkpoint.id);
-    }
-
-    return out;
-  }
-
-  override async deleteThread(threadId: string) {
-    await super.deleteThread(threadId);
-    this.latestRoot.delete(threadId);
-  }
-
-  latestCheckpointId(threadId: string): string | null {
-    return this.latestRoot.get(threadId) ?? null;
+  async latestCheckpointId(threadId: string): Promise<string | null> {
+    return latestRootOf(this, threadId);
   }
 
   /** Back to exactly that checkpoint: what came after it is dropped, since LangGraph resumes from the newest checkpoint it holds. */
@@ -338,7 +343,6 @@ export class InMemoryCheckpointer extends MemorySaver implements ThreadCheckpoin
     }
 
     pruneInMemory(this, threadId, keep);
-    this.latestRoot.set(threadId, checkpointId);
   }
 
   async copyThread(fromThreadId: string, toThreadId: string, upToCheckpointId?: string | null) {
@@ -364,21 +368,16 @@ export class InMemoryCheckpointer extends MemorySaver implements ThreadCheckpoin
         this.storage[toThreadId][ns] = Object.fromEntries(Object.entries(checkpoints).filter(([id]) => keep.has(id)));
       }
     }
-
-    const latest = upToCheckpointId ?? this.latestRoot.get(fromThreadId);
-    if (latest) {
-      this.latestRoot.set(toThreadId, latest);
-    }
   }
 }
 
 /**
  * What the app asks of a checkpointer beyond what LangGraph needs: a chat's saved graph state can be found, cut back, copied and removed.
- * `DatabaseSaver` is the one that provides it, in memory and on disk.
+ * `DatabaseSaver` is the one that keeps it, `InMemoryCheckpointer` the one that does not.
  */
 export interface ThreadCheckpointer extends BaseCheckpointSaver {
   /** The newest root checkpoint of a chat, or null before it has any. */
-  latestCheckpointId(threadId: string): string | null;
+  latestCheckpointId(threadId: string): Promise<string | null>;
   /** Walk back past any trailing manual-compaction turns in the root checkpoint chain. */
   checkpointBeforeCompact?(threadId: string): Promise<string | null>;
   /** Back to exactly that checkpoint, or to nothing when null. */
@@ -386,4 +385,6 @@ export interface ThreadCheckpointer extends BaseCheckpointSaver {
   /** A copy of a chat's state in a new chat: up to a checkpoint, nothing (null), or everything (undefined). */
   copyThread(fromThreadId: string, toThreadId: string, upToCheckpointId?: string | null): Promise<void>;
   deleteThread(threadId: string): Promise<void>;
+  /** Keeps what is in memory of a chat while it runs, where there is something to let go of. */
+  hold?(threadId: string): () => void;
 }

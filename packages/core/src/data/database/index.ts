@@ -4,6 +4,7 @@ import type { BlobStore } from '../../storage';
 import type { CoreData, FileData } from '../types';
 import { DatabaseArtifacts } from './artifacts';
 import { DatabaseAttachments } from './attachments';
+import { DatabaseCheckpoints } from './checkpoints';
 import { DatabaseClaims } from './claims';
 import { DatabaseComments } from './comments';
 import { DatabaseThreads } from './threads';
@@ -22,6 +23,7 @@ export function createDatabaseData(db: AppDb): DatabaseData {
 
   return {
     threads,
+    checkpoints: new DatabaseCheckpoints(db),
     usage: new DatabaseUsage(db),
     claims: new DatabaseClaims(db),
     comments: new DatabaseComments(db),

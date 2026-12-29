@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AgentService } from '@mempengy/core/agent/service';
-import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import type { AgentEvent } from '@mempengy/shared/events';
+import { addChats, saverOn } from '../../tests/support/stores';
 
 class Scripted extends BaseChatModel {
   i = 0;
@@ -64,7 +64,8 @@ const log: AgentEvent[] = [];
 // "Session 1": run until the approval interrupt, then drop everything.
 let db = new DatabaseSync(dbPath);
 migrateDatabase(db);
-let svc = new AgentService({ resolveModel: () => new Scripted(script), checkpointer: await DatabaseSaver.open(wrapTestDb(db)) });
+await addChats(wrapTestDb(db), 'T');
+let svc = new AgentService({ resolveModel: () => new Scripted(script), checkpointer: saverOn(wrapTestDb(db)) });
 await svc.send(options, 'go', (e) => log.push(e));
 console.log('session1 events:', log.map((e) => e.type).join(','));
 console.log(
@@ -79,7 +80,7 @@ db = new DatabaseSync(dbPath);
 migrateDatabase(db);
 const m2 = new Scripted(script);
 m2.i = 1;
-svc = new AgentService({ resolveModel: () => m2, checkpointer: await DatabaseSaver.open(wrapTestDb(db)) });
+svc = new AgentService({ resolveModel: () => m2, checkpointer: saverOn(wrapTestDb(db)) });
 const log2: AgentEvent[] = [];
 await svc.resume(options, [{ type: 'approve' }], (e) => log2.push(e));
 console.log('session2 events:', log2.map((e) => e.type).join(','));

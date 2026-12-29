@@ -1,6 +1,4 @@
 import type { FolderSnapshots } from './delegation-gate';
-import { openAppDatabase, type AppDb } from '../domains';
-import { storageRegistry } from '../storage';
 import type { NetworkApprovals } from './network-approvals';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { RunLeases } from '../run-leases';
@@ -143,8 +141,3 @@ export type PassedThroughDeps = Pick<
   | 'callbacks'
   | 'onToolOutcome'
 >;
-
-/** A throwaway database with the app's tables, for runs that keep no history. */
-export async function memoryDatabase(): Promise<AppDb> {
-  return openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
-}

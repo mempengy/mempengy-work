@@ -35,7 +35,7 @@ async function setup({ hold = false, isWorker = false } = {}) {
       }
     },
     stop: () => run.emit?.({ type: 'run_end', threadId: id, reason: 'stopped' }),
-    latestCheckpointId: () => null,
+    latestCheckpointId: async () => null,
     title: async () => 'A written title'
   };
   const deps: RunDeps = {

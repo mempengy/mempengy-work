@@ -34,10 +34,11 @@ export const TABLES = [
   'comments',
   'lg_checkpoints',
   'lg_writes',
+  'lg_messages',
   'token_usage'
 ] as const;
 /** Tables made after the first exports: a file from before has no part for them, and is still whole. */
-export const ADDED_LATER: ReadonlySet<string> = new Set<string>();
+export const ADDED_LATER: ReadonlySet<string> = new Set<string>(['lg_messages']);
 /** Claims expire by themselves, and the search index is rebuilt as rows are added. */
 // A file carries a document's text; the importing side builds its blocks (and those of its versions) from it, with IDs of its own.
 export const NOT_EXPORTED: readonly string[] = [
@@ -126,6 +127,7 @@ export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>
   comments: { id: { row: 'comments' }, owner_id: 'same', thread_id: PART_OF_CHAT, parent_id: { row: 'comments' }, doc_id: { row: 'artifacts' }, body: 'links' },
   lg_checkpoints: { thread: { row: 'threads', isPartOf: 'unless-here' } },
   lg_writes: { thread: { row: 'threads', isPartOf: 'unless-here' }, checkpoint_id: 'same', task_id: 'same', path: 'same' },
+  lg_messages: { thread: { row: 'threads', isPartOf: 'unless-here' } },
   token_usage: { id: 'new-id', owner_id: 'same', thread_id: { row: 'threads', isPartOf: 'unless-here' } }
 };
 

@@ -5,6 +5,7 @@ export interface LgCheckpointsTable {
   checkpoint: Uint8Array;
   metadata: Uint8Array;
   parent: string | null;
+  message_hashes: string | null;
 }
 
 export interface LgWritesTable {
@@ -16,9 +17,17 @@ export interface LgWritesTable {
   channel: string;
   value: Uint8Array;
   path: string;
+  message_hashes: string | null;
+}
+
+export interface LgMessagesTable {
+  thread: string;
+  hash: string;
+  message: Uint8Array;
 }
 
 export interface CheckpointsTables {
   lg_checkpoints: LgCheckpointsTable;
   lg_writes: LgWritesTable;
+  lg_messages: LgMessagesTable;
 }

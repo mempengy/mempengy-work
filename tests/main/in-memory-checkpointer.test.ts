@@ -32,7 +32,7 @@ test('rewinding drops what came after, so the next run resumes from that checkpo
   const [first, second] = await threeCheckpoints(saver, 'chat');
   await saver.truncateTo('chat', second);
   assert.equal(await loadedId(saver, 'chat'), second);
-  assert.equal(saver.latestCheckpointId('chat'), second);
+  assert.equal(await saver.latestCheckpointId('chat'), second);
   await saver.truncateTo('chat', first);
   assert.equal(await loadedId(saver, 'chat'), first);
   await assert.rejects(saver.truncateTo('chat', 'unknown'), /was not found/);

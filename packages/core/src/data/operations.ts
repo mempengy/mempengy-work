@@ -140,7 +140,44 @@ const artifactChange = z.strictObject({
 /** A whole document with its blocks, or a file, as a request carries it. */
 const ARTIFACT_LENGTH = 3 * MESSAGE_LENGTH;
 
+/** A part of a chat's saved graph state: a checkpoint, a write or a message. */
+const stateBytes = z.custom<Uint8Array>((value) => value instanceof Uint8Array && value.byteLength <= MESSAGE_LENGTH);
+const messageHash = z.string().min(1).max(64);
+const holds = z.array(messageHash).max(1_000_000).nullable();
+/** Empty for the root graph; a subgraph's is its path in it. */
+const namespace = z.string().max(2000);
+const checkpointId = z.string().min(1).max(200);
+const checkpointIds = z.array(checkpointId).max(1_000_000);
+const storedCheckpoint = z.strictObject({
+  ns: namespace,
+  id: checkpointId,
+  parent: checkpointId.nullable(),
+  checkpoint: stateBytes,
+  metadata: stateBytes,
+  holds
+});
+const storedWrite = z.strictObject({
+  ns: namespace,
+  checkpointId,
+  taskId: id,
+  index: z.number().int(),
+  channel: z.string().max(2000),
+  value: stateBytes,
+  path: z.string().max(10_000),
+  holds
+});
+const storedMessages = z.array(z.strictObject({ hash: messageHash, message: stateBytes })).max(1_000_000);
+/** A step with all its messages, when a whole history is sent at once. */
+const STATE_LENGTH = 5 * MESSAGE_LENGTH;
+
 export const CORE_OPERATIONS: OperationTable<CoreData> = {
+  'checkpoints.load': read(z.tuple([id])),
+  'checkpoints.save': write(z.tuple([id, storedCheckpoint, storedMessages]), STATE_LENGTH),
+  'checkpoints.saveWrites': write(z.tuple([id, z.array(storedWrite).max(10_000), storedMessages]), STATE_LENGTH),
+  'checkpoints.truncate': write(z.tuple([id, checkpointIds])),
+  'checkpoints.copy': write(z.tuple([id, id, checkpointIds.nullable()])),
+  'checkpoints.delete': write(z.tuple([id])),
+
   'artifacts.list': read(z.tuple([id])),
   'artifacts.read': read(z.tuple([id, rowId.optional()])),
   'artifacts.create': write(z.tuple([id, newArtifact]), ARTIFACT_LENGTH),

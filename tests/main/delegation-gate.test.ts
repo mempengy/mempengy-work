@@ -6,7 +6,6 @@ import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { AgentService, type AgentDeps } from '@mempengy/core/agent/service';
 import { openTestDb } from '../support/db-fixture';
 import { LocalUnsandboxedProvider } from '@mempengy/core/sandbox/local';
@@ -15,6 +14,7 @@ import { DatabaseUsage } from '@mempengy/core/data/database/usage';
 import { applyEvent, emptyState } from '@mempengy/shared/transcript';
 import type { AgentEvent, RunOptions } from '@mempengy/shared/events';
 import { verificationFor, type VerificationEvent } from '@mempengy/core/agent/verification';
+import { saverOn, addChats } from '../support/stores';
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
 type Step = Chunk | Error | (() => Promise<Chunk>);
@@ -389,7 +389,9 @@ test('the outcome of the checks is kept in the transcript', async () => {
 
 test('after a restart there is no earlier state to compare with, so the checks run', async () => {
   const snapshots = new SnapshotStore(mkdtempSync(join(tmpdir(), 'gate-snapshots-')));
-  const deps: AgentDeps = { snapshots, allowedCommands: () => ['run_checks'], checkpointer: new DatabaseSaver(openTestDb().appDb) };
+  const appDb = openTestDb().appDb;
+  await addChats(appDb, 'T');
+  const deps: AgentDeps = { snapshots, allowedCommands: () => ['run_checks'], checkpointer: saverOn(appDb) };
   const first = chat({ builder: [write()], deps });
   await first.send({ permission: 'ask' });
   const second = chat({ lead: [], builder: [], deps, workspace: first.workspace });

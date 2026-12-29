@@ -28,6 +28,9 @@
         "parent": {
           "type": "string",
           "length": 191
+        },
+        "message_hashes": {
+          "type": "text"
         }
       },
       "primaryKey": ["thread", "ns", "id"]
@@ -70,9 +73,31 @@
         "path": {
           "type": "text",
           "notNull": true
+        },
+        "message_hashes": {
+          "type": "text"
         }
       },
       "primaryKey": ["thread", "ns", "checkpoint_id", "task_id", "idx"]
+    },
+    "lg_messages": {
+      "columns": {
+        "thread": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "hash": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "message": {
+          "type": "binary",
+          "notNull": true
+        }
+      },
+      "primaryKey": ["thread", "hash"]
     }
   }
 }

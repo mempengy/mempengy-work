@@ -38,7 +38,7 @@ export type {
   DocBlocksTable,
   DocBlockVersionsTable
 } from './artifacts/tables';
-export type { LgCheckpointsTable, LgWritesTable } from './checkpoints/tables';
+export type { LgCheckpointsTable, LgMessagesTable, LgWritesTable } from './checkpoints/tables';
 export type { RunLeasesTable } from './leases/tables';
 export type { ComputeRuntimesTable, ComputeJoinTokensTable, GitCredentialsTable, GitCredentialUsesTable } from './compute/tables';
 export type { CommentsTable } from './comments/tables';
@@ -77,9 +77,9 @@ export const DOMAIN_SCHEMAS: readonly { readonly id: string; readonly schema: Sc
 
 /**
  * The agent's saved graph state is keyed by chat id alone, with no row of its own to carry an owner. It is reached only by a run, and a run
- * starts only after the chat was found to be the caller's, so these two tables are left out of the per-query rule on purpose.
+ * starts only after the chat was found to be the caller's, so these tables are left out of the per-query rule on purpose.
  */
-const CHECKPOINT_TABLES = ['lg_checkpoints', 'lg_writes'];
+const CHECKPOINT_TABLES = ['lg_checkpoints', 'lg_writes', 'lg_messages'];
 
 /** What the server processes share (sessions, pairing codes, bus overflow): the server's own, with no user's row in them. */
 const SERVER_TABLES = ['server_sessions', 'server_pairing_codes', 'server_bus_overflow'];

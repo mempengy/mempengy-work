@@ -38,7 +38,7 @@ async function setup(
     },
     compact: async () => void calls.push('compact'),
     stop: () => void calls.push('stop'),
-    latestCheckpointId: () => null,
+    latestCheckpointId: async () => null,
     title: async () => 'A written title'
   };
   const settings = {

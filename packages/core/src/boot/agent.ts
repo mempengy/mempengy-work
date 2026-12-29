@@ -280,7 +280,7 @@ export async function openAgentState(
     { hasLocalCompute, ...createCodeAttach(services.provisioning, threads) }
   );
   threads.prime(await readEveryChat(appDb));
-  const checkpointer = await DatabaseSaver.open(appDb);
+  const checkpointer = new DatabaseSaver(models.appData.checkpoints);
   // Their engines and part rules are code with no state, and each database is migrated once: both are every user's.
   registerFeatureStatics(features);
   const databases = createFeatureDatabases(models.openFeature);

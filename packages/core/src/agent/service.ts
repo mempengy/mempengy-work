@@ -102,9 +102,9 @@ export class AgentService {
    * Summarize this thread's earlier messages now. Summarizing happens inside a model call, so this makes one tiny turn
    * with an internal note and shows none of its text; the user sees only the "summarized" divider.
    */
-  compact(options: RunOptions, emit: Emit) {
+  async compact(options: RunOptions, emit: Emit) {
     emit({ type: 'compacting' });
-    const before = this.checkpointer.latestCheckpointId(options.threadId);
+    const before = await this.checkpointer.latestCheckpointId(options.threadId);
     let compacted: Parameters<Emit>[0] | undefined;
     const quiet: Emit = (e) => {
       if (e.type === 'token' || e.type === 'thought' || e.type === 'thought_end' || e.type === 'tool_start' || e.type === 'tool_end') {
@@ -173,7 +173,7 @@ export class AgentService {
   // ---- a chat's saved state ----
 
   /** Latest root checkpoint id saved for a thread, or null if none exist yet. */
-  latestCheckpointId(threadId: string): string | null {
+  latestCheckpointId(threadId: string): Promise<string | null> {
     return this.checkpointer.latestCheckpointId(threadId);
   }
 
@@ -196,9 +196,7 @@ export class AgentService {
 
   /** Walk back past any trailing manual-compaction turns to find the pre-compaction checkpoint. */
   checkpointBeforeCompact(threadId: string): Promise<string | null> {
-    return this.checkpointer.checkpointBeforeCompact
-      ? this.checkpointer.checkpointBeforeCompact(threadId)
-      : Promise.resolve(this.checkpointer.latestCheckpointId(threadId));
+    return this.checkpointer.checkpointBeforeCompact ? this.checkpointer.checkpointBeforeCompact(threadId) : this.checkpointer.latestCheckpointId(threadId);
   }
 
   /** Clear per-thread in-memory tracking so a rewound run replays cleanly. */
@@ -322,6 +320,7 @@ export class AgentService {
     this.aborts.set(options.threadId, ac);
     emit({ type: 'run_start', threadId: options.threadId });
     const release = this.deps.holdExternalTools?.();
+    const letGo = this.checkpointer.hold?.(options.threadId);
     try {
       const { agent, limit, buildFallback } = await this.agentFor(options, compactNow);
       if (buildFallback && !this.toldBuildFallback.has(options.threadId)) {
@@ -355,6 +354,8 @@ export class AgentService {
         streamMode: ['messages', 'updates', 'tasks', 'custom'],
         subgraphs: true,
         signal: ac.signal,
+        // Each step is saved before the next one begins: what a run did is never ahead of what is kept of it.
+        durability: 'sync',
         callbacks: [...(this.deps.callbacks ?? []), new ModelStatus(emit)]
       });
       for await (const chunk of stream as AsyncIterable<StreamChunk>) {
@@ -368,6 +369,7 @@ export class AgentService {
       this.endFailed(options.threadId, e, ac.signal.aborted, emit);
     } finally {
       release?.();
+      letGo?.();
       // A queued message can start the next run as this one ends: only clear our own controller.
       if (this.aborts.get(options.threadId) === ac) {
         this.aborts.delete(options.threadId);

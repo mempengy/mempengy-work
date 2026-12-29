@@ -7,13 +7,13 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '@mempengy/core/agent/service';
-import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { openTestDb } from '../support/db-fixture';
 import { editTools } from '@mempengy/core/agent/tools/edit-tools';
 import { verificationForCurrentFiles, verificationMiddleware, verificationRequestId } from '@mempengy/core/agent/verification-middleware';
 import type { VerificationEvent } from '@mempengy/core/agent/verification';
 import { verificationFor } from '@mempengy/core/agent/verification';
 import { planGuard } from '@mempengy/core/agent/plan-mode';
+import { saverOn, addChats } from '../support/stores';
 
 type Middleware = {
   wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<unknown>) => Promise<unknown>;
@@ -194,7 +194,9 @@ test('event metadata works inside Command-style updates and request ids skip ste
 
 test('Work tool results do not receive verification metadata or snapshot scans', async () => {
   const workspace = mkdtempSync(join(tmpdir(), 'verification-work-'));
-  const checkpointer = new DatabaseSaver(openTestDb().appDb);
+  const appDb = openTestDb().appDb;
+  await addChats(appDb, 'work-verification');
+  const checkpointer = saverOn(appDb);
   let snapshotCalls = 0;
   const model = new Scripted([
     [{ content: '', tool_call_chunks: [{ id: 'write-1', name: 'write_file', args: JSON.stringify({ file_path: 'src/file.ts', content: 'ok' }), index: 0 }] }],
@@ -375,8 +377,9 @@ test('checkpoint restart, fork, and rewind restore only events before the select
     tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }]
   });
   const db = openTestDb().appDb;
-  const firstSaver = await DatabaseSaver.open(db);
+  const firstSaver = saverOn(db);
   const firstThread = 'verification-source';
+  await addChats(db, firstThread, 'verification-fork');
   const firstModel = new Scripted(
     [
       [callTool('read-one', 'read_file', { file_path: '/src/one.ts' })],
@@ -387,7 +390,7 @@ test('checkpoint restart, fork, and rewind restore only events before the select
     ],
     (step) => {
       if (step === 3) {
-        checkpointBetween = firstSaver.latestCheckpointId(firstThread);
+        void firstSaver.latestCheckpointId(firstThread).then((latest) => (checkpointBetween = latest));
       }
     }
   );
@@ -435,7 +438,7 @@ test('checkpoint restart, fork, and rewind restore only events before the select
   assert.equal(verificationFor(originalHistory).roots.get(workspace)?.paths.length, 2);
 
   const restartedService = new AgentService({
-    checkpointer: await DatabaseSaver.open(db),
+    checkpointer: saverOn(db),
     resolveModel: () => new Scripted([[{ content: 'Acknowledged.' }]]),
     tools: () => editTools(),
     snapshots: snapshots as never
@@ -485,8 +488,10 @@ test('an approval resume keeps the active request identity and writes its eviden
     [{ content: 'Done.' }]
   ]);
   const threadId = 'verification-resume';
+  const appDb = openTestDb().appDb;
+  await addChats(appDb, threadId);
   const service = new AgentService({
-    checkpointer: new DatabaseSaver(openTestDb().appDb),
+    checkpointer: saverOn(appDb),
     resolveModel: () => model,
     tools: () => editTools(),
     snapshots: snapshots as never

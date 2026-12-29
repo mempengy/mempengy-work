@@ -11,9 +11,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { AgentService } from '@mempengy/core/agent/service';
-import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { openTestDb } from '../support/db-fixture';
 import type { AgentEvent, PermissionMode } from '@mempengy/shared/events';
+import { saverOn, addChats } from '../support/stores';
 
 /** Calls a tool, then answers, and so on: one call each turn. */
 class CallThenAnswer extends BaseChatModel {
@@ -44,11 +44,13 @@ class CallThenAnswer extends BaseChatModel {
 }
 
 /** A chat with a skill. `restart` makes a new service on the same saved state, as opening the app again does. */
-function chatWithSkill(permission: PermissionMode = 'auto') {
+async function chatWithSkill(permission: PermissionMode = 'auto') {
   const userSkillsDir = mkdtempSync(join(tmpdir(), 'repeat-skills-'));
   mkdirSync(join(userSkillsDir, 'greet'));
   writeFileSync(join(userSkillsDir, 'greet', 'SKILL.md'), '---\nname: greet\ndescription: Says hello.\n---\nSay hello.\n');
-  const checkpointer = new DatabaseSaver(openTestDb().appDb);
+  const appDb = openTestDb().appDb;
+  await addChats(appDb, 'T', 'copy');
+  const checkpointer = saverOn(appDb);
   const counter = { calls: 0 };
   const peek = tool(async () => 'seen', { name: 'peek', description: 'Looks.', schema: z.object({}) });
   const options = { threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'repeat-')), model: 'x', permission, mode: 'work' as const };
@@ -86,30 +88,30 @@ function chatWithSkill(permission: PermissionMode = 'auto') {
 const once = (id: string) => ({ started: [id], ended: [id], errors: [] });
 
 test('a finished call is reported once, however many turns follow', async () => {
-  const chat = chatWithSkill();
+  const chat = await chatWithSkill();
   assert.deepEqual(await chat.send(), once('call-0'));
   assert.deepEqual(await chat.send(), once('call-2'));
   assert.deepEqual(await chat.send(), once('call-4'));
 });
 
 test('calls from before a restart are not reported again', async () => {
-  const chat = chatWithSkill();
+  const chat = await chatWithSkill();
   await chat.send();
   chat.restart();
   assert.deepEqual(await chat.send(), once('call-2'));
 });
 
 test('a copied chat does not report the calls it was copied with', async () => {
-  const chat = chatWithSkill();
+  const chat = await chatWithSkill();
   await chat.send();
   await chat.service().forkThread('T', 'copy');
   assert.deepEqual(await chat.send('copy'), once('call-2'));
 });
 
 test('after a rewind only new calls are reported', async () => {
-  const chat = chatWithSkill();
+  const chat = await chatWithSkill();
   await chat.send();
-  const checkpoint = chat.service().latestCheckpointId('T');
+  const checkpoint = await chat.service().latestCheckpointId('T');
   await chat.send();
   await chat.service().rewindTo('T', checkpoint);
   assert.deepEqual(await chat.send(), once('call-4'));
@@ -117,7 +119,7 @@ test('after a rewind only new calls are reported', async () => {
 
 for (const isRestarted of [false, true]) {
   test(`a call approved ${isRestarted ? 'after a restart' : 'in the same session'} reports its result once`, async () => {
-    const chat = chatWithSkill('ask');
+    const chat = await chatWithSkill('ask');
     const asked = await chat.send();
     if (isRestarted) {
       chat.restart();
@@ -134,7 +136,7 @@ for (const isRestarted of [false, true]) {
 }
 
 test('a call left without a result is closed on the next turn, once', async () => {
-  const chat = chatWithSkill('ask');
+  const chat = await chatWithSkill('ask');
   await chat.send();
   const next = await chat.send();
   assert.deepEqual(next.ended, ['call-0']);

@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { emptyCheckpoint } from '@langchain/langgraph-checkpoint';
-import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { migrations as computer } from '@mempengy/features/computer/server/migrations';
 import { migrations as worker } from '@mempengy/features/worker/server/migrations';
 import { migrations as review } from '@mempengy/features/code-review/server/migrations';
@@ -21,7 +20,7 @@ import { applyImport } from '@mempengy/core/transfer/import';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from '@mempengy/server/boot-core';
 import { runAsLocalUser } from '../support/as-user';
-import { storesOn, artifactsOn } from '../support/stores';
+import { storesOn, artifactsOn, saverOn } from '../support/stores';
 
 const postgres = process.env.PENGY_TEST_POSTGRES;
 const mysql = process.env.PENGY_TEST_MYSQL;
@@ -51,13 +50,13 @@ for (const [name, make] of Object.entries(backends)) {
       await artifacts.write(thread.id, doc.id, { markdown: 'Revised findings' });
       assert.ok((await artifacts.search('find', 'work')).some((row) => row.id === doc.id));
       await assert.rejects(db.insertInto('items').values({ thread_id: randomUUID(), kind: 'user', json: '{}', at: Date.now() }).execute());
-      const saver = await DatabaseSaver.open(db);
+      const saver = saverOn(db);
       const config = { configurable: { thread_id: thread.id, checkpoint_ns: '' } };
       const checkpoint = { ...emptyCheckpoint(), id: 'one' };
       const metadata = { source: 'loop' as const, step: 1, parents: {} };
       await saver.put(config, checkpoint, metadata);
       await saver.put(config, checkpoint, metadata);
-      assert.equal((await DatabaseSaver.open(db)).latestCheckpointId(thread.id), 'one');
+      assert.equal(await saverOn(db).latestCheckpointId(thread.id), 'one');
       assert.equal(typeof (await threads.get(thread.id))?.updatedAt, 'number');
     } finally {
       await db.deleteFrom('lg_checkpoints').where('thread', '=', thread.id).execute();

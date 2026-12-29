@@ -450,3 +450,55 @@ for (const [name, connect] of Object.entries(connections)) {
     assert.equal(await asAlice(() => kept.attachments.meta(id)), null);
   });
 }
+
+const bytesOf = (value: unknown) => new Uint8Array(Buffer.from(JSON.stringify(value)));
+const checkpointHolding = (id: string, holds: string[], parent: string | null = null) => ({
+  ns: '',
+  id,
+  parent,
+  checkpoint: bytesOf({ id }),
+  metadata: bytesOf({}),
+  holds
+});
+
+for (const [name, connect] of Object.entries(connections)) {
+  test(`${name}: a checkpoint is saved only with all its messages, and what no checkpoint holds is dropped`, async () => {
+    const { kept } = await setUp(connect);
+    const first = { hash: 'first', message: bytesOf('one') };
+    const second = { hash: 'second', message: bytesOf('two') };
+    assert.deepEqual(await asAlice(() => kept.checkpoints.save('alices-chat', checkpointHolding('1', ['first']), [first])), { missing: [] });
+    const incomplete = await asAlice(() => kept.checkpoints.save('alices-chat', checkpointHolding('2', ['first', 'second'], '1'), []));
+    assert.deepEqual(incomplete, { missing: ['second'] });
+    const unsaved = await asAlice(() => kept.checkpoints.load('alices-chat'));
+    assert.deepEqual([unsaved.checkpoints.length, unsaved.messages.length], [1, 1]);
+    await asAlice(() => kept.checkpoints.save('alices-chat', checkpointHolding('2', ['first', 'second'], '1'), [second]));
+
+    await asAlice(() => kept.checkpoints.copy('alices-chat', 'alices-chat', ['1']));
+    await asAlice(() => kept.checkpoints.truncate('alices-chat', ['1']));
+    const cut = await asAlice(() => kept.checkpoints.load('alices-chat'));
+    assert.deepEqual(
+      cut.checkpoints.map((row) => row.id),
+      ['1']
+    );
+    assert.deepEqual(
+      cut.messages.map((message) => message.hash),
+      ['first']
+    );
+    await asAlice(() => kept.checkpoints.delete('alices-chat'));
+    assert.deepEqual(await asAlice(() => kept.checkpoints.load('alices-chat')), { checkpoints: [], writes: [], messages: [] });
+  });
+
+  test(`${name}: another user reads and changes no saved state`, async () => {
+    const { kept } = await setUp(connect);
+    const message = { hash: 'first', message: bytesOf('one') };
+    await asAlice(() => kept.checkpoints.save('alices-chat', checkpointHolding('1', ['first']), [message]));
+
+    assert.deepEqual(await asBob(() => kept.checkpoints.load('alices-chat')), { checkpoints: [], writes: [], messages: [] });
+    await assert.rejects(asBob(() => kept.checkpoints.save('alices-chat', checkpointHolding('2', []), [])));
+    await assert.rejects(asBob(() => kept.checkpoints.copy('alices-chat', 'bobs-chat', null)));
+    await assert.rejects(asBob(() => kept.checkpoints.truncate('alices-chat', [])));
+    await assert.rejects(asBob(() => kept.checkpoints.delete('alices-chat')));
+    const left = await asAlice(() => kept.checkpoints.load('alices-chat'));
+    assert.deepEqual([left.checkpoints.length, left.messages.length], [1, 1]);
+  });
+}

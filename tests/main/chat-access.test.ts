@@ -62,7 +62,7 @@ async function setup(script: Script = (_turn, emit) => emit({ type: 'run_end', t
       emit({ type: 'run_end', threadId: id, reason: 'done' });
     },
     stop: () => void calls.push('stop'),
-    latestCheckpointId: () => null,
+    latestCheckpointId: async () => null,
     title: async () => 'A title'
   };
   // The chat's model is the one its lent key came with, read in the chat the call is made for, as the server does.

@@ -4,9 +4,8 @@ import { createTestDb, type TestDb } from '../support/db-fixture';
 import { test } from 'node:test';
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { emptyCheckpoint } from '@langchain/langgraph';
-import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { compactionNote } from '@mempengy/core/agent/internal-messages';
-import { openStores } from '../support/stores';
+import { openStores, saverOn, addChats } from '../support/stores';
 import { migrateDatabase } from '../support/db-fixture';
 const identities = (db: TestDb) =>
   Object.fromEntries(
@@ -42,7 +41,8 @@ test('a compaction turn is found by its mark, and in older checkpoints by its pr
   for (const [name, note] of Object.entries(notes)) {
     const db = createTestDb();
     migrateDatabase(db);
-    const saver = await DatabaseSaver.open(wrapTestDb(db));
+    await addChats(wrapTestDb(db), 't');
+    const saver = saverOn(wrapTestDb(db));
     const save = (id: string, messages: unknown[], parent?: string) =>
       saver.put(
         { configurable: { thread_id: 't', checkpoint_ns: '', checkpoint_id: parent } },
@@ -53,7 +53,7 @@ test('a compaction turn is found by its mark, and in older checkpoints by its pr
     await save('1', talk);
     await save('2', [...talk, note], '1');
     await save('3', [...talk, note, new AIMessage('OK')], '2');
-    const reopened = await DatabaseSaver.open(wrapTestDb(db));
+    const reopened = saverOn(wrapTestDb(db));
     assert.equal(await reopened.checkpointBeforeCompact('t'), '1', name);
   }
 });

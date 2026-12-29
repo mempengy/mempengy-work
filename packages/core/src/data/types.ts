@@ -1,5 +1,6 @@
 // What the agent loop and the features keep, as operations. Every method is asynchronous and takes and gives plain values (JSON and
 // bytes), so the data can be in this process or across a network. None takes an owner: it is the context's.
+import type { CheckpointData } from './checkpoint-types';
 import type { ArtifactData, AttachmentData } from './artifact-types';
 import type { Actor } from '@mempengy/shared/actor';
 import type { Attachment } from '@mempengy/shared/attachments';
@@ -384,6 +385,7 @@ export interface FileData {
 
 /** The families of the core's data. */
 export interface CoreData extends FileData {
+  checkpoints: CheckpointData;
   threads: ThreadData;
   usage: UsageData;
   claims: ClaimData;

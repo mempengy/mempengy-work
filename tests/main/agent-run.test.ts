@@ -440,7 +440,7 @@ test('a message sent mid-run reaches the model after the tool results, and rewin
     }
 
     waiting = false;
-    checkpoint = chat.svc.latestCheckpointId('T');
+    checkpoint = await chat.svc.latestCheckpointId('T');
 
     return [{ content: 'also this', record: () => chat.events.push({ type: 'title', title: 'recorded' }) }];
   };

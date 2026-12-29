@@ -97,7 +97,6 @@ export class RunCoordinator extends RunSteering {
     this.wakes.reset(threadId);
     const captured = this.snapshotHooked(threadId);
     const model = captured.model;
-    const checkpointId = agent.latestCheckpointId(threadId);
     const emit = this.emitter(threadId);
     const previousModel = threads.cached(threadId)?.model;
     if (previousModel && previousModel !== model) {
@@ -118,6 +117,7 @@ export class RunCoordinator extends RunSteering {
         return;
       }
 
+      const checkpointId = await agent.latestCheckpointId(threadId);
       const itemId = await sessions.user(threadId, text, { attachments: files, checkpointId });
       this.recorder.begin(threadId, itemId);
       // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).

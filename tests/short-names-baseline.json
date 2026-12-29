@@ -1,6 +1,5 @@
 {
   "apps/desktop/src/preload/index.ts": 1,
-  "packages/core/src/agent/checkpointer.ts": 1,
   "packages/core/src/agent/diagnostics-middleware.ts": 2,
   "packages/core/src/agent/guarded-backend.ts": 2,
   "packages/core/src/agent/history-limits.ts": 3,
