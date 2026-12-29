@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { PERMISSION_MODES, type PermissionMode } from '@mempengy/shared/events';
 import { isArtifactKind } from '@mempengy/shared/artifact-kinds';
 import type { ArtifactKind } from '@mempengy/shared/ipc';
+import { isRemoteGitUrl } from '../git-remote';
 import { DEFAULT_REQUEST_LENGTH, read, write, type OperationTable } from './operation-table';
 import type { CoreData } from './types';
 
@@ -55,6 +56,7 @@ const transcriptSearch = z.strictObject({
 const name = z.string().max(10_000);
 const path = z.string().max(10_000);
 const paths = z.array(path).max(100);
+const remoteUrl = z.custom<string>(isRemoteGitUrl);
 
 const usageCall = z.strictObject({
   threadId: id.nullable(),
@@ -306,7 +308,8 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
         instructions: words,
         folderPath: path.nullable(),
         mode: z.enum(['work', 'code']),
-        extraFolders: paths
+        extraFolders: paths,
+        remoteUrl: remoteUrl.nullable().optional()
       })
     ]),
     3_000_000
@@ -320,12 +323,14 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
         folderPath: path.nullable().optional(),
         extraFolders: paths.optional(),
         workspaceId: id.optional(),
-        allowedCommands: z.array(z.string().max(10_000)).max(1000).optional()
+        allowedCommands: z.array(z.string().max(10_000)).max(1000).optional(),
+        remoteUrl: remoteUrl.nullable().optional()
       })
     ]),
     3_000_000
   ),
   'projects.deleteProject': write(z.tuple([id])),
+  'projects.recordRemoteUrl': write(z.tuple([id, remoteUrl])),
   'projects.allowCommand': write(z.tuple([id, z.string().max(10_000)])),
   'projects.placeOf': read(z.tuple([id]))
 };

@@ -6,12 +6,6 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-const REMOTE_GIT_URL = /^(?:https?:\/\/|ssh:\/\/|git@)[^\s]+$/;
-
-export function isRemoteGitUrl(value: string | null | undefined): value is string {
-  return typeof value === 'string' && REMOTE_GIT_URL.test(value.trim());
-}
-
 function slugify(name: string): string {
   const cleaned = name
     .toLowerCase()

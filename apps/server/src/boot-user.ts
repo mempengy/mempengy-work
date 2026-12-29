@@ -6,6 +6,7 @@ import { createHeadlessHandlers } from '@mempengy/core/boot/handlers';
 import { createUserContainer, openUserScope, type AppUserContainer, type ProcessScope, type UserScope } from '@mempengy/core/boot/user';
 import type { ChatAccess } from '@mempengy/core/chat-access';
 import { findEarlierFolders, onlyFoldersIn } from '@mempengy/core/folder-access';
+import { isRemoteGitUrl } from '@mempengy/core/git-remote';
 import { createHeadlessFrameServer, type HeadlessFrameServer } from '@mempengy/core/frame-scheme';
 import type { createHandlers } from '@mempengy/core/ipc';
 import type { RemoteAnswer } from '@mempengy/core/ipc/remote-calls';
@@ -17,7 +18,7 @@ import type { Settings } from '@mempengy/core/settings';
 import { WorkspaceFiles } from '@mempengy/core/workspace-files';
 import { ComputeUnavailableError } from '@mempengy/core/workspace/remote';
 import type { DesktopKeys } from './byok';
-import { cloneRemoteRepo, isRemoteGitUrl, provisionCloudFolder } from './cloud-workspace';
+import { cloneRemoteRepo, provisionCloudFolder } from './cloud-workspace';
 import type { loadManagedModels } from './managed-models';
 
 type Handlers = AppUserContainer['handlers'];
