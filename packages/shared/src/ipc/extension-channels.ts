@@ -33,5 +33,9 @@ export interface ExtensionIpc {
   'skills:stagedGithub': (key: string) => { preview: GithubSkillPreview; text: string } | null;
   'skills:create': (name: string, description: string, body: string, where: 'user' | 'project') => SkillInfo[];
   'skills:remove': (id: string) => SkillInfo[];
+  /** Replaces the SKILL.md of one of the user's own skills. */
+  'skills:save': (id: string, text: string) => SkillInfo[];
+  /** Adds a skill from a zip of its folder or from a SKILL.md. */
+  'skills:importFile': (fileName: string, bytes: Uint8Array) => SkillInfo[];
   'skills:reveal': () => void;
 }

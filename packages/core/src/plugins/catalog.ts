@@ -151,3 +151,13 @@ export function installedPlugin(record: InstalledRecord, connectorCount: number)
     connectors: connectorCount
   };
 }
+
+/** The folder an installed plugin is kept in, and the name its archive has. */
+export function pluginFolderOf(key: string): string {
+  const [pluginName, marketplaceName] = key.split('@');
+  if (!NAME.test(pluginName) || !NAME.test(marketplaceName)) {
+    throw new Error(copy.system.plugins.badName);
+  }
+
+  return `${marketplaceName}__${pluginName}`;
+}

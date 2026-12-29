@@ -1,15 +1,41 @@
+import type { PluginPreview, PluginsState, SkillInfo } from '@mempengy/shared/ipc';
 import type { McpManager } from '../agent/mcp';
-import type { PluginManager } from '../plugins/manager';
 import type { SkillStore } from '../skills';
 import type { Deps, Handlers } from './types';
 import { copy } from '@mempengy/themes/active';
 import { requireDesktop, tryElectron } from './electron-ui';
 
-/** What is used of the connectors, plugins and skills by what runs nothing. */
+type Awaitable<Value> = Value | Promise<Value>;
+
+/** What is done with skills by the channels that run nothing: `SkillStore` over folders, or the control plane over archives. */
+export interface SkillsAtRest {
+  list(workspace?: string | null): Awaitable<SkillInfo[]>;
+  toggle(id: string, isEnabled: boolean): Awaitable<SkillInfo[]>;
+  read(id: string): Awaitable<string>;
+  create(name: string, description: string, body: string, where: 'user' | 'project'): Awaitable<SkillInfo[]>;
+  remove(id: string): Awaitable<SkillInfo[]>;
+  save(id: string, text: string): Awaitable<SkillInfo[]>;
+  importFile(fileName: string, bytes: Uint8Array): Awaitable<SkillInfo[]>;
+  discardGithub(key: string): void;
+  stagedGithubSkill(key: string): ReturnType<SkillStore['stagedGithubSkill']>;
+}
+
+export interface PluginsAtRest {
+  snapshot(): Awaitable<PluginsState>;
+  toggle(key: string, isEnabled: boolean): Awaitable<PluginsState>;
+  uninstall(key: string): Awaitable<PluginsState>;
+  addMarketplace(input: string): Awaitable<PluginsState>;
+  refreshMarketplace(name: string): Awaitable<PluginsState>;
+  removeMarketplace(name: string): Awaitable<PluginsState>;
+  prepareMarketplaces(): Promise<unknown>;
+  discard(key: string): void;
+  stagedPreview(key: string): PluginPreview | null;
+}
+
 export interface ExtensionsAtRest {
   mcp: Pick<McpManager, 'configured' | 'save' | 'remove' | 'signIn' | 'cancelSignIn' | 'signOut' | 'waitingFor' | 'list'>;
-  plugins: Pick<PluginManager, 'toggle' | 'uninstall' | 'prepareMarketplaces' | 'snapshot' | 'discard' | 'stagedPreview'>;
-  skills: Pick<SkillStore, 'list' | 'toggle' | 'read' | 'create' | 'remove' | 'discardGithub' | 'stagedGithubSkill'>;
+  plugins: PluginsAtRest;
+  skills: SkillsAtRest;
 }
 
 /** The `extensions` channels that change what the user has: connectors with their sign-ins, and which plugins and skills are on. */
@@ -27,7 +53,12 @@ export const extensionsDataHandlers = ({ mcp, skills, plugins, rootIfAny }: Exte
     'skills:toggle': (_e, id, on) => skills.toggle(id, on),
     'skills:read': (_e, id) => skills.read(id),
     'skills:create': (_e, ...[name, description, body, where]) => skills.create(name, description, body, where),
-    'skills:remove': (_e, id) => skills.remove(id)
+    'skills:remove': (_e, id) => skills.remove(id),
+    'skills:save': (_e, id, text) => skills.save(id, text),
+    'skills:importFile': (_e, fileName, bytes) => skills.importFile(fileName, bytes),
+    'plugins:addMarketplace': (_e, input) => plugins.addMarketplace(input),
+    'plugins:refreshMarketplace': (_e, name) => plugins.refreshMarketplace(name),
+    'plugins:removeMarketplace': (_e, name) => plugins.removeMarketplace(name)
   }) satisfies Partial<Handlers>;
 
 /** What is waiting where the agent is: what was fetched and not yet installed, and what the connectors report. */
@@ -54,9 +85,6 @@ export const extensionsWorkingHandlers = ({ mcp, skills, plugins }: Pick<Deps, '
 
       return mcp.list();
     },
-    'plugins:addMarketplace': (_e, input) => plugins.addMarketplace(input),
-    'plugins:refreshMarketplace': (_e, name) => plugins.refreshMarketplace(name),
-    'plugins:removeMarketplace': (_e, name) => plugins.removeMarketplace(name),
     'plugins:inspect': (_e, key) => plugins.inspect(key),
     'plugins:install': (_e, key, fp) => plugins.install(key, fp),
     'skills:previewGithub': (_e, repo, ref, path) => skills.previewGithub(repo, ref, path),

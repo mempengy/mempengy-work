@@ -11,8 +11,8 @@ import {
   installedPlugin,
   isCatalogEntry,
   marketplaceInfo,
-  NAME,
   parseSourceInput,
+  pluginFolderOf,
   validCatalog,
   type Catalog,
   type CatalogEntry
@@ -235,7 +235,7 @@ export class PluginManager {
     const stagedFiles = await this.stage(key);
     try {
       const record = this.state.installed.find((i) => i.key === key);
-      const contents = pluginContents(stagedFiles.dir, stagedFiles.entry, join(this.installedDir, this.folderOf(key)));
+      const contents = pluginContents(stagedFiles.dir, stagedFiles.entry, join(this.installedDir, pluginFolderOf(key)));
       const preview = previewOf(key, stagedFiles.entry, contents, record?.version);
       this.staged.set(key, { dir: stagedFiles.dir, preview, at: Date.now(), sha: stagedFiles.sha });
 
@@ -280,7 +280,7 @@ export class PluginManager {
       throw new Error(copy.system.plugins.changed);
     }
 
-    const folder = this.folderOf(key);
+    const folder = pluginFolderOf(key);
     const to = join(this.installedDir, folder);
     const next = `${to}.new`;
     rmSync(next, { recursive: true, force: true });
@@ -351,15 +351,6 @@ export class PluginManager {
     this.changed.emit();
 
     return this.snapshot();
-  }
-
-  private folderOf(key: string) {
-    const [pluginName, marketplaceName] = key.split('@');
-    if (!NAME.test(pluginName) || !NAME.test(marketplaceName)) {
-      throw new Error(copy.system.plugins.badName);
-    }
-
-    return `${marketplaceName}__${pluginName}`;
   }
 
   private connectorsOf(record: InstalledRecord): Record<string, McpServerConfig> {
