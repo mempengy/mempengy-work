@@ -337,7 +337,7 @@ test('a chat that works in a worktree of its own is given it back, not the proje
   const second = await open();
   // A review asks by the repository's address, for no chat; only the address of one of the user's projects is opened.
   const cloned = await second.projects.openRepository(REPOSITORY);
-  assert.equal(git(cloned!, 'remote', 'get-url', 'origin').trim(), REPOSITORY);
+  assert.equal(git(cloned!, 'config', 'remote.origin.url').trim(), REPOSITORY);
   assert.equal(await second.projects.openRepository(`https://${HOST}/team/other.git`), undefined);
   assert.equal(await second.projects.rootOf(chat.id), own);
   assert.equal(readFileSync(join(own, 'mine.txt'), 'utf8'), 'mine\n');
