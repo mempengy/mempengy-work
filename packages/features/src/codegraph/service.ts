@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { sep } from 'node:path';
+import { loadFolderNaming, runWithFolderName } from './library-dir';
 
 const IDLE_MS = 10 * 60_000;
 const RETRY_AFTER_MS = 2 * 60_000;
@@ -32,6 +33,9 @@ export interface GraphHandle {
   close(): void;
 }
 
+/** A project opened by the real library: the handle it gave, behind methods that run with the user's folder name. */
+type NamedHandle = GraphHandle & { graph: GraphHandle };
+
 export type GraphStatus =
   { state: 'indexing'; phase: string; current: number; total: number } | { state: 'ready'; readOnly: boolean } | { state: 'failed'; error: string };
 
@@ -54,18 +58,9 @@ export function loadGraphLib(dirName?: string): GraphLib {
   // CodeGraph reports anonymous usage unless told not to, and this app never sends any.
   process.env.CODEGRAPH_TELEMETRY = '0';
   process.env.DO_NOT_TRACK = '1';
-  // The library takes the folder's name from the process's environment, which every user of this process shares. So it is set again
-  // before each call that works out where a project's index is, in case another user's name was set since.
-  const customDir = dirName?.trim();
-  const applyDirName = () => {
-    if (customDir && customDir !== '.codegraph') {
-      process.env.CODEGRAPH_DIR = customDir;
-    } else {
-      delete process.env.CODEGRAPH_DIR;
-    }
-  };
-
-  applyDirName();
+  const folderName = dirName?.trim();
+  const customName = folderName && folderName !== '.codegraph' ? folderName : '';
+  const inFolder = <Result>(work: () => Result) => runWithFolderName(customName, work);
 
   const req = createRequire(import.meta.url);
   const base = `@colbymchenry/codegraph-${process.platform}-${process.arch}/lib/dist`;
@@ -75,32 +70,29 @@ export function loadGraphLib(dirName?: string): GraphLib {
     return [unpacked(found), found].find((path) => existsSync(path)) ?? found;
   };
 
+  loadFolderNaming(path('directory.js'));
   const CodeGraph = req(path('index.js')).default;
   // `ToolHandler` is not part of the package's public exports, so the version is pinned in package.json and a test calls it.
   const { ToolHandler } = req(path('mcp/tools.js'));
+  // Each method of an opened project asks for its folder too, so each runs with this user's name.
+  const named = (graph: GraphHandle): NamedHandle => ({
+    graph,
+    indexAll: (options) => inFolder(() => graph.indexAll(options)),
+    watch: () => inFolder(() => graph.watch()),
+    unwatch: () => inFolder(() => graph.unwatch()),
+    close: () => inFolder(() => graph.close())
+  });
 
   return {
-    open: (root, options) => {
-      applyDirName();
+    open: (root, options) => inFolder(async () => named(await CodeGraph.open(root, options))),
+    init: (root, options) => inFolder(async () => named(await CodeGraph.init(root, options))),
+    isInitialized: (root) => inFolder(() => CodeGraph.isInitialized(root)),
+    explore: (handle, query) =>
+      inFolder(async () => {
+        const result = await new ToolHandler((handle as NamedHandle).graph).execute('codegraph_explore', { query });
 
-      return CodeGraph.open(root, options);
-    },
-    init: (root, options) => {
-      applyDirName();
-
-      return CodeGraph.init(root, options);
-    },
-    isInitialized: (root) => {
-      applyDirName();
-
-      return CodeGraph.isInitialized(root);
-    },
-    explore: async (cg, query) => {
-      applyDirName();
-      const result = await new ToolHandler(cg).execute('codegraph_explore', { query });
-
-      return { text: (result.content as { text?: string }[]).map((part) => part.text ?? '').join('\n'), isError: !!result.isError };
-    }
+        return { text: (result.content as { text?: string }[]).map((part) => part.text ?? '').join('\n'), isError: !!result.isError };
+      })
   };
 }
 

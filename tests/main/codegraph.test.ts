@@ -252,3 +252,33 @@ test('the contrib feature starts off, toggles via IPC, and declares read-only co
   assert.equal(decide('codegraph_explore', 'code', ctx), 'allow');
   assert.equal(decide('codegraph_explore', 'work', ctx), 'deny');
 });
+
+test("two users' folder names do not mix, though the library finds the folder only after it has waited", { timeout: 120_000 }, async (context) => {
+  let alices: GraphLib;
+  let bobs: GraphLib;
+  try {
+    alices = loadGraphLib('.alice-graph');
+    bobs = loadGraphLib('.bob-graph');
+  } catch (e) {
+    return context.skip(`CodeGraph is not installed for this platform: ${(e as Error).message}`);
+  }
+
+  const project = () => {
+    const root = mkdtempSync(join(tmpdir(), 'cg-names-'));
+    writeFileSync(join(root, 'a.ts'), 'export const answer = 42;\n');
+
+    return root;
+  };
+
+  const [aliceRoot, bobRoot] = [project(), project()];
+  // Both are under way at once: the second starts while the first still waits.
+  const [alicesGraph, bobsGraph] = await Promise.all([alices.init(aliceRoot, { index: false }), bobs.init(bobRoot, { index: false })]);
+  await Promise.all([alicesGraph.indexAll(), bobsGraph.indexAll()]);
+
+  assert.deepEqual([existsSync(join(aliceRoot, '.alice-graph')), existsSync(join(aliceRoot, '.bob-graph'))], [true, false]);
+  assert.deepEqual([existsSync(join(bobRoot, '.bob-graph')), existsSync(join(bobRoot, '.alice-graph'))], [true, false]);
+  assert.ok(alices.isInitialized(aliceRoot));
+  assert.ok(!alices.isInitialized(bobRoot), "Bob's index is not found under Alice's name");
+  alicesGraph.close();
+  bobsGraph.close();
+});
