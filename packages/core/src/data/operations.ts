@@ -67,6 +67,8 @@ const usageCall = z.strictObject({
 });
 
 const threadMode = z.enum(['work', 'code']);
+/** The mode a search looks in. A value that is no mode finds nothing, as it did before there was anything to check it against. */
+const searchedMode = z.custom<'work' | 'code'>((value) => typeof value === 'string' && value.length <= 20);
 const permission = z.enum(PERMISSION_MODE_IDS);
 const sideSource = z.strictObject({ type: z.enum(['chat', 'doc', 'general']), label: words, quote: words });
 const attachment = z.strictObject({ id, name, kind: z.enum(['image', 'text', 'document']), mime: name, size: count });
@@ -187,7 +189,7 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'artifacts.version': read(z.tuple([id, rowId, rowId])),
   'artifacts.textAt': read(z.tuple([id, rowId, count])),
   'artifacts.bytes': read(z.tuple([id, rowId, rowId.optional()])),
-  'artifacts.search': read(z.tuple([words, threadMode, z.number().int().positive().max(1000)])),
+  'artifacts.search': read(z.tuple([words, searchedMode, z.number().int().positive().max(1000)])),
   'artifacts.allDocuments': read(z.tuple([])),
   'artifacts.copyThread': write(z.tuple([id, id])),
 
@@ -200,7 +202,7 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'threads.create': write(z.tuple([newChat])),
   'threads.list': read(z.tuple([])),
   'threads.page': read(z.tuple([z.number(), z.number()])),
-  'threads.searchTitles': read(z.tuple([words, threadMode])),
+  'threads.searchTitles': read(z.tuple([words, searchedMode])),
   'threads.summary': read(z.tuple([id])),
   'threads.listScoped': read(z.tuple([chatFilter])),
   'threads.sideChats': read(z.tuple([id])),
