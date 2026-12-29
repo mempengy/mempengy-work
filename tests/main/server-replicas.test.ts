@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -30,7 +31,7 @@ interface Replica {
 }
 
 /** The data folder is shared, as one volume is by the pods of a deployment; each process still has its own name. */
-async function startReplica(label: string, dataDir: string): Promise<Replica> {
+async function startReplica(label: string, dataDir: string, engine: string): Promise<Replica> {
   const port = await freePort();
   const output: string[] = [];
   const child: ChildProcess = spawn(
@@ -40,6 +41,9 @@ async function startReplica(label: string, dataDir: string): Promise<Replica> {
       env: {
         ...process.env,
         PENGY_DATABASE_URL: postgres,
+        PENGY_COMPUTE_IMAGE: 'compute:test',
+        PENGY_COMPUTE_HUB_URL: `http://127.0.0.1:${port}`,
+        PENGY_DOCKER_URL: engine,
         PENGY_BLOB_URL: `file:${join(dataDir, 'blobs')}`,
         PENGY_SECRET_KEY: 'replicas-secret',
         PENGY_NODE_ID: `replica-${label}`
@@ -103,8 +107,22 @@ const call = async <Result>(replica: Replica, channel: string, args: unknown[] =
 test('a change made through one server process shows on the other', { skip: !postgres, timeout: 120_000 }, async () => {
   await storageRegistry.clearDatabase(postgres!);
   const dataDir = mkdtempSync(join(tmpdir(), 'pengy-replicas-'));
-  const first = await startReplica('a', dataDir);
-  const second = await startReplica('b', dataDir);
+  let computer: Awaited<ReturnType<typeof startComputeRole>> | undefined;
+  const engine = createHttpServer(async (request, response) => {
+    if (request.url?.startsWith('/containers/create')) {
+      let body = '';
+      for await (const chunk of request) {
+        body += String(chunk);
+      }
+      const environment = Object.fromEntries((JSON.parse(body).Env as string[]).map((pair) => pair.split('=')));
+      computer = await startComputeRole({ hubUrl: environment.PENGY_HUB_URL, dataDir: join(dataDir, 'computer'), joinToken: environment.PENGY_JOIN_TOKEN });
+    }
+    response.end(JSON.stringify({ Id: 'test-computer' }));
+  });
+  await new Promise<void>((resolve) => engine.listen(0, '127.0.0.1', resolve));
+  const api = `http://127.0.0.1:${(engine.address() as { port: number }).port}`;
+  const first = await startReplica('a', dataDir, api);
+  const second = await startReplica('b', dataDir, api);
   try {
     // A window connected to the second server hears what the first one does.
     const events: EventFrame[] = [];
@@ -143,22 +161,18 @@ test('a change made through one server process shows on the other', { skip: !pos
 
     assert.equal(after.instructions, 'Answer in French.');
 
-    // A computer joins the first server. The second has no connection to it, yet its window can still list and read the computer's files.
-    const { joinToken } = await call<{ joinToken: string }>(second, 'compute:join', ['laptop']);
-    const computer = await startComputeRole({ hubUrl: first.url, dataDir: join(dataDir, 'computer'), joinToken });
-    try {
-      await waitUntilConnected(second);
-
-      const chat = await call<{ id: string }>(first, 'threads:create', ['Files']);
-      const viaFirst = await call<unknown>(first, 'files:tree', [chat.id]);
-      const viaSecond = await call<unknown>(second, 'files:tree', [chat.id]);
-      assert.deepEqual(viaSecond, viaFirst, 'the second server answers as the first, which holds the connection');
-    } finally {
-      computer.stop();
-    }
+    // The first replica starts a computer. The second routes file requests to the replica holding its connection.
+    const chat = await call<{ id: string }>(first, 'threads:create', ['Files']);
+    const viaFirst = await call<unknown>(first, 'files:tree', [chat.id]);
+    await waitUntilConnected(second);
+    assert.ok(computer);
+    const viaSecond = await call<unknown>(second, 'files:tree', [chat.id]);
+    assert.deepEqual(viaSecond, viaFirst, 'the second server answers as the first, which holds the connection');
 
     socket.close();
   } finally {
+    computer?.stop();
+    engine.close();
     await first.stop();
     await second.stop();
     rmSync(dataDir, { recursive: true, force: true });

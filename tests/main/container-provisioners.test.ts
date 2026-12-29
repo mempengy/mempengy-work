@@ -91,7 +91,14 @@ describe('the Docker provisioner', () => {
     assert.equal(body.Labels.team, 'research');
     assert.doesNotMatch(JSON.stringify(body.Labels), /alice/);
     assert.doesNotMatch(JSON.stringify(body.HostConfig), /alice/);
-    assert.deepEqual(body.HostConfig, { AutoRemove: true, NetworkMode: 'pengy', Memory: 2048 * 1024 * 1024, NanoCpus: 1.5e9 });
+    assert.deepEqual(body.HostConfig, {
+      AutoRemove: true,
+      CapDrop: ['ALL'],
+      SecurityOpt: ['no-new-privileges:true'],
+      NetworkMode: 'pengy',
+      Memory: 2048 * 1024 * 1024,
+      NanoCpus: 1.5e9
+    });
     assert.equal(start.path, '/containers/abc123def456/start');
     assert.deepEqual(provisioner.profiles(), [{ id: 'large', label: 'Large' }]);
 
@@ -259,7 +266,7 @@ describe('what goes wrong with a provisioner is said plainly', () => {
       Object.keys((engine.calls[0].body as { HostConfig: object }).HostConfig)
         .sort()
         .join(),
-      'AutoRemove',
+      'AutoRemove,CapDrop,SecurityOpt',
       'no memory or cpu limits'
     );
     await engine.close();
@@ -346,7 +353,7 @@ describe('a started computer’s files are scratch space', () => {
         pod.spec.containers[0].volumeMounts.find((mount) => mount.name === 'workspace'),
         { name: 'workspace', mountPath: '/projects' }
       );
-      assert.deepEqual(pod.spec.securityContext, { runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001 });
+      assert.deepEqual(pod.spec.securityContext, { runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001, runAsNonRoot: true });
       assert.doesNotMatch(JSON.stringify(api.calls), /persistentVolumeClaim/);
     } finally {
       await api.close();

@@ -42,7 +42,7 @@ const SOURCES = ['nfs', 'pvc', 'hostPath'] as const;
  */
 function securityContextOf(runAs: RunAs | undefined) {
   if (!runAs) {
-    return { runAsUser: COMPUTE_USER, runAsGroup: COMPUTE_USER, fsGroup: COMPUTE_USER };
+    return { runAsUser: COMPUTE_USER, runAsGroup: COMPUTE_USER, fsGroup: COMPUTE_USER, runAsNonRoot: true };
   }
 
   return { runAsUser: runAs.uid, runAsGroup: runAs.gid, runAsNonRoot: true };
@@ -155,7 +155,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
   async start(request: ProvisionStart): Promise<void> {
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
-    const name = resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
+    const name = request.generation ? `pengy-compute-${request.generation}` : resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
     const plan = planStart(request, this.options);
     const storage = this.storageFor(request, plan.root);
 
@@ -193,6 +193,14 @@ export class KubernetesProvisioner implements ComputeProvisioner {
       ...(this.options.imagePullSecrets?.length ? { imagePullSecrets: this.options.imagePullSecrets.map((secret) => ({ name: secret })) } : {}),
       ...(this.options.nodeSelector ? { nodeSelector: this.options.nodeSelector } : {})
     };
+  }
+
+  async stop(generation: string) {
+    await callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/pengy-compute-${generation}`).catch((error) => {
+      if ((error as { status?: number }).status !== 404) {
+        throw error;
+      }
+    });
   }
 
   stopAll(): void {

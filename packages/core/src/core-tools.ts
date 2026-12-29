@@ -64,34 +64,42 @@ export interface CoreToolDeps {
   extensions: Omit<SettingsToolDeps, 'worksAlone'>;
 }
 
-/** Read every time an agent is built, so a setting that switches tools on or off takes effect with the next run. */
-export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
-  const { settings, threads, artifacts, firstParty, networkApprovals, rootOf } = deps;
+export function controlTools(deps: CoreToolDeps) {
+  const { threads, artifacts, firstParty } = deps;
   const worksAlone = (id: string) => kindHas(threads.cached(id)?.kind, 'worksAlone');
   const resourceOf = (id: string) => threads.cachedResourceThreadId(id);
-  const getSandboxSettings = threadSandbox(settings, threads);
-  const sandboxed = { exec: deps.workspace.exec, context: deps.workspace.context, getSandboxSettings, rootOf };
 
   return () => [
-    ...shellTools({ ...sandboxed, networkApprovals }),
     ...artifactTools(artifacts, deps.comments, {
       resourceThreadId: resourceOf,
       actorOf: firstParty.actorOf,
       claims: firstParty.claiming,
       readComputerFile: (path) => readSized(deps.workspace.panel, path)
     }),
-    ...firstParty.tools(),
+    ...settingsTools({ ...deps.extensions, worksAlone }),
+    ...chatTools({ threads, transcripts: deps.transcripts, worksAlone, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
+    ...(deps.git ? gitTools(deps.git) : [])
+  ];
+}
+
+/** Read every time an agent is built, so a setting that switches tools on or off takes effect with the next run. */
+export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
+  const { settings, threads, networkApprovals, rootOf } = deps;
+  const getSandboxSettings = threadSandbox(settings, threads);
+  const sandboxed = { exec: deps.workspace.exec, context: deps.workspace.context, getSandboxSettings, rootOf };
+
+  return () => [
+    ...shellTools({ ...sandboxed, networkApprovals }),
+    ...controlTools(deps)(),
+    ...deps.firstParty.tools(),
     ...askTools(),
     ...toolGroupTools(),
     ...documentTools(deps.workspace.files),
     ...searchTools(deps.workspace.search, deps.workspace.context),
     ...instructionTools(),
-    ...settingsTools({ ...deps.extensions, worksAlone }),
     ...editTools(deps.workspace.files),
-    ...chatTools({ threads, transcripts: deps.transcripts, worksAlone, sessionStatus: deps.sessionStatus, describeChat: deps.describeChat }),
     ...planTools({ isPlanning: (id) => !!threads.cached(id)?.plan, setPlanning: (id, on) => void threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
-    ...(deps.git ? gitTools(deps.git) : []),
     ...(deps.provisioning?.isAvailable() ? provisionTools(deps.provisioning) : []),
     ...jobTools(deps.workspace.jobs, rootOf, { getSandboxSettings, networkApprovals, canWake: deps.canWake })
   ];

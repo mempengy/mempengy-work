@@ -19,6 +19,7 @@ export interface ExtensionsPlatform {
   openExternal(url: string): void;
   oauthCallbackUrl?: string;
   oauthCallbackHub?: OAuthCallbackHub;
+  isServer?: boolean;
 }
 
 function defaultExtensionsPlatform(): ExtensionsPlatform {
@@ -41,27 +42,36 @@ export function createExtensions(
   shutdown: Shutdown,
   platform: ExtensionsPlatform = defaultExtensionsPlatform()
 ) {
-  const plugins = new PluginManager(join(paths.user, 'plugins'));
-  shutdown.add('plugins', () => plugins.dispose());
-  shutdown.add(
-    'marketplaces',
-    plugins.marketplacesAdded.on(() => broadcast('plugins:marketplacesAdded', null))
-  );
+  const openPlugins = (dir: string) => {
+    const manager = new PluginManager(join(dir, 'plugins'));
+    shutdown.add('plugins', () => manager.dispose());
+    shutdown.add(
+      'marketplaces',
+      manager.marketplacesAdded.on(() => broadcast('plugins:marketplacesAdded', null))
+    );
+
+    return manager;
+  };
+  const plugins = platform.isServer ? scopeStoreToOwner(paths.user, openPlugins, () => new Changed()).store : openPlugins(paths.user);
   // Shipped beside app.asar when packaged (see electron-builder.yml), so that a shell and a plain copy can read them.
   const builtinDir = join(platform.isPackaged ? process.resourcesPath : platform.appPath, 'skills');
-  const skills = new SkillStore(join(paths.user, 'skills'), {
-    builtinDir,
-    getWorkspace: () => settings.workspace,
-    getDisabled: () => settings.disabledSkills,
-    setDisabled: (ids) => settings.setDisabledSkills(ids),
-    plugins: () => ({ items: plugins.skillItems(), enabled: (folder) => plugins.isEnabled(folder) })
-  });
-  const skillMirror = new SkillMirror(paths.skillsMirror, { builtin: builtinDir, user: skills.userDir, plugins: plugins.installedRoot });
+  const openSkills = (dir: string) =>
+    new SkillStore(join(dir, 'skills'), {
+      builtinDir,
+      getWorkspace: () => settings.workspace,
+      getDisabled: () => settings.disabledSkills,
+      setDisabled: (ids) => settings.setDisabledSkills(ids),
+      plugins: () => ({ items: plugins.skillItems(), enabled: (folder) => plugins.isEnabled(folder) })
+    });
+  const skills = platform.isServer ? scopeStoreToOwner(paths.user, openSkills, () => new Changed()).store : openSkills(paths.user);
+  const skillMirror = platform.isServer
+    ? undefined
+    : new SkillMirror(paths.skillsMirror, { builtin: builtinDir, user: skills.userDir, plugins: plugins.installedRoot });
   /** The enabled skills for work in a folder, with the shell's copy brought up to date first. A failed copy must not stop a run. */
   const skillSources = async (workspace: string | null) => {
     const sources = skills.sources(workspace);
     try {
-      await skillMirror.sync(sources);
+      await skillMirror?.sync(sources);
     } catch (e) {
       console.warn('[skills] Could not update the copy the shell reads:', e);
     }
@@ -69,8 +79,10 @@ export function createExtensions(
     return sources;
   };
 
-  for (const store of [skills, plugins]) {
-    store.changed.on(() => void skillSources(null).catch((error) => console.warn('[skills]', error)));
+  if (skillMirror) {
+    for (const store of [skills, plugins]) {
+      store.changed.on(() => void skillSources(null).catch((error) => console.warn('[skills]', error)));
+    }
   }
 
   // Each user's connectors, with their own sign-in tokens, live in their own directory.
@@ -79,6 +91,7 @@ export function createExtensions(
     (dir) =>
       new McpManager(join(dir, 'mcp.json'), {
         cipher,
+        isRemoteOnly: platform.isServer,
         open: platform.openExternal,
         callbackUrl: platform.oauthCallbackUrl,
         callbackHub: platform.oauthCallbackHub,

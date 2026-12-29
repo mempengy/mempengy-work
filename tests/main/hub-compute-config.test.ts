@@ -12,19 +12,19 @@ authenticators:
 
 test('the compute and git sections have safe defaults and refuse what they do not know', () => {
   const plain = parseHubConfig(BASE, '/tmp');
-  assert.equal(plain.compute.provisioner, 'none');
+  assert.equal(plain.compute.provisioner, undefined);
   assert.equal(plain.compute.agentMayProvision, 'ask');
   assert.equal(plain.compute.maxRuntimesPerUser, 3);
   assert.equal(plain.compute.readyTimeoutSec, 60);
   assert.deepEqual(plain.git, { allowUserCredentials: true, allowedHosts: [], requireApproval: true });
 
   const set = parseHubConfig(
-    `${BASE}compute: { provisioner: process, agentMayProvision: always, maxRuntimesPerUser: 5, readyTimeoutSec: 30 }\ngit: { allowedHosts: [GitHub.com], requireApproval: false }\n`,
+    `${BASE}compute: { provisioner: docker, agentMayProvision: always, maxRuntimesPerUser: 5, readyTimeoutSec: 30 }\ngit: { allowedHosts: [GitHub.com], requireApproval: false }\n`,
     '/tmp'
   );
   assert.deepEqual(
     [set.compute.provisioner, set.compute.agentMayProvision, set.compute.maxRuntimesPerUser, set.compute.readyTimeoutSec],
-    ['process', 'always', 5, 30]
+    ['docker', 'always', 5, 30]
   );
   assert.deepEqual(set.git, { allowUserCredentials: true, allowedHosts: ['github.com'], requireApproval: false });
 
@@ -57,10 +57,9 @@ test('the container provisioners read the image, address, placement and profiles
 });
 
 test('a container provisioner is refused without the image or the address a computer reaches the server at', () => {
-  const local = { dataDir: '/tmp', port: 1 };
-  assert.throws(() => createProvisioner('docker', { hubUrl: 'http://hub' }, local), /compute\.image/);
-  assert.throws(() => createProvisioner('docker', { image: 'compute:1' }, local), /compute\.hubUrl/);
-  assert.equal(createProvisioner('docker', { image: 'compute:1', hubUrl: 'http://hub' }, local).provisioner.id, 'docker');
+  assert.throws(() => createProvisioner('docker', { hubUrl: 'http://hub' }), /compute\.image/);
+  assert.throws(() => createProvisioner('docker', { image: 'compute:1' }), /compute\.hubUrl/);
+  assert.equal(createProvisioner('docker', { image: 'compute:1', hubUrl: 'http://hub' }).provisioner.id, 'docker');
   assert.deepEqual(provisionerSettings({}, { PENGY_COMPUTE_IMAGE: 'x:1', PENGY_COMPUTE_HUB_URL: 'http://h' }).image, 'x:1');
 });
 

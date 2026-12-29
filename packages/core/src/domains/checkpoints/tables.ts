@@ -5,6 +5,7 @@ export interface LgCheckpointsTable {
   checkpoint: Uint8Array;
   metadata: Uint8Array;
   parent: string | null;
+  spill_manifest?: string | null;
 }
 
 export interface LgWritesTable {

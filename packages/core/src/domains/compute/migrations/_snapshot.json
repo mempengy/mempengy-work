@@ -1,5 +1,54 @@
 {
   "tables": {
+    "compute_allocations": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "workspace_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "generation": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "primaryKey": [
+        "owner_id",
+        "workspace_id"
+      ]
+    },
+    "compute_installations": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "revision": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "settings": {
+          "type": "text",
+          "notNull": true
+        },
+        "manifest": {
+          "type": "text",
+          "notNull": true
+        }
+      }
+    },
     "compute_runtimes": {
       "columns": {
         "id": {
@@ -52,7 +101,9 @@
       "indexes": [
         {
           "name": "compute_runtimes_owner",
-          "columns": ["owner_id"]
+          "columns": [
+            "owner_id"
+          ]
         }
       ]
     },
@@ -93,7 +144,9 @@
       "indexes": [
         {
           "name": "compute_join_tokens_owner",
-          "columns": ["owner_id"]
+          "columns": [
+            "owner_id"
+          ]
         }
       ]
     },
@@ -159,7 +212,9 @@
       "indexes": [
         {
           "name": "repo_credentials_owner",
-          "columns": ["owner_id"]
+          "columns": [
+            "owner_id"
+          ]
         }
       ]
     },
@@ -218,7 +273,10 @@
       "indexes": [
         {
           "name": "repo_credential_uses_owner",
-          "columns": ["owner_id", "created_at"]
+          "columns": [
+            "owner_id",
+            "created_at"
+          ]
         }
       ]
     },

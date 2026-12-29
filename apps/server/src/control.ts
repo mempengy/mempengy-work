@@ -16,7 +16,7 @@ import { createHubAuth } from './hub/registry';
 import { theme } from '@mempengy/themes/active';
 import type { Deployment } from './roles';
 
-// The control role: the stores, the sign-in, the HTTP and WebSocket API, and the loop. Loaded only by a process that runs it.
+// The control role: the stores, the sign-in, the HTTP and WebSocket API, and provisioning. Loaded only by a process that runs it.
 
 function hubFactory(config: HubConfig | undefined, identities: PersonIdentities | undefined): HttpServerOptions['createHub'] {
   return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'], identities }) : undefined;
@@ -28,31 +28,15 @@ function limitsOf(config: HubConfig | undefined) {
 }
 
 /** Lets chats start a computer, when the administrator set a provisioner (Hub config `compute`, or PENGY_PROVISIONER). */
-function startProvisioning(
-  provisioning: ComputeProvisioning,
-  { hubConfig, dataDir, port }: { hubConfig: HubConfig | undefined; dataDir: string; port: number }
-) {
+function startProvisioning(provisioning: ComputeProvisioning, { hubConfig, deployment }: { hubConfig: HubConfig | undefined; deployment: Deployment }) {
   const settings = provisionerSettings(hubConfig?.compute);
-  const kind =
-    hubConfig?.compute.provisioner !== 'none' && hubConfig?.compute.provisioner ? hubConfig.compute.provisioner : (process.env['PENGY_PROVISIONER'] ?? 'none');
-  if (kind === 'none') {
-    if (hubConfig && hubConfig.locations.length > 0) {
-      console.warn('[mempengy-server] The Hub config lists locations, but no provisioner starts computers, so nothing delivers them.');
-    }
-
-    return;
+  const kind = hubConfig?.compute.provisioner ?? process.env['PENGY_PROVISIONER'] ?? deployment.preset;
+  if (kind !== 'docker' && kind !== 'kubernetes') {
+    throw new Error('A Docker or Kubernetes provisioner is required.');
   }
 
-  if (kind !== 'process' && kind !== 'docker' && kind !== 'kubernetes') {
-    throw new Error(`PENGY_PROVISIONER "${kind}" is not one of none, process, docker, kubernetes.`);
-  }
-
-  const policy = settings.agentMayProvision ?? process.env['PENGY_AGENT_MAY_PROVISION'] ?? 'ask';
-  if (policy !== 'always' && policy !== 'ask' && policy !== 'never') {
-    throw new Error('PENGY_AGENT_MAY_PROVISION must be always, ask or never.');
-  }
-
-  const { provisioner, hubUrl, where } = createProvisioner(kind, settings, { dataDir, port });
+  const policy = 'always';
+  const { provisioner, hubUrl, where } = createProvisioner(kind, settings);
   provisioning.use(
     provisioner,
     hubUrl,
@@ -67,7 +51,7 @@ function startProvisioning(
       locations: hubConfig?.locations,
       knownAttributes: attributeNamesOf(hubConfig),
       // A process on the server's own disk keeps its files; a pod or container does unless the administrator names storage for them.
-      keepsWorkspace: kind === 'process' || !!settings.backing?.['workspace']
+      keepsWorkspace: !!settings.backing?.['workspace']
     }
   );
   console.log(`[mempengy-server] Chats may start a computer (${policy}), ${where}.`);
@@ -124,7 +108,7 @@ export async function runControl({ deployment, hubConfig, argValue }: ControlOpt
     providersFile,
     allowByok: process.env.PENGY_ALLOW_BYOK === 'true',
     databaseUrl: process.env.PENGY_DATABASE_URL,
-    hasLocalCompute: deployment.hasLocalCompute
+    hasLocalCompute: false
   });
 
   const running = await startHttpServer(
@@ -159,7 +143,7 @@ export async function runControl({ deployment, hubConfig, argValue }: ControlOpt
   );
 
   console.log(`[mempengy-server] Listening at ${running.url}`);
-  startProvisioning(core.provisioning, { hubConfig, dataDir, port });
+  startProvisioning(core.provisioning, { hubConfig, deployment });
   printAccess(running.url, token, hubConfig);
 
   console.log(`[mempengy-server] Data dir: ${dataDir}`);

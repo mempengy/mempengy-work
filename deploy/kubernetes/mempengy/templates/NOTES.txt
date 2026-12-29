@@ -14,15 +14,7 @@ Sign in with the token in the Secret "{{ include "mempengy.secretName" . }}" (ke
   kubectl -n {{ .Release.Namespace }} get secret {{ include "mempengy.secretName" . }} -o jsonpath='{.data.PENGY_SERVER_TOKEN}' | base64 -d
 {{- end }}
 
-{{ if eq (include "mempengy.provisioner" .) "kubernetes" -}}
-Computers: the server starts one pod per person in namespace "{{ include "mempengy.computeNamespace" . }}" when a chat first needs one (policy: {{ (.Values.hub.compute.agentMayProvision | default "ask") }}).
-{{- else if .Values.joinedCompute.enabled -}}
-Computers: {{ .Values.joinedCompute.replicas }} started by this chart. Add each in Settings > Advanced > Your computers with its join code.
-{{- else if or (eq .Values.preset "solo") (eq .Values.preset "team") -}}
-Computers: commands run in the server's own pod.
-{{- else -}}
-Computers: none yet. People add one in Settings > Advanced > Your computers (or set hub.compute.provisioner: kubernetes).
-{{- end }}
+The server starts a pod for each active workspace.
 
 Check it:  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
 Guide:     docs/helm-guide.md in the repository.

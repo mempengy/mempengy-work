@@ -11,26 +11,26 @@ export const chatHandlers = (deps: Deps) => {
       return sessions.snapshot(id);
     },
     'chat:submit': async (_e, threadId, text, attachments) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return submission.submit(threadId, text, attachments);
     },
     'agent:send': async (_e, threadId, text, atts = []) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
       void runs.start(threadId, text, atts);
     },
     'agent:resume': async (_e, threadId, decisions) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return runs.resume(threadId, decisions);
     },
     'agent:answer': async (_e, threadId, callId, answers) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return runs.answer(threadId, callId, answers);
     },
     'agent:stop': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return runs.stop(threadId);
     },
@@ -44,12 +44,12 @@ export const chatHandlers = (deps: Deps) => {
       runs.resumeQueue(threadId);
     },
     'agent:resumeLost': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return runs.resumeLost(threadId);
     },
     'agent:compact': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return runs.compact(threadId);
     }
@@ -60,7 +60,7 @@ export const chatHandlers = (deps: Deps) => {
 
   return {
     'jobs:list': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return jobs.list(threadId);
     },

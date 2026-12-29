@@ -53,10 +53,7 @@ const examples = readdirSync(join(chart, 'examples')).filter((file) => file.ends
 
 test('the chart has an example for every topology and every bundled authenticator', { skip }, () => {
   for (const name of [
-    'topology-solo',
-    'topology-team-shared-server',
     'topology-control-only',
-    'topology-hub-joined-compute',
     'topology-hub-provisioned',
     'topology-hub-ha',
     'auth-token',
@@ -196,12 +193,12 @@ test('computers run the server’s image unless computeImage names another', { s
   assert.equal(computeImageOf(['--set', 'computeImage.tag=java']), 'ghcr.io/mempengy/mempengy-work-server:java');
 });
 
-test('a joined computer is told its role and isolation, since the image says neither', { skip }, () => {
-  const { manifests } = render(['-f', join(chart, 'examples/topology-hub-joined-compute.yaml')]);
-  const statefulSet = JSON.stringify(manifests.find((manifest) => manifest.kind === 'StatefulSet'));
-  assert.match(statefulSet, /"name":"PENGY_ROLES","value":"compute"/);
-  assert.match(statefulSet, /"name":"PENGY_ISOLATION","value":"container"/);
-  assert.match(statefulSet, /"image":"ghcr\.io\/mempengy\/mempengy-work-server:latest"/);
+test('the server receives the provisioner image and address even without a Hub config', { skip }, () => {
+  const { manifests } = render([]);
+  const deployment = JSON.stringify(manifests.find((manifest) => manifest.kind === 'Deployment'));
+  assert.match(deployment, /"name":"PENGY_COMPUTE_IMAGE"/);
+  assert.match(deployment, /"name":"PENGY_COMPUTE_HUB_URL"/);
+  assert.ok(manifests.some((manifest) => manifest.kind === 'Role'));
 });
 
 test('debugByok turns on the key-sharing log, and is off otherwise', { skip }, () => {
@@ -216,18 +213,18 @@ test('debugByok turns on the key-sharing log, and is off otherwise', { skip }, (
   assert.match(environmentOf(render(['-f', join(chart, 'examples/auth-oidc.yaml'), '--set', 'debugByok=true']).manifests), /PENGY_DEBUG_BYOK/);
 });
 
-test('without a provisioner there is no Role and the pod gets no cluster credentials', { skip }, () => {
+test('the control pod can provision computers even with an authentication-only example', { skip }, () => {
   const { manifests } = render(['-f', join(chart, 'examples/auth-oidc.yaml')]);
   assert.equal(
     manifests.some((manifest) => manifest.kind === 'Role'),
-    false
+    true
   );
   assert.equal(
     field<boolean>(
       manifests.find((manifest) => manifest.kind === 'ServiceAccount'),
       'automountServiceAccountToken'
     ),
-    false
+    true
   );
 });
 
@@ -260,27 +257,9 @@ const REFUSED: [string, string[], RegExp][] = [
   ['several servers without a database', ['--set', 'replicas=3'], /needs a Postgres database/],
   ['several servers on a volume one pod can write', ['--set', 'replicas=3', '--set', 'database.secretName=db'], /ReadWriteMany/],
   ['a Hub with no way to sign in', ['--set', 'hub.enabled=true'], /at least one authenticator/],
-  [
-    'a shared-trust Hub that did not accept the trust',
-    ['--set', 'preset=team', '--set', 'hub.enabled=true', '--set', 'hub.authenticators.a.module=x'],
-    /acknowledgeSharedTrust/
-  ],
-  [
-    'a provisioner on a preset that runs commands in the server',
-    [
-      '--set',
-      'preset=solo',
-      '--set',
-      'hub.enabled=true',
-      '--set',
-      'acknowledgeSharedTrust=true',
-      '--set',
-      'hub.authenticators.a.module=x',
-      '--set',
-      'hub.compute.provisioner=kubernetes'
-    ],
-    /needs preset: kubernetes/
-  ],
+  ['a team deployment', ['--set', 'preset=team'], /kubernetes/],
+  ['a solo deployment', ['--set', 'preset=solo'], /kubernetes/],
+  ['a manually joined computer', ['--set', 'joinedCompute.enabled=true'], /provisions compute pods/],
   [
     'SAML on several servers',
     ['-f', join(chart, 'examples/auth-saml.yaml'), '--set', 'replicas=2', '--set', 'database.secretName=db', '--set', 'persistence.accessMode=ReadWriteMany'],

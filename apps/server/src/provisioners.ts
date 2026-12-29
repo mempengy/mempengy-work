@@ -1,11 +1,9 @@
-import { join } from 'node:path';
 import { DockerProvisioner } from '@mempengy/core/provisioning/docker-provisioner';
 import { inClusterOptions, KubernetesProvisioner } from '@mempengy/core/provisioning/kubernetes-provisioner';
-import { ProcessProvisioner } from '@mempengy/core/provisioning/process-provisioner';
 import type { ComputeProvisioner } from '@mempengy/core/provisioning/types';
 import type { ComputeStartConfig } from './hub/config';
 
-export type ProvisionerKind = 'process' | 'docker' | 'kubernetes';
+export type ProvisionerKind = 'docker' | 'kubernetes';
 
 /** What the administrator set, as the Hub config's `compute` section gives it or the environment fills it in. */
 export function provisionerSettings(
@@ -16,6 +14,7 @@ export function provisionerSettings(
     ...settings,
     image: settings?.image ?? environment['PENGY_COMPUTE_IMAGE'],
     hubUrl: settings?.hubUrl ?? environment['PENGY_COMPUTE_HUB_URL'],
+    dockerUrl: settings?.dockerUrl ?? environment['PENGY_DOCKER_URL'],
     network: settings?.network ?? environment['PENGY_COMPUTE_NETWORK'],
     namespace: settings?.namespace ?? environment['PENGY_COMPUTE_NAMESPACE'],
     workspaceRoot: settings?.workspaceRoot ?? environment['PENGY_COMPUTE_WORKSPACE_ROOT']
@@ -25,17 +24,8 @@ export function provisionerSettings(
 /** The provisioner for `kind`, and the address a computer it starts reaches this server at. */
 export function createProvisioner(
   kind: ProvisionerKind,
-  settings: Partial<ComputeStartConfig>,
-  local: { dataDir: string; port: number }
+  settings: Partial<ComputeStartConfig>
 ): { provisioner: ComputeProvisioner; hubUrl: string; where: string } {
-  if (kind === 'process') {
-    return {
-      provisioner: new ProcessProvisioner({ command: [process.execPath, ...process.execArgv, process.argv[1]], dataRoot: join(local.dataDir, 'provisioned') }),
-      hubUrl: `http://127.0.0.1:${local.port}`,
-      where: 'as a process of this server'
-    };
-  }
-
   if (!settings.image) {
     throw new Error(`The ${kind} provisioner needs the compute image (compute.image, or PENGY_COMPUTE_IMAGE).`);
   }

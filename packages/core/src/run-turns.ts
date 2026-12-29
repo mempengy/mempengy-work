@@ -21,7 +21,7 @@ export interface RunDeps extends TurnRecorderDeps {
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'orchestrator' | 'permissionMode' | 'sandbox'>;
   threads: Pick<ThreadStore, 'get' | 'setModel' | 'canRetitle' | 'setGeneratedTitle' | 'cached' | 'cachedResourceThreadId' | 'cachedSandboxChoice'>;
   sessions: Pick<SessionStore, 'emit' | 'enqueue' | 'release' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
-  agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>;
+  agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'> & Partial<Pick<AgentService, 'dispatch'>>;
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>;
   networkApprovals: Pick<NetworkApprovals, 'allow' | 'allowListening'>;
   jobs: Pick<JobManager, 'finished' | 'markTold'>;

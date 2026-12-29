@@ -28,21 +28,7 @@ The chart does not hold secrets. Every key of the Secret named in `secrets.exist
 
 ## 2. Pick a topology
 
-| You want                                                                  | Start from                         | Presets and roles                                   | Needs                                            |
-| ------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------- | ------------------------------------------------ |
-| One person, everything in one pod                                         | `topology-solo.yaml`               | `solo`                           | A volume                                         |
-| A small trusted group, one server that also runs their commands           | `topology-team-shared-server.yaml` | `team`, `acknowledgeSharedTrust`   | A volume, a way to sign in                       |
-| The server only; people join their own machines                           | `topology-control-only.yaml`       | `kubernetes`                       | https, a way to sign in                          |
-| The server plus one computer you run in the cluster (build box, GPU node) | `topology-hub-joined-compute.yaml` | `kubernetes`, `joinedCompute`                       | A join code                                      |
-| A pod for each person, started by the server (**the usual team setup**)   | `topology-hub-provisioned.yaml`    | `kubernetes`, `hub.compute.provisioner: kubernetes` | A way to sign in, an image registry              |
-| Several servers behind one address                                        | `topology-hub-ha.yaml`             | `kubernetes`, `replicas: 3`                         | Postgres, ReadWriteMany storage, an object store |
-
-How the shapes differ, in one sentence each:
-
-- **solo / team** keep the old model: the server process runs people's commands itself. With a Hub that is only safe among people who trust each other, because a command can read the server's keys and other people's files. The chart refuses the combination until you set `acknowledgeSharedTrust: true`.
-- **kubernetes** is the server alone (the `control` role). Commands run on _computers_: pods the server starts, a StatefulSet from this chart, or any machine that joins with a code. The server's pod runs no user commands.
-- **Provisioned computers** are pods the server starts on demand and stops after `idleExitMinutes` (default 30). Their files are scratch unless you name storage (section 5). Everything about them, the Role, the fill-ins and the network fence, is described in [the provisioning guide](./provisioning-guide.md).
-- **Several servers** share state through Postgres (`LISTEN`/`NOTIFY`), so any pod can answer any request. They also share one data volume, because settings and secrets are files on it. The limits that remain are in [the multi-server section of the roles document](./stage-3-roles-and-topology.md).
+Use the Kubernetes preset. The server starts one pod per active owner and workspace. For a token-authenticated install start from `topology-control-only.yaml`. For authenticated groups use `topology-hub-provisioned.yaml`. For replicas use `topology-hub-ha.yaml` with Postgres and a shared volume for encrypted credentials. The chart grants the control service account permission to manage compute pods.
 
 ## 3. Pick how people sign in
 
@@ -83,7 +69,7 @@ A namespace enforcing Pod Security `baseline` or `restricted` forbids inline `nf
 
 ## 6. What the chart fills in for you
 
-With `hub.compute.provisioner: kubernetes`, any of these you leave out are set from the release: `image` (the chart's `image`, or `computeImage`), `hubUrl` (`http://<release>-hub.<namespace>.svc:<port>`) and `namespace` (the release's). The chart also makes the `Role` and `RoleBinding` that let the server create, get, list and delete pods in that namespace and nothing else, and the service account then keeps its API token. With no provisioner the service account has no token mounted.
+With `hub.compute.provisioner: kubernetes`, any of these you leave out are set from the release: `image` (the chart's `image`, or `computeImage`), `hubUrl` (`http://<release>-hub.<namespace>.svc:<port>`) and `namespace` (the release's). The chart also makes the `Role` and `RoleBinding` that let the server create, get, list and delete pods in that namespace and nothing else, and the service account then keeps its API token. The chart supplies the same image and service address through the environment for token-authenticated installs.
 
 `hub.rawConfig` replaces the whole generated file with your own YAML, for settings the chart does not model, or for `provisioner: docker` or `process` (which the chart otherwise refuses, because a cluster has no Docker socket to give).
 
@@ -91,13 +77,11 @@ With `hub.compute.provisioner: kubernetes`, any of these you leave out are set f
 
 | Group             | Values                                                                                                                                                                 | Notes                                                                                                                               |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Shape             | `preset`, `acknowledgeSharedTrust`, `replicas`, `publicUrl`                                                                                                            | `preset` is `solo`, `team` or `kubernetes`.                                                                                         |
 | Images            | `image` (`pullPolicy` defaults to `Always`), `computeImage`, `imagePullSecrets`                                                                                        | One image, `ghcr.io/mempengy/mempengy-work-server`, serves every preset and computer. CI publishes it, or build it with `docker build -f apps/server/Dockerfile .`. For an image you built into the node (Rancher Desktop, kind) set `pullPolicy: Never`. `computeImage` is only for computers that need their own, such as one with more toolchains. |
 | Secrets           | `secrets.existingSecret`, `secrets.create`, `serverToken`, `secretKey`, `sessionKey`, `extra`                                                                          | `PENGY_SESSION_KEY` must be the same on every replica.                                                                              |
 | State             | `database.secretName`, `database.secretKey`, `blob.url`, `persistence.*`                                                                                               | `persistence.existingClaim` uses a claim you made. `enabled: false` is an `emptyDir`.                                               |
 | Hub               | `hub.enabled`, `rawConfig`, `modulesDir`, `modules`, `authenticators`, `roles`, `storage`, `git`, `locations`, `compute`                                               | See sections 3 to 6.                                                                                                                |
 | Models            | `modelProviders`, `allowByok`, `allowByokHttp`                                                                                                                         |                                                                                                                                     |
-| Computers you run | `joinedCompute.enabled`, `replicas`, `joinTokenSecret`, `workspaceStorage`, `storageClass`, `resources`, `nodeSelector`, `tolerations`                                 | The join code is made in Settings and kept in a Secret under `PENGY_JOIN_TOKEN`.                                                    |
 | Access            | `service.*`, `ingress.*`, `serviceAccount.*`, `rbac.create`                                                                                                            | Raise the ingress read and send timeouts: computers and browsers hold a WebSocket open.                                             |
 | Isolation         | `networkPolicy.enabled`, `serverIngressFrom`, `computers.internet`, `privateRanges`, `extraEgress`                                                                     | Needs a network plugin that enforces NetworkPolicy (Calico, Cilium, and so on). `serverIngressFrom` limits who reaches the server; computers and `helm test` always can.                                                     |
 | Availability      | `podDisruptionBudget.*`, `topologySpreadConstraints`, `affinity`, `resources`, `priorityClassName`                                                                     | A budget of 1 is made for you when `replicas` is above 1.                                                                           |
@@ -111,12 +95,9 @@ With `hub.compute.provisioner: kubernetes`, any of these you leave out are set f
 | ------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------- |
 | `replicas` above 1 with no `database.secretName`                                | Needs a Postgres database                     | SQLite is one file on one pod.                                              |
 | `replicas` above 1 without a ReadWriteMany data volume                          | Needs `persistence.accessMode: ReadWriteMany` | Settings and secrets are files every pod writes.                            |
-| `replicas` above 1 with `solo` or `team`                                        | Use `preset: kubernetes`                      | Those presets keep people's files in the pod.                               |
 | `replicas` above 1 with a SAML authenticator                                    | Run one replica, or use OIDC                  | SAML keeps its request and replay memory in one process.                    |
 | `hub.enabled` with no authenticator                                             | Needs at least one authenticator              | Nobody could sign in.                                                       |
 | Hub settings with `hub.enabled: false`                                          | Only apply with `hub.enabled: true`           | They would be ignored silently.                                             |
-| Hub with `solo` or `team`, no `acknowledgeSharedTrust`                          | Commands run inside the server's pod          | The server enforces the same rule; this says so before the pod crash-loops. |
-| A provisioner with `solo` or `team`                                             | Needs `preset: kubernetes`                    | Those presets run commands in the server's own pod.                         |
 | `provisioner: kubernetes` with `rbac.create: false` and no service account name | Needs the right to create pods                | The server could not start anything.                                        |
 | No `secrets.existingSecret` and `secrets.create: false`                         | Set one                                       | The server would start with no keys.                                        |
 

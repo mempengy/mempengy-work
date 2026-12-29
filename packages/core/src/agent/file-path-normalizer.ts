@@ -1,5 +1,5 @@
 import { createMiddleware } from 'langchain';
-import { sep } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { localContext, type WorkspaceContext } from '../workspace';
 
 const FILE_TOOLS = new Set(['ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'delete']);
@@ -61,7 +61,7 @@ export function normalizeFilePath(workspace: string, realWorkspace: string, fold
  * paths rooted at the workspace and answers anything else with an error that does not say what to use. This maps the common forms
  * so the call just works.
  */
-export function normalizedFilePaths(workspace: string, folders: string[] = [], context: WorkspaceContext = localContext) {
+export function normalizedFilePaths(workspace: string, folders: string[] = [], context: WorkspaceContext = localContext, hasContainerAccess = false) {
   let realWorkspace: Promise<string> | undefined;
 
   return createMiddleware({
@@ -78,7 +78,7 @@ export function normalizedFilePaths(workspace: string, folders: string[] = [], c
       for (const name of PATH_ARGUMENTS) {
         const value = args[name];
         if (typeof value === 'string') {
-          const normalized = normalizeFilePath(workspace, real, folders, value);
+          const normalized = hasContainerAccess ? resolve(workspace, value) : normalizeFilePath(workspace, real, folders, value);
           if (normalized !== value) {
             changed[name] = normalized;
           }

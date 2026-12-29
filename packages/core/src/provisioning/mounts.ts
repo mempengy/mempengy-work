@@ -148,6 +148,17 @@ export interface StartPlan {
 export function planStart(request: ProvisionStart, options: { backing?: Record<string, BackingSource>; homeLocation?: string; minUid?: number }): StartPlan {
   const root = request.workspaceRoot || DEFAULT_WORKSPACE_ROOT;
   const runAs = runAsOf(request.identity, options.minUid);
+  const targets = [root, ...(request.locations ?? []).map(({ path }) => path)];
+  for (const target of targets) {
+    if (
+      !posix.isAbsolute(target) ||
+      ['/app', '/data', '/bin', '/usr', '/lib', '/etc', '/proc', '/sys', '/dev', '/run'].some(
+        (reserved) => isInside(posix.resolve(target), reserved) || isInside(reserved, posix.resolve(target))
+      )
+    ) {
+      throw new ProvisionRefused('failed', 'The workspace or location overlaps a protected container path.');
+    }
+  }
 
   return {
     root,

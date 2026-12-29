@@ -1,10 +1,11 @@
+import type { TurnInput } from '../workspace/remote/turns';
 import { LeaseHeldError, LeaseLostError, runWithLease, type RunLeases } from '../run-leases';
 import type { StructuredTool, StructuredToolInterface } from '@langchain/core/tools';
 import { currentOwnerId } from '../ownership';
 import { Command } from '@langchain/langgraph';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { initChatModel } from 'langchain/chat_models/universal';
-import type { AskAnswer, Decision, RunOptions } from '@mempengy/shared/events';
+import type { AskAnswer, Decision, RunOptions, ToolCall } from '@mempengy/shared/events';
 import type { EditDecision } from 'langchain';
 import { compactionNote } from './internal-messages';
 import { cleanTitle, titlePrompt } from '@mempengy/shared/title';
@@ -29,6 +30,21 @@ import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './s
 import { errorMessage } from '@mempengy/shared/errors';
 
 export type { AgentDeps } from './agent-deps';
+function streamInput(input: TurnInput) {
+  switch (input.kind) {
+    case 'send':
+      return { messages: [{ role: 'user', content: input.content }], skillsMetadata: null };
+    case 'compact':
+      return { messages: [compactionNote()] };
+    case 'answer':
+      return new Command({ resume: { answers: input.answers } });
+    case 'resume':
+      return new Command({ resume: { decisions: input.decisions } });
+    case 'complete':
+      throw new Error('Unexpected completion.');
+  }
+}
+
 export type AgentDecision = Exclude<Decision, { type: 'edit' }> | EditDecision;
 
 /**
@@ -36,6 +52,7 @@ export type AgentDecision = Exclude<Decision, { type: 'edit' }> | EditDecision;
  * into events is `StreamNormalizer`'s; this keeps the agents, the chats' saved state, and what is running.
  */
 export class AgentService {
+  readonly dispatch?: (options: RunOptions, input: TurnInput, emit: Emit, signal: AbortSignal) => Promise<string | null>;
   private agents = new Map<string, BuiltAgent>();
   private streams = new Map<string, ThreadStream>();
   private threadRepoMaps = new Map<string, string>(); // pinned per thread+workspace so new subfolders mid-chat never bust the prompt cache
@@ -50,7 +67,8 @@ export class AgentService {
   /** Chats already told that the Build model is unavailable: once is enough. */
   private toldBuildFallback = new Set<string>();
 
-  constructor(deps: AgentDeps = {}) {
+  constructor(deps: AgentDeps = {}, dispatch?: AgentService['dispatch']) {
+    this.dispatch = dispatch;
     this.checkpointer = deps.checkpointer ?? new InMemoryCheckpointer();
     this.leases = deps.leases;
     const contextOverrides = deps.contextOverrides ?? (() => ({}));
@@ -66,6 +84,7 @@ export class AgentService {
       takesImagesInToolResults: deps.takesImagesInToolResults ?? ((model) => takesImagesInToolResults(model)),
       helperModels: deps.helperModels ?? (() => ({})),
       orchestrator: deps.orchestrator ?? (() => ORCHESTRATOR_OFF),
+      hasContainerAccess: deps.hasContainerAccess,
       spillDir: deps.spillDir,
       holdExternalTools: deps.holdExternalTools,
       allowedCommands: deps.allowedCommands,
@@ -86,16 +105,16 @@ export class AgentService {
 
   send(options: RunOptions, userText: string | unknown[], emit: Emit) {
     // `skillsMetadata: null` makes the library read the skills again: it otherwise keeps a chat's first list.
-    return this.run(options, { messages: [{ role: 'user', content: userText }], skillsMetadata: null }, emit);
+    return this.run(options, { kind: 'send', content: userText }, emit);
   }
 
   /** Continue a run that stopped at ask_user, with the user's answers (null when skipped). */
   answer(options: RunOptions, answers: AskAnswer[] | null, emit: Emit) {
-    return this.run(options, new Command({ resume: { answers } }), emit);
+    return this.run(options, { kind: 'answer', answers }, emit);
   }
 
-  resume(options: RunOptions, decisions: AgentDecision[], emit: Emit) {
-    return this.run(options, new Command({ resume: { decisions } }), emit);
+  resume(options: RunOptions, decisions: AgentDecision[], emit: Emit, approvedCalls?: ToolCall[]) {
+    return this.run(options, { kind: 'resume', decisions, approvedCalls }, emit);
   }
 
   /**
@@ -103,6 +122,9 @@ export class AgentService {
    * with an internal note and shows none of its text; the user sees only the "summarized" divider.
    */
   compact(options: RunOptions, emit: Emit) {
+    if (this.dispatch) {
+      return this.run(options, { kind: 'compact' }, emit);
+    }
     emit({ type: 'compacting' });
     const before = this.checkpointer.latestCheckpointId(options.threadId);
     let compacted: Parameters<Emit>[0] | undefined;
@@ -125,14 +147,7 @@ export class AgentService {
       emit(e);
     };
 
-    return this.run(
-      options,
-      {
-        messages: [compactionNote()]
-      },
-      quiet,
-      true
-    );
+    return this.run(options, { kind: 'compact' }, quiet);
   }
 
   /** A short title for a conversation, from its first message. Null if the model gives nothing usable or takes too long. */
@@ -143,6 +158,24 @@ export class AgentService {
   /** One reply to a prompt, outside the chat's history. Null if the model gives nothing or takes too long. */
   async complete(threadId: string, model: string, prompt: string, timeoutMs: number): Promise<string | null> {
     try {
+      if (this.dispatch) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        let result: string | null = null;
+        try {
+          await this.holdingLease(
+            threadId,
+            () => undefined,
+            controller,
+            async () => {
+              result = await this.dispatch!({ threadId, model, workspace: '' }, { kind: 'complete', prompt, timeoutMs }, () => undefined, controller.signal);
+            }
+          );
+          return result;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
       const resolved = await this.deps.resolveModel(model, '');
       const out = await runInThread(threadId, () => resolved.invoke(prompt, { tags: ['nostream'], signal: AbortSignal.timeout(timeoutMs) }));
 
@@ -261,13 +294,13 @@ export class AgentService {
    * LangGraph hands the caller's config to anything started inside it: the other chat's whole run came out namespaced as the tool's
    * sub-agent, which no transcript draws, and its checkpoints nested under the caller's. So it starts with no ambient context.
    */
-  private run(options: RunOptions, input: unknown, emit: Emit, compactNow = false) {
+  private run(options: RunOptions, input: TurnInput, emit: Emit) {
     const controller = new AbortController();
 
     return AsyncLocalStorageProviderSingleton.getInstance().run(undefined, () =>
       runInThread(
         options.threadId,
-        () => this.holdingLease(options.threadId, emit, controller, () => this.runDetached(options, input, emit, { compactNow, controller })),
+        () => this.holdingLease(options.threadId, emit, controller, () => this.runDetached(options, input, emit, controller)),
         controller.signal
       )
     );
@@ -313,13 +346,22 @@ export class AgentService {
     }
   }
 
-  private async runDetached(
-    options: RunOptions,
-    input: unknown,
-    emit: Emit,
-    { compactNow, controller: ac }: { compactNow: boolean; controller: AbortController }
-  ) {
+  private async runDetached(options: RunOptions, input: TurnInput, emit: Emit, ac: AbortController) {
     this.aborts.set(options.threadId, ac);
+    if (this.dispatch) {
+      try {
+        await this.dispatch(options, input, emit, ac.signal);
+      } catch (failure) {
+        this.endFailed(options.threadId, failure, ac.signal.aborted, emit);
+      } finally {
+        if (this.aborts.get(options.threadId) === ac) {
+          this.aborts.delete(options.threadId);
+        }
+      }
+      return;
+    }
+
+    const compactNow = input.kind === 'compact';
     emit({ type: 'run_start', threadId: options.threadId });
     const release = this.deps.holdExternalTools?.();
     try {
@@ -342,7 +384,7 @@ export class AgentService {
           }
         }
       });
-      const stream = await agent.stream(input as Parameters<typeof agent.stream>[0], {
+      const stream = await agent.stream(streamInput(input) as Parameters<typeof agent.stream>[0], {
         configurable: {
           thread_id: options.threadId,
           workspace: options.workspace,

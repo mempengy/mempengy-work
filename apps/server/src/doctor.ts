@@ -2,7 +2,7 @@
 // Nothing here changes anything: the database is opened without migrating and the blob store gets one probe object that is removed.
 import { accessSync, constants, existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { sharedTrustProblem, type Deployment } from './roles';
+import type { Deployment } from './roles';
 
 export interface Check {
   id: string;
@@ -13,6 +13,9 @@ export interface Check {
 
 export interface DoctorInput {
   deployment: Deployment;
+  provisioner?: string;
+  image?: string;
+  computeUrl?: string;
   dataDir: string;
   databaseUrl?: string;
   blobUrl?: string;
@@ -125,17 +128,13 @@ async function controlChecks(input: DoctorInput, probes: Probes): Promise<Check[
     );
   }
 
-  const trust = sharedTrustProblem(input.deployment, input.isMultiUser);
-  checks.push(trust ? fail('shared-trust', trust) : ok('shared-trust', "Where users' commands run matches how many users there are."));
-  if (input.deployment.hasLocalCompute) {
-    checks.push(
-      probes.commandExists('git')
-        ? ok('git', 'git is installed, for code projects.')
-        : warn('git', 'git is not installed here, so code projects cannot use it. Install git on this machine.'),
-      await sandboxCheck(probes)
-    );
+  const kind = input.provisioner ?? input.deployment.preset;
+  if (kind !== 'docker' && kind !== 'kubernetes') {
+    checks.push(fail('compute', 'Use a Docker or Kubernetes provisioner for every server.'));
+  } else if (!input.image || !input.computeUrl) {
+    checks.push(fail('compute', 'Set the compute image and Hub URL through the Hub config or PENGY_COMPUTE_IMAGE and PENGY_COMPUTE_HUB_URL.'));
   } else {
-    checks.push(ok('compute', "Users' commands run on computers that join this server, not on this machine."));
+    checks.push(ok('compute', 'The server provisions isolated computers for agent turns.'));
   }
 
   return checks;

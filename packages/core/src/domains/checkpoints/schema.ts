@@ -8,7 +8,8 @@ export const schema = defineSchema({
       id: col.string(191, { notNull: true }),
       checkpoint: col.binary({ notNull: true }),
       metadata: col.binary({ notNull: true }),
-      parent: col.string(191)
+      parent: col.string(191),
+      spill_manifest: col.text()
     },
     primaryKey: ['thread', 'ns', 'id']
   },

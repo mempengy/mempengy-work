@@ -1,11 +1,8 @@
 # syntax=docker/dockerfile:1
 # Headless server image. Build from the repository root: `docker build -f apps/server/Dockerfile -t mempengy-work-server .`
 #
-# One image for every role. Run as it is, it is the all-in-one (`solo`): the server, which runs users' commands itself. What it does
-# instead is chosen at start:
-#   PENGY_PRESET=team                                 the same, for a small trusted group
-#   PENGY_PRESET=docker or kubernetes                 the server alone; computers that join it run the commands
-#   PENGY_ROLES=compute PENGY_ISOLATION=container     a computer, which dials out to PENGY_HUB_URL
+# The control process provisions a separate compute container for each user workspace.
+# The provisioner sets PENGY_ROLES=compute and supplies the one-use bootstrap token.
 
 FROM node:26-bookworm-slim AS builder
 WORKDIR /app
@@ -59,17 +56,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # server sets HOME for it. Nothing in the image may depend on user 1001.
 RUN useradd --uid 1001 --create-home --shell /bin/bash pengy \
   && mkdir -p /data /workspace \
-  && chown pengy:pengy /app /data /workspace \
+  && chown pengy:pengy /data /workspace \
   && chmod 1777 /data
 
-COPY --from=dependencies --chown=pengy:pengy /app/node_modules ./node_modules
-COPY --from=builder --chown=pengy:pengy /app/package.json ./package.json
-COPY --from=builder --chown=pengy:pengy /app/apps/server/package.json ./apps/server/package.json
-COPY --from=builder --chown=pengy:pengy /app/apps/server/dist ./apps/server/dist
-COPY --from=builder --chown=pengy:pengy /app/apps/web/dist ./apps/web/dist
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/apps/server/package.json ./apps/server/package.json
+COPY --from=builder /app/apps/server/dist ./apps/server/dist
+COPY --from=builder /app/apps/web/dist ./apps/web/dist
 # The OAuth pages read the theme's tokens.css, and the built-in skills are copied from skills/, relative to the working directory.
-COPY --from=builder --chown=pengy:pengy /app/packages/themes/src ./packages/themes/src
-COPY --chown=pengy:pengy skills ./skills
+COPY --from=builder /app/packages/themes/src ./packages/themes/src
+COPY skills ./skills
+
+# The runtime user may write its data and workspace, but cannot replace the application or its dependencies.
+RUN chmod -R go-w /app
 
 USER pengy
 VOLUME ["/data", "/workspace"]

@@ -121,6 +121,8 @@ export class RuntimeRegistry {
     }
   }
 
+  isManaged = false;
+  onRetire?: (record: RuntimeRecord) => Promise<void>;
   private eventListener: ((runtime: RemoteRuntime, record: RuntimeRecord, channel: string, payload: unknown) => void) | null = null;
 
   /** Hears what any runtime reports on its own. One listener: the server's own jobs view. */
@@ -136,11 +138,23 @@ export class RuntimeRegistry {
   }
 
   private remember(record: StoredRuntime): void {
+    if (this.isManaged && record.label !== STARTED_LABEL) {
+      return;
+    }
     this.records.set(record.runtimeId, record);
     if (!this.runtimes.has(record.runtimeId)) {
       const runtime = new RemoteRuntime(this.options);
+      if (this.isManaged) {
+        runtime.expectedRuntimeId = record.runtimeId;
+      }
       runtime.ownerId = record.ownerId;
-      runtime.onEvent((channel, payload) => this.eventListener?.(runtime, this.records.get(record.runtimeId) ?? record, channel, payload));
+      runtime.onEvent((channel, payload) => {
+        if (channel === 'idle' && record.label === STARTED_LABEL) {
+          void this.revoke(record.runtimeId, record.ownerId).catch(() => undefined);
+          return;
+        }
+        this.eventListener?.(runtime, this.records.get(record.runtimeId) ?? record, channel, payload);
+      });
       runtime.onGaveUp((chatIds) => this.gaveUpListener?.(chatIds));
       runtime.onConnectionChange((isConnected) => {
         const current = this.records.get(record.runtimeId);
@@ -181,8 +195,7 @@ export class RuntimeRegistry {
   }
 
   /** A new runtime for `ownerId`. The credential is shown once; only its hash is kept. */
-  async issue(ownerId: string, label: string, workspaceId = ''): Promise<{ runtimeId: string; credential: string }> {
-    const runtimeId = randomUUID();
+  async issue(ownerId: string, label: string, workspaceId = '', runtimeId: string = randomUUID()): Promise<{ runtimeId: string; credential: string }> {
     const secret = randomBytes(32).toString('base64url');
     const record: StoredRuntime = { runtimeId, ownerId, workspaceId, label, secretHash: hashOf(secret), createdAt: Date.now(), lastSeenAt: null };
     await this.store.insert(record);
@@ -195,8 +208,13 @@ export class RuntimeRegistry {
    * A single-use token a person gives a computer so it can join, instead of a long-lived credential. It stops working after `ttlMs`
    * (a quarter of an hour by default) or at its first use.
    */
-  async issueJoinToken(ownerId: string, label: string, workspaceId = '', ttlMs = 15 * 60_000): Promise<{ token: string; expiresAt: number }> {
-    const tokenId = randomUUID();
+  async issueJoinToken(
+    ownerId: string,
+    label: string,
+    workspaceId = '',
+    ttlMs = 15 * 60_000,
+    tokenId = randomUUID()
+  ): Promise<{ token: string; expiresAt: number }> {
     const secret = randomBytes(24).toString('base64url');
     const expiresAt = Date.now() + ttlMs;
     await this.store.putToken({ tokenId, ownerId, workspaceId, label, secretHash: hashOf(secret), expiresAt });
@@ -208,7 +226,7 @@ export class RuntimeRegistry {
   async redeemJoinToken(token: string | undefined): Promise<{ runtimeId: string; credential: string } | null> {
     const match = /^pgj_([0-9a-f-]{36})\.(.+)$/.exec(token ?? '');
     const kept = match ? await this.store.takeToken(match[1]) : null;
-    if (!kept || !match) {
+    if (!kept || !match || (this.isManaged && kept.label !== STARTED_LABEL)) {
       return null;
     }
 
@@ -218,7 +236,7 @@ export class RuntimeRegistry {
       return null;
     }
 
-    return this.issue(kept.ownerId, kept.label, kept.workspaceId);
+    return this.issue(kept.ownerId, kept.label, kept.workspaceId, kept.label === STARTED_LABEL ? kept.tokenId : undefined);
   }
 
   /** Removes a runtime of `ownerId`: its credential stops working and its connection is closed. False when the owner has no such runtime. */
@@ -227,9 +245,13 @@ export class RuntimeRegistry {
       return false;
     }
 
+    const record = this.records.get(runtimeId);
     this.records.delete(runtimeId);
     this.runtimes.get(runtimeId)?.close();
     this.runtimes.delete(runtimeId);
+    if (record?.label === STARTED_LABEL) {
+      await this.onRetire?.(record);
+    }
 
     return true;
   }
@@ -238,7 +260,7 @@ export class RuntimeRegistry {
   async authenticate(credential: string | undefined): Promise<RuntimeRecord | null> {
     const match = /^pgc_([0-9a-f-]{36})\.(.+)$/.exec(credential ?? '');
     const record = match ? await this.store.find(match[1]) : null;
-    if (!record || !match) {
+    if (!record || !match || (this.isManaged && record.label !== STARTED_LABEL)) {
       return null;
     }
 
@@ -296,7 +318,7 @@ export class RuntimeRegistry {
   nodeFor(ownerId: string, workspaceId = ''): string | undefined {
     const isConnected = (record: StoredRuntime) => !!this.runtimes.get(record.runtimeId)?.isConnected || (!!record.nodeId && record.nodeId !== this.nodeId);
     const matching = [...this.records.values()].filter(
-      (record) => record.ownerId === ownerId && (record.workspaceId === '' || record.workspaceId === workspaceId)
+      (record) => record.ownerId === ownerId && ((record.workspaceId === '' && record.label !== STARTED_LABEL) || record.workspaceId === workspaceId)
     );
     const rank = (record: StoredRuntime) => (record.workspaceId === '' ? 0 : 2) + (isConnected(record) ? 4 : 0);
     const best = matching.sort((first, second) => rank(second) - rank(first))[0];
@@ -311,7 +333,7 @@ export class RuntimeRegistry {
    */
   runtimeFor(ownerId: string, workspaceId = ''): RemoteRuntime | undefined {
     const matching = [...this.records.values()].filter(
-      (record) => record.ownerId === ownerId && (record.workspaceId === '' || record.workspaceId === workspaceId)
+      (record) => record.ownerId === ownerId && ((record.workspaceId === '' && record.label !== STARTED_LABEL) || record.workspaceId === workspaceId)
     );
     const rank = (record: StoredRuntime) => (record.workspaceId === '' ? 0 : 2) + (this.runtimes.get(record.runtimeId)?.isConnected ? 4 : 0);
     const best = matching.sort((first, second) => rank(second) - rank(first))[0];
@@ -322,7 +344,7 @@ export class RuntimeRegistry {
   /** Whether the computer that serves this owner's chats in this workspace is one the server started for them, not one they joined themselves. */
   isStartedFor(ownerId: string, workspaceId = ''): boolean {
     const matching = [...this.records.values()].filter(
-      (record) => record.ownerId === ownerId && (record.workspaceId === '' || record.workspaceId === workspaceId)
+      (record) => record.ownerId === ownerId && ((record.workspaceId === '' && record.label !== STARTED_LABEL) || record.workspaceId === workspaceId)
     );
     const rank = (record: StoredRuntime) => (record.workspaceId === '' ? 0 : 2) + (this.runtimes.get(record.runtimeId)?.isConnected ? 4 : 0);
 
@@ -335,7 +357,10 @@ export class RuntimeRegistry {
    */
   workspaceRootFor(ownerId: string, workspaceId = ''): string | undefined {
     const matching = [...this.records.values()].filter(
-      (record) => record.ownerId === ownerId && (record.workspaceId === '' || record.workspaceId === workspaceId) && !!record.workspaceRoot
+      (record) =>
+        record.ownerId === ownerId &&
+        ((record.workspaceId === '' && record.label !== STARTED_LABEL) || record.workspaceId === workspaceId) &&
+        !!record.workspaceRoot
     );
     const rank = (record: StoredRuntime) => (record.workspaceId === '' ? 0 : 2) + (this.runtimes.get(record.runtimeId)?.isConnected ? 4 : 0);
 

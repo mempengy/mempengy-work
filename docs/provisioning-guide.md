@@ -6,29 +6,11 @@ This guide describes what the code does today. Things nobody has run against a r
 
 ## 1. Terms
 
-| Term            | Meaning                                                                                                                                                                                             |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Server**      | The `control` role: sign-in, databases, the agent loop, the web app. It never runs a person's commands when you use the `docker` or `kubernetes` preset.                                            |
-| **Computer**    | A `compute` process (one container, one pod or one child process) that holds a person's files and runs their commands, jobs, searches and browser. It dials out to the server; nothing connects in. |
-| **Provisioner** | The part of the server that starts and stops computers: `none`, `process`, `docker` or `kubernetes`.                                                                                                |
-| **Scratch**     | A started computer's own disk. It goes away with the computer. Durable storage exists only where you name it (section 8).                                                                           |
-
-A computer holds **no** model keys, no connector tokens and no database access. It holds one key that lets it talk to the server's executor channel, and it never holds a git token (section 10).
+The control plane handles sign-in, storage, provisioning and model access. The compute plane runs the agent inside a container for one owner and workspace. Chats in the same workspace share that computer, including its files and processes.
 
 ## 2. Choose a deployment
 
-| Preset       | Roles          | Where people's commands run                      | Use it for                                       |
-| ------------ | -------------- | ------------------------------------------------ | ------------------------------------------------ |
-| `solo`       | all            | On the server's machine                          | One person                                       |
-| `team`       | all            | On the server's machine                          | A small trusted group (see the trust rule)       |
-| `docker`     | control + loop | On containers the server starts, or that join it | Several people on one host or VM                 |
-| `kubernetes` | control + loop | On pods the server starts, or that join it       | An organization, several servers, shared storage |
-
-Set the preset with `--preset` or `PENGY_PRESET`. A preset only fills in defaults; any flag overrides it.
-
-**Trust rule.** If you give the server a Hub config (a sign-in layer) and let it run commands on its own machine (`solo`, `team`, `--roles all`), every user's command can read the server's keys, its database and other users' files. The server refuses to start unless you pass `--acknowledge-shared-trust` (`PENGY_ACKNOWLEDGE_SHARED_TRUST=true`). For people who do not trust each other, use `docker` or `kubernetes`.
-
-**Check before you start.** `mempengy-server doctor` takes the same flags and environment as the server and checks the database, the blob store, the data folder, that the public address agrees with the Hub config, the trust rule, the sandbox engine, and, for a compute process, the server's `/readyz` and the join code. The server runs the same checks at start-up and says why it will not start. `/healthz` (process is up) and `/readyz` (database reachable) are for your load balancer.
+Use `docker` or `kubernetes` for every server. Set `PENGY_PRESET` or `--preset` to choose the default provisioner. The server uses `control` and starts each computer with `compute`. Run `mempengy-server doctor` to check configuration. The browser and Desktop use the same server API.
 
 ## 3. What every server needs
 
@@ -48,12 +30,7 @@ The full table of server variables, HTTPS examples and BYOK settings is in [self
 
 ## 4. How computers join
 
-There are two ways, and they use the same channel.
-
-- **By hand.** A person (or you) opens **Settings > Advanced > Your computers**, which shows a one-use join code `pgj_…` valid for 15 minutes. On the computer: `PENGY_JOIN_TOKEN=pgj_… mempengy-server --roles compute --join https://server.example.com` (or `mempengy compute --hub …`). The computer trades the code for its own long-lived key and keeps it in its data folder (`--data-dir`, default `~/.mempengy-compute`, mode 600). Later starts need no code. Only a hash of each secret is stored on the server.
-- **Started by the server.** You set `compute.provisioner` (next sections). The server then issues a join code per start, puts it in the new computer's **environment** (never its command line), and the computer joins as above. `docker inspect` or `kubectl get pod -o yaml` shows that code, but it works once and expires with the start request.
-
-Compute needs only outbound access to the server (`compute.hubUrl`). `HTTPS_PROXY` and `NO_PROXY` are honoured for `https` addresses.
+Control reserves a generation in the database and sends the computer a one-use token in its environment. The computer connects back to the server. Keep the compute image and server on the same release. For a Docker setup provide a private Docker API proxy through `PENGY_DOCKER_URL` or `compute.dockerUrl`.
 
 ## 5. The `compute` section
 
@@ -61,8 +38,7 @@ All keys sit under `compute:` in the Hub config. Without a Hub config, the keys 
 
 | Key                  | Default                | Env                            | Meaning                                                                                                                    |
 | -------------------- | ---------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `provisioner`        | `none`                 | `PENGY_PROVISIONER`            | `none`, `process`, `docker`, `kubernetes`                                                                                  |
-| `agentMayProvision`  | `ask`                  | `PENGY_AGENT_MAY_PROVISION`    | `always`, `ask`, `never`. See section 6.                                                                                   |
+| `provisioner`        | preset                 | `PENGY_PROVISIONER`            | `docker`, `kubernetes`                                                                                  |
 | `maxRuntimesPerUser` | `3`                    | `PENGY_MAX_RUNTIMES_PER_USER`  | How many computers one person may have (started or joined)                                                                 |
 | `readyTimeoutSec`    | `60`                   |                                | How long a start waits for the computer to connect. Raise it (for example `120`) where images are pulled cold.             |
 | `image`              |                        | `PENGY_COMPUTE_IMAGE`          | The image a computer runs (Docker, Kubernetes): the server's own, or one built on it.                          |
@@ -85,51 +61,17 @@ All keys sit under `compute:` in the Hub config. Without a Hub config, the keys 
 
 ## 6. Who may start a computer, and when
 
-`agentMayProvision` decides what happens when a chat needs a computer and the person has none connected:
-
-| Value    | What happens                                                                                                                                                                                                                                                                                |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `always` | The first call that needs the workspace (a command, a file, a search) starts one, in any chat. The call waits for it. A start that takes more than half a second shows "Starting a computer for this project" under the transcript. A chat that never touches the workspace starts nothing. |
-| `ask`    | The call fails and tells the model to use the `provision_compute` tool. The tool asks the person to approve in the normal approval flow, in every permission mode. Plan mode refuses it.                                                                                                    |
-| `never`  | Nothing is started. People can still join computers by hand.                                                                                                                                                                                                                                |
-
-A server that runs commands itself (`solo`, `team`) never provisions: its own machine serves.
-
-Starting is idempotent per person and workspace: two chats, two calls in one turn, or the model and the gate at once start one computer. A start that outlasts `readyTimeoutSec` ends as a `timeout`, and the next call picks the computer up if it arrived meanwhile. No tool call has a time limit of its own while it waits.
-
-When a start fails the model sees a typed reason:
-
-| Code               | Meaning and what to do                                                                                                                  |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `not_configured`   | `compute.provisioner` is `none` (or the server runs commands itself). Set it, or join a computer by hand.                               |
-| `not_permitted`    | The policy is `never`.                                                                                                                  |
-| `over_quota`       | The person has `maxRuntimesPerUser` computers already. Raise the limit or have them remove one (Settings > Advanced > Your computers).  |
-| `unknown_profile`  | The profile name is not in `compute.profiles`.                                                                                          |
-| `offline`          | A computer is attached to the project but not connected right now. It is not replaced by a second one. Check the computer or remove it. |
-| `timeout`          | It did not connect within `readyTimeoutSec`. Look at the image pull, the node, and whether the computer can reach `hubUrl`.             |
-| `invalid_identity` | The person's sign-in lacks an attribute a path template or `uid`/`gid` needs. The message says what to ask you for.                     |
-| `failed`           | The engine or API refused. The message carries its reason (image not found, no capacity, an invalid identity, and so on).               |
+A submitted turn or an explicit workspace action starts a computer when needed. Control checks the owner's quota and reuses the computer for later turns. A text-only chat starts compute too. The model cannot select a host.
 
 ## 7. Provisioners
 
-### `process`
-
-Starts the server's own binary as a `compute` child with the join code in its environment, a data folder per person and workspace, and an environment of its own (the server's variables are not passed). The children stop with the server. **It is not isolation**: use it for one person or a trusted group, and set `--acknowledge-shared-trust`.
-
-```yaml
-compute:
-  provisioner: process
-  agentMayProvision: always
-```
-
 ### `docker`
 
-One container per computer of `compute.image`, on `compute.network`, with `AutoRemove`, limits from the profile, and labels `mempengy.compute=true` and `mempengy.owner=<digest>` (never the person's id).
+One container per computer of `compute.image`, on `compute.network`, with `AutoRemove`, limits from the profile, and labels `mempengy.compute=true` and `mempengy.owner=<digest>` (never the person's id). Docker drops all Linux capabilities and enables `no-new-privileges` for these containers.
 
 ```yaml
 compute:
   provisioner: docker
-  agentMayProvision: always
   image: mempengy-work-server:latest
   hubUrl: http://hub:47800
   network: mempengy
@@ -139,7 +81,6 @@ compute:
     - { id: standard, label: Standard, memoryMb: 4096, cpus: 2 }
 ```
 
-Do **not** mount `/var/run/docker.sock` into the server: it gives the server root on the host. Run a socket proxy that allows only the container calls the provisioner makes (create, start, stop, remove: `POST /containers/create`, `POST /containers/{id}/start`, `POST /containers/{id}/stop`, `DELETE /containers/{id}`), and point `dockerUrl` at it. A common proxy is `tecnativa/docker-socket-proxy` with its `CONTAINERS` and `POST` settings on and everything else off. **Not verified**: the exact proxy settings were not run here, so test that a start, a stop and a removal succeed and that listing images or exec is refused. `deploy/docker/compose.yaml` has the hub, Postgres and an opt-in hand-started computer; it does not include a proxy.
 
 ### `kubernetes`
 
@@ -148,7 +89,6 @@ One pod per computer in `compute.namespace`, with `restartPolicy: Never`, no ser
 ```yaml
 compute:
   provisioner: kubernetes
-  agentMayProvision: always
   image: registry.example.org/mempengy-compute:1
   hubUrl: http://mempengy.mempengy.svc:47800
   namespace: mempengy
@@ -170,6 +110,10 @@ More than one replica needs Postgres (`database.secretName`), `persistence.acces
 **Not verified**: no cluster was available. The pod request is checked as data against a fake API, the Role was never applied, and the images and chart are first exercised by the `containers` CI job.
 
 ## 8. Where files live
+
+Control stores settings and the installation manifest in the database. The manifest references owner-scoped blobs. Compute verifies a local copy of skills and plugins before each turn. Conversation checkpoints refer to saved spill files. A warm computer keeps working files between turns.
+
+For an upgrade, drain running chats and back up the database, data directory and blobs. Configure the provisioner and update both roles together. Assign shared legacy installations to their owners explicitly. Reinstall shared skills and plugins for each account that needs them. Move old host project folders to a supported backing location before opening those projects.
 
 A started computer's files are **scratch space**. They go away when the computer stops (idle exit, removal, a crash, a node drain). Three things are durable, and only these:
 
@@ -205,7 +149,6 @@ compute:
 
 - **`locations`** are folders at a path inside the computer. Fields: `id`, `name`, `path` (may hold `{identity.<attribute>}`), `access` (`read-only` or `read-write`), `visibleTo` (`group:<name>`; empty means everyone), `delivery` (`mount`; `stage` is not built), `isolation: scoped` (the backing is per person).
 - **`backing`** says where each location's files really are, by location id. Exactly one of `nfs: { server, path }`, `pvc` (an existing claim) or `hostPath`, plus an optional `subPath`. Paths may name the person and `{workspaceId}`. The key `workspace` backs the projects themselves instead of scratch space. The server never reads what backs a location.
-- **Provisioner support.** Kubernetes attaches `nfs`, `pvc` and `hostPath`. Docker attaches `nfs` (through the engine's `local` volume driver) and `hostPath`, not `pvc`. At start-up the server stops with a plain message if a location has no backing, is `scoped` but backed by one directory for everyone, is `read-only` but cannot be kept so, or the provisioner (such as `process`) cannot serve locations at all.
 - **Identity attributes** come from the sign-in (`attributes` under an authenticator): `string`, `path-segment` (one safe path segment: no slash, `..`, backslash or NUL), or `integer` (with `min`, `max`, `fallback`, `required`, `missingMessage`). Nothing comes from a client or from the model. A person who lacks a required attribute gets your `missingMessage` and no computer. Claims are re-read when a session refreshes; a running computer keeps its identity until it ends.
 - **Running as the person.** With `uid` and `gid` in the identity, the pod runs as them (`runAsUser`, `runAsGroup`, `runAsNonRoot`), the container with `User: uid:gid`. A `uid` without a `gid`, a value that is not a whole number, root, and anything below `minUid` are refused before anything is made. Without ids the computer runs as the image's user (1001). Supplementary groups are not passed.
 - **Where projects go.** If `workspaceRoot` is inside a delivered location, or `backing.workspace` names storage, project files are on that storage. Otherwise they are scratch.
@@ -249,11 +192,13 @@ They apply to uploads, attachments and the `outputs/` artifacts. A quota is chec
 
 ## 12. The sandbox inside a computer
 
+With full access, commands and file tools can use absolute paths anywhere the non-root user has permission. The image owns the agent under `/app`, including its parent directories and dependencies. A command can interact with the live agent process. Keep credentials on control and restrict the network at the deployment boundary.
+
 Commands run in a sandbox when the person has it on. On Linux that is bubblewrap, which needs unprivileged user namespaces. Default Docker and Kubernetes seccomp profiles often block them; `doctor` and the engine label say so ("installed but cannot start a sandbox here"). You have two choices: allow user namespaces for compute pods, or set `PENGY_ISOLATION=container` in the computer's environment (the `docker` and `kubernetes` provisioners and the chart set it). Then commands run as they are, the container is the boundary, the per-command network switch does nothing, and the network is whatever your `NetworkPolicy` or egress proxy allows. With the sandbox on and no engine, commands are refused. **Not verified** inside Docker or Kubernetes with their default profiles.
 
 ## 13. Operating it
 
-- **Idle and gone.** A started computer exits after `idleExitMinutes`. A started computer (label "Started for this project") that stays away for two minutes is forgotten, so the person's quota is free and the next call starts a new, empty one. A computer a person joined by hand is never forgotten.
+- **Idle and gone.** A started computer exits after `idleExitMinutes` of inactivity. A running turn, model request or job keeps it awake. A started computer (label "Started for this project") that stays away for two minutes is forgotten, so the person's quota is free and the next call starts a new, empty one. A computer a person joined by hand is never forgotten.
 - **Crashes.** A computer lost mid-turn ends the turn as "Pengy was cut off" with **Resume where Pengy left off**. A container or pod left behind by a server that crashed is **not** found and removed: delete by label (`mempengy.compute` for Docker, `app.kubernetes.io/name=mempengy-compute` for Kubernetes).
 - **Several servers.** On Postgres, several control processes act as one for sign-in, live chats and runs. A BYOK key is held in memory by the server that took the message and only for that turn, so a run handed to another server has none: BYOK and several servers do not mix yet. Messages sent while a process lost its database connection are not replayed; windows fetch the chat again.
 - **Upgrades.** Migrations run under a database lock in one instance while others wait. There is no separate `migrate` command and no protocol skew tolerance yet: upgrade servers and computers together. Computers started by the server use `compute.image`, so update the tag.
@@ -266,16 +211,14 @@ Commands run in a sandbox when the person has it on. On Linux that is bubblewrap
 - Started computers cannot keep files unless you name storage. There is no sleeping and waking with kept files.
 - No awake-time limit, no `allowedFor` on profiles, no crash cleanup, no `migrate` command, no compute `/healthz`.
 - `stage` delivery of locations, SSH and device-flow git sign-in, a user-visible unsaved-work card, and a secrets check before a push are not built.
-- A separate `loop` role is not built; `control` runs the loop.
 
-The authoritative list is the status table in [stage-3-roles-and-topology.md](./stage-3-roles-and-topology.md).
+See the [compute-plane spike](./compute-plane-agent-spike.md) for design background.
 
 ## 15. Troubleshooting
 
 | Symptom                                              | Look at                                                                                                                                          |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Server will not start                                | `mempengy-server doctor`: the trust rule, database, blob store, public address, or an invalid `locations`/`backing` (the message names the key). |
-| "No compute is connected to this workspace yet"      | `provisioner` is `none` or `agentMayProvision` is `never`, and the person has joined no computer.                                                |
 | Start ends as `timeout`                              | Image pull time (raise `readyTimeoutSec`), node capacity, `imagePullSecrets`, `nodeSelector`, and whether the pod can reach `hubUrl`.            |
 | Pod is created but never joins                       | `compute.hubUrl` (it must be reachable from the pod, not the public address), a `NetworkPolicy`, the pod's logs.                                 |
 | `invalid_identity` ("Your account has no username…") | The authenticator does not map the attribute that a path template or `uid`/`gid` needs.                                                          |

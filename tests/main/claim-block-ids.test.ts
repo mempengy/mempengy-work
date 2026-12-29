@@ -1,9 +1,7 @@
 // Locks name blocks by the IDs the store gives them, so an exact change by block operations is judged exactly, not by a guess.
 import { test } from 'node:test';
-import { wrapTestDb } from '../support/db-fixture';
+import { wrapTestDb, createTestDb, migrateDatabase } from '../support/db-fixture';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '@mempengy/core/artifacts';
 import { CommentStore } from '@mempengy/core/comments';
 import { ClaimStore, locksOf } from '@mempengy/core/claims';

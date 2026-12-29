@@ -1,3 +1,4 @@
+import type { SavedThread } from '../workspace/remote/turns';
 import { fenced } from '../run-leases';
 import { MemorySaver, type BaseCheckpointSaver } from '@langchain/langgraph';
 import type { Selectable, Transaction } from 'kysely';
@@ -6,6 +7,7 @@ import { isCompactionNote, typeOf } from './internal-messages';
 
 type CheckpointRow = Selectable<LgCheckpointsTable>;
 type WriteRow = Selectable<LgWritesTable>;
+const writeIndex = (index: string) => ({ idx: Number(index.slice(index.lastIndexOf(',') + 1)) });
 const buf = (bytes: Uint8Array) => Buffer.from(bytes);
 const u8 = (bytes: Uint8Array) => new Uint8Array(bytes);
 
@@ -109,6 +111,85 @@ export class DatabaseSaver extends MemorySaver {
     checkpointWrites[`${row.task_id},${row.idx}`] = [row.task_id, row.channel, u8(row.value), row.path];
   }
 
+  async spillManifest(threadId: string) {
+    const latest = this.latestCheckpointId(threadId);
+    if (!latest) {
+      return;
+    }
+    const row = await this.appDb
+      .selectFrom('lg_checkpoints')
+      .select('spill_manifest')
+      .where('thread', '=', threadId)
+      .where('ns', '=', '')
+      .where('id', '=', latest)
+      .executeTakeFirst();
+
+    return row?.spill_manifest;
+  }
+
+  exportThread(threadId: string): SavedThread {
+    const prefix = `${JSON.stringify([threadId]).slice(0, -1)},`;
+
+    return {
+      storage: this.storage[threadId] ?? {},
+      writes: Object.fromEntries(Object.entries(this.writes).filter(([key]) => key.startsWith(prefix))),
+      latest: this.latestCheckpointId(threadId)
+    };
+  }
+
+  async saveThread(thread: string, saved: SavedThread, spillManifest?: string) {
+    const rows: CheckpointRow[] = [];
+    const writes: WriteRow[] = [];
+    for (const [ns, checkpoints] of Object.entries(saved.storage)) {
+      for (const [id, [checkpoint, metadata, parent]] of Object.entries(checkpoints)) {
+        if (!this.storage[thread]?.[ns]?.[id]) {
+          rows.push({ thread, ns, id, checkpoint: buf(checkpoint), metadata: buf(metadata), parent: parent ?? null, spill_manifest: spillManifest });
+        }
+      }
+    }
+
+    for (const [key, values] of Object.entries(saved.writes)) {
+      const [owner, ns, checkpoint_id] = JSON.parse(key) as string[];
+      if (owner !== thread || key !== JSON.stringify([thread, ns, checkpoint_id])) {
+        throw new Error('Invalid checkpoint scope.');
+      }
+
+      for (const [index, [task_id, channel, value, path]] of Object.entries(values)) {
+        if (!this.writes[key]?.[index]) {
+          writes.push({
+            thread,
+            ns,
+            checkpoint_id,
+            task_id,
+            channel,
+            value: buf(value),
+            path: path ?? '',
+            ...writeIndex(index)
+          });
+        }
+      }
+    }
+
+    await fenced(this.appDb, thread, async (tx) => {
+      for (const row of rows) {
+        await this.saveCheckpoint(tx, row);
+      }
+      for (const row of writes) {
+        await tx
+          .insertInto('lg_writes')
+          .values(row)
+          .onConflict((conflict) => conflict.doNothing())
+          .execute();
+      }
+    });
+    for (const row of rows) {
+      this.remember(row);
+    }
+    for (const row of writes) {
+      this.rememberWrite(row);
+    }
+  }
+
   override async put(...[config, checkpoint, metadata]: Parameters<MemorySaver['put']>) {
     const out = await super.put(config, checkpoint, metadata);
     const thread = config.configurable!.thread_id as string;
@@ -121,7 +202,8 @@ export class DatabaseSaver extends MemorySaver {
         id: checkpoint.id,
         checkpoint: buf(checkpointBytes),
         metadata: buf(metadataBytes),
-        parent: parent ?? null
+        parent: parent ?? null,
+        spill_manifest: null
       })
     );
     if (ns === '') {
@@ -139,7 +221,8 @@ export class DatabaseSaver extends MemorySaver {
         oc.columns(['thread', 'ns', 'id']).doUpdateSet({
           checkpoint: row.checkpoint,
           metadata: row.metadata,
-          parent: row.parent
+          parent: row.parent,
+          spill_manifest: row.spill_manifest
         })
       )
       .execute();
@@ -262,7 +345,7 @@ export class DatabaseSaver extends MemorySaver {
     const cpRows = (
       await this.appDb
         .selectFrom('lg_checkpoints')
-        .select(['thread', 'ns', 'id', 'checkpoint', 'metadata', 'parent'])
+        .select(['thread', 'ns', 'id', 'checkpoint', 'metadata', 'parent', 'spill_manifest'])
         .where('thread', '=', fromThreadId)
         .execute()
     ).filter((row) => !keep || (row.ns === '' && keep.has(row.id)));
@@ -301,6 +384,14 @@ export class DatabaseSaver extends MemorySaver {
 /** Pure in-memory `ThreadCheckpointer` with zero database dependency (default for unit tests and ephemeral agents). */
 export class InMemoryCheckpointer extends MemorySaver implements ThreadCheckpointer {
   private readonly latestRoot = new Map<string, string>();
+
+  restore(threadId: string, saved: SavedThread) {
+    this.storage[threadId] = saved.storage;
+    this.writes = saved.writes;
+    if (saved.latest) {
+      this.latestRoot.set(threadId, saved.latest);
+    }
+  }
 
   override async put(...[config, checkpoint, metadata]: Parameters<MemorySaver['put']>) {
     const out = await super.put(config, checkpoint, metadata);

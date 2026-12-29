@@ -137,6 +137,7 @@ export function blueprintFor(
 
   return {
     workspace: options.workspace,
+    hasContainerAccess: deps.hasContainerAccess,
     files: deps.files,
     context: deps.context,
     folders: options.folders,

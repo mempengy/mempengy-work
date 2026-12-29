@@ -7,14 +7,16 @@ import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
 import { createFeatureHost } from '../contrib-host/host';
 import type { MainFeature } from '../contrib-host/types';
-import { coreTools } from '../core-tools';
+import { coreTools, controlTools } from '../core-tools';
 import type { Status } from '@mempengy/shared/transcript';
 import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import type { Shutdown } from '../shutdown';
 import { getEventHub, push } from '../push';
+import { createDispatch } from './dispatch';
 import { createCodeAttach } from './code-attach';
 import { localAccessOf } from './local-access';
+import type { Installations } from './installations';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
@@ -38,6 +40,7 @@ export interface AgentPlatform {
 }
 
 export interface AgentParts {
+  installations?: Installations;
   /** Every main feature of this app. The entry point decides the list; the core does not know the registry. */
   mainFeatures: readonly MainFeature[];
   paths: AppPaths;
@@ -161,7 +164,7 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
   stores.projects.worktreeOf = features.privileged.workspaceOf;
   wireComputerFolders(parts);
   parts.shutdown.add('features', () => features.dispose());
-  const appTools = coreTools({
+  const toolDeps = {
     settings,
     threads,
     transcripts: models.transcripts,
@@ -172,14 +175,14 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     networkApprovals: services.networkApprovals,
     workspace,
     rootOf: stores.rootOfThread,
-    describeChat: (id) => features.privileged.describeChat(id) ?? features.describeChat(id),
+    describeChat: (id: string) => features.privileged.describeChat(id) ?? features.describeChat(id),
     stopRun: parts.stopRun,
     canWake: parts.canWake,
     ...serverAccess(services, threads),
     extensions: { skills: extensions.skills, plugins: extensions.plugins, mcp: extensions.mcp }
-  });
+  };
 
-  return { features, appTools };
+  return { features, appTools: coreTools(toolDeps), control: controlTools(toolDeps) };
 }
 
 /** What the server lets tools use: the person's git credentials, and starting a computer. */
@@ -224,6 +227,7 @@ export async function createAgent(parts: AgentParts) {
   const publishedOutputs = new Map<string, Map<string, string>>();
   const local = createLocalWorkspace({ sandbox, jobs: services.jobs, search: services.search, snapshots: stores.snapshots });
   // A user whose compute runtime has dialed in is served by it; everyone else by this machine.
+  services.runtimes.isManaged = parts.hasLocalCompute === false;
   await services.runtimes.load();
   const workspace = routeWorkspace(
     local,
@@ -242,7 +246,7 @@ export async function createAgent(parts: AgentParts) {
   await threads.hydrateCache();
   const checkpointer = await DatabaseSaver.open(appDb);
   const { skills, plugins, mcp } = extensions;
-  const { features, appTools } = await createTools(parts, workspace, () => agent.invalidate());
+  const { features, appTools, control } = await createTools(parts, workspace, () => agent.invalidate());
   const contributedProfiles = parts.mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const allowedCache = new Map<string, string[]>();
   const allowedCommands = (id: string | undefined) => {
@@ -254,42 +258,45 @@ export async function createAgent(parts: AgentParts) {
 
     return allowedCache.get(id) ?? [];
   };
-  const agent: AgentService = new AgentService({
-    leases: models.leases,
-    extension: features.privileged.agentExtension,
-    resolveModel: (id, variant) => providers.resolveModel(id, variant),
-    helperModels: () => settings.public().helperModels,
-    orchestrator: () => settings.orchestrator,
-    tools: () => [...appTools(), ...features.tools()],
-    profileFor: (model, window) => profileFor(modelInfo(model, window), contributedProfiles),
-    checkpointer,
-    spillDir: join(paths.history, 'spill'),
-    contextOverrides: () => settings.contextLimits,
-    contextLimit: (model) => providers.contextLimit(model),
-    externalTools: () => mcp.tools(),
-    holdExternalTools: () => mcp.hold(),
-    personal: {
-      instructions: () => settings.instructions,
-      profile: () => settings.profile,
-      aboutUser: () => features.privileged.agentExtension?.aboutUser?.() ?? '',
-      skillSources: extensions.skillSources,
-      userSkillsDir: skills.userDir,
-      pluginsDir: plugins.installedRoot,
-      builtinSkillsDir: skills.builtinDir
+  const agent: AgentService = new AgentService(
+    {
+      leases: models.leases,
+      extension: features.privileged.agentExtension,
+      resolveModel: (id, variant) => providers.resolveModel(id, variant),
+      helperModels: () => settings.public().helperModels,
+      orchestrator: () => settings.orchestrator,
+      tools: () => [...appTools(), ...features.tools()],
+      profileFor: (model, window) => profileFor(modelInfo(model, window), contributedProfiles),
+      checkpointer,
+      spillDir: join(paths.history, 'spill'),
+      contextOverrides: () => settings.contextLimits,
+      contextLimit: (model) => providers.contextLimit(model),
+      externalTools: () => mcp.tools(),
+      holdExternalTools: () => mcp.hold(),
+      personal: {
+        instructions: () => settings.instructions,
+        profile: () => settings.profile,
+        aboutUser: () => features.privileged.agentExtension?.aboutUser?.() ?? '',
+        skillSources: extensions.skillSources,
+        userSkillsDir: skills.userDir,
+        pluginsDir: plugins.installedRoot,
+        builtinSkillsDir: skills.builtinDir
+      },
+      variantOf: (model) => settings.variantOf(model),
+      seesImages: (model) => providers.seesImages(model),
+      takesImagesInToolResults: (model) => providers.takesImagesInToolResults(model),
+      networkApprovals: parts.services.networkApprovals,
+      allowedCommands,
+      isPlanning: (id) => !!threads.cached(id)?.plan,
+      unsavedWork: (id) => unsavedWorkOf(id, { threads, services, workspace }),
+      outputs: (id) => outputsOf(id, { threads, services, workspace, artifacts: stores.artifacts, seen: publishedOutputs }),
+      snapshots: stores.snapshots,
+      files: workspace.files,
+      context: workspace.context,
+      diagnostics: { exec: workspace.exec, context: workspace.context, getSandboxSettings: threadSandbox(settings, threads) }
     },
-    variantOf: (model) => settings.variantOf(model),
-    seesImages: (model) => providers.seesImages(model),
-    takesImagesInToolResults: (model) => providers.takesImagesInToolResults(model),
-    networkApprovals: parts.services.networkApprovals,
-    allowedCommands,
-    isPlanning: (id) => !!threads.cached(id)?.plan,
-    unsavedWork: (id) => unsavedWorkOf(id, { threads, services, workspace }),
-    outputs: (id) => outputsOf(id, { threads, services, workspace, artifacts: stores.artifacts, seen: publishedOutputs }),
-    snapshots: stores.snapshots,
-    files: workspace.files,
-    context: workspace.context,
-    diagnostics: { exec: workspace.exec, context: workspace.context, getSandboxSettings: threadSandbox(settings, threads) }
-  });
+    parts.hasLocalCompute === false ? createDispatch(parts, checkpointer, control) : undefined
+  );
 
   // Only sweep after loading the full set of live chats.
   await features.sweepOrphans(new Set(threads.cachedIds()));

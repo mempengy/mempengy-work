@@ -28,9 +28,16 @@
         "parent": {
           "type": "string",
           "length": 191
+        },
+        "spill_manifest": {
+          "type": "text"
         }
       },
-      "primaryKey": ["thread", "ns", "id"]
+      "primaryKey": [
+        "thread",
+        "ns",
+        "id"
+      ]
     },
     "lg_writes": {
       "columns": {
@@ -72,7 +79,13 @@
           "notNull": true
         }
       },
-      "primaryKey": ["thread", "ns", "checkpoint_id", "task_id", "idx"]
+      "primaryKey": [
+        "thread",
+        "ns",
+        "checkpoint_id",
+        "task_id",
+        "idx"
+      ]
     }
   }
 }

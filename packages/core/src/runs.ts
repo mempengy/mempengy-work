@@ -99,7 +99,10 @@ export class RunCoordinator extends RunSteering {
       if (!this.titled.has(threadId) && (await threads.canRetitle(threadId))) {
         this.titled.add(threadId);
         const prompt = splitQuotes(text).question || files[0]?.name || text;
-        void this.generateTitle(threadId, { model, prompt }, emit);
+        const title = this.generateTitle(threadId, { model, prompt }, emit);
+        if (agent.dispatch) {
+          await title;
+        }
       }
 
       if (prep.cancelled) {
@@ -265,7 +268,15 @@ export class RunCoordinator extends RunSteering {
 
       const opts = await this.optionsFor(threadId, captured);
       if (opts) {
-        await this.deps.agent.resume(opts, agentDecisions, emit);
+        const approvedCalls = requests.flatMap(({ call }, index) => {
+          const decision = decisions[index];
+          if (decision?.type === 'approve') {
+            return [call];
+          }
+
+          return decision?.type === 'edit' ? [{ ...call, args: decision.args }] : [];
+        });
+        await this.deps.agent.resume(opts, agentDecisions, emit, approvedCalls);
       }
     });
   }

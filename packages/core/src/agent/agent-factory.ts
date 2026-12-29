@@ -52,6 +52,7 @@ import { streamSummaries } from './summaries';
 import { base, type ModelProfile } from './profiles';
 
 export interface AgentBlueprint {
+  hasContainerAccess?: boolean;
   /** What the model can do with pictures from tools. */
   images?: ImageSupport;
   workspace: string;
@@ -180,7 +181,10 @@ function promptFor(blueprint: AgentBlueprint, tools: StructuredTool[], promptSuf
     : blueprint.instructions;
   const kindPrompt =
     blueprint.mode === 'code' ? codingPrompt(blueprint.sandbox, instructions, blueprint.personaName) : workPrompt(blueprint, tools, instructions);
-  const basePrompt = withSuffix(kindPrompt, promptSuffix);
+  const access = blueprint.hasContainerAccess
+    ? '\nFull access covers this container. File tools accept absolute container paths and resolve relative paths from the working folder. The application is protected by root ownership.'
+    : '';
+  const basePrompt = withSuffix(kindPrompt + access, promptSuffix);
   if (!blueprint.role) {
     return basePrompt + (blueprint.extension?.promptNoteInEveryMode?.(new Set(tools.map((tool) => tool.name))) ?? '');
   }
@@ -230,7 +234,7 @@ function toolVisibility({ blueprint, mode, tuning, guards }: Build) {
     // Says which arguments a tool dropped because it does not declare them.
     ignoredArguments(),
     // Real, relative and ../ paths are mapped to the workspace-rooted form the file backend takes.
-    normalizedFilePaths(blueprint.workspace, blueprint.folders ?? [], blueprint.context),
+    normalizedFilePaths(blueprint.workspace, blueprint.folders ?? [], blueprint.context, blueprint.hasContainerAccess),
     // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
     ...(mode === 'code'
       ? [

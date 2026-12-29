@@ -65,10 +65,12 @@ spec:
             - name: PENGY_PUBLIC_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- if .Values.acknowledgeSharedTrust }}
-            - name: PENGY_ACKNOWLEDGE_SHARED_TRUST
-              value: "true"
-            {{- end }}
+            - name: PENGY_COMPUTE_IMAGE
+              value: {{ include "mempengy.computeImage" . | quote }}
+            - name: PENGY_COMPUTE_HUB_URL
+              value: {{ include "mempengy.hubUrl" . | quote }}
+            - name: PENGY_COMPUTE_NAMESPACE
+              value: {{ include "mempengy.computeNamespace" . | quote }}
             {{- if .Values.database.secretName }}
             - name: PENGY_DATABASE_URL
               valueFrom:

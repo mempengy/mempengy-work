@@ -1,12 +1,13 @@
 // The control side of the executor channel: a `Workspace` whose every operation is sent to a compute runtime that dialed in.
 // It is generated from the op table, so a new operation needs no code here. Tools cannot tell it from the local workspace.
+import type { Turn, TurnHandler, TurnRequest } from './turns';
 import { currentLease } from '../../run-lease-context';
 import { randomUUID } from 'node:crypto';
 import { currentChatId } from '../../agent/file-stamps';
 import { decodeRpcValue, encodeRpcValue } from '@mempengy/shared/transport';
 import { isRetryable, kindOfOperation, operationNames, splitOperation, type OperationName } from '../ops';
 import type { FilesScope, Workspace } from '../types';
-import { API_VERSION, parseFrame, type ComputeFrame, type ControlFrame, type RequestFrame, type ResponseFrame } from './frames';
+import { API_VERSION, parseFrame, type ComputeFrame, type ControlFrame, type RequestFrame, type ResponseFrame, type TurnCallFrame } from './frames';
 import type { Link } from './link';
 import { openTunnel, Tunnels } from '../../git-egress/tunnels';
 import type { EgressHandler } from '../../git-egress/handler';
@@ -42,6 +43,8 @@ export class RemoteError extends Error {
 }
 
 interface Pending {
+  handle?: TurnHandler;
+  calls?: Map<string, Promise<unknown>>;
   frame: RequestFrame;
   isRetryable: boolean;
   resolve: (value: unknown) => void;
@@ -62,6 +65,7 @@ export interface RemoteRuntimeOptions {
 export class RemoteRuntime {
   readonly workspace: Workspace;
   runtimeId: string | null = null;
+  expectedRuntimeId?: string;
   workspaceRoot: string | null = null;
   /** Whose runtime this is, set when the registry makes it. */ ownerId = '';
   private link: Link | null = null;
@@ -153,6 +157,12 @@ export class RemoteRuntime {
 
     switch (frame.type) {
       case 'hello': {
+        if (this.expectedRuntimeId && frame.runtimeId !== this.expectedRuntimeId) {
+          this.send({ type: 'refused', reason: 'This connection belongs to another computer.' });
+          link.close();
+
+          return;
+        }
         if (frame.apiVersion !== API_VERSION) {
           this.send({
             type: 'refused',
@@ -171,6 +181,10 @@ export class RemoteRuntime {
         return;
       }
 
+      case 'turn-call':
+        void this.handleTurnCall(frame);
+
+        return;
       case 'response':
         this.settle(frame);
 
@@ -288,6 +302,55 @@ export class RemoteRuntime {
     }
 
     this.waiters = [];
+  }
+
+  private async handleTurnCall(frame: TurnCallFrame) {
+    const entry = this.pending.get(frame.turnId);
+    if (!entry?.handle) {
+      this.send({ type: 'turn-reply', id: frame.id, error: 'This turn is no longer active.' });
+
+      return;
+    }
+
+    try {
+      const calls = entry.calls!;
+      const operation =
+        calls.get(frame.id) ??
+        entry.handle(decodeRpcValue(frame.request) as TurnRequest, (chunk) => this.send({ type: 'turn-chunk', id: frame.id, value: encodeRpcValue(chunk) }));
+      calls.set(frame.id, operation);
+      const value = await operation;
+      this.send({ type: 'turn-reply', id: frame.id, value: encodeRpcValue(value) });
+    } catch {
+      this.send({ type: 'turn-reply', id: frame.id, error: 'The control plane refused or could not complete this operation.' });
+    }
+  }
+
+  async runTurn(turn: Turn, handle: TurnHandler, signal: AbortSignal): Promise<string | null> {
+    await this.waitUntilReady();
+    const lease = currentLease();
+    if (!lease || lease.threadId !== turn.options.threadId || signal.aborted) {
+      throw new ComputeUnavailableError('This turn has no active lease.');
+    }
+
+    const id = randomUUID();
+    const frame: RequestFrame = {
+      type: 'request',
+      id,
+      op: 'turn.run',
+      chatId: lease.threadId,
+      epoch: lease.epoch,
+      args: encodeRpcValue(turn)
+    };
+    const cancel = () => this.send({ type: 'cancel', id });
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+      return await new Promise<string | null>((resolve, reject) => {
+        this.pending.set(id, { frame, handle, calls: new Map(), isRetryable: false, resolve: (value) => resolve(value as string | null), reject });
+        this.send(frame);
+      });
+    } finally {
+      signal.removeEventListener('abort', cancel);
+    }
   }
 
   private settle(frame: ResponseFrame): void {

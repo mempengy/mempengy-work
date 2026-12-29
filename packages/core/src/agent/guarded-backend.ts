@@ -121,7 +121,7 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
   private async confinedReal(filePath: string): Promise<string> {
     const real = await realpath(this.resolvePath(filePath));
     const rootReal = await realpath(this.root);
-    if (real !== rootReal && !real.startsWith(rootReal + sep)) {
+    if (rootReal !== sep && real !== rootReal && !real.startsWith(rootReal + sep)) {
       throw new Error(`Path '${filePath}' resolves outside root directory`);
     }
 

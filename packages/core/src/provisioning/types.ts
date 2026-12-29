@@ -9,6 +9,8 @@ export interface ComputeProvisioner {
   start(request: ProvisionStart): Promise<void>;
   /** Stops every computer this provisioner started, as the server shuts down. */
   stopAll(): void;
+  /** The generation is assigned by control and survives restarts. */
+  stop?(generation: string): Promise<void>;
   /** Whether and how it can deliver a location. Without it, none can be delivered. */
   serves?(location: LocationConfig): LocationService;
 }
@@ -24,6 +26,7 @@ export class ProvisionRefused extends Error {
 }
 
 export interface ProvisionStart {
+  generation?: string;
   ownerId: string;
   workspaceId: string;
   profile?: string;

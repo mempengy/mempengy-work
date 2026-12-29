@@ -153,7 +153,7 @@ test('a runtime that speaks another protocol version is refused, and says why', 
   compute.send(JSON.stringify({ type: 'hello', apiVersion: API_VERSION + 1, runtimeId: 'old', families: [] }));
   await sleep(100);
 
-  assert.match(reason, /speaks version 2 of the workspace protocol/);
+  assert.match(reason, new RegExp(`speaks version ${API_VERSION + 1} of the workspace protocol`));
   assert.equal(runtime.isConnected, false);
 });
 

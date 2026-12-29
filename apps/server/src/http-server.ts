@@ -373,7 +373,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     // Liveness and readiness, for Compose and Kubernetes: no sign-in, and nothing about users.
     if (request.method === 'GET' && (pathname === '/healthz' || pathname === '/readyz')) {
       const isReady = pathname === '/healthz' || !options.isReady || (await options.isReady());
-      sendJson(response, isReady ? 200 : 503, { ok: isReady, roles: options.roles ?? ['control', 'loop'] }, { 'cache-control': 'no-store' });
+      sendJson(response, isReady ? 200 : 503, { ok: isReady, roles: options.roles ?? ['control'] }, { 'cache-control': 'no-store' });
 
       return;
     }

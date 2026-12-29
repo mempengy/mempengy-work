@@ -1,3 +1,4 @@
+import { FakeListChatModel } from '@langchain/core/utils/testing';
 import { it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { RemoteManager } from '@mempengy/core/remote/manager';
 import { RemoteHosts } from '@mempengy/core/remote/hosts';
 import { SecretStore } from '@mempengy/core/settings/secrets';
 
-it('a message sent from a desktop with a lent model reaches the real engine with that model, not "No model yet"', async () => {
+it('a message sent from a desktop with a lent model reaches the real engine with that model, not "No model yet"', async (context) => {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-e2e-'));
   const { platform, events } = createNodePlatform({ appVersion: 'test' });
   const core = await bootCore({ dataDir: join(dir, 'data'), platform, events, allowByok: true });
@@ -25,6 +26,7 @@ it('a message sent from a desktop with a lent model reaches the real engine with
     host: { name: 'Cloud', mode: 'server', auth: 'token', version: '1', capabilities: core.capabilities }
   });
   mock.method(OpenAIProvider.prototype, 'listModels', async () => [{ id: 'gpt-5', name: 'GPT-5' }]);
+  mock.method(OpenAIProvider.prototype, 'createChatModel', async () => new FakeListChatModel({ responses: ['Hello'] }));
   try {
     const cipher = {
       available: () => true,
@@ -42,6 +44,7 @@ it('a message sent from a desktop with a lent model reaches the real engine with
       () => undefined,
       () => undefined
     );
+    context.after(() => manager.close());
     manager.setLocalKeys(() => ({ key: 'sk-local', kind: 'apiKey' }));
     await manager.shareKey(place.id, 'openai');
     const shown = (await manager.invokeScoped(place.id, 'settings:get', [])) as { models: { provider: string; id: string }[] };
@@ -56,6 +59,13 @@ it('a message sent from a desktop with a lent model reaches the real engine with
     assert.match(snapshot, /"kind":"user","text":"hello"/, 'the message is in the chat');
     assert.match(snapshot, /"status":"running"/, 'and the turn runs on the lent model');
     assert.doesNotMatch(snapshot, /No model yet/);
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const current = JSON.stringify(await manager.invokeScoped(place.id, 'chat:snapshot', [threadId]));
+      if (!current.includes('"status":"running"')) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
   } finally {
     mock.restoreAll();
     await server.close();

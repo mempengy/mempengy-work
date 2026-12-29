@@ -1,6 +1,8 @@
 // The compute side of the executor channel: runs what control asks for against a local workspace and answers. It lives where the
 // folders are. It keeps what it has run for a grace window after the connection drops, so a reconnect can ask how a request ended
 // without running it twice.
+import { TurnCalls } from './turn-calls';
+import type { Turn, TurnRunner } from './turns';
 import { runInChat } from '../../agent/file-stamps';
 import { decodeRpcValue, encodeRpcValue } from '@mempengy/shared/transport';
 import { operationNames, splitOperation, type OperationName } from '../ops';
@@ -11,6 +13,7 @@ import { ensureWorkspaceFolder, folderOfCall } from './workspace-folder';
 import type { ComputeEgress } from '../../git-egress/compute-egress';
 
 export interface ComputeRuntimeOptions {
+  runTurn?: TurnRunner;
   runtimeId: string;
   /** How long to keep the outcome of a request, and let a request go on running, after the connection drops. */
   graceMs?: number;
@@ -23,6 +26,7 @@ export interface ComputeRuntimeOptions {
 }
 
 export class ComputeRuntime {
+  private readonly calls = new TurnCalls((frame) => this.send(frame));
   private link: Link | null = null;
   private readonly running = new Map<string, { done: Promise<ResponseFrame>; abort: AbortController; chatId?: string; epoch?: number }>();
   private readonly finished = new Map<string, { response: ResponseFrame; timer: ReturnType<typeof setTimeout> }>();
@@ -36,6 +40,9 @@ export class ComputeRuntime {
     private readonly local: Workspace,
     private readonly options: ComputeRuntimeOptions
   ) {
+    if (options.runTurn) {
+      this.known.add('turn.run');
+    }
     this.graceMs = options.graceMs ?? 30_000;
   }
 
@@ -50,6 +57,7 @@ export class ComputeRuntime {
     });
     link.onClose(() => {
       if (this.link === link) {
+        this.calls.disconnect();
         this.link = null;
         this.options.egress?.attach(null);
       }
@@ -91,6 +99,7 @@ export class ComputeRuntime {
       clearTimeout(entry.timer);
     }
 
+    this.calls.disconnect();
     this.finished.clear();
     this.options.egress?.attach(null);
     this.link?.close();
@@ -110,6 +119,11 @@ export class ComputeRuntime {
     switch (frame.type) {
       case 'refused':
         onRefused(frame.reason);
+
+        return;
+      case 'turn-chunk':
+      case 'turn-reply':
+        this.calls.receive(frame);
 
         return;
       case 'request':
@@ -183,6 +197,7 @@ export class ComputeRuntime {
     const done = this.run(frame, abort.signal).then((response) => {
       clearTimeout(deadlineTimer);
       this.running.delete(frame.id);
+      this.noteActivity();
 
       return this.finish(frame.id, response);
     });
@@ -240,6 +255,18 @@ export class ComputeRuntime {
     try {
       if (!this.known.has(frame.op)) {
         throw new Error(`This compute runtime has no operation named ${frame.op}.`);
+      }
+
+      if (frame.op === 'turn.run' && this.options.runTurn) {
+        const turn = decodeRpcValue(frame.args) as Turn;
+        if (!frame.chatId || frame.chatId !== turn.options.threadId || !frame.epoch) {
+          throw new Error('Missing turn assignment.');
+        }
+
+        ensureWorkspaceFolder(turn.options.workspace);
+        const result = await runInChat(frame.chatId, () => this.options.runTurn!(turn, this.local, this.calls.channel(frame.id, signal)));
+
+        return { type: 'response', id: frame.id, ok: true, result };
       }
 
       const operation = frame.op as OperationName;

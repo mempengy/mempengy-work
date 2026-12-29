@@ -56,6 +56,8 @@ export interface ComputeIdentitiesTable {
 }
 
 export interface ComputeTables {
+  compute_allocations: { owner_id: string; workspace_id: string; generation: string; expires_at: number };
+  compute_installations: { owner_id: string; revision: string; settings: string; manifest: string };
   compute_identities: ComputeIdentitiesTable;
   repo_credential_uses: GitCredentialUsesTable;
   repo_credentials: GitCredentialsTable;

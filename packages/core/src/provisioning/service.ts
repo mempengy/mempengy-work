@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import type { Allocations } from './allocations';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { RuntimeRegistry } from '../workspace/remote';
 import { STARTED_LABEL } from '../workspace/remote/registry';
@@ -22,6 +24,12 @@ const failed = (code: ProvisionFailureCode, message: string): ProvisionResult =>
  */
 export class ComputeProvisioning {
   private provisioner?: ComputeProvisioner;
+  allocations?: Allocations;
+
+  async retire(ownerId: string, generation: string) {
+    await this.provisioner?.stop?.(generation);
+    await this.allocations?.release(ownerId, generation);
+  }
   private hubUrl = '';
   private limits: ProvisioningLimits;
   private locations: LocationConfig[] = [];
@@ -193,11 +201,18 @@ export class ComputeProvisioning {
       throw failure;
     }
 
+    const generation = randomUUID();
+    const expiresAt = Date.now() + this.limits.readyTimeoutMs + 60_000;
+    if (this.allocations && !(await this.allocations.reserve(ownerId, workspaceId, generation, expiresAt))) {
+      return failed('offline', 'Another server is starting or serving this workspace.');
+    }
+
     try {
-      const { token } = await this.registry.issueJoinToken(ownerId, STARTED_LABEL, workspaceId, this.limits.readyTimeoutMs + 60_000);
+      const { token } = await this.registry.issueJoinToken(ownerId, STARTED_LABEL, workspaceId, this.limits.readyTimeoutMs + 60_000, generation);
       await this.provisioner.start({
         ownerId,
         workspaceId,
+        generation,
         profile,
         label: STARTED_LABEL,
         hubUrl: this.hubUrl,
@@ -208,6 +223,7 @@ export class ComputeProvisioning {
         idleExitMinutes: this.limits.idleExitMinutes
       });
     } catch (failure) {
+      await this.allocations?.release(ownerId, generation);
       if (failure instanceof ProvisionRefused) {
         return failed(failure.code, failure.message);
       }
@@ -217,9 +233,11 @@ export class ComputeProvisioning {
 
     const ready = await this.waitForConnection(ownerId, workspaceId);
     if (!ready) {
+      await this.retire(ownerId, generation);
       return failed('timeout', 'The computer was started but has not connected yet. Try again in a moment.');
     }
 
+    await this.allocations?.confirm(ownerId, generation);
     this.onStart?.({ ownerId, workspaceId, startedBy, runtimeId: ready });
 
     return { status: 'ready', runtimeId: ready, wasStarted: true };

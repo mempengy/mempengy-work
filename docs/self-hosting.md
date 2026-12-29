@@ -4,6 +4,8 @@ Mempengy Server lets you run Mempengy Work on your own machine, VPS, or homelab 
 
 ## Quick start with Docker Compose
 
+Set `PENGY_DOCKER_URL` to a private Docker API proxy reachable from the server container. The compose file supplies the compute image and internal Hub URL. The proxy needs create, start, stop and remove access for compute containers. See the [provisioning guide](./provisioning-guide.md).
+
 1. Create a `.env` file beside `docker-compose.yml`:
 
 ```sh
@@ -22,7 +24,9 @@ docker compose up -d --build
 
 3. Open `http://127.0.0.1:47800` in your browser and enter `PENGY_SERVER_TOKEN` on the sign-in screen.
 
-## Running without Docker (Node.js 26)
+## Running the control process with Node.js 26
+
+Set `PENGY_COMPUTE_IMAGE` and `PENGY_COMPUTE_HUB_URL` before starting the server. Docker or Kubernetes runs compute.
 
 ```sh
 npm ci

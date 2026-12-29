@@ -19,6 +19,7 @@ import { type ModelProfile } from './profiles';
 
 /** What an AgentService is made of. Everything is optional, so a test can make one from a model alone. */
 export interface AgentDeps {
+  hasContainerAccess?: boolean;
   /** The model for an id like "provider:model", at the variant chosen for it unless one is given ("" is the provider's default). Called when an agent is first built. */
   resolveModel?: (id: string, variant?: string) => Promise<BaseLanguageModel> | BaseLanguageModel;
   /** The tools the app provides. */
@@ -126,6 +127,7 @@ export const roleKey = ({ role }: RunOptions) => (role ? JSON.stringify([role.id
 /** What the service hands on to each agent as it was given. */
 export type PassedThroughDeps = Pick<
   AgentDeps,
+  | 'hasContainerAccess'
   | 'spillDir'
   | 'files'
   | 'context'

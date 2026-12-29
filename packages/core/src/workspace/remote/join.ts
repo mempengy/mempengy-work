@@ -111,9 +111,10 @@ export async function startComputeRole(options: ComputeRoleOptions): Promise<{ s
 
     const joined = await redeemJoinToken(options.hubUrl, options.joinToken, options.agent);
     credential = joined.credential;
+    options.runtimeId = joined.runtimeId;
     mkdirSync(options.dataDir, { recursive: true });
     writeFileSync(file, credential, { mode: 0o600 });
   }
 
-  return startCompute({ ...options, credential });
+  return startCompute({ ...options, credential, runtimeId: options.runtimeId ?? /^pgc_([0-9a-f-]{36})\./.exec(credential)?.[1] });
 }

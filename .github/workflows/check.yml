@@ -95,8 +95,7 @@ jobs:
       - name: The compose files are valid
         run: |
           export PENGY_SERVER_TOKEN=a PENGY_SECRET_KEY=b POSTGRES_PASSWORD=c
-          docker compose -f deploy/team/compose.yaml config -q
-          docker compose -f deploy/docker/compose.yaml --profile compute config -q
+          PENGY_DOCKER_URL=http://proxy:2375 docker compose -f deploy/docker/compose.yaml config -q
       - name: The docker preset, end to end
         run: deploy/smoke.sh
 

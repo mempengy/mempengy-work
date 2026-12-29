@@ -10,40 +10,21 @@ import { EventHub } from '@mempengy/core/platform';
 import { isProxyBypassed, proxyAgentFor, RuntimeRegistry, startComputeRole } from '@mempengy/core/workspace/remote';
 import { startHttpServer } from '@mempengy/server/http-server';
 import { runChecks, reportOf, type DoctorInput, type Probes } from '../../apps/server/src/doctor';
-import { DeploymentError, resolveDeployment, sharedTrustProblem } from '../../apps/server/src/roles';
+import { DeploymentError, resolveDeployment } from '../../apps/server/src/roles';
 import { parseComputeArgs } from '../../apps/cli/src/compute';
 
-test('a preset fills in roles and where commands run, and anything given overrides it', () => {
-  const solo = resolveDeployment({});
-  assert.deepEqual([...solo.roles].sort(), ['control', 'loop']);
-  assert.equal(solo.hasLocalCompute, true);
-
-  const docker = resolveDeployment({ preset: 'docker' });
-  assert.equal(docker.hasLocalCompute, false, 'a docker or kubernetes server runs no commands itself');
-  assert.equal(resolveDeployment({ preset: 'docker', roles: 'all' }).hasLocalCompute, true, 'roles all brings this machine back');
-
-  assert.deepEqual([...resolveDeployment({ roles: 'compute' }).roles], ['compute']);
-  assert.equal(resolveDeployment({ roles: 'compute' }).hasLocalCompute, false);
-  assert.deepEqual([...resolveDeployment({ roles: 'control' }).roles].sort(), ['control', 'loop'], 'the loop is part of control in this release');
+test('the server defaults to Docker and only runs the control role', () => {
+  assert.deepEqual(resolveDeployment({}), { preset: 'docker', roles: new Set(['control']) });
+  assert.deepEqual(resolveDeployment({ preset: 'kubernetes', roles: 'compute' }), { preset: 'kubernetes', roles: new Set(['compute']) });
 });
 
-test('roles that cannot work together or yet are refused with a sentence that says what to use', () => {
-  assert.throws(() => resolveDeployment({ roles: 'control,compute' }), /compute role runs nothing else/);
-  assert.throws(() => resolveDeployment({ roles: 'loop' }), /cannot run apart from the control role yet/);
-  assert.throws(
-    () => resolveDeployment({ roles: 'banana' }),
-    (error) => error instanceof DeploymentError && /not a role/.test(error.message)
-  );
-  assert.throws(() => resolveDeployment({ preset: 'cluster' }), /not a preset/);
-});
-
-test('a server with several users that runs their commands on its own machine must be told that is meant', () => {
-  const local = resolveDeployment({ preset: 'team' });
-
-  assert.match(sharedTrustProblem(local, true) ?? '', /acknowledge-shared-trust/);
-  assert.equal(sharedTrustProblem(local, false), null, 'one user is fine');
-  assert.equal(sharedTrustProblem(resolveDeployment({ preset: 'team', hasAcknowledgedSharedTrust: true }), true), null);
-  assert.equal(sharedTrustProblem(resolveDeployment({ preset: 'docker' }), true), null, 'commands run elsewhere');
+test('shared deployments and combined roles are rejected', () => {
+  for (const preset of ['solo', 'team', 'cluster']) {
+    assert.throws(() => resolveDeployment({ preset }), DeploymentError);
+  }
+  for (const roles of ['all', 'loop', 'control,compute', 'banana']) {
+    assert.throws(() => resolveDeployment({ roles }), DeploymentError);
+  }
 });
 
 test('a join token works once, for a while, and its secret is only a hash', async () => {
@@ -80,6 +61,8 @@ const healthy: Probes = {
 const inputFor = (overrides: Partial<DoctorInput> & { probes?: Partial<Probes> } = {}): DoctorInput => ({
   deployment: resolveDeployment({ preset: 'docker' }),
   dataDir: '/data',
+  image: 'compute:1',
+  computeUrl: 'http://hub',
   isMultiUser: true,
   hubPublicUrl: 'https://pengy.example.com',
   ...overrides,
@@ -87,10 +70,14 @@ const inputFor = (overrides: Partial<DoctorInput> & { probes?: Partial<Probes> }
 });
 
 test('doctor says whether commands can be confined, and what to install when they cannot', async () => {
-  const withEngine = await runChecks(inputFor({ deployment: resolveDeployment({ preset: 'solo' }), isMultiUser: false }));
+  const withEngine = await runChecks(
+    inputFor({ deployment: resolveDeployment({ roles: 'compute' }), hubUrl: 'http://hub', hasJoinMaterial: true, isMultiUser: false })
+  );
   const without = await runChecks(
     inputFor({
-      deployment: resolveDeployment({ preset: 'solo' }),
+      deployment: resolveDeployment({ roles: 'compute' }),
+      hubUrl: 'http://hub',
+      hasJoinMaterial: true,
       isMultiUser: false,
       probes: { sandbox: async () => ({ label: null, reason: 'bubblewrap (bwrap) is not installed.' }) }
     })
@@ -111,7 +98,7 @@ test('doctor says each problem in one sentence with the next step, and passes a 
 
   const broken = await runChecks(
     inputFor({
-      deployment: resolveDeployment({ preset: 'team' }),
+      provisioner: 'process',
       publicUrl: 'https://other.example.com',
       probes: {
         database: async () => {
@@ -129,7 +116,7 @@ test('doctor says each problem in one sentence with the next step, and passes a 
   assert.match(failed['database'], /connection refused.*PENGY_DATABASE_URL/);
   assert.match(failed['blobs'], /access denied.*PENGY_BLOB_URL/);
   assert.match(failed['public-url'], /make them the same/);
-  assert.match(failed['shared-trust'], /acknowledge-shared-trust/);
+  assert.match(failed['compute'], /Docker or Kubernetes/);
   assert.match(failed['data-dir'], /cannot be written/);
   assert.match(reportOf(broken), /problems to fix/);
 

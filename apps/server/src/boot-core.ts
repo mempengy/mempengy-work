@@ -9,6 +9,7 @@ import { CONTRIB_EVENT } from '@mempengy/shared/contrib';
 import type { HostCapability } from '@mempengy/shared/places';
 import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
 import { createAgent } from '@mempengy/core/boot/agent';
+import { Installations } from '@mempengy/core/boot/installations';
 import { createExtensions } from '@mempengy/core/boot/extensions';
 import { createHeadlessHandlers } from '@mempengy/core/boot/handlers';
 import { openLibrary, type LibraryBackend } from '@mempengy/core/boot/library';
@@ -133,6 +134,15 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   const turnKeys = new TurnKeys();
   const desktopKeys = options.allowByok ? new DesktopKeys(turnKeys) : undefined;
   const library = await openLibrary(paths, shutdown, options.database, options.databaseUrl, options.blobUrl);
+  const frames = createHeadlessFrameServer();
+  const stores = createStores(paths, library, library.projects, {
+    frames,
+    blobs: options.blobs,
+    blobUrl: options.blobUrl,
+    limits: () => options.storageLimits ?? {}
+  });
+  const installations = options.hasLocalCompute === false ? new Installations(library.appDb, stores.rootBlobs.scope('installations'), paths) : undefined;
+  await installations?.restore();
   const models = createModels(paths, shutdown, library, mainFeatures, {
     cipher: platform.cipher,
     openExternal: (url) => void platform.openExternal(url),
@@ -153,13 +163,6 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     shutdown.add(`managed-provider:${provider.meta.id}`, () => provider.clearCache());
   }
 
-  const frames = createHeadlessFrameServer();
-  const stores = createStores(paths, models, library.projects, {
-    frames,
-    blobs: options.blobs,
-    blobUrl: options.blobUrl,
-    limits: () => options.storageLimits ?? {}
-  });
   const oauthCallbackHub = new OAuthCallbackHub();
   const oauthCallbackUrl = connectorCallbackUrl(options.publicUrl);
   const extensions = createExtensions(paths, models, shutdown, {
@@ -167,7 +170,8 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     appPath: options.appPath ?? process.cwd(),
     openExternal: (url) => void platform.openExternal(url),
     oauthCallbackUrl,
-    oauthCallbackHub
+    oauthCallbackHub,
+    isServer: !!installations
   });
   const services = createServices(models, shutdown, { paths, policy: options.gitPolicy }, (title, body) => platform.notify(title(), body));
 
@@ -198,6 +202,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     sessionStatus: (id) => sessions?.statusOf(id) ?? null,
     shutdown,
     hasLocalCompute: options.hasLocalCompute,
+    installations,
     platform: {
       featureList: headlessFeatures,
       windowOfSender: () => undefined,
@@ -253,6 +258,21 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     return desktopKeys ? desktopKeys.publicSettings(models.settings.public()) : getSettings(senderId, ...args);
   };
 
+  if (installations) {
+    delete handlers['compute:join'];
+    for (const [channel, handler] of Object.entries(handlers)) {
+      if (/^(settings|skills|plugins|profile|instructions|workspace):/.test(channel)) {
+        handlers[channel] = async (sender, ...args) => {
+          const result = await handler(sender, ...args);
+          if (!/:(get|list|read|state|staged|inspect|previewGithub)$/.test(channel)) {
+            await installations.save();
+          }
+          return result;
+        };
+      }
+    }
+  }
+
   const managedIds = new Set(managedProviders.map((provider) => provider.meta.id));
   if (desktopKeys) {
     managedIds.add(desktopKeys.meta.id);
@@ -285,7 +305,8 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   });
 
   // Cloud projects: auto-provision a cloud folder for Work projects, and clone remote Git URLs for Code projects.
-  const isOnComputer = (workspaceId: unknown) => !!stores.projects.computer.rootOf(currentOwnerId(), typeof workspaceId === 'string' ? workspaceId : '');
+  const isOnComputer = (workspaceId: unknown) =>
+    !!installations || !!stores.projects.computer.rootOf(currentOwnerId(), typeof workspaceId === 'string' ? workspaceId : '');
   const workspaceOfProject = async (projectId: unknown) => (await stores.projects.getProject(String(projectId)))?.workspaceId ?? '';
   const baseCreateProject = handlers['projects:create'];
   handlers['projects:create'] = async (senderId, workspaceId, name, instructions, folderPath, mode, extraFolders) => {
@@ -315,7 +336,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
         return baseUpdateProject(senderId, projectId, { ...(patch as Record<string, unknown>), folderPath: cloned });
       }
 
-      if (typeof candidate === 'string' && isRemoteGitUrl(candidate)) {
+      if (!installations && typeof candidate === 'string' && isRemoteGitUrl(candidate)) {
         const cloned = await cloneRemoteRepo(paths.workspaces, String((patch as { name?: unknown }).name ?? projectId), candidate);
 
         return baseUpdateProject(senderId, projectId, { ...(patch as Record<string, unknown>), folderPath: cloned });

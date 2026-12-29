@@ -77,6 +77,7 @@ export class McpManager {
   private callbackUrl?: string;
   private callbackHub?: OAuthCallbackHub;
   private extra: () => Record<string, McpServerConfig & { plugin: string }>;
+  private readonly isRemoteOnly: boolean;
   private readonly signIns = new ConnectorSignIn();
   private flows = new Map<string, () => void>();
 
@@ -84,6 +85,7 @@ export class McpManager {
   constructor(
     private file: string,
     opts: {
+      isRemoteOnly?: boolean;
       cipher?: Cipher;
       open?: (url: string) => void;
       port?: number;
@@ -92,6 +94,7 @@ export class McpManager {
       /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, McpServerConfig & { plugin: string }>;
     } = {}
   ) {
+    this.isRemoteOnly = !!opts.isRemoteOnly;
     this.oauth = new OAuthStore(
       join(dirname(file), 'mcp-oauth.json'),
       opts.cipher ?? { available: () => false, encrypt: (plain) => plain, decrypt: (sealed) => sealed }
@@ -157,6 +160,9 @@ export class McpManager {
     const all: StructuredToolInterface[] = [];
     this.status = [];
     for (const [name, cfg] of Object.entries(servers)) {
+      if (this.isRemoteOnly && 'command' in cfg) {
+        continue;
+      }
       // One client per server, so one failure cannot hide the others.
       const { conn, provider } = this.connection(name, cfg);
       const client = new MultiServerMCPClient({
@@ -234,6 +240,18 @@ export class McpManager {
     );
 
     return { ...plugins, ...this.fileConfig() };
+  }
+
+  localConnectors() {
+    return Object.fromEntries(
+      Object.entries(this.config()).flatMap(([name, config]) => {
+        if ('command' in config && !Object.keys(config.env ?? {}).length) {
+          return [[name, { command: config.command, args: config.args }]];
+        }
+
+        return [];
+      })
+    );
   }
 
   private write(servers: Record<string, McpServerConfig>) {

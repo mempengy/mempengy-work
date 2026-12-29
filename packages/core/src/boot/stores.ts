@@ -26,7 +26,7 @@ export interface StoreOptions {
 }
 
 /** What is saved for the chats. */
-export function createStores(paths: AppPaths, models: Models, projects: ProjectStore, options: StoreOptions = {}) {
+export function createStores(paths: AppPaths, models: Pick<Models, 'appDb'>, projects: ProjectStore, options: StoreOptions = {}) {
   const { appDb } = models;
   const limits: () => StorageLimits = options.limits ?? (() => ({}));
   const ledger = new BlobLedger(appDb);

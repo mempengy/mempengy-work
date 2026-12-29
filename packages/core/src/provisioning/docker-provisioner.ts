@@ -110,14 +110,16 @@ export class DockerProvisioner implements ComputeProvisioner {
     const created = await callApi<{ Id: string }>(
       this.target,
       'POST',
-      `/containers/create?name=${resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'))}`,
+      `/containers/create?name=${request.generation ? `pengy-compute-${request.generation}` : resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'))}`,
       {
         Image: this.options.image,
-        ...(plan.runAs ? { User: `${plan.runAs.uid}:${plan.runAs.gid}` } : {}),
+        User: plan.runAs ? `${plan.runAs.uid}:${plan.runAs.gid}` : '1001:1001',
         Env: Object.entries(environment).map(([name, value]) => `${name}=${value}`),
         Labels: { ...this.options.labels, 'mempengy.compute': 'true', 'mempengy.owner': digest.slice(0, 24) },
         HostConfig: {
           AutoRemove: true,
+          CapDrop: ['ALL'],
+          SecurityOpt: ['no-new-privileges:true'],
           ...projects,
           ...(mounts.length > 0 ? { Mounts: mounts } : {}),
           ...(this.options.network ? { NetworkMode: this.options.network } : {}),
@@ -138,6 +140,14 @@ export class DockerProvisioner implements ComputeProvisioner {
     }
 
     this.started.add(created.Id);
+  }
+
+  async stop(generation: string) {
+    await callApi(this.target, 'DELETE', `/containers/pengy-compute-${generation}?force=true`).catch((error) => {
+      if (!isGone(error)) {
+        throw error;
+      }
+    });
   }
 
   stopAll(): void {

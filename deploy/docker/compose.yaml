@@ -1,10 +1,3 @@
-# The `docker` preset: a server that runs no commands itself, a database, and a compute container that joins the server. To have the
-# server start one container for each person (`compute.provisioner: docker`), give it the engine through a socket proxy that allows
-# only create, start, stop and remove (never the raw socket); see docs/provisioning-guide.md. The compute service below is for a
-# computer you start by hand, with the join code Settings > Advanced > Your computers shows.
-#
-#   docker compose -f deploy/docker/compose.yaml up -d hub postgres
-#   PENGY_JOIN_TOKEN=pgj_... docker compose -f deploy/docker/compose.yaml --profile compute up -d compute
 services:
   postgres:
     image: postgres:16
@@ -34,6 +27,10 @@ services:
       - '127.0.0.1:47800:47800'
     environment:
       PENGY_PRESET: docker
+      PENGY_COMPUTE_IMAGE: mempengy-work-server:latest
+      PENGY_COMPUTE_HUB_URL: http://hub:47800
+      PENGY_COMPUTE_NETWORK: ${PENGY_COMPUTE_NETWORK:-mempengy}
+      PENGY_DOCKER_URL: ${PENGY_DOCKER_URL:?Set the Docker API proxy URL}
       PENGY_SERVER_TOKEN: ${PENGY_SERVER_TOKEN:?Set PENGY_SERVER_TOKEN in .env}
       PENGY_SECRET_KEY: ${PENGY_SECRET_KEY:?Set PENGY_SECRET_KEY in .env}
       PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
@@ -46,28 +43,9 @@ services:
       timeout: 5s
       retries: 6
 
-  # Reaches the hub by its service name: this address is internal and is not the public sign-in address.
-  compute:
-    profiles: [compute]
-    build:
-      context: ../..
-      dockerfile: apps/server/Dockerfile
-    image: mempengy-work-server:latest
-    restart: unless-stopped
-    depends_on:
-      hub:
-        condition: service_healthy
-    environment:
-      PENGY_ROLES: compute
-      PENGY_ISOLATION: container
-      PENGY_HUB_URL: http://hub:47800
-      PENGY_JOIN_TOKEN: ${PENGY_JOIN_TOKEN:-}
-    volumes:
-      - compute_data:/data
-      - compute_workspace:/workspace
-
 volumes:
   postgres_data:
   hub_data:
-  compute_data:
-  compute_workspace:
+networks:
+  default:
+    name: ${PENGY_COMPUTE_NETWORK:-mempengy}

@@ -27,6 +27,8 @@ Start with [ARCHITECTURE.md](../ARCHITECTURE.md) for how the code is organised a
 
 ## Plans for work that is not finished
 
+The [compute-plane agent spike](./compute-plane-agent-spike.md) proposes moving the server's agent loop into isolated user containers.
+
 | Document                                           | What is left                                                                                                                                                                        |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [stage-3-hub-plan.md](./stage-3-hub-plan.md)       | The original Hub plan with a status table at the top, and the Kubernetes and LDAP design exercises. Open: separate loop role, `stage` delivery, per-group quotas, connector catalog |

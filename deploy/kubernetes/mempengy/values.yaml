@@ -6,14 +6,7 @@ fullnameOverride: ''
 
 # --- What runs ---------------------------------------------------------------------------------------------------------------------
 
-# solo        One pod runs everything, people's commands included. One person.
-# team        The same, for a small trusted group. With a Hub it needs `acknowledgeSharedTrust: true`.
-# kubernetes  The server only (control role). Commands run on computers: pods the server starts (hub.compute.provisioner: kubernetes)
-#             or computers that join (joinedCompute, or any machine).
 preset: kubernetes
-
-# Says you know that on solo and team, with a Hub, one person's commands can read the server's keys and other people's files.
-acknowledgeSharedTrust: false
 
 # The one image, for every preset and for computers. The preset above decides what the server's pod does.
 image:
@@ -114,18 +107,6 @@ allowByok: false
 allowByokHttp: false
 # Logs, without any key or message, how lent keys and chosen models come and go (PENGY_DEBUG_BYOK). Read with kubectl logs.
 debugByok: false
-
-# Computers you start yourself, inside the cluster, that join the server: one StatefulSet. Most installs let the provisioner start pods
-# instead. The join code is made in Settings > Advanced > Your computers and kept in a Secret under the key PENGY_JOIN_TOKEN (first start only).
-joinedCompute:
-  enabled: false
-  replicas: 1
-  joinTokenSecret: ''
-  workspaceStorage: 10Gi
-  storageClass: ''
-  resources: {}
-  nodeSelector: {}
-  tolerations: []
 
 # --- Cluster plumbing --------------------------------------------------------------------------------------------------------------
 

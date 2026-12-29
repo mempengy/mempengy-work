@@ -1,9 +1,9 @@
 import { SnapshotStore } from '@mempengy/core/snapshots';
 import { test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { JobManager } from '@mempengy/core/jobs';
 import { SandboxManager } from '@mempengy/core/sandbox';
 import { SearchService } from '@mempengy/core/search';
@@ -130,9 +130,12 @@ export function defineWorkspaceSuite(label: string, make: () => Fixture): void {
     try {
       mkdirSync(join(folder, 'inside'));
       const files = workspace.files({ workspace: folder });
-      const outside = await files.read('/../../etc/hostname');
+      const sibling = join(folder, '..', 'outside-' + basename(folder));
+      writeFileSync(sibling, 'private-content');
+      const outside = await files.read('/../' + basename(sibling));
+      rmSync(sibling);
 
-      assert.doesNotMatch(JSON.stringify(outside), new RegExp(readFileSync('/etc/hostname', 'utf8').trim()));
+      assert.doesNotMatch(JSON.stringify(outside), /private-content/);
     } finally {
       close();
     }

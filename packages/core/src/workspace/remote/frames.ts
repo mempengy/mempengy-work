@@ -6,7 +6,7 @@ import type { FilesScope } from '../types';
 type TunnelFrame = TunnelData | TunnelEnd;
 
 /** Bumped when a frame changes in a way an older side cannot read. Control refuses a runtime whose version it does not speak. */
-export const API_VERSION = 1;
+export const API_VERSION = 2;
 
 /** Compute to control, first thing after the connection opens. */
 export interface HelloFrame {
@@ -115,8 +115,23 @@ export interface TunnelAnswerFrame {
 
 export type { TunnelData as TunnelDataFrame, TunnelEnd as TunnelEndFrame } from '../../git-egress/tunnels';
 
-export type ControlFrame = WelcomeFrame | RefusedFrame | RequestFrame | ResumeFrame | CancelFrame | PingFrame | ConfigFrame | TunnelAnswerFrame | TunnelFrame;
-export type ComputeFrame = HelloFrame | ResponseFrame | UnknownFrame | PingFrame | EventFrame | TunnelOpenFrame | TunnelFrame;
+export interface TurnCallFrame {
+  type: 'turn-call';
+  turnId: string;
+  id: string;
+  request: unknown;
+}
+
+export interface TurnReplyFrame {
+  type: 'turn-reply' | 'turn-chunk';
+  id: string;
+  value?: unknown;
+  error?: string;
+}
+
+export type ControlFrame =
+  TurnReplyFrame | WelcomeFrame | RefusedFrame | RequestFrame | ResumeFrame | CancelFrame | PingFrame | ConfigFrame | TunnelAnswerFrame | TunnelFrame;
+export type ComputeFrame = TurnCallFrame | HelloFrame | ResponseFrame | UnknownFrame | PingFrame | EventFrame | TunnelOpenFrame | TunnelFrame;
 
 export const parseFrame = <Frame>(text: string): Frame | null => {
   try {

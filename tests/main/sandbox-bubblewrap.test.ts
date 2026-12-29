@@ -64,12 +64,12 @@ test('without bubblewrap the engine says why, and the manager refuses to run a s
   const manager = new SandboxManager({ providers: [missing], registryProxy: new RegistryProxy() });
 
   assert.equal(missing.isAvailable(), false);
-  assert.match(missing.unavailableReason() ?? '', /not installed/);
+  assert.match(missing.unavailableReason() ?? '', /not installed|Linux only/);
   const result = await manager.execute({ command: 'echo hi', cwd: tmpdir(), env: {} }, tmpdir(), { enabled: true, network: false, engine: 'bubblewrap' });
 
   assert.equal(result.exitCode, 1);
   assert.match(result.output, /no sandbox engine \(bubblewrap\) is available/);
-  assert.match(manager.unavailableReason('bubblewrap') ?? '', /not installed/);
+  assert.match(manager.unavailableReason('bubblewrap') ?? '', /not installed|Linux only/);
   await manager.dispose();
 });
 

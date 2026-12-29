@@ -47,7 +47,8 @@ export interface OutputsResult {
 /** Written for `sh`: one line for each file, `size modified-seconds path`. */
 const SCRIPT = [
   'for folder in "$@"; do',
-  `  if [ -d "$folder/${OUTPUTS_FOLDER}" ]; then find "$folder/${OUTPUTS_FOLDER}" -maxdepth ${SEARCH_DEPTH} -type f -exec stat -c "%s %Y %n" {} + 2>/dev/null; fi`,
+  `  if stat -c %s / >/dev/null 2>&1; then stat_flag=-c; stat_format="%s %Y %n"; else stat_flag=-f; stat_format="%z %m %N"; fi`,
+  `  if [ -d "$folder/${OUTPUTS_FOLDER}" ]; then find "$folder/${OUTPUTS_FOLDER}" -maxdepth ${SEARCH_DEPTH} -type f -exec stat "$stat_flag" "$stat_format" {} + 2>/dev/null; fi`,
   'done'
 ].join('\n');
 

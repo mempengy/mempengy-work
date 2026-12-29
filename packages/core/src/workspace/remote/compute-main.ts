@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { currentChatId } from '../../agent/file-stamps';
+import { toolSetup } from '../../tool-setup';
 import { ComputeEgress } from '../../git-egress/compute-egress';
 import { findUnsavedWorkHere } from '../../unsaved-work';
 import { JobManager } from '../../jobs';
@@ -57,13 +59,30 @@ export function createComputeRuntime(options: Pick<StartComputeOptions, 'dataDir
   mkdirSync(options.dataDir, { recursive: true });
   // The computer's own key to the server is not for the commands it runs.
   const egress = new ComputeEgress(join(options.dataDir, 'egress'));
-  const sandbox = new SandboxManager({ denyReadPaths: [join(options.dataDir, CREDENTIAL_FILE)], egress });
+  const skillRoots = new Map<string, string>();
+  const sandbox = new SandboxManager({
+    denyReadPaths: [join(options.dataDir, CREDENTIAL_FILE)],
+    egress,
+    toolSetup: (folder) => toolSetup(join(options.dataDir, 'cache'), skillRoots.get(currentChatId()) ?? join(options.dataDir, 'skills'))(folder)
+  });
   // What happens to a job is told to the server as it happens, so its panel, its notices and the agent's notes work as for its own jobs.
   const push: { current: ComputeRuntime | null } = { current: null };
   const jobs = new JobManager((event) => push.current?.push('jobs', { job: event.job, reported: jobs.isReported(event.job.id) }), sandbox);
   const workspace = createLocalWorkspace({ sandbox, jobs, search: new SearchService(), snapshots: new SnapshotStore(join(options.dataDir, 'snapshots')) });
   const runtime = new ComputeRuntime(workspace, {
     runtimeId: options.runtimeId ?? randomUUID(),
+    runTurn: async (turn, local, channel) => {
+      const { createTurnRunner } = await import('./turn-runner');
+      const { stageSkills } = await import('./turn-skills');
+      const skills = await stageSkills(options.dataDir, turn);
+      skillRoots.set(turn.options.threadId, skills.shellRoot);
+      try {
+        return await createTurnRunner(options.dataDir, skills)(turn, local, channel);
+      } finally {
+        skillRoots.delete(turn.options.threadId);
+        skills.dispose();
+      }
+    },
     workspaceRoot: workspaceRootOf(options),
     egress,
     snapshot: () => [{ channel: 'jobs-snapshot', payload: { jobs: jobs.snapshot() } }]
@@ -114,6 +133,10 @@ function watchIdle(
     }
 
     const unsaved = graceMs > 0 ? await (options.findUnsaved ?? findUnsavedWorkHere)([options.root]) : [];
+    if (runtime.idleForMs() < idleExitMs || jobs.snapshot().some(({ job }) => job.status === 'running')) {
+      waitingSince = undefined;
+      return;
+    }
     if (unsaved.length) {
       waitingSince ??= Date.now();
       if (Date.now() - waitingSince < graceMs) {
@@ -127,7 +150,8 @@ function watchIdle(
     console.log(
       `[mempengy-compute] Nothing has been asked of this computer for a while: stopping.${unsaved.length ? '' : ' Nothing on it was waiting to be saved.'}`
     );
-    (options.onIdle ?? (() => process.exit(0)))();
+    runtime.push('idle', null);
+    (options.onIdle ?? (() => setTimeout(() => process.exit(0), 250)))();
   };
 
   const timer = setInterval(

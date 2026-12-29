@@ -24,15 +24,10 @@ async function loadOptionalHubConfig() {
   return loadHubConfig(file);
 }
 
-function hasFlag(flag: string): boolean {
-  return process.argv.includes(flag);
-}
-
 function deploymentOfProcess(): Deployment {
   return resolveDeployment({
     roles: argValue('--roles') ?? process.env['PENGY_ROLES'],
-    preset: argValue('--preset') ?? process.env['PENGY_PRESET'],
-    hasAcknowledgedSharedTrust: hasFlag('--acknowledge-shared-trust') || process.env['PENGY_ACKNOWLEDGE_SHARED_TRUST'] === 'true'
+    preset: argValue('--preset') ?? process.env['PENGY_PRESET']
   });
 }
 
@@ -80,6 +75,9 @@ async function doctorInput(deployment: Deployment, hubConfig: HubConfig | undefi
 
   return {
     deployment,
+    provisioner: hubConfig?.compute.provisioner ?? process.env['PENGY_PROVISIONER'] ?? deployment.preset,
+    image: hubConfig?.compute.image ?? process.env['PENGY_COMPUTE_IMAGE'],
+    computeUrl: hubConfig?.compute.hubUrl ?? process.env['PENGY_COMPUTE_HUB_URL'],
     dataDir,
     databaseUrl: process.env.PENGY_DATABASE_URL,
     blobUrl: process.env.PENGY_BLOB_URL,

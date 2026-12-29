@@ -139,7 +139,7 @@ describe('a pod that mounts the person’s home and runs as them', () => {
     await new KubernetesProvisioner(options(api.port)).start(start({ identity: { groups: [], attributes: { username: 'ada' } }, locations: [] }));
 
     const pod = podOf(api.calls);
-    assert.deepEqual(pod.spec.securityContext, { runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001 });
+    assert.deepEqual(pod.spec.securityContext, { runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001, runAsNonRoot: true });
     assert.equal(
       pod.spec.containers[0].env.some(({ name }) => name === 'HOME'),
       false

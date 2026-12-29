@@ -48,8 +48,8 @@ export interface BackingConfig {
 
 /** The Hub config's `compute` section. */
 export interface ComputeStartConfig {
-  /** What starts a computer. `none` (the default): people join their own. `process`: a child of this server, for one person or a trusted group. `docker`, `kubernetes`: a container or a pod each. */
-  provisioner: 'none' | 'process' | 'docker' | 'kubernetes';
+  /** Each workspace runs in its own container or pod. */
+  provisioner?: 'docker' | 'kubernetes';
   /** For `docker` and `kubernetes`: the compute image, the address a started computer reaches this server at, and where it runs. */
   image?: string;
   hubUrl?: string;
@@ -215,9 +215,9 @@ function parseCompute(value: unknown): ComputeStartConfig {
     }
   }
 
-  const provisioner = compute.provisioner ?? 'none';
-  if (provisioner !== 'none' && provisioner !== 'process' && provisioner !== 'docker' && provisioner !== 'kubernetes') {
-    throw new Error('Invalid compute.provisioner: use none, process, docker or kubernetes.');
+  const provisioner = compute.provisioner;
+  if (provisioner !== undefined && provisioner !== 'docker' && provisioner !== 'kubernetes') {
+    throw new Error('Invalid compute.provisioner: use docker or kubernetes.');
   }
 
   const policy = compute.agentMayProvision ?? 'ask';

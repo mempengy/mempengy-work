@@ -1,6 +1,23 @@
 import { col, defineSchema } from '../../storage';
 
 export const schema = defineSchema({
+  compute_allocations: {
+    columns: {
+      owner_id: col.string(191, { notNull: true }),
+      workspace_id: col.string(191, { notNull: true }),
+      generation: col.string(191, { notNull: true }),
+      expires_at: col.bigint({ notNull: true })
+    },
+    primaryKey: ['owner_id', 'workspace_id']
+  },
+  compute_installations: {
+    columns: {
+      owner_id: col.string(191, { primaryKey: true }),
+      revision: col.string(64, { notNull: true }),
+      settings: col.text({ notNull: true }),
+      manifest: col.text({ notNull: true })
+    }
+  },
   /** The compute runtimes a user has joined to the server. The secret is kept only as a hash; the credential is shown once, when issued. */
   compute_runtimes: {
     columns: {
