@@ -7,10 +7,10 @@ import type { CodeReviewData } from './operations';
  * Each operation that reads before it writes, or writes more than once, runs in one transaction, so two callers cannot undo each
  * other and nothing is left half done.
  */
-export function createCodeReviewData({ db }: FeatureDataSide<CodeReviewDatabase>): CodeReviewData {
-  const rows = new CodeReviewRows(db);
+export function createCodeReviewData({ db, ownerId }: FeatureDataSide<CodeReviewDatabase>): CodeReviewData {
+  const rows = new CodeReviewRows(db, ownerId);
   const atomically = <Result>(work: (within: CodeReviewRows) => Promise<Result>): Promise<Result> =>
-    db.transaction((tx) => work(new CodeReviewRows({ ...db, kysely: tx })));
+    db.transaction((tx) => work(new CodeReviewRows({ ...db, kysely: tx }, ownerId)));
 
   return {
     sessions: {

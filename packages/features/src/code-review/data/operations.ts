@@ -11,6 +11,7 @@ import type {
 } from '@mempengy/shared/features/code-review/common/types';
 import { z } from 'zod';
 
+/** Its `id` says what is reviewed, the same each time it is opened. The session is kept under an ID of its own. */
 export type NewReviewSession = Omit<ReviewSessionSummary, 'viewedFiles' | 'updatedAt' | 'openCommentCount'>;
 
 /** A review as it was left: what is kept of it beside the diff itself. */

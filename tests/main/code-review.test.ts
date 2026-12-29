@@ -233,6 +233,32 @@ test('git-provider keeps every file of a diff longer than the 30,000 characters 
   assert.ok(workingDiff.files.some((file) => file.path === 'z-last.txt'));
 });
 
+test('two people review the same pull request on one server, each with their own notes', async () => {
+  const { db } = openFeatureFixture<CodeReviewDatabase>(codeReviewSchema);
+  const reviewOf = async (ownerId: string) => {
+    const kept = createCodeReviewData({ ...dataSideOf(db), ownerId });
+    const open = () =>
+      kept.sessions.open({
+        id: 'gh:team/app#7',
+        source: 'github',
+        title: 'A change',
+        repoPath: null,
+        hostId: 'github.com',
+        repoSlug: 'team/app',
+        externalId: '7',
+        baseRef: 'main',
+        headRef: 'change'
+      });
+    const { session } = await open();
+    const reopened = await open();
+    assert.equal(reopened.session.id, session.id);
+
+    return session.id;
+  };
+
+  assert.notEqual(await reviewOf('alice'), await reviewOf('bob'));
+});
+
 test('a reply to a finding keeps its link to the finding', async () => {
   const { db } = openFeatureFixture<CodeReviewDatabase>(codeReviewSchema);
   const kept = createCodeReviewData(dataSideOf(db));
