@@ -4,10 +4,11 @@ import { asCalls, type Call } from './call';
 import { chatRestHandlers } from './chat';
 import { refuseOtherChats } from './chat-ownership';
 import { dataDataHandlers } from './data';
-import { extensionsDataHandlers, extensionsLiveHandlers } from './extensions';
+import { extensionsDataHandlers, extensionsLiveHandlers, type ExtensionsAtRest } from './extensions';
 import { commentFirstHalves, commentRestHandlers, documentDataHandlers } from './files';
-import { gitCredentialHandlers } from './git-credentials';
+import { gitCredentialHandlers, type GitCredentialAccess } from './git-credentials';
 import { settingsDataHandlers } from './settings';
+import type { DataTransfer } from '../transfer/service';
 import { environmentHandlers } from './shell';
 import type { FirstHalves } from './split';
 import { threadDataHandlers, threadFirstHalves, threadRestHandlers } from './threads';
@@ -31,13 +32,12 @@ export type ControlDeps = Pick<
   | 'isBusy'
   | 'artifacts'
   | 'comments'
-  | 'gitCredentials'
-  | 'transfer'
-  | 'mcp'
-  | 'skills'
-  | 'plugins'
   | 'sinkFor'
->;
+> &
+  ExtensionsAtRest & {
+    gitCredentials: GitCredentialAccess;
+    transfer: Pick<DataTransfer, 'usage' | 'status'>;
+  };
 
 export interface ControlHandlers {
   /** `data` and `secret` channels: always answered here. */

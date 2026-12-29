@@ -1,8 +1,5 @@
 // The control plane's side of containers, put together: leases, the event connections, data operations, the gateway and the git
 // address. A server mounts `routes` and runs `sweep` every few seconds.
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Cluster } from '../../cluster';
 import type { FeatureDatabases } from '../../contrib-host/feature-databases';
 import type { MainFeature } from '../../contrib-host/types';
@@ -60,8 +57,8 @@ export interface ControlPlaneParts {
   secrets?: Pick<GatewaySecretParts, 'lentKey' | 'managed' | 'refresh'>;
   /** How long a container may be idle, take to start or stop, or take over a call. Each has a default. */
   timing?: Pick<ContainerHubParts, 'idleStopMs' | 'readyTimeoutMs' | 'callTimeoutMs' | 'stopGraceMs' | 'now'>;
-  /** A folder of this server's own for copies of users' documents. Left out, one is made under the system's temporary folder. */
-  scratchDir?: string;
+  /** How the control side asks vendors and connectors, when not by the `fetch` that checks the address. */
+  fetch?: typeof fetch;
   oauthCallback?: UserControlParts['oauthCallback'];
 }
 
@@ -79,7 +76,6 @@ function openWindowSide(
   { records, core, documents, hub }: { records: DatabaseData; core: CoreData; documents: UserDocuments; hub: ContainerHub }
 ) {
   const { appDb, features, featureDatabases, rootBlobs, cipher } = parts;
-  const scratchDir = parts.scratchDir ?? mkdtempSync(join(tmpdir(), 'pengy-control-'));
   const controls = new Map<string, Promise<UserControl>>();
   const controlFor = (ownerId: string) => {
     let control = controls.get(ownerId);
@@ -94,8 +90,15 @@ function openWindowSide(
           rootBlobs,
           documents,
           cipher,
-          scratchDir,
-          git: { credentials: parts.gitCredentials, approvals: parts.gitApprovals, policy: parts.gitPolicy },
+          addresses: parts.addresses,
+          fetch: parts.fetch,
+          git: {
+            credentials: parts.gitCredentials,
+            approvals: parts.gitApprovals,
+            policy: parts.gitPolicy,
+            // The hosts a container may clone from follow the credentials, and are part of its settings.
+            changed: (user) => hub.notify(user, 'settings')
+          },
           runningChats: (user) => hub.runningChats(user),
           sendToWindows: parts.sendToWindows,
           oauthCallback: parts.oauthCallback
@@ -145,7 +148,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     ...parts.timing
   });
 
-  const documents = new UserDocuments(appDb, (ownerId, names) => {
+  const documents = new UserDocuments(appDb, cipher, (ownerId, names) => {
     const topics = new Set<NoticeTopic>(names.map((name) => (name.startsWith('mcp') ? 'connectors' : 'settings')));
     topics.forEach((topic) => hub.notify(ownerId, topic));
   });
