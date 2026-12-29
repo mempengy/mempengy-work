@@ -11,6 +11,7 @@ export function isValidDirName(raw: string): boolean {
 
 export const codegraph: FeatureManifest = {
   id: 'codegraph',
+  needsFilesHere: true,
   tools: {
     codegraph_explore: {
       effect: 'read',

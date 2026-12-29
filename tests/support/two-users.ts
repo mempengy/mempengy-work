@@ -672,9 +672,13 @@ async function seedFeatures(server: TwoUsers, threadId: string) {
   return { hatId, teamId, huddleThreadId, noteId };
 }
 
-async function seedCodeReview(server: TwoUsers) {
+async function seedCodeReview(server: TwoUsers, projectId: string) {
   const call = <Result = unknown>(channel: string, ...args: unknown[]) => server.call<Result>('alice', channel, ...args);
-  const repoPath = makeRepository(server.folder);
+  // Inside her own project: the server opens no other folder for her.
+  const { projects } = await call<{ projects: { id: string; folderPath: string }[] }>('workspaces:list');
+  const project = projects.find((candidate) => candidate.id === projectId);
+  assert.ok(project, 'her project has a folder');
+  const repoPath = makeRepository(project.folderPath);
   await call('contrib:code-review:setPreferences', { diffLayout: 'split', showPrivateNotes: false, reviewModel: `${ALICE_MARK}-review-model` });
   await call('contrib:code-review:saveGitLabServer', { baseUrl: `https://${ALICE_MARK}.gitlab.test`, label: `${ALICE_MARK}-gitlab` });
   await call('contrib:code-review:signInGitHubWithToken', `${ALICE_MARK}-github-token`);
@@ -697,7 +701,7 @@ export async function seedAlice(server: TwoUsers): Promise<AliceIds> {
   const chats = await seedChats(server);
   const features = await seedFeatures(server, chats.threadId);
   await seedSettings(server);
-  const review = await seedCodeReview(server);
+  const review = await seedCodeReview(server, chats.projectId);
   // Last: while the computer is there, what Alice does runs on it. It stays connected, so that the job's output can be asked for.
   // Stopped by her rather than left to end: a job ending by itself has a failure of its own, which two-users-events covers.
   const job = await server.runJobOnOwnComputer('alice', chats.threadId, `${ALICE_MARK}-job-output`, 'stopped');

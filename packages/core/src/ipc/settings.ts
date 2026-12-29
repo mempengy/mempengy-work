@@ -29,16 +29,26 @@ function saveProfile({ settings, isNameTaken }: Pick<Deps, 'settings' | 'isNameT
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, connections, providers, providerAuth, usage, agent, rootIfAny, isNameTaken, projects }: Deps) => {
+export const settingsHandlers = ({ settings, connections, providers, providerAuth, usage, agent, rootIfAny, isNameTaken, projects, threads }: Deps) => {
+  /** What follows reads and writes the folder on this machine by itself. */
+  const assertHere = (folder: string | null, workspaceId = '') => {
+    if (folder && !projects.isHere(folder, workspaceId)) {
+      throw new Error(copy.system.projects.notHere);
+    }
+
+    return folder;
+  };
+
+  const folderOfThread = async (threadId: string) => assertHere(await rootIfAny(threadId), threads.cached(threadId)?.workspaceId ?? '');
   const folderFor = async (target: InstructionsTarget) => {
     if (target?.kind === 'thread' && target.threadId) {
-      return rootIfAny(target.threadId);
+      return folderOfThread(target.threadId);
     }
 
     if (target?.kind === 'project' && target.projectId) {
       const project = await projects.getProject(target.projectId);
 
-      return project?.folderPath ?? null;
+      return assertHere(project?.folderPath ?? null, project?.workspaceId);
     }
 
     throw new Error(copy.system.openFolderFirst);
@@ -72,7 +82,7 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
 
       return readProject(folder);
     },
-    'instructions:draft': async (_e, threadId, scope) => draftInstructions({ settings, agent }, threadId, await rootIfAny(threadId), scope),
+    'instructions:draft': async (_e, threadId, scope) => draftInstructions({ settings, agent }, threadId, await folderOfThread(threadId), scope),
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
     'settings:setVariant': (_e, model, variant) => settings.setVariant(model, variant),
     'settings:selectModelVariant': (_e, model, variant) => settings.selectModelVariant(model, variant),

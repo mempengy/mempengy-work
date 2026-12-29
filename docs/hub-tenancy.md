@@ -17,6 +17,14 @@ On a server every request runs **as a user**, and the data layer narrows what th
 - **Per-user stores.** Settings (including provider keys) and connectors (with their sign-in tokens) are opened per user under `<config>/users/<hash>/`, `local` keeping the config directory itself. Every user has their own agents, providers and provider sign-ins, so what these keep in memory is theirs too.
 - **Keys.** Desktop-shared (BYOK) keys are held in memory per chat, only for the turn they were sent with, and are never written to a database. A chat is the key's scope, and a person can only send one for a chat they own.
 
+## What a user may make the server itself do
+
+A signed-in Hub user is not the operator, whom the server knows as the `local` user. Three things are kept from them:
+
+- **Connectors that are a command** are refused, both when one is added and before it is started, so one saved earlier or brought by a plugin does not run either. A command would run as the server, with its keys and everyone's files. Connectors with a URL work.
+- **Folders of the server's own disk.** A project's main and added folders must be in the user's own area (`shared/workspaces/users/<hash>/`) or one the operator lists in `PENGY_SHARED_FOLDERS`. This is checked when a project is saved and again each time a folder is used (`ProjectStore`, `folder-access.ts`), so projects from before the rule are covered. A folder made before users had their own area belongs to whoever made the first project on it.
+- **Paths that are only theirs on their own computer.** With a computer connected, a chat's folder is a path on that computer, and the same path on the server may be anything. Whatever opens files on the server by itself, and not through the chat's workspace, first asks `ProjectStore.isHere`: git, language-server, code-graph and worker tools (`needsFilesHere` in a feature's manifest), code review (`context.assertFolderHere`), project instructions and project skills.
+
 ## Known gaps
 
 - **Row-level security** is only on Postgres. On SQLite the query rule above is the only line of defence, and so it is on Postgres for a database role that skips row-level security (the server warns at start).

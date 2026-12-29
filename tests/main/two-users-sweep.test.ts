@@ -16,8 +16,6 @@ interface Channel {
   args: (ids: AliceIds) => unknown[];
   /** The answer changes by itself (sizes on disk), so two readings are not compared. */
   isVolatile?: true;
-  /** The argument is a folder on the server's own disk, which all users share (docs/hub-tenancy.md, known gaps): what is in it is not checked. */
-  readsSharedFolder?: true;
   /** The id is only a key in the caller's own settings, which grow with each call: two answers are not compared. */
   isOwnKey?: true;
   /** What it reads is only held while the server runs. */
@@ -255,7 +253,7 @@ const CHANNELS: Record<string, Channel> = {
   'contrib:code-review:dismissPrivateNote': write((ids) => [{ ...session(ids), noteId: 'no-such-note' }]),
   'contrib:code-review:startFullDiffReview': write((ids) => [session(ids)]),
   'contrib:code-review:cancelReviewRun': write(() => ['no-such-run']),
-  'contrib:code-review:loadGitDiff': write((ids) => [{ repoPath: ids.repoPath, baseRef: 'HEAD', headRef: '__WORKING_TREE__' }], { readsSharedFolder: true }),
+  'contrib:code-review:loadGitDiff': write((ids) => [{ repoPath: ids.repoPath, baseRef: 'HEAD', headRef: '__WORKING_TREE__' }]),
 
   // Last, because it ends things of Bob's own
   'threads:delete': write(thread)
@@ -424,10 +422,6 @@ describe('the other users’ calls to every channel', () => {
 
   const assertShowsNothing = async (user: User, name: string, channel: Channel) => {
     const answer = await server.attempt(user, name, ...channel.args(ids));
-    if (channel.readsSharedFolder) {
-      return;
-    }
-
     // A call that names Alice's things may repeat what the caller itself passed; what the server adds must not be hers.
     const passed = textOf(channel.args(ids)).toLowerCase();
     let told = textOf(answer).toLowerCase();
@@ -507,10 +501,6 @@ describe('what each user reads after a restart', () => {
             .match(/alicemark[\w.-]*/g) ?? []
         ).filter((word) => !kept.includes(word));
         assert.deepEqual([...new Set(lost)], [], `Alice no longer reads these through ${name}: ${kept.slice(0, 300)}`);
-      }
-
-      if (channel.readsSharedFolder) {
-        return;
       }
 
       for (const user of OTHERS) {

@@ -17,8 +17,13 @@ export function localAccessOf({ settings, threads, sandbox }: Models, { projects
     },
     rootsOf: async (threadId) => {
       const root = await rootOfThread(threadId);
+      if (!root) {
+        return [];
+      }
 
-      return root ? [root, ...(await projects.foldersOf(threadId)).folders] : [];
+      const workspaceId = threads.cached(threadId)?.workspaceId ?? '';
+
+      return [root, ...(await projects.foldersOf(threadId)).folders].filter((folder) => projects.isHere(folder, workspaceId));
     },
     deniedPaths: sandbox.deniedPaths
   };

@@ -5,14 +5,17 @@ import type { MainFeature } from '@mempengy/core/contrib-host/types';
 import { createHeadlessHandlers } from '@mempengy/core/boot/handlers';
 import { createUserContainer, openUserScope, type AppUserContainer, type ProcessScope, type UserScope } from '@mempengy/core/boot/user';
 import type { ChatAccess } from '@mempengy/core/chat-access';
+import { findEarlierFolders, onlyFoldersIn } from '@mempengy/core/folder-access';
 import { createHeadlessFrameServer, type HeadlessFrameServer } from '@mempengy/core/frame-scheme';
 import type { createHandlers } from '@mempengy/core/ipc';
 import type { RemoteAnswer } from '@mempengy/core/ipc/remote-calls';
+import { ownerDirectory } from '@mempengy/core/owned-stores';
 import { currentOwnerId, LOCAL_OWNER_ID } from '@mempengy/core/ownership';
 import type { EventHub, HostPlatform } from '@mempengy/core/platform/types';
 import { ProjectStore } from '@mempengy/core/projects';
 import type { Settings } from '@mempengy/core/settings';
 import { WorkspaceFiles } from '@mempengy/core/workspace-files';
+import { ComputeUnavailableError } from '@mempengy/core/workspace/remote';
 import type { DesktopKeys } from './byok';
 import { cloneRemoteRepo, isRemoteGitUrl, provisionCloudFolder } from './cloud-workspace';
 import type { loadManagedModels } from './managed-models';
@@ -38,6 +41,8 @@ export interface ServerUserParts {
   platform: HostPlatform;
   headlessFeatures: readonly MainFeature[];
   hasLocalCompute?: boolean;
+  /** Folders of this machine that the operator lets every user work in. */
+  sharedFolders?: readonly string[];
 }
 
 /**
@@ -129,7 +134,8 @@ function wrapSettingsHandlers(handlers: Handlers, settings: Settings, { managedP
 }
 
 /** Cloud projects: auto-provision a cloud folder for Work projects, and clone remote Git URLs for Code projects. */
-function wrapCloudProjectHandlers(handlers: Handlers, { parts: { paths, stores } }: UserScope) {
+function wrapCloudProjectHandlers(handlers: Handlers, { ownerId, parts: { paths, stores } }: UserScope) {
+  const workspacesDir = ownerDirectory(paths.workspaces, ownerId);
   const isOnComputer = (workspaceId: unknown) => !!stores.projects.computer.rootOf(currentOwnerId(), typeof workspaceId === 'string' ? workspaceId : '');
   const workspaceOfProject = async (projectId: unknown) => {
     const project = await stores.projects.getProject(String(projectId));
@@ -148,10 +154,15 @@ function wrapCloudProjectHandlers(handlers: Handlers, { parts: { paths, stores }
         const clone = (await handlers['compute:clone'](senderId, resolvedFolder, workspaceId)) as { folder: string };
         resolvedFolder = clone.folder;
       }
+    } else if (!stores.projects.computer.canFilesBeHere) {
+      // No computer is connected, and none of anyone's files are kept here: the computer that connects makes the folder of a Work project.
+      if (isRemoteGitUrl(resolvedFolder)) {
+        throw new ComputeUnavailableError();
+      }
     } else if (projectMode === 'work' && !resolvedFolder) {
-      resolvedFolder = provisionCloudFolder(paths.workspaces, String(name ?? 'project'));
+      resolvedFolder = provisionCloudFolder(workspacesDir, String(name ?? 'project'));
     } else if (projectMode === 'code' && isRemoteGitUrl(resolvedFolder)) {
-      resolvedFolder = await cloneRemoteRepo(paths.workspaces, String(name ?? 'project'), resolvedFolder);
+      resolvedFolder = await cloneRemoteRepo(workspacesDir, String(name ?? 'project'), resolvedFolder);
     }
 
     return baseCreateProject(senderId, workspaceId, name, instructions, resolvedFolder, projectMode, extraFolders);
@@ -169,7 +180,11 @@ function wrapCloudProjectHandlers(handlers: Handlers, { parts: { paths, stores }
       }
 
       if (typeof candidate === 'string' && isRemoteGitUrl(candidate)) {
-        const cloned = await cloneRemoteRepo(paths.workspaces, String((patch as { name?: unknown }).name ?? projectId), candidate);
+        if (!stores.projects.computer.canFilesBeHere) {
+          throw new ComputeUnavailableError();
+        }
+
+        const cloned = await cloneRemoteRepo(workspacesDir, String((patch as { name?: unknown }).name ?? projectId), candidate);
 
         return baseUpdateProject(senderId, projectId, { ...(patch as Record<string, unknown>), folderPath: cloned });
       }
@@ -214,7 +229,7 @@ async function buildServerContainer(server: ServerUserParts, scope: UserScope, f
     projects: stores.projects,
     snapshots: runs.snapshots,
     workspace: agent.workspace,
-    openFolder: () => models.settings.workspace
+    openFolder: () => stores.projects.usableFolder(models.settings.workspace)
   });
 
   return {
@@ -228,10 +243,17 @@ async function buildServerContainer(server: ServerUserParts, scope: UserScope, f
 export async function openServerUser(server: ServerUserParts, ownerId: string): Promise<ServerUserContainer> {
   const { processScope, events, platform } = server;
   const { paths, models } = processScope;
+  const ownDir = ownerDirectory(paths.workspaces, ownerId);
+  const allowed =
+    ownerId === LOCAL_OWNER_ID ? undefined : [ownDir, ...(server.sharedFolders ?? []), ...(await findEarlierFolders(models.appDb, paths.workspaces))];
   const frames = createHeadlessFrameServer();
   const scope = await openUserScope(processScope, ownerId, {
     // `openLibrary` has seeded the database already, as the local user.
-    projects: new ProjectStore(models.appDb, paths.workspaces, [paths.root, paths.cache], { isSeeding: false }),
+    projects: new ProjectStore(models.appDb, paths.workspaces, [paths.root, paths.cache], {
+      isSeeding: false,
+      ownDir,
+      mayUse: allowed && onlyFoldersIn(allowed)
+    }),
     frames,
     // An authorizer is only asked about a signed-in user with their own claims, which `settings:get` has.
     prepareSettings: (settings) => offerManagedModels(settings, server.managedProviders, { isOnlyFilling: ownerId !== LOCAL_OWNER_ID }),

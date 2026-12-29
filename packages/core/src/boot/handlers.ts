@@ -82,7 +82,7 @@ async function buildIpcDeps(parts: HandlerParts) {
   const electron = tryElectron();
   const appVersion = parts.appVersion ?? (electron ? electron.app.getVersion() : '0.1.0');
   const connections = new ProviderConnections(settings, providers, providerAuth);
-  const files = new WorkspaceFiles({ projects, snapshots, workspace, openFolder: () => settings.workspace });
+  const files = new WorkspaceFiles({ projects, snapshots, workspace, openFolder: () => projects.usableFolder(settings.workspace) });
   const fileSearch = new FileSearch({ projects, threads, search: workspace.search, panel: workspace.panel });
   const transfer = new DataTransfer({
     db: appDb,

@@ -102,6 +102,11 @@ export interface FeatureContext {
    * The feature's own scoped binary object store, backed by the app's configured BlobProvider.
    */
   blobs: BlobStore;
+  /**
+   * Throws unless the folder is on this machine and the user may work in it. Call it before opening, or running git in, any folder that
+   * the window or a chat names: on a shared server it may be another user's, or the server's own.
+   */
+  assertFolderHere(folder: string): void;
   /** Whether the chat is the caller's. Use it for an id that comes from the window and is not a contract's chat argument (the host checks those). */
   isOwnChat(threadId: string): boolean;
   /** Throws `Chat not found` unless the chat is the caller's. */

@@ -66,6 +66,7 @@ export const codeReviewMain: MainFeature = {
       }
 
       try {
+        context.assertFolderHere(localRepoPath);
         const knownGitLabHosts = auth.readSettings().gitlabServers.map((server) => server.baseUrl);
         const detected = await detectGitRemotes(localRepoPath, knownGitLabHosts);
         const matched = detected.some(
@@ -87,6 +88,7 @@ export const codeReviewMain: MainFeature = {
       }
 
       try {
+        context.assertFolderHere(input.repoPath);
         const knownGitLabHosts = auth.readSettings().gitlabServers.map((server) => server.baseUrl);
         const [headSha, baseSha, upstreamSha, remotes] = await Promise.all([
           resolveLocalCommitSha(input.repoPath, input.headRef),
@@ -395,8 +397,13 @@ export const codeReviewMain: MainFeature = {
         },
 
         listRecentSessions: (source) => store.listSessions(source),
-        listGitRefs: (repoPath) => listGitRefs(repoPath),
+        listGitRefs: async (repoPath) => {
+          context.assertFolderHere(repoPath);
+
+          return listGitRefs(repoPath);
+        },
         detectRemote: async (repoPath) => {
+          context.assertFolderHere(repoPath);
           const servers = auth.readSettings().gitlabServers;
           const detected = await detectGitRemote(
             repoPath,
@@ -419,6 +426,7 @@ export const codeReviewMain: MainFeature = {
         listGitLabMrs: (query) => gitlab.listMergeRequests(query),
 
         loadGitDiff: async ({ repoPath, baseRef, headRef }) => {
+          context.assertFolderHere(repoPath);
           const data = await loadLocalGitDiff(repoPath, baseRef, headRef);
           const session = await store.upsertSession({
             id: `git:${repoPath}:${baseRef}..${headRef}`,

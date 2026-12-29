@@ -6,6 +6,7 @@ const changing: ContribTool = { effect: 'repo-change', chats: ['code'], limits: 
 
 export const worker: FeatureManifest = {
   id: 'worker',
+  needsFilesHere: true,
   ipc: workerContract,
   // It starts and stops the workers' runs, hears when they end, sets their model and folder.
   capabilities: ['full-hooks', 'runs', 'core-stores'],

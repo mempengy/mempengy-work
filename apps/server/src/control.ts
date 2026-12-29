@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { BusEventHub, createDatabaseState } from './state';
 import { existsSync, mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { storageRegistry } from '@mempengy/core/storage';
 import { createNodePlatform } from '@mempengy/core/platform';
@@ -20,6 +20,20 @@ import type { Deployment } from './roles';
 
 function hubFactory(config: HubConfig | undefined, identities: PersonIdentities | undefined): HttpServerOptions['createHub'] {
   return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'], identities }) : undefined;
+}
+
+/** The folders every user may work in: absolute paths, with commas between them. */
+function readSharedFolders(value: string | undefined): string[] {
+  const folders = (value ?? '')
+    .split(',')
+    .map((folder) => folder.trim())
+    .filter(Boolean);
+  const relativeFolder = folders.find((folder) => !isAbsolute(folder));
+  if (relativeFolder) {
+    throw new Error(`PENGY_SHARED_FOLDERS needs absolute paths, not "${relativeFolder}".`);
+  }
+
+  return folders;
 }
 
 /** What each user may store, when there is a Hub to say. */
@@ -112,7 +126,6 @@ export async function runControl({ deployment, hubConfig, argValue }: ControlOpt
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
 
   const publicUrl = argValue('--public-url') ?? process.env['PENGY_PUBLIC_URL'];
-  const providersFile = argValue('--providers') ?? process.env['PENGY_PROVIDERS_FILE'];
   const core = await bootCore({
     dataDir,
     platform,
@@ -121,10 +134,11 @@ export async function runControl({ deployment, hubConfig, argValue }: ControlOpt
     storageLimits,
     gitPolicy: hubConfig?.git,
     publicUrl,
-    providersFile,
+    providersFile: argValue('--providers') ?? process.env['PENGY_PROVIDERS_FILE'],
     allowByok: process.env.PENGY_ALLOW_BYOK === 'true',
     databaseUrl: process.env.PENGY_DATABASE_URL,
-    hasLocalCompute: deployment.hasLocalCompute
+    hasLocalCompute: deployment.hasLocalCompute,
+    sharedFolders: readSharedFolders(process.env['PENGY_SHARED_FOLDERS'])
   });
 
   const running = await startHttpServer(

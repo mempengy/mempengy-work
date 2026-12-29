@@ -86,6 +86,7 @@ export class McpManager {
   private port: number;
   private callbackUrl?: string;
   private callbackHub?: OAuthCallbackHub;
+  private canRunCommands: boolean;
   private extra: () => Record<string, PluginConnector>;
   private readonly signIns = new ConnectorSignIn();
   private flows = new Map<string, () => void>();
@@ -99,6 +100,8 @@ export class McpManager {
       port?: number;
       callbackUrl?: string;
       callbackHub?: OAuthCallbackHub;
+      /** False for a user of a shared server: a command would run as the server itself, with its keys and everyone's files. Default true. */
+      canRunCommands?: boolean;
       /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, PluginConnector>;
     } = {}
   ) {
@@ -110,6 +113,7 @@ export class McpManager {
     this.port = opts.port ?? OAUTH_PORT;
     this.callbackUrl = opts.callbackUrl;
     this.callbackHub = opts.callbackHub;
+    this.canRunCommands = opts.canRunCommands ?? true;
     this.extra = opts.extra ?? (() => ({}));
   }
 
@@ -167,6 +171,11 @@ export class McpManager {
     const all: StructuredToolInterface[] = [];
     this.status = [];
     for (const [name, server] of Object.entries(servers)) {
+      if (this.isRefusedCommand(server)) {
+        this.status.push({ server: name, ok: false, tools: [], error: copy.system.connectors.noCommands });
+        continue;
+      }
+
       const held = this.heldConnection(name, server);
       if (held) {
         all.push(...held.tools);
@@ -210,6 +219,11 @@ export class McpManager {
     }
 
     return all;
+  }
+
+  /** Asked when a connector is saved and again before it is started: one may have been saved earlier, or come with a plugin. */
+  private isRefusedCommand(server: McpServerConfig): boolean {
+    return !this.canRunCommands && !('url' in server);
   }
 
   private clients?: MultiServerMCPClient[];
@@ -342,8 +356,12 @@ export class McpManager {
       throw new Error(copy.system.connectors.needTarget);
     }
 
-    servers[name] = newServer(input, target);
+    const server = newServer(input, target);
+    if (this.isRefusedCommand(server)) {
+      throw new Error(copy.system.connectors.noCommands);
+    }
 
+    servers[name] = server;
     this.write(servers);
     await this.reload();
     await this.useSignIn(name);

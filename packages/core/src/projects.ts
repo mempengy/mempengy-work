@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, realpathSync, rmSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import type { Selectable, Transaction } from 'kysely';
 import type { ThreadMode } from '@mempengy/shared/events';
 import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
 import { ownerChatOfAsync } from './chat-owner';
+import { isWithin, realOf, type FolderRule } from './folder-access';
 import { ProjectComputer } from './project-computer';
 import { currentOwnerId } from './ownership';
 import { MAX_INSTRUCTIONS } from './instructions';
@@ -44,15 +45,6 @@ const toProject = (row: Selectable<ProjectsTable>): ProjectInfo => ({
 /** A coding agent works in a real folder, so a code project cannot exist without one. */
 export const CODE_NEEDS_FOLDER = copy.system.projects.needFolder;
 const clean = (name: string, fallback: string) => name.trim().slice(0, 80) || fallback;
-const realOf = (path: string) => {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
-};
-
-const within = (path: string, base: string) => path === base || path.startsWith(base.endsWith(sep) ? base : base + sep);
 const isFolder = (path: string) => {
   try {
     return statSync(path).isDirectory();
@@ -67,20 +59,32 @@ function assertFits(instructions: string | undefined) {
   }
 }
 
+export interface ProjectStoreOptions {
+  /** False for a further store on a database that `openLibrary` has set up: a second user's starts empty, and none seeds twice. */
+  isSeeding?: boolean;
+  /** Which folders of this machine the user may work in. Left out, any (the single-user app). */
+  mayUse?: FolderRule;
+  /** Where this user's chats and projects with no linked folder keep files. Left out, the data folder. What is already in the data folder stays there. */
+  ownDir?: string;
+}
+
 /**
  * Workspaces hold projects; projects hold chats. A project needs no folder: its files live in app-managed workspace storage
  * (under `shared/`, so the sandbox can access them) unless the user links one. A chat outside any project gets a scratch directory of its own.
  */
 export class ProjectStore {
   private initPromise: Promise<void>;
+  private readonly mayUse: FolderRule;
+  private readonly ownDir: string;
 
   constructor(
     private readonly db: AppDb,
     private readonly dataDir: string,
     private readonly privateDirs: string[] = [],
-    /** False for a further store on a database that `openLibrary` has set up: a second user's starts empty, and none seeds twice. */
-    { isSeeding = true }: { isSeeding?: boolean } = {}
+    { isSeeding = true, mayUse = () => true, ownDir = dataDir }: ProjectStoreOptions = {}
   ) {
+    this.mayUse = mayUse;
+    this.ownDir = ownDir;
     this.initPromise = isSeeding ? this.seed().then(() => this.backfillWorkspaceIds()) : Promise.resolve();
   }
 
@@ -173,7 +177,32 @@ export class ProjectStore {
     return toProject(row);
   }
 
+  /** Whether a folder is on this machine and the user may work in it: what must hold before anything here reads or runs in it by itself. */
+  isHere(folder: string, workspaceId = ''): boolean {
+    return this.computer.canFilesBeHere && !this.computer.rootOf(currentOwnerId(), workspaceId) && this.mayUse(folder);
+  }
+
+  /** Whether the user may work in a folder: any of their own computer's, and of this machine's only those that are theirs. */
+  canUse(folder: string, workspaceId = ''): boolean {
+    return !!this.computer.rootOf(currentOwnerId(), workspaceId) || this.mayUse(folder);
+  }
+
+  /** The folder open in the window, if the user may work in it. */
+  usableFolder(folder: string | null): string | null {
+    return folder && this.canUse(folder) ? folder : null;
+  }
+
+  private assertUsable(folder: string) {
+    if (!this.mayUse(folder)) {
+      throw new Error(copy.system.projects.notYours(folder));
+    }
+  }
+
   private checkFolders(main: string | null, extra: string[], known: string[] = []): string[] {
+    for (const folder of [...(main ? [main] : []), ...extra.filter(Boolean)]) {
+      this.assertUsable(folder);
+    }
+
     const out = [...new Set(extra.filter(Boolean).map((folder) => resolve(folder)))];
     const taken: [string, string][] = main ? [[main, realOf(main)]] : [];
     const off = [this.dataDir, ...this.privateDirs].map(realOf);
@@ -183,13 +212,13 @@ export class ProjectStore {
           throw new Error(copy.system.projects.notFolder(folder));
         }
 
-        if (realOf(folder) === resolve('/') || off.some((deniedFolder) => within(realOf(folder), deniedFolder))) {
+        if (realOf(folder) === resolve('/') || off.some((deniedFolder) => isWithin(realOf(folder), deniedFolder))) {
           throw new Error(copy.system.projects.cannotAdd(folder));
         }
       }
 
       const real = realOf(folder);
-      const clash = taken.find(([, row]) => within(real, row) || within(row, real));
+      const clash = taken.find(([, row]) => isWithin(real, row) || isWithin(row, real));
       if (clash) {
         throw new Error(copy.system.projects.overlap(basename(folder), clash[0]));
       }
@@ -354,7 +383,7 @@ export class ProjectStore {
     await this.assertDeletable(id);
     await this.db.updateTable('threads').set({ project_id: null }).where('project_id', '=', id).execute();
     await this.db.deleteFrom('projects').where('id', '=', id).execute();
-    rmSync(join(this.dataDir, 'projects', id), { recursive: true, force: true });
+    this.removeAppFolder('projects', id);
   }
 
   /** Remembers a command prefix as always allowed in the chat's project. Does nothing for a chat outside any project. */
@@ -407,6 +436,7 @@ export class ProjectStore {
 
     const dir = project ? this.mainFolderOf(project) : this.scratchFolderOf(taskId);
     if (project?.folderPath) {
+      this.assertUsable(dir);
       if (!existsSync(dir)) {
         throw new Error(copy.system.projects.folderGone(dir));
       }
@@ -424,7 +454,7 @@ export class ProjectStore {
       return this.computer.projectFolder(base, project);
     }
 
-    return project.folderPath ?? join(this.dataDir, 'projects', project.id, 'files');
+    return project.folderPath ?? join(this.appFolder('projects', project.id), 'files');
   }
 
   /** Where a chat outside any project keeps its files. It is there once the chat has used it. */
@@ -434,7 +464,20 @@ export class ProjectStore {
       return this.computer.scratchFolder(base, threadId);
     }
 
-    return join(this.dataDir, 'scratch', threadId);
+    return this.appFolder('scratch', threadId);
+  }
+
+  /** A folder the app made for a chat or a project: in the user's own area, or where it was before there were any. */
+  private appFolder(kind: 'projects' | 'scratch', id: string): string {
+    const earlier = join(this.dataDir, kind, id);
+
+    return existsSync(earlier) ? earlier : join(this.ownDir, kind, id);
+  }
+
+  private removeAppFolder(kind: 'projects' | 'scratch', id: string) {
+    for (const dir of new Set([this.dataDir, this.ownDir])) {
+      rmSync(join(dir, kind, id), { recursive: true, force: true });
+    }
   }
 
   /** The added folders this chat can reach: those that exist, those that are missing, and whether it may only read them. */
@@ -443,16 +486,22 @@ export class ProjectStore {
     const all = project?.extraFolders ?? [];
     const taskId = await ownerChatOfAsync(this.db, threadId);
     const owner = (await this.db.selectFrom('threads').select('owner_id').where('id', '=', taskId).executeTakeFirst())?.owner_id ?? currentOwnerId();
-    const isThere = (await this.computer.areThere(owner, project?.workspaceId ?? '', all)) ?? all.map(isFolder);
+    const isThere = (await this.computer.areThere(owner, project?.workspaceId ?? '', all)) ?? all.map((folder) => this.isUsableFolder(folder));
 
     // A chat in a copy of the main folder (a worker's) edits that copy; writing to the user's other folders would break that isolation.
     return { folders: all.filter((_, i) => isThere[i]), missing: all.filter((_, i) => !isThere[i]), readOnly: !!this.worktreeOf(taskId) };
   }
 
+  private isUsableFolder(folder: string): boolean {
+    return isFolder(folder) && this.mayUse(folder);
+  }
+
   async missingFolders(id: string): Promise<string[]> {
     const project = await this.getProject(id);
     const folders = project ? [project.folderPath, ...project.extraFolders].filter((folder): folder is string => !!folder) : [];
-    const isThere = project ? ((await this.computer.areThere(currentOwnerId(), project.workspaceId, folders)) ?? folders.map(isFolder)) : [];
+    const isThere = project
+      ? ((await this.computer.areThere(currentOwnerId(), project.workspaceId, folders)) ?? folders.map((folder) => this.isUsableFolder(folder)))
+      : [];
 
     return folders.filter((_, i) => !isThere[i]);
   }
@@ -462,6 +511,6 @@ export class ProjectStore {
   }
 
   forgetThread(threadId: string) {
-    rmSync(join(this.dataDir, 'scratch', threadId), { recursive: true, force: true });
+    this.removeAppFolder('scratch', threadId);
   }
 }

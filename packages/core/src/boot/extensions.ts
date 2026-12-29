@@ -1,11 +1,13 @@
 import { join } from 'node:path';
 import { Synced } from '../cluster';
 import { ownerDirectory } from '../owned-stores';
+import { LOCAL_OWNER_ID } from '../ownership';
 import { McpManager } from '../agent/mcp';
 import type { OAuthCallbackHub } from '../agent/mcp-auth';
 import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import { PluginManager } from '../plugins';
+import type { ProjectStore } from '../projects';
 import type { Shutdown } from '../shutdown';
 import { broadcast } from '../push';
 import { SkillMirror } from '../skill-mirror';
@@ -85,10 +87,12 @@ export function createUserExtensions(
   paths: AppPaths,
   { plugins, sharedSkills, skillMirror, platform }: ProcessExtensions,
   { settings, cipher }: Pick<Models, 'settings' | 'cipher'>,
-  { ownerId, cleanup }: { ownerId: string; cleanup: Shutdown }
+  { ownerId, projects, cleanup }: { ownerId: string; projects: ProjectStore; cleanup: Shutdown }
 ) {
+  const isFolderHere = (folder: string) => projects.isHere(folder);
   const skills = sharedSkills.forUser({
     getWorkspace: () => settings.workspace,
+    isFolderHere,
     getDisabled: () => settings.disabledSkills,
     setDisabled: (ids) => settings.setDisabledSkills(ids)
   });
@@ -110,7 +114,8 @@ export function createUserExtensions(
     open: platform.openExternal,
     callbackUrl: platform.oauthCallbackUrl,
     callbackHub: platform.oauthCallbackHub,
-    extra: () => plugins.connectors()
+    extra: () => plugins.connectors(),
+    canRunCommands: ownerId === LOCAL_OWNER_ID
   });
   cleanup.add('connectors', () => mcp.close());
   cleanup.add(

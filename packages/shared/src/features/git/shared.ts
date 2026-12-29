@@ -13,6 +13,7 @@ const changing: ContribTool = { effect: 'repo-change', chats: ['code'], limits: 
 
 export const git: FeatureManifest = {
   id: 'git',
+  needsFilesHere: true,
   capabilities: ['agent-extension'],
   tools: {
     git_status: reading,

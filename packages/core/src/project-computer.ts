@@ -11,6 +11,9 @@ export class ProjectComputer {
    */
   rootOf: (ownerId: string, workspaceId: string) => string | undefined = () => undefined;
 
+  /** False on a server that only coordinates: people's files are on their computers, never on this machine. Set once at startup. */
+  canFilesBeHere = true;
+
   /** Asks the computer whether a folder is there. `undefined`: no computer can be asked just now. Set once at startup. */
   folderExistsOn: (ownerId: string, workspaceId: string, path: string) => Promise<boolean | undefined> = async () => undefined;
 

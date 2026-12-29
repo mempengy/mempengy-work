@@ -115,6 +115,8 @@ function headerOf(file: string, source: 'user' | 'project'): ReturnType<typeof p
 /** What the skill library asks of the app. */
 export interface SkillHost {
   getWorkspace: () => string | null;
+  /** Whether a project's folder is on this machine and the user's. The skills of one that is not are neither read nor changed here. Left out, every folder is. */
+  isFolderHere?: (folder: string) => boolean;
   getDisabled: () => string[];
   setDisabled: (ids: string[]) => void;
   /** Skills that installed plugins bring, and whether each plugin is on. */
@@ -137,6 +139,8 @@ export class SkillLibrary {
 
   protected getWorkspace: () => string | null;
 
+  protected isFolderHere: (folder: string) => boolean;
+
   protected getDisabled: () => string[];
 
   protected setDisabled: (ids: string[]) => void;
@@ -147,10 +151,11 @@ export class SkillLibrary {
 
   constructor(
     readonly userDir: string,
-    { getWorkspace, getDisabled, setDisabled, plugins = () => ({ items: [], enabled: () => false }), builtinDir }: SkillHost,
+    { getWorkspace, isFolderHere = () => true, getDisabled, setDisabled, plugins = () => ({ items: [], enabled: () => false }), builtinDir }: SkillHost,
     protected net: Net = realNet
   ) {
     this.getWorkspace = getWorkspace;
+    this.isFolderHere = isFolderHere;
     this.getDisabled = getDisabled;
     this.setDisabled = setDisabled;
     this.plugins = plugins;
@@ -224,7 +229,7 @@ export class SkillLibrary {
   /** The skills there are for work in `ws`: that folder's own, and yours. The open project's when not given. */
   list(ws = this.getWorkspace()): SkillInfo[] {
     return [
-      ...(ws ? this.scan(join(ws, PROJECT_SKILLS_DIR), 'project') : []),
+      ...(ws && this.isFolderHere(ws) ? this.scan(join(ws, PROJECT_SKILLS_DIR), 'project') : []),
       ...this.scan(this.userDir, 'user'),
       ...this.scan(this.githubDir, 'github'),
       ...this.pluginSkills(),
@@ -263,6 +268,10 @@ export class SkillLibrary {
 
   /** The folder a project keeps its skills in. A link that leads out of the project is refused, so nothing outside it is written or deleted. */
   protected projectSkillsDir(ws: string): string {
+    if (!this.isFolderHere(ws)) {
+      throw new Error(copy.system.projects.notHere);
+    }
+
     const dir = join(ws, PROJECT_SKILLS_DIR);
     let existing = dir;
     while (!existsSync(existing) && existing !== dirname(existing)) {

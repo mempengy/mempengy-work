@@ -41,7 +41,7 @@ export class FileSearch {
 
   constructor(
     private options: {
-      projects: Pick<ProjectStore, 'tree' | 'mainFolderOf' | 'scratchFolderOf'>;
+      projects: Pick<ProjectStore, 'tree' | 'mainFolderOf' | 'scratchFolderOf' | 'canUse'>;
       threads: Pick<ThreadStore, 'list'>;
       search: Pick<WorkspaceSearch, 'files'>;
       panel: Pick<WorkspacePanel, 'stat'>;
@@ -116,10 +116,12 @@ export class FileSearch {
     const { projects, threads } = this.options;
     const ofProjects = (await projects.tree()).projects
       .filter((project) => project.mode === mode)
-      .flatMap((project): Folder[] => [
-        { dir: projects.mainFolderOf(project), prefix: '', label: '', projectId: project.id, threadId: null },
-        ...project.extraFolders.map((dir) => ({ dir, prefix: dir, label: basename(dir), projectId: project.id, threadId: null }))
-      ]);
+      .flatMap((project): Folder[] =>
+        [
+          { dir: projects.mainFolderOf(project), prefix: '', label: '', projectId: project.id, threadId: null },
+          ...project.extraFolders.map((dir) => ({ dir, prefix: dir, label: basename(dir), projectId: project.id, threadId: null }))
+        ].filter((folder) => projects.canUse(folder.dir, project.workspaceId))
+      );
     // A code chat always works in a project's folder; only a work chat has one of its own.
     const ofChats =
       mode === 'work'

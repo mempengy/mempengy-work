@@ -9,7 +9,7 @@ import { copy } from '@mempengy/themes/active';
 import { anchorFor } from '../anchor-follow';
 
 /** The channels for what can be done with the folder a chat works in. */
-const folderHandlers = ({ rootIfAny }: Deps) => {
+const folderHandlers = ({ rootIfAny, projects, threads }: Deps) => {
   const folderOf = async (threadId: string) => {
     const folder = await rootIfAny(threadId);
     if (!folder) {
@@ -20,7 +20,12 @@ const folderHandlers = ({ rootIfAny }: Deps) => {
   };
 
   return {
-    'folder:details': async (_e, threadId) => ({ repositoryUrl: await repositoryUrl(await folderOf(threadId)), apps: installedApps() }),
+    'folder:details': async (_e, threadId) => {
+      const folder = await folderOf(threadId);
+      const isHere = projects.isHere(folder, threads.cached(threadId)?.workspaceId ?? '');
+
+      return { repositoryUrl: isHere ? await repositoryUrl(folder) : null, apps: installedApps() };
+    },
     'folder:reveal': async (_e, threadId) => {
       const failure = await requireDesktop('Reveal folder').shell.openPath(await folderOf(threadId));
       if (failure) {

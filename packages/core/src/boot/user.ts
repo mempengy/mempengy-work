@@ -97,7 +97,10 @@ async function buildUserScope(processScope: ProcessScope, ownerId: string, optio
   const models = { ...processScope.models, ...userModels };
   await options.prepareSettings?.(models.settings);
   const stores = { ...processScope.stores, ...createUserStores(processScope.stores, models, options) };
-  const extensions = { ...processScope.extensions, ...createUserExtensions(paths, processScope.extensions, models, { ownerId, cleanup }) };
+  const extensions = {
+    ...processScope.extensions,
+    ...createUserExtensions(paths, processScope.extensions, models, { ownerId, projects: options.projects, cleanup })
+  };
 
   // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
   let runs: Runs | undefined;

@@ -22,9 +22,11 @@ import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
 import { outputsOf, scopeOfChat, unsavedWorkOf, type ChatScopes } from './temporary-chats';
 import { createLocalWorkspace, routeWorkspace, type Workspace } from '../workspace';
+import { ownerDirectory } from '../owned-stores';
 import { currentOwnerId, LOCAL_OWNER_ID } from '../ownership';
 import { currentChatId } from '../agent/file-stamps';
 import { threadSandbox } from '../thread-sandbox';
+import { createFilesHereGuard, toolsThatNeedFilesHere } from '../agent/tools/files-here';
 import type { ProvisionAccess } from '../agent/tools/provision-tools';
 import type { ComputeProvisioning } from '../provisioning/service';
 
@@ -103,6 +105,14 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
       }
     });
 
+  const isHere = isFolderHereFor(parts);
+  /** For what reads the folder on this machine by itself: nothing when it is elsewhere. */
+  const rootHere = async (threadId: string) => {
+    const root = await stores.rootOfThread(threadId);
+
+    return root && isHere(root, threadId) ? root : null;
+  };
+
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = await createFeatureHost(featureList, {
     ownerId: parts.ownerId,
@@ -120,7 +130,7 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
       // The parts other features give are looked up when they are used: the host is made before them.
       actorOf: (threadId) => features.privileged.actorOf(threadId),
       claims: () => features.privileged.claiming,
-      workspacesDir: paths.workspaces,
+      workspacesDir: ownerDirectory(paths.workspaces, parts.ownerId),
       notifyWhenAway,
       localAccess: localAccessOf(models, stores, services)
     },
@@ -137,7 +147,8 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     canSeeChat: (id) => threads.isVisibleToCaller(id),
     // A container that opens here must not take over what another server on this database is running.
     isRunningElsewhere: (id) => models.leases.isHeldElsewhere(id),
-    rootOf: stores.rootOfThread,
+    rootOf: rootHere,
+    isFolderHere: (folder) => stores.projects.isHere(folder),
     // Language servers and the like run where shell commands do, with no network.
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
     astGrep: () => services.search.astGrep(),
@@ -189,6 +200,13 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
   return { features, appTools };
 }
 
+/** Whether a chat's folder is on this machine and its user's. A chat in a copy of the main folder made by the app (a worker's) has it here. */
+function isFolderHereFor({ stores: { projects }, models: { threads } }: Pick<AgentParts, 'stores' | 'models'>) {
+  return (folder: string, chatId: string | undefined) =>
+    projects.isHere(folder, (chatId && threads.cached(chatId)?.workspaceId) || '') ||
+    (!!chatId && projects.computer.canFilesBeHere && projects.worktreeOf(threads.cachedResourceThreadId(chatId)) === folder);
+}
+
 /** What the server lets tools use: the person's git credentials, and starting a computer. */
 function serverAccess(services: Services, threads: ChatScopes) {
   return { git: services.git.access(), provisioning: provisionAccessOf(services.provisioning, threads) };
@@ -208,6 +226,7 @@ function provisionAccessOf(provisioning: ComputeProvisioning, threads: ChatScope
  * folder it started computers with, until a computer says its own.
  */
 function wireComputerFolders({ stores, services, hasLocalCompute }: AgentParts) {
+  stores.projects.computer.canFilesBeHere = hasLocalCompute !== false;
   stores.projects.computer.rootOf = (ownerId, workspaceId) =>
     services.runtimes.workspaceRootFor(ownerId, workspaceId) ?? (hasLocalCompute === false ? services.provisioning.workspaceRootFor(ownerId) : undefined);
   stores.projects.computer.folderExistsOn = async (ownerId, workspaceId, path) => {
@@ -289,13 +308,15 @@ export async function createAgent(parts: AgentParts) {
 
     return allowedCache.get(id) ?? [];
   };
+  const featureList = parts.platform?.featureList ?? parts.mainFeatures;
+  const guardFilesHere = createFilesHereGuard(toolsThatNeedFilesHere(featureList.map((feature) => feature.manifest)), isFolderHereFor(parts));
   const agent: AgentService = new AgentService({
     leases: models.leases,
     extension: features.privileged.agentExtension,
     resolveModel: (id, variant) => providers.resolveModel(id, variant),
     helperModels: () => settings.public().helperModels,
     orchestrator: () => settings.orchestrator,
-    tools: () => [...appTools(), ...features.tools()],
+    tools: () => guardFilesHere([...appTools(), ...features.tools()]),
     profileFor: (model, window) => profileFor(modelInfo(model, window), contributedProfiles),
     checkpointer,
     spillDir: join(paths.history, 'spill'),

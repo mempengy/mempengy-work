@@ -93,6 +93,8 @@ export interface FeatureManifest {
   ipc?: ContractRouting;
   /** True when the feature depends on Electron windows or OS desktop integration and is skipped in headless CLI runs. */
   requiresWindow?: true;
+  /** True when its tools open the project's files on the app's own machine. They are refused for a project whose files are on another computer. */
+  needsFilesHere?: true;
   /** Execution environments where this feature can run. Defaults to ['desktop', 'headless']. */
   environments?: readonly RuntimeEnv[];
   /** Capability flags advertised to clients (e.g. 'nativeBrowser', 'livestreamBrowser', 'computer'). */

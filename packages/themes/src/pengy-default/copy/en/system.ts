@@ -169,6 +169,9 @@ export default {
     notFolder: (path: string | number | null | undefined) => `${path} is not a folder.`,
     keepOne: 'Keep at least one workspace.',
     cannotAdd: (path: string | number | null | undefined) => `${path} cannot be added to a project.`,
+    notYours: (path: string | number | null | undefined) =>
+      `${path} is not a folder you can use on this server. Leave the folder empty to get one of your own.`,
+    notHere: 'This folder is not one of yours on this machine, so this cannot be done here.',
     needFolder: 'A code project needs a linked folder.',
     chatNeedsFolder: 'A code chat needs a project with a linked folder. Move it into one.',
     folderGone: (dir: string | number | null | undefined) => `The folder ${dir} no longer exists. Link another folder in the project's settings.`,
@@ -277,6 +280,7 @@ export default {
     timedOut: 'timed out after 20 s',
     checkClient: 'the client ID and secret',
     needTarget: 'Enter a command or a URL.',
+    noCommands: 'This server does not run connector commands for its users. Use a connector with a URL.',
     incomplete: 'Sign-in did not complete.',
     needClientId: 'A client secret needs a client ID.',
     noOauth: 'This connector does not use OAuth.',

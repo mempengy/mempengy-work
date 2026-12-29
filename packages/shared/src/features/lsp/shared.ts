@@ -12,6 +12,7 @@ const baseLookup: ContribTool = {
 
 export const lsp: FeatureManifest = {
   id: 'lsp',
+  needsFilesHere: true,
   tools: {
     lsp_symbols: { ...baseLookup, codeHint: 'Use to outline a file or find symbol names when code structure matters.' },
     lsp_definition: { ...baseLookup, codeHint: 'Use to locate the declaration and type target for a symbol.' },

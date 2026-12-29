@@ -16,9 +16,15 @@ export class SkillStore extends GithubSkills {
    * This store as one user sees it: their open folder and the skills they switched off. The folder of skills, its GitHub records and
    * previews, and `changed` are the same objects, so nothing is read or watched twice and a change is heard by every view.
    */
-  forUser({ getWorkspace, getDisabled, setDisabled }: Pick<SkillHost, 'getWorkspace' | 'getDisabled' | 'setDisabled'>): SkillStore {
+  forUser({
+    getWorkspace,
+    isFolderHere = () => true,
+    getDisabled,
+    setDisabled
+  }: Pick<SkillHost, 'getWorkspace' | 'isFolderHere' | 'getDisabled' | 'setDisabled'>): SkillStore {
     const view = Object.create(this) as SkillStore;
     view.getWorkspace = getWorkspace;
+    view.isFolderHere = isFolderHere;
     view.getDisabled = getDisabled;
     view.setDisabled = setDisabled;
 

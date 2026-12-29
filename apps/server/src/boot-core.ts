@@ -69,6 +69,8 @@ export interface BootCoreOptions {
   events: EventHub;
   /** What the administrator allows for people's git credentials. */
   gitPolicy?: EgressPolicy;
+  /** Folders of this machine that every user of a shared server may work in. Without them, each has only their own. */
+  sharedFolders?: string[];
   /** False when this process only coordinates (a deployment that sends commands to joined computers). Default true. */
   hasLocalCompute?: boolean;
 }
@@ -252,7 +254,8 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     events,
     platform,
     headlessFeatures,
-    hasLocalCompute: options.hasLocalCompute
+    hasLocalCompute: options.hasLocalCompute,
+    sharedFolders: options.sharedFolders
   };
 
   const containers = new UserContainers<ServerUserContainer>((ownerId) => runAsOwner(ownerId, () => openServerUser(server, ownerId)), {

@@ -34,20 +34,21 @@ npm run start:server
 
 ## Environment variables
 
-| Variable                | Default                                  | Description                                                                                      |
-| ----------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `HOST`                  | `127.0.0.1` (`0.0.0.0` in Docker)        | Bind interface                                                                                   |
-| `PORT`                  | `47800`                                  | HTTP + WebSocket listen port                                                                     |
-| `PENGY_DATA_DIR`        | `~/.mempengy-server` (`/data` in Docker) | Persistent storage for SQLite, blobs, and cloud project folders                                  |
-| `PENGY_SERVER_TOKEN`    | random per launch                        | Access code for browser sign-in and Bearer auth                                                  |
-| `PENGY_SECRET_KEY`      | _(unset — in-memory only)_               | Passphrase used to encrypt stored API keys and OAuth tokens on disk                              |
-| `PENGY_SERVER_NAME`     | `Mempengy Server`                        | Display name shown on the sign-in screen and sidebar footer                                      |
-| `PENGY_PUBLIC_URL`      | _(unset)_                                | Public `https://` origin; **required** for OAuth MCP connectors (`/oauth/connectors/callback`)   |
-| `PENGY_DATABASE_URL`    | _(unset — local SQLite)_                 | Optional `postgres://...` or `mysql://...` database URL                                          |
-| `PENGY_CHROME_PATH`     | auto-detected                            | Path to Chrome/Chromium for the live cloud browser and PDF export                                |
-| `PENGY_ALLOW_BYOK`      | `false`                                  | Enable session-only sharing of Desktop API keys over HTTPS                                       |
-| `PENGY_ALLOW_BYOK_HTTP` | `false`                                  | Also accept keys over HTTP when `PENGY_ALLOW_BYOK=true`                                          |
-| `PENGY_PROVIDERS_FILE`  | _(unset)_                                | Path to a YAML file describing server-managed models and authorizers; `--providers` overrides it |
+| Variable                | Default                                  | Description                                                                                                                      |
+| ----------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`                  | `127.0.0.1` (`0.0.0.0` in Docker)        | Bind interface                                                                                                                   |
+| `PORT`                  | `47800`                                  | HTTP + WebSocket listen port                                                                                                     |
+| `PENGY_DATA_DIR`        | `~/.mempengy-server` (`/data` in Docker) | Persistent storage for SQLite, blobs, and cloud project folders                                                                  |
+| `PENGY_SERVER_TOKEN`    | random per launch                        | Access code for browser sign-in and Bearer auth                                                                                  |
+| `PENGY_SECRET_KEY`      | _(unset — in-memory only)_               | Passphrase used to encrypt stored API keys and OAuth tokens on disk                                                              |
+| `PENGY_SERVER_NAME`     | `Mempengy Server`                        | Display name shown on the sign-in screen and sidebar footer                                                                      |
+| `PENGY_PUBLIC_URL`      | _(unset)_                                | Public `https://` origin; **required** for OAuth MCP connectors (`/oauth/connectors/callback`)                                   |
+| `PENGY_DATABASE_URL`    | _(unset — local SQLite)_                 | Optional `postgres://...` or `mysql://...` database URL                                                                          |
+| `PENGY_SHARED_FOLDERS`  | _(unset)_                                | Folders of the server that every Hub user may use as project folders: absolute paths, commas between. Without it, only their own |
+| `PENGY_CHROME_PATH`     | auto-detected                            | Path to Chrome/Chromium for the live cloud browser and PDF export                                                                |
+| `PENGY_ALLOW_BYOK`      | `false`                                  | Enable session-only sharing of Desktop API keys over HTTPS                                                                       |
+| `PENGY_ALLOW_BYOK_HTTP` | `false`                                  | Also accept keys over HTTP when `PENGY_ALLOW_BYOK=true`                                                                          |
+| `PENGY_PROVIDERS_FILE`  | _(unset)_                                | Path to a YAML file describing server-managed models and authorizers; `--providers` overrides it                                 |
 
 ## Connecting Desktop
 
