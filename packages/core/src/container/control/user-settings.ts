@@ -1,5 +1,7 @@
 // The user's settings and connectors as the control plane reads them: from their documents, never with a secret for a container.
 import { isRecord } from '@mempengy/shared/guards';
+import type { ModelProvider } from '../../agent/providers/types';
+import { CHATGPT_RESOURCE } from '../../agent/providers/auth/chatgpt';
 import { LENT_PROVIDER_ORIGINS } from '../../agent/providers/lent';
 import { readJson, type TextFiles } from '../../json-file';
 import { Settings, type Cipher } from '../../settings';
@@ -20,22 +22,27 @@ export function originOf(address: string): string | undefined {
   }
 }
 
+/** The hosts of the built-in providers: those a key can be lent for, and the sign-in with a plan, which cannot be lent. */
+const PROVIDER_ORIGINS: Readonly<Record<string, string>> = { ...LENT_PROVIDER_ORIGINS, 'openai-chatgpt': new URL(CHATGPT_RESOURCE).origin };
+
 /** Where the requests of each provider may go: its own hosts, or the address the person entered. */
 export function providerOrigins(settings: Settings, id: string): string[] {
   const custom = settings.customProvider(id);
-  const builtIn = id === 'ollama' ? settings.ollamaUrl : LENT_PROVIDER_ORIGINS[id];
+  const builtIn = id === 'ollama' ? settings.ollamaUrl : PROVIDER_ORIGINS[id];
   const address = custom ? custom.baseUrl : builtIn;
   const origin = address ? originOf(address) : undefined;
 
   return origin ? [origin] : [];
 }
 
-export function containerProviders(settings: Settings): ContainerProvider[] {
-  const ids = [...new Set([...Object.keys(LENT_PROVIDER_ORIGINS), 'ollama', ...settings.customProviders.map((provider) => provider.id)])];
+/** `contributed` are the providers that features add, which say themselves where their requests go. */
+export function containerProviders(settings: Settings, contributed: readonly ModelProvider[] = []): ContainerProvider[] {
+  const theirs = new Map(contributed.map((provider) => [provider.meta.id, [...(provider.origins ?? [])]]));
+  const ids = [...new Set([...Object.keys(PROVIDER_ORIGINS), 'ollama', ...theirs.keys(), ...settings.customProviders.map((provider) => provider.id)])];
   // A provider that takes no key counts as connected once models of it were picked.
   const isConnected = (id: string) => !!settings.getCredential(id) || (id === 'ollama' && settings.connectedProviders().includes(id));
 
-  return ids.map((id) => ({ id, isConnected: isConnected(id), origins: providerOrigins(settings, id) }));
+  return ids.map((id) => ({ id, isConnected: isConnected(id), origins: theirs.get(id) ?? providerOrigins(settings, id) }));
 }
 
 /** The settings as saved. Nothing in that document is a secret: keys and sign-ins are in another. */

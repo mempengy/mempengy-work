@@ -116,6 +116,9 @@ export class OAuthStore {
   }
 }
 
+/** What a sign-in's records are read from and saved to. */
+export type OAuthRecords = Pick<OAuthStore, 'get' | 'set' | 'clearTokens' | 'refreshing'>;
+
 /** Thrown while loading tools in the background when a server needs the user to sign in. */
 export class SignInRequired extends Error {
   constructor() {
@@ -134,7 +137,7 @@ export class PengyOAuthProvider implements OAuthClientProvider {
   private verifier = '';
   private discovery?: OAuthDiscoveryState;
 
-  private store: OAuthStore;
+  private store: OAuthRecords;
 
   private open: (url: string) => void;
 
@@ -145,7 +148,7 @@ export class PengyOAuthProvider implements OAuthClientProvider {
   constructor(
     private name: string,
     private cfg: Extract<McpAuth, { type: 'oauth' }>,
-    { store, open, port = OAUTH_PORT, callbackUrl }: { store: OAuthStore; open: (url: string) => void; port?: number; callbackUrl?: string }
+    { store, open, port = OAUTH_PORT, callbackUrl }: { store: OAuthRecords; open: (url: string) => void; port?: number; callbackUrl?: string }
   ) {
     this.store = store;
     this.open = open;
