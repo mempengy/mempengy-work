@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { currentAudience, runAsOwner } from '@mempengy/core/ownership';
 import { EventHub } from '@mempengy/core/platform/types';
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
 
@@ -11,6 +12,8 @@ export type BusMessage =
 export interface BusEnvelope {
   /** The replica that published it, so it can skip its own messages. */
   origin: string;
+  /** The user whose work sent it: the other replicas deliver to that user's clients only. */
+  ownerId?: string;
   message: BusMessage;
 }
 
@@ -53,25 +56,37 @@ export class BusEventHub extends EventHub {
 
   constructor(private readonly bus: EventBus) {
     super();
-    this.unsubscribe = bus.subscribe(({ origin, message }) => {
+    this.unsubscribe = bus.subscribe(({ origin, ownerId, message }) => {
       if (origin === this.replicaId) {
         return;
       }
 
-      if (message.kind === 'push') {
-        super.push(message.clientId, message.channel, message.payload as IpcEvents[typeof message.channel]);
-      } else if (message.kind === 'broadcast') {
-        super.broadcast(message.channel, message.payload as IpcEvents[typeof message.channel]);
+      const deliver = () => {
+        if (message.kind === 'push') {
+          super.push(message.clientId, message.channel, message.payload as IpcEvents[typeof message.channel]);
+        } else if (message.kind === 'broadcast') {
+          super.broadcast(message.channel, message.payload as IpcEvents[typeof message.channel]);
+        } else {
+          super.broadcastExcept(message.excludedId, message.channel, message.payload as IpcEvents[typeof message.channel]);
+        }
+      };
+      // It arrives from the bus with nobody acting.
+      if (ownerId === undefined) {
+        deliver();
       } else {
-        super.broadcastExcept(message.excludedId, message.channel, message.payload as IpcEvents[typeof message.channel]);
+        runAsOwner(ownerId, deliver);
       }
     });
+  }
+
+  private publish(message: BusMessage): void {
+    this.bus.publish({ origin: this.replicaId, ownerId: currentAudience()?.ownerId, message });
   }
 
   override push<Channel extends EventChannel>(clientId: string, channel: Channel, payload: IpcEvents[Channel]): boolean {
     const delivered = super.push(clientId, channel, payload);
     if (!delivered) {
-      this.bus.publish({ origin: this.replicaId, message: { kind: 'push', clientId, channel, payload } });
+      this.publish({ kind: 'push', clientId, channel, payload });
     }
 
     return delivered;
@@ -79,14 +94,14 @@ export class BusEventHub extends EventHub {
 
   override broadcast<Channel extends EventChannel>(channel: Channel, payload: IpcEvents[Channel]): number {
     const delivered = super.broadcast(channel, payload);
-    this.bus.publish({ origin: this.replicaId, message: { kind: 'broadcast', channel, payload } });
+    this.publish({ kind: 'broadcast', channel, payload });
 
     return delivered;
   }
 
   override broadcastExcept<Channel extends EventChannel>(excludedId: string, channel: Channel, payload: IpcEvents[Channel]): number {
     const delivered = super.broadcastExcept(excludedId, channel, payload);
-    this.bus.publish({ origin: this.replicaId, message: { kind: 'broadcastExcept', excludedId, channel, payload } });
+    this.publish({ kind: 'broadcastExcept', excludedId, channel, payload });
 
     return delivered;
   }

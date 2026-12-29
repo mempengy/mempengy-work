@@ -3,7 +3,7 @@
 // call that needs one and stopped when it has nothing to do.
 import type { ModelLend } from '@mempengy/shared/model-lend';
 import type { Cluster } from '../../cluster';
-import { decodeValue } from '../../data/wire';
+import { decodeValue, encodeValue } from '../../data/wire';
 import type { ComputeProvisioner } from '../../provisioning/types';
 import { CONTAINER_PROTOCOL_VERSION, containerFrame, type ContainerFrame, type ControlFrame, type NoticeTopic } from '../protocol';
 import type { ContainerIdentity, ContainerLeases, ServerAddress } from './leases';
@@ -106,7 +106,11 @@ export class ContainerHub {
   constructor(private readonly parts: ContainerHubParts) {
     this.now = parts.now ?? Date.now;
     parts.cluster?.serve(
-      (_method, args, ownerId) => this.call({ ownerId, senderId: args[0] as string, channel: args[1] as string, args: args[2] as unknown[] }),
+      async (_method, args, ownerId) => {
+        const [senderId, channel, encoded] = args as [string, string, unknown];
+
+        return encodeValue(await this.call({ ownerId, senderId, channel, args: decodeValue(encoded) as unknown[] }));
+      },
       (method) => method === CLUSTER_CALL
     );
     parts.cluster?.onNotice(CLUSTER_NOTICE, (body) => {
@@ -130,7 +134,9 @@ export class ContainerHub {
     }
 
     // A signal does not cross servers: the call runs on, and its answer is dropped.
-    return this.parts.cluster.call(reached.serverId, CLUSTER_CALL, [request.senderId, request.channel, request.args], request.ownerId);
+    const sent = [request.senderId, request.channel, encodeValue(request.args)];
+
+    return decodeValue(await this.parts.cluster.call(reached.serverId, CLUSTER_CALL, sent, request.ownerId));
   }
 
   /** Takes a container's event connection, whose credential the caller has checked. */
@@ -246,11 +252,17 @@ export class ContainerHub {
     }
   }
 
+  /**
+   * Lets the containers go without stopping them: a server that restarts finds its containers again, with what they were doing. One
+   * that is not found again exits by itself.
+   */
   close(): void {
-    for (const [ownerId, container] of this.held) {
-      this.stop(ownerId, 'shutdown');
+    for (const container of this.held.values()) {
       failCalls(container, new ContainerRefusal('unavailable', 'This server is shutting down.'));
+      container.socket?.close();
     }
+
+    this.held.clear();
   }
 
   private heldFor(ownerId: string, epoch: number): Held {

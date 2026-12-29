@@ -202,3 +202,6 @@ const PLACEMENTS = new Map<string, Placement | undefined>([
 
 /** Who answers the channel, or nothing for one that is not a window call of this build. */
 export const placementOf = (channel: string): Placement | undefined => PLACEMENTS.get(channel);
+
+/** Every window call of this build. */
+export const PLACED_CHANNELS: readonly string[] = [...PLACEMENTS.keys()];

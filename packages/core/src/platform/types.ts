@@ -57,7 +57,8 @@ export class EventHub {
 
   push<Channel extends EventChannel>(clientId: string, channel: Channel, payload: IpcEvents[Channel]): boolean {
     const client = this.clients.get(clientId);
-    if (!client) {
+    // A client is named by whoever asks to reach it, so a user's work only reaches that user's clients.
+    if (!client || !this.isAudience(client)) {
       return false;
     }
 

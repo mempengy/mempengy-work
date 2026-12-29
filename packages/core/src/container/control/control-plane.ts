@@ -157,6 +157,8 @@ function openWindowSide(
     return answerWindowCall(await controlFor(ownerId), hub, request);
   };
 
+  const frame = async (ownerId: string, pathname: string, search?: string) => (await controlFor(ownerId)).frame(pathname, search);
+
   const close = async () => {
     lentKeys.clear();
     hub.close();
@@ -166,7 +168,7 @@ function openWindowSide(
     }
   };
 
-  return { answer, close };
+  return { answer, frame, close };
 }
 
 /** The rows a user's documents and archives are in. Their container is told of each change. */

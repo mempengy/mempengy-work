@@ -14,6 +14,7 @@ import type { AppDb } from '../../domains';
 import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '../../git-egress/egress';
 import type { GitApprovals } from '../../git-egress/approvals';
 import type { GitCredentials } from '../../git-credentials';
+import { createHeadlessFrameServer, type FrameServer } from '../../frame-scheme';
 import { createControlHandlers, type ControlDeps, type ControlHandlers } from '../../ipc/control';
 import { runAsOwner } from '../../ownership';
 import { ProviderConnections } from '../../provider-connections';
@@ -115,14 +116,16 @@ interface FeatureSide {
   copy: DocumentCopy;
   services: Services;
   stores: CallStores;
+  frames: FrameServer;
 }
 
-async function openFeatures(parts: UserControlParts, ownerId: string, { copy, services: { settings, openExternal, skills }, stores }: FeatureSide) {
+async function openFeatures(parts: UserControlParts, ownerId: string, { copy, services: { settings, openExternal, skills }, stores, frames }: FeatureSide) {
   return createControlFeatureHost({
     ownerId,
     features: parts.features,
     databases: parts.featureDatabases,
     rootBlobs: parts.rootBlobs,
+    frames,
     files: copy.files,
     core: {
       appData: parts.core,
@@ -226,11 +229,14 @@ export async function openUserControl(parts: UserControlParts, ownerId: string) 
   await runAsOwner(ownerId, () => copy.load());
   const services = openServices(parts, ownerId, copy);
   const callStores = new CallStores();
-  const features = await runAsOwner(ownerId, () => openFeatures(parts, ownerId, { copy, services, stores: callStores }));
+  const frames = createHeadlessFrameServer();
+  const features = await runAsOwner(ownerId, () => openFeatures(parts, ownerId, { copy, services, stores: callStores, frames }));
   const open = storesOpener(parts);
   const { settings, providers, providerAuth, mcp } = services;
 
   return {
+    /** `GET /frames/*`: a page a feature shows in a chat, served from what is kept. */
+    frame: (pathname: string, search?: string) => runAsOwner(ownerId, () => frames.handleRequest(pathname, search)),
     /** Runs `work` with handlers over the user's data as it is now. What it changed is saved before this returns. */
     use<Result>(work: (handlers: ControlHandlers) => Promise<Result>): Promise<Result> {
       return runAsOwner(ownerId, async () => {

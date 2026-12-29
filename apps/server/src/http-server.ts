@@ -10,7 +10,7 @@ import { carryingLend } from './turn-keys';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, normalize, resolve, sep } from 'node:path';
-import { Readable } from 'node:stream';
+import { pipeline, Readable, type Duplex } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { LoginThrottle } from './hub/throttle';
@@ -37,6 +37,12 @@ import { handleHubAuthRoute } from './hub/routes';
 
 export type RpcHandler = (senderId: string, ...args: unknown[]) => unknown | Promise<unknown>;
 
+export interface Download {
+  name: string;
+  size: number;
+  body: Readable;
+}
+
 export interface HttpServerOptions {
   /** Auth token required on API, WebSocket, and blob routes (Stage 0 dev token). */
   token?: string;
@@ -52,6 +58,13 @@ export interface HttpServerOptions {
   handleFrameRequest?: (pathname: string, search?: string) => Promise<Response>;
   /** Optional workspace file resolver backing `GET /api/files/download`. */
   locateWorkspaceFile?: (path: string, threadId?: string) => Promise<string | null>;
+  /** Where the files of a chat are elsewhere than on this machine: reads one for a download. Used instead of `locateWorkspaceFile`. */
+  openDownload?: (path: string, threadId?: string) => Promise<Download | null>;
+  /** Users' containers, on a server that runs the agent in them: they sign in with their own credential and have their own routes. */
+  containers?: {
+    handle(request: IncomingMessage, response: ServerResponse): boolean;
+    upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): boolean;
+  };
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
   handleOAuthCallback?: (url: URL) => { status: number; html: string };
   desktopKeys?: DesktopKeys;
@@ -337,6 +350,21 @@ async function resolveSocketSession(
   return { sessionId: bearer, session: await auth.getSession(bearer) };
 }
 
+/** Downloads of files that are on this machine. */
+function localDownloads(locate: HttpServerOptions['locateWorkspaceFile']): HttpServerOptions['openDownload'] {
+  return (
+    locate &&
+    (async (path, threadId) => {
+      const found = await locate(path, threadId);
+      if (!found || !existsSync(found) || !statSync(found).isFile()) {
+        return null;
+      }
+
+      return { name: basename(found), size: statSync(found).size, body: createReadStream(found) };
+    })
+  );
+}
+
 /** Creates and starts the transport-agnostic HTTP + WebSocket server for Mempengy Work. */
 export async function startHttpServer(options: HttpServerOptions, port = 0, host = '127.0.0.1'): Promise<RunningHttpServer> {
   const { auth, pairing } = createAuthServices(options);
@@ -364,6 +392,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     capabilities: discoveryCapabilities(options, allowByokHttp)
   };
   const hostInfo = { name: discovery.name, mode: discovery.mode, auth: discovery.auth };
+  const openDownload = options.openDownload ?? localDownloads(options.locateWorkspaceFile);
 
   /** The session a request names: its bearer token's when that is one, otherwise its cookie's. */
   const requesterOf = async (request: IncomingMessage): Promise<string | undefined> => {
@@ -376,6 +405,10 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
     const { pathname } = url;
+
+    if (options.containers?.handle(request, response)) {
+      return;
+    }
 
     // Liveness and readiness, for Compose and Kubernetes: no sign-in, and nothing about users.
     if (request.method === 'GET' && (pathname === '/healthz' || pathname === '/readyz')) {
@@ -754,7 +787,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       }
 
       // Workspace file streaming download: GET /api/files/download?path=...&threadId=...
-      if (request.method === 'GET' && pathname === '/api/files/download' && options.locateWorkspaceFile) {
+      if (request.method === 'GET' && pathname === '/api/files/download' && openDownload) {
         try {
           const filePath = url.searchParams.get('path');
           const threadId = url.searchParams.get('threadId') ?? undefined;
@@ -764,23 +797,22 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
             return;
           }
 
-          const locate = options.locateWorkspaceFile;
-          const abs = await runAsUser(user, () => locate(filePath, threadId));
-          if (!abs || !existsSync(abs) || !statSync(abs).isFile()) {
+          const download = await runAsUser(user, () => openDownload(filePath, threadId));
+          if (!download) {
             response.writeHead(404);
             response.end('File not found');
 
             return;
           }
 
-          const size = statSync(abs).size;
-          const filename = basename(abs).replace(/["\r\n]/g, '_');
+          const filename = download.name.replace(/["\r\n]/g, '_');
           response.writeHead(200, {
-            'content-type': MIME_BY_EXT[extname(abs).toLowerCase()] ?? 'application/octet-stream',
+            'content-type': MIME_BY_EXT[extname(download.name).toLowerCase()] ?? 'application/octet-stream',
             'content-disposition': `attachment; filename="${filename}"`,
-            'content-length': size
+            'content-length': download.size
           });
-          createReadStream(abs).pipe(response);
+          // A read that fails half-way ends the connection, so the browser does not take what it has for the file.
+          pipeline(download.body, response, () => undefined);
         } catch (error) {
           const status = error instanceof PayloadTooLargeError ? 413 : 500;
           const message = error instanceof Error ? error.message : String(error);
@@ -806,6 +838,10 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
   });
 
   server.on('upgrade', async (request, socket, head) => {
+    if (options.containers?.upgrade(request, socket, head)) {
+      return;
+    }
+
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
     if (url.pathname === '/api/compute' && options.compute) {
       // A runtime is not a browser or a signed-in user: it has its own credential, which opens this channel and nothing else.

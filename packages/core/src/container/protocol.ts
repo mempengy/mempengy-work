@@ -111,6 +111,21 @@ export type ContainerFrame = z.infer<typeof containerFrame>;
 
 export type { Placement } from '@mempengy/shared/contrib';
 
+/**
+ * A file of a chat's folders, read in parts for a download. The server makes this call itself: it is no window's channel. The arguments
+ * are the path, the chat or null, and where the part starts.
+ */
+export const FILE_PART_CHANNEL = 'files:part';
+export const FILE_PART_BYTES = 4 * 1024 * 1024;
+
+export interface FilePart {
+  name: string;
+  /** Of the whole file, and when it was changed: parts that disagree are not of one file. */
+  size: number;
+  modifiedMs: number;
+  bytes: Uint8Array;
+}
+
 /** A model provider as a container knows it: whether it can be used, never with what. */
 export interface ContainerProvider {
   id: string;

@@ -174,10 +174,17 @@ The project's clone address is kept on the project (`remote_url`, `ProjectInfo.r
 - **By saved work**: `savedWork.commit` of the folder `.` records the address of its repository when none is kept.
 - **By a container**, after the first push of a project that had none: `projects.recordRemoteUrl(projectId, remoteUrl)`, which changes nothing when an address is kept.
 
+## Downloads and pages
+
+Project files are only in the container, so `GET /api/files/download` is answered by reading the file from it, in parts of 4 MB: the server makes the call `files:part` (path, chat, offset) itself. It is in no placement, so no window can make it. A part says the whole file's size and time of change; a download whose file changes under it is cut off.
+
+The pages of features (`GET /frames/*`) show what is kept, not project files. The control plane serves them: a feature's `controlPages` serves them on `context.frames`.
+
 ## Stopping
 
 The control plane decides. It knows what people do in windows, and `status` tells it what runs. After 30 minutes (configurable) with no run, job, timer or action of the person it sends `stop`. The container finishes, saves and exits; calls that arrive meanwhile wait and get a new one. Its lease ends when it hangs up, or at the deadline. A window's call that is not answered within 10 minutes is cancelled.
 
+- A server that shuts down or restarts sends no `stop`. Its containers go on, connect again to the same address and repeat what was not confirmed.
 - `replaced`: exits at once and saves nothing, as its epoch is over.
 - `upgrade`: busy ones have until the deadline, then stop at the last saved step.
 - The credential ends with the container. A container that cannot reach the control plane exits after `orphanExitMs` when nothing runs.
