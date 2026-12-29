@@ -88,6 +88,7 @@ export class McpManager {
   private callbackHub?: OAuthCallbackHub;
   private canRunCommands: boolean;
   private extra: () => Record<string, PluginConnector>;
+  private readonly servers?: () => Record<string, McpServerConfig>;
   private readonly signIns = new ConnectorSignIn();
   private flows = new Map<string, () => void>();
 
@@ -102,6 +103,8 @@ export class McpManager {
       callbackHub?: OAuthCallbackHub;
       /** False for a user of a shared server: a command would run as the server itself, with its keys and everyone's files. Default true. */
       canRunCommands?: boolean;
+      /** The servers to use instead of those in the file, where they are not the file's to say (a user's container). */
+      servers?: () => Record<string, McpServerConfig>;
       /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, PluginConnector>;
     } = {}
   ) {
@@ -115,6 +118,7 @@ export class McpManager {
     this.callbackHub = opts.callbackHub;
     this.canRunCommands = opts.canRunCommands ?? true;
     this.extra = opts.extra ?? (() => ({}));
+    this.servers = opts.servers;
   }
 
   /** What to put in the connection for a remote server: its headers, plus an auth provider for OAuth. */
@@ -290,6 +294,10 @@ export class McpManager {
 
   /** Only what the user added by hand: this is what gets written back to mcp.json. */
   private fileConfig(): Record<string, McpServerConfig> {
+    if (this.servers) {
+      return this.servers();
+    }
+
     if (!existsSync(this.file)) {
       return {};
     }

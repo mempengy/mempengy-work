@@ -1,6 +1,6 @@
 /** Running `git` for the app's own reads and for the git tools: fixed arguments, never a shell, and the repository's own configuration kept from running programs. */
 import { execFile } from 'node:child_process';
-import { scrubbedEnv } from './sandbox';
+import { GIT_ADDRESS, scrubbedEnv } from './sandbox';
 
 const TIMEOUT_MS = 20_000;
 const MAX_CHARS = 30_000;
@@ -72,6 +72,14 @@ export function gitExec(cwd: string, args: string[], options: GitExecOptions = {
       }
     );
   });
+}
+
+/**
+ * The arguments that print a remote's address. In a container `get-url` would show the control plane's git address, so the address is
+ * read as the repository has it.
+ */
+export function remoteUrlArgs(name: string): string[] {
+  return process.env[GIT_ADDRESS] ? ['config', '--get', `remote.${name}.url`] : ['remote', 'get-url', name];
 }
 
 /** Runs `git` with fixed arguments, never through a shell. Resolves to the output, or an `Error: ...` string the model can act on. */

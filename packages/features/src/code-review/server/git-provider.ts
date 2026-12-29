@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { gitExec, gitRaw } from '@mempengy/feature-api/main';
+import { gitExec, gitRaw, remoteUrlArgs } from '@mempengy/feature-api/main';
 import { parseUnifiedDiff } from '@mempengy/shared/features/code-review/common/diff-parser';
 import { parseGitRemoteUrl } from '@mempengy/shared/features/code-review/common/remote-url';
 import type { DetectedRemote, DiffFile, GitRefsResult } from '@mempengy/shared/features/code-review/common/types';
@@ -71,7 +71,7 @@ export async function detectGitRemotes(repoPath: string, knownGitLabHosts: reado
   const candidates = await Promise.all(
     ['origin', 'upstream'].map(async (name) => {
       try {
-        const res = await gitExec(folder, ['remote', 'get-url', name], { acceptExitCodes: [0, 2, 128] });
+        const res = await gitExec(folder, remoteUrlArgs(name), { acceptExitCodes: [0, 1, 2, 128] });
         const url = res.code === 0 ? res.stdout.trim() : '';
 
         return url ? parseGitRemoteUrl(url, knownGitLabHosts) : null;
