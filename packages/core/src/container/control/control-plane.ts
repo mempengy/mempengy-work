@@ -126,6 +126,17 @@ function openWindowSide(
   return { answer, close };
 }
 
+/** The rows a user's documents and archives are in. Their container is told of each change. */
+function openUserFiles({ appDb, cipher, rootBlobs }: Pick<ControlPlaneParts, 'appDb' | 'cipher' | 'rootBlobs'>, hub: ContainerHub) {
+  const documents = new UserDocuments(appDb, cipher, (ownerId, names) => {
+    const topics = new Set<NoticeTopic>(names.map((name) => (name.startsWith('mcp') ? 'connectors' : 'settings')));
+    topics.forEach((topic) => hub.notify(ownerId, topic));
+  });
+  const archives = new UserArchives(appDb, rootBlobs.scope('archives'), (ownerId) => hub.notify(ownerId, 'extensions'));
+
+  return { documents, archives };
+}
+
 export function createContainerControlPlane(parts: ControlPlaneParts) {
   const { appDb, features, featureDatabases, rootBlobs, cipher, server, addresses } = parts;
   const stores = createDatabaseData(appDb);
@@ -148,11 +159,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     ...parts.timing
   });
 
-  const documents = new UserDocuments(appDb, cipher, (ownerId, names) => {
-    const topics = new Set<NoticeTopic>(names.map((name) => (name.startsWith('mcp') ? 'connectors' : 'settings')));
-    topics.forEach((topic) => hub.notify(ownerId, topic));
-  });
-  const archives = new UserArchives(appDb, rootBlobs.scope('archives'), (ownerId) => hub.notify(ownerId, 'extensions'));
+  const { documents, archives } = openUserFiles(parts, hub);
   const savedWork = new SavedWorkStore(appDb, rootBlobs.scope('saved-work'), async (projectId) => !!(await stores.projects.get(projectId)));
 
   const own = {

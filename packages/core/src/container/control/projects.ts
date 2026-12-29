@@ -73,8 +73,7 @@ export class ControlProjectStore extends ProjectStore {
       workspaceId,
       allowedCommands,
       extraFolders,
-      folderPath: folderPath === undefined ? undefined : isSameFolder ? folderPath || null : null,
-      remoteUrl: isSameFolder ? undefined : remoteUrlFrom(folderPath)
+      ...(isSameFolder ? { folderPath: folderPath === undefined ? undefined : folderPath || null } : { folderPath: null, remoteUrl: remoteUrlFrom(folderPath) })
     });
   }
 }

@@ -43,7 +43,8 @@ async function readChat(threads: NonNullable<ControlContext['core']>['threads'],
   let current: string | null | undefined = threadId;
   while (current && !seen.has(current)) {
     seen.add(current);
-    current = (await threads.get(current))?.parentId;
+    const chat = await threads.get(current);
+    current = chat?.parentId;
   }
 }
 

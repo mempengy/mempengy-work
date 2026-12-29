@@ -3,8 +3,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, lstatSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
-import yauzl from 'yauzl';
-import yazl from 'yazl';
+import { readArchive, writeArchive, type ArchivedFile } from '../../archive-files';
 import { ARCHIVE_LIMITS, CONTAINER_PATHS, PLUGIN_RECORD_FILE, type ContainerArchive, type ContainerData } from '../protocol';
 import { readOptionalJson } from '../../plugins/files';
 import type { InstalledRecord, MarketplaceRecord, StateFile } from '../../plugins/records';
@@ -12,46 +11,18 @@ import type { ControlSession } from './session';
 
 const isSafeName = (name: string) => /^[A-Za-z0-9@][A-Za-z0-9@._-]{0,150}$/.test(name);
 
-/** Where in the folder an entry goes, or nothing for one that would leave it. */
-function placeOf(name: string): string | undefined {
-  const path = posix.normalize(name);
-  const isOutside = name.includes('\\') || name.includes('\0') || posix.isAbsolute(name) || name.split('/').includes('..') || path.startsWith('..');
-
-  return isOutside ? undefined : path;
-}
-
 /** Unpacks a zip into a folder that does not exist yet. A link, a path that leaves it or too much content refuses the whole archive. */
 export async function unpackArchive(archive: Uint8Array, into: string, limits = ARCHIVE_LIMITS): Promise<void> {
-  const zip = await yauzl.fromBufferPromise(Buffer.from(archive), { lazyEntries: true, strictFileNames: true });
-  let bytes = 0;
-  let files = 0;
+  const { files, folders } = await readArchive(archive, limits);
   mkdirSync(into, { recursive: true });
-  for await (const entry of zip.eachEntry()) {
-    const mode = entry.externalFileAttributes >>> 16;
-    const path = placeOf(entry.fileName);
-    if (path === undefined || (mode & 0o170000) === 0o120000) {
-      throw new Error(`The archive holds something that is not allowed: ${entry.fileName}`);
-    }
+  for (const folder of folders) {
+    mkdirSync(join(into, folder), { recursive: true });
+  }
 
-    bytes += entry.uncompressedSize;
-    files++;
-    if (bytes > limits.unpackedBytes || files > limits.files) {
-      throw new Error('The archive is too large.');
-    }
-
+  for (const [path, { content, isExecutable }] of files) {
     const target = join(into, path);
-    if (entry.fileName.endsWith('/')) {
-      mkdirSync(target, { recursive: true });
-      continue;
-    }
-
-    const chunks: Buffer[] = [];
-    for await (const chunk of await zip.openReadStreamPromise(entry)) {
-      chunks.push(chunk as Buffer);
-    }
-
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, Buffer.concat(chunks), { mode: mode & 0o111 ? 0o755 : 0o644 });
+    writeFileSync(target, content, { mode: isExecutable ? 0o755 : 0o644 });
   }
 }
 
@@ -88,38 +59,23 @@ interface PackOptions {
 }
 
 export async function packFolder(dir: string, { added = {}, without }: PackOptions = {}): Promise<Uint8Array> {
-  const zip = new yazl.ZipFile();
-  let bytes = 0;
   const paths = filesOf(dir).filter((path) => !(path in added) && !(without && path.startsWith(`${without}/`)));
+  // Told before the files are read.
   if (paths.length + Object.keys(added).length > ARCHIVE_LIMITS.files) {
     throw new Error('The folder has too many files to keep.');
   }
 
-  // The same content packs to the same bytes, so its hash says whether it changed.
-  const add = (content: Buffer, path: string, mode: number) => {
-    bytes += content.length;
-    if (bytes > ARCHIVE_LIMITS.unpackedBytes) {
-      throw new Error('The folder is too large to keep.');
+  function* contents(): Generator<[string, ArchivedFile]> {
+    for (const path of paths) {
+      yield [path, { content: readFileSync(join(dir, path)), isExecutable: !!(lstatSync(join(dir, path)).mode & 0o111) }];
     }
 
-    zip.addBuffer(content, path, { mtime: new Date(0), mode, forceDosTimestamp: true });
-  };
-
-  for (const path of paths) {
-    add(readFileSync(join(dir, path)), path, lstatSync(join(dir, path)).mode & 0o111 ? 0o100755 : 0o100644);
+    for (const [path, content] of Object.entries(added)) {
+      yield [path, { content: Buffer.from(content), isExecutable: false }];
+    }
   }
 
-  for (const [path, content] of Object.entries(added)) {
-    add(Buffer.from(content), path, 0o100644);
-  }
-
-  zip.end();
-  const chunks: Buffer[] = [];
-  for await (const chunk of zip.outputStream) {
-    chunks.push(chunk as Buffer);
-  }
-
-  return Buffer.concat(chunks);
+  return writeArchive(contents(), ARCHIVE_LIMITS);
 }
 
 type Kind = ContainerArchive['kind'];

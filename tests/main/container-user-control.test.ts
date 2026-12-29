@@ -88,13 +88,16 @@ test('a repository named for a project is kept as its address, without the sign-
   const { createdId: workspace } = await ask<Tree>(plane, 'alice', 'workspaces:create', 'Code');
   const made = await ask<Tree>(plane, 'alice', 'projects:create', workspace, 'App', '', 'https://ana:token@git.example/a/app.git', 'code', []);
   const project = () => ask<Tree>(plane, 'alice', 'workspaces:list').then((tree) => tree.projects.find((each) => each.id === made.createdId)!);
-  assert.deepEqual([(await project()).folderPath, (await project()).remoteUrl], [null, 'https://git.example/a/app.git']);
+  const linked = await project();
+  assert.deepEqual([linked.folderPath, linked.remoteUrl], [null, 'https://git.example/a/app.git']);
 
   // A form sends no folder for a linked repository, which must not unlink it; another address replaces it.
   await ask(plane, 'alice', 'projects:update', made.createdId, { name: 'Renamed', folderPath: null, extraFolders: [] });
-  assert.equal((await project()).remoteUrl, 'https://git.example/a/app.git');
+  const renamed = await project();
+  assert.equal(renamed.remoteUrl, 'https://git.example/a/app.git');
   await ask(plane, 'alice', 'projects:update', made.createdId, { folderPath: 'git@git.example:a/other.git' });
-  assert.equal((await project()).remoteUrl, 'git@git.example:a/other.git');
+  const relinked = await project();
+  assert.equal(relinked.remoteUrl, 'git@git.example:a/other.git');
 
   await assert.rejects(ask(plane, 'alice', 'projects:create', workspace, 'Mine', '', '/etc', 'work', []), /etc/);
   await assert.rejects(ask(plane, 'alice', 'projects:update', made.createdId, { extraFolders: ['/etc'] }), /etc/);
