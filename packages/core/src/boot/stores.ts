@@ -51,7 +51,7 @@ export type ProcessStores = ReturnType<typeof createProcessStores>;
 
 /** One user's documents, comments, attachments and projects. Features attach to these, so each user has their own set. */
 export function createUserStores(
-  { rootBlobs, blobs }: ProcessStores,
+  { rootBlobs, blobs }: Pick<ProcessStores, 'rootBlobs' | 'blobs'>,
   { appDb, appData }: Pick<Models, 'appDb' | 'appData'>,
   { projects, frames }: { projects: ProjectStore; frames: FrameServer }
 ) {

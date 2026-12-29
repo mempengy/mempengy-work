@@ -33,6 +33,11 @@ export class UserDocuments {
     private readonly onChanged: (ownerId: string, names: string[]) => void = () => undefined
   ) {}
 
+  /** Every document by name, as it is now. */
+  async all(ownerId: string): Promise<Map<string, string>> {
+    return runAsOwner(ownerId, () => this.load());
+  }
+
   /** The documents as they are now, to be read. */
   async read(ownerId: string): Promise<TextFiles> {
     return filesOver(await runAsOwner(ownerId, () => this.load()));

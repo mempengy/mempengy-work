@@ -1,0 +1,41 @@
+// Who answers a window's call (docs/container-contract.md, "Events and window calls"): this server from its data, the user's container,
+// or one and then the other.
+import type { ControlHandlers } from '../../ipc/control';
+import type { SplitPlan } from '../../ipc/split';
+import { placementOf } from '../placement';
+import type { ContainerHub, WindowCall } from './hub';
+import { ContainerRefusal } from './refusal';
+import type { UserControl } from './user-control';
+
+export type ContainerCalls = Pick<ContainerHub, 'call' | 'isLive'>;
+
+export type ControlSide = Pick<UserControl, 'use'>;
+
+export async function answerWindowCall(control: ControlSide, containers: ContainerCalls, request: WindowCall): Promise<unknown> {
+  const { channel, senderId, args, ownerId } = request;
+  const here = (kind: keyof ControlHandlers) => control.use(async (handlers) => handlers[kind][channel](senderId, ...args));
+  switch (placementOf(channel)) {
+    case 'data':
+    case 'secret':
+      return here('answers');
+    case 'live':
+      return (await containers.isLive(ownerId)) ? containers.call(request) : here('atRest');
+    case 'container':
+      return containers.call(request);
+    case 'split': {
+      const first = await control.use(async (handlers) => {
+        const plan = (await handlers.firstHalves[channel](senderId, ...args)) as SplitPlan<unknown>;
+        if (!('handover' in plan)) {
+          return plan;
+        }
+
+        return plan.alone && !(await containers.isLive(ownerId)) ? { value: await plan.alone() } : { handover: plan.handover };
+      });
+
+      return 'handover' in first ? containers.call({ ...request, args: [first.handover] }) : first.value;
+    }
+
+    default:
+      throw new ContainerRefusal('not_allowed', 'This server does not answer that call.');
+  }
+}
