@@ -1,83 +1,26 @@
-import { createLentSourceProviders, lentFetch } from '@mempengy/core/agent/providers/lent';
-import type { ModelProvider, ProviderRequestContext } from '@mempengy/core/agent/providers/types';
-import type { ModelEntry, PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
+import { createDesktopProviders, lentFetch } from '@mempengy/core/agent/providers/lent';
+import type { ModelProvider } from '@mempengy/core/agent/providers/types';
+import type { PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { parseModelRef } from '@mempengy/shared/model-ref';
 import { debugKeySharing } from '@mempengy/core/debug-key-sharing';
 import { getCurrentThreadId } from '@mempengy/core/agent/providers/thread-context';
 import { NO_LENT_KEY, type TurnKeys } from './turn-keys';
 
-export function desktopProviderId(sourceProviderId: string): string {
-  return `desktop-${sourceProviderId}`;
-}
-
-/** Stands in for the key where a client wants one when the model is built. The real key is put on each request, from the turn that made it. */
-const LENT_PLACEHOLDER_KEY = 'lent-for-the-turn';
-
-class DesktopProviderAdapter implements ModelProvider {
-  readonly meta;
-  private readonly providerId: string;
-  private readonly sourceProviderId: string;
-
-  constructor(
-    private readonly base: ModelProvider,
-    private readonly makeFetch: (sourceProviderId: string) => typeof fetch
-  ) {
-    this.sourceProviderId = base.meta.id;
-    this.providerId = desktopProviderId(this.sourceProviderId);
-    this.meta = {
-      ...base.meta,
-      id: this.providerId,
-      source: 'byok' as const,
-      supportsUsageLimits: false
-    };
-  }
-
-  /** The cloud lists no lent models: the person's desktop does, with the key on their own computer. */
-  async listModels(): Promise<ModelEntry[]> {
-    return [];
-  }
-
-  /** Built models are cached and shared between chats, so the key is not read here: each request takes it from the turn that makes it. */
-  async createChatModel(modelId: string, variant: string, context: ProviderRequestContext) {
-    return this.base.createChatModel(modelId, variant, {
-      apiKey: LENT_PLACEHOLDER_KEY,
-      fetch: this.makeFetch(this.sourceProviderId),
-      callbacks: context.callbacks
-    });
-  }
-
-  supportsModality(...args: Parameters<ModelProvider['supportsModality']>) {
-    return this.base.supportsModality(...args);
-  }
-
-  getContextWindow(...args: Parameters<ModelProvider['getContextWindow']>) {
-    return this.base.getContextWindow(...args);
-  }
-
-  getUsageLimits() {
-    return Promise.resolve(null);
-  }
-
-  clearCache() {
-    this.base.clearCache?.();
-  }
-}
+export { desktopProviderId } from '@mempengy/core/agent/providers/lent';
 
 /**
  * The providers a person can lend a key to. The cloud keeps no key and no list of models: the desktop lists the models itself and shows
  * them in its picker, and each call that uses one carries the key (`TurnKeys`), which each request takes from the turn that makes it.
  */
 export class DesktopKeys {
-  private readonly adapters: Map<string, DesktopProviderAdapter>;
+  private readonly adapters: Map<string, ModelProvider>;
 
   constructor(
     private readonly turnKeys: TurnKeys,
     private readonly send: typeof fetch = fetch
   ) {
-    this.adapters = new Map();
-    for (const provider of createLentSourceProviders()) {
-      this.adapters.set(provider.meta.id, new DesktopProviderAdapter(provider, (sourceId) => this.turnFetch(sourceId)));
-    }
+    const providers = createDesktopProviders((sourceId, { callbacks }) => ({ fetch: this.turnFetch(sourceId), callbacks }));
+    this.adapters = new Map(providers.map(({ sourceId, provider }) => [sourceId, provider]));
   }
 
   /** All BYOK wrapper providers to register with the server's ProviderRegistry. */
@@ -92,7 +35,7 @@ export class DesktopKeys {
 
   clearCache() {
     for (const adapter of this.adapters.values()) {
-      adapter.clearCache();
+      adapter.clearCache?.();
     }
   }
 

@@ -1,9 +1,11 @@
+import type { ModelEntry } from '@mempengy/shared/ipc';
+import { LENT_PROVIDER_PREFIX } from '@mempengy/shared/model-lend';
 import { AnthropicProvider } from './anthropic';
 import { GoogleProvider } from './google';
 import { OpenAIProvider } from './openai';
 import { OpenCodeProvider } from './opencode';
 import { OpenRouterProvider } from './openrouter';
-import type { ModelProvider } from './types';
+import type { ModelProvider, ProviderRequestContext } from './types';
 
 /** Where each provider a person can lend a key to is reached. A lent key is only ever put on a request to its provider's own origin. */
 export const LENT_PROVIDER_ORIGINS: Readonly<Record<string, string>> = {
@@ -27,6 +29,56 @@ export function createLentSourceProviders(): ModelProvider[] {
     new OpenCodeProvider('opencode-go'),
     new OpenCodeProvider('opencode')
   ];
+}
+
+export const desktopProviderId = (sourceProviderId: string): string => `${LENT_PROVIDER_PREFIX}${sourceProviderId}`;
+
+/** Stands in for the key where a client wants one when the model is built. The real key is put on each request, from the turn that made it. */
+const LENT_PLACEHOLDER_KEY = 'lent-for-the-turn';
+
+/** How requests for a lent provider's models are sent, from what the registry would have sent them with. */
+export type LentContext = (sourceProviderId: string, context: ProviderRequestContext) => Partial<ProviderRequestContext>;
+
+class DesktopProviderAdapter implements ModelProvider {
+  readonly meta;
+
+  constructor(
+    private readonly base: ModelProvider,
+    private readonly contextOf: LentContext
+  ) {
+    this.meta = { ...base.meta, id: desktopProviderId(base.meta.id), source: 'byok' as const, supportsUsageLimits: false };
+  }
+
+  /** A server lists no lent models: the person's desktop does, with the key on their own computer. */
+  async listModels(): Promise<ModelEntry[]> {
+    return [];
+  }
+
+  /** Built models are cached and shared between chats, so the key is not read here: each request takes it from the turn that makes it. */
+  async createChatModel(modelId: string, variant: string, context: ProviderRequestContext) {
+    return this.base.createChatModel(modelId, variant, { ...this.contextOf(this.base.meta.id, context), apiKey: LENT_PLACEHOLDER_KEY });
+  }
+
+  supportsModality(...args: Parameters<ModelProvider['supportsModality']>) {
+    return this.base.supportsModality(...args);
+  }
+
+  getContextWindow(...args: Parameters<ModelProvider['getContextWindow']>) {
+    return this.base.getContextWindow(...args);
+  }
+
+  getUsageLimits() {
+    return Promise.resolve(null);
+  }
+
+  clearCache() {
+    this.base.clearCache?.();
+  }
+}
+
+/** Each provider a person can lend a key to, under the name its lent models have. */
+export function createDesktopProviders(contextOf: LentContext): { sourceId: string; provider: ModelProvider }[] {
+  return createLentSourceProviders().map((base) => ({ sourceId: base.meta.id, provider: new DesktopProviderAdapter(base, contextOf) }));
 }
 
 export interface LentCredential {
