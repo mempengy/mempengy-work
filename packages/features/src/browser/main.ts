@@ -1,9 +1,22 @@
+import { basename, dirname } from 'node:path';
 import { implement, thumbnail as makeThumbnail, type FeatureIpc, type MainFeature } from '@mempengy/feature-api/main';
 import { BROWSING_NOTE } from '@mempengy/shared/features/browser/common/guide';
 import type { HeadlessBrowserManager } from './server/headless-manager';
 import type { BrowserManager } from './server/manager';
 import { browserTools } from './server/tools';
 import { browser, browserContract } from '@mempengy/shared/features/browser/shared';
+
+/**
+ * The Electron session the tabs keep their cookies and sign-ins in, and whose requests a manager guards: each user needs one of their
+ * own. A feature is not told whose it is, but the host gives every user but the local one a cache folder of their own,
+ * `<cache>/browser/users/<hash>`. Undefined for the local user, who keeps the partition the app always had.
+ */
+export function partitionOf(cacheDir: string): string | undefined {
+  return basename(dirname(cacheDir)) === 'users' ? `persist:pengy-browser-${basename(cacheDir)}` : undefined;
+}
+
+/** For work nobody waits for: Chrome going away under it, as it does when the feature closes, must not be an unhandled rejection. */
+function ignoreGone(): void {}
 
 /**
  * The in-app browser as a feature: on Desktop, one BrowserManager owns native WebContentsViews;
@@ -50,13 +63,20 @@ export const browserMain: MainFeature = {
     let headless: HeadlessBrowserManager | undefined;
     /** The manager loads with the first window (Desktop) or lazily spawns Chrome on first tab (Server). */
     let loading: Promise<void> | undefined;
+    let isClosed = false;
     const isDesktop = Boolean(process.versions['electron']);
     const { localAccess } = context.core!;
+    const partition = partitionOf(context.cacheDir());
 
     const ensureHeadless = async (): Promise<HeadlessBrowserManager> => {
       if (!headless) {
         const mod = await import('./server/headless-manager');
-        headless = new mod.HeadlessBrowserManager(
+        if (isClosed) {
+          throw new Error('The browser has closed.');
+        }
+
+        // Another call may have made it while the module loaded.
+        headless ??= new mod.HeadlessBrowserManager(
           (event) => void context.push(browserContract, 'event', event),
           (frame) => void context.push(browserContract, 'frame', frame),
           { access: localAccess }
@@ -80,10 +100,17 @@ export const browserMain: MainFeature = {
     };
 
     return {
+      // A tab the user or the agent is using. One left open but out of sight does not keep an idle user's browser running.
+      isBusy: () => Boolean(manager?.isBusy() || headless?.isBusy()),
       windows: {
         created(win) {
           loading ??= import('./server/manager').then((managerModule) => {
-            manager = new managerModule.BrowserManager(win, (event) => void context.push(browserContract, 'event', event), { access: localAccess });
+            if (!isClosed) {
+              manager = new managerModule.BrowserManager(win, (event) => void context.push(browserContract, 'event', event), {
+                access: localAccess,
+                partition
+              });
+            }
           });
         },
         navigated: (win) => manager?.hideIn(win),
@@ -94,7 +121,7 @@ export const browserMain: MainFeature = {
             manager = undefined;
             loading = undefined;
           });
-          headless?.destroy();
+          void headless?.destroy();
           headless = undefined;
         }
       },
@@ -110,10 +137,14 @@ export const browserMain: MainFeature = {
       },
       onThreadDeleted: (threadId) => {
         manager?.closeThread(threadId);
-        void headless?.closeThread(threadId);
+        void headless?.closeThread(threadId).catch(ignoreGone);
       },
-      onQuit: () => {
-        headless?.destroy();
+      onQuit: async () => {
+        isClosed = true;
+        await loading?.catch(() => undefined);
+        manager?.destroy();
+        manager = undefined;
+        await headless?.destroy();
         headless = undefined;
       },
       workingTabFrame: (tabId) => manager?.workingFrame(tabId),
@@ -123,13 +154,13 @@ export const browserMain: MainFeature = {
             isDesktop ? (await managerOrThrow()).open(threadId, tabId, url) : (await ensureHeadless()).open(threadId, tabId, url),
           close: (tabId) => {
             manager?.close(tabId);
-            void headless?.close(tabId);
+            void headless?.close(tabId).catch(ignoreGone);
           },
           bounds: (tabId, rect) => {
             if (isDesktop) {
               manager?.setBounds(tabId, rect, context.senderWindow());
             } else {
-              void headless?.setBounds(tabId, rect);
+              void headless?.setBounds(tabId, rect).catch(ignoreGone);
             }
           },
           screenshot: async (tabId) => (isDesktop ? (manager?.service(tabId)?.screenshot() ?? '') : ((await headless?.service(tabId)?.screenshot()) ?? '')),
@@ -156,12 +187,12 @@ export const browserMain: MainFeature = {
             if (isDesktop) {
               manager?.service(tabId)?.nav(action);
             } else {
-              void headless?.service(tabId)?.nav(action);
+              void headless?.service(tabId)?.nav(action).catch(ignoreGone);
             }
           },
           input: (tabId, event) => {
             if (!isDesktop && headless?.isControlled(tabId)) {
-              void headless.service(tabId)?.dispatchInput(event);
+              void headless.service(tabId)?.dispatchInput(event).catch(ignoreGone);
             }
           }
         })

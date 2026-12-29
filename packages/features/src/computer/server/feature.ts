@@ -15,7 +15,7 @@ import {
 import { implement, thumbnail } from '@mempengy/feature-api/main';
 import { ComputerAccess, recordAccessAnswers } from './access';
 import { ChatAccessStore, type ComputerDatabase } from './chat-access';
-import { cuaDriver } from './driver';
+import { cuaDriver, type ComputerDriver } from './driver';
 import { ControlLock } from './guard';
 import { LiveComputer } from './live';
 import { ComputerOverlay } from './overlay';
@@ -29,8 +29,7 @@ const loadElectron = () => nodeRequire('electron') as typeof Electron;
 
 const STOP_COMPUTER = 'Control+Alt+Command+Escape';
 
-function statusOf(): ComputerStatus {
-  const electron = loadElectron();
+function statusOf(electron: typeof Electron): ComputerStatus {
   const isSupported = process.platform === 'darwin';
 
   return {
@@ -51,10 +50,21 @@ interface ComputerDeps {
   /** What the app's own settings said before this feature kept the mode itself. */
   worksAlone: (threadId: string) => boolean;
   personaName: () => string;
+  /** Electron and the driver of the desktop. A test gives its own; left out, they are the real ones. */
+  electron?: typeof Electron;
+  driver?: ComputerDriver | null;
 }
 
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
-export async function createComputer({ context, database, worksAlone, personaName }: ComputerDeps): Promise<FeatureRuntime> {
+export async function createComputer({
+  context,
+  database,
+  worksAlone,
+  personaName,
+  electron: givenElectron,
+  driver: givenDriver
+}: ComputerDeps): Promise<FeatureRuntime> {
+  const electron = givenElectron ?? loadElectron();
   let started: FirstPartyStartDeps | undefined;
   const stopRun = (threadId: string) => started?.runs.stop(threadId);
   // Read at each use, not once: the setting is the caller's own, and this feature is set up once for every user.
@@ -84,16 +94,19 @@ export async function createComputer({ context, database, worksAlone, personaNam
     worksAlone
   });
   let stopComputer = () => {};
-  const driver = process.platform === 'darwin' ? cuaDriver() : null;
+  // The driver loads its library on first use, so a user who never asks for the computer costs nothing.
+  const platformDriver = process.platform === 'darwin' ? cuaDriver() : null;
+  const driver = givenDriver === undefined ? platformDriver : givenDriver;
   const overlay = new ComputerOverlay(
     () => stopComputer(),
     personaName,
     async () => (driver ? driver.windows() : [])
   );
-  const electron = loadElectron();
   const live = driver ? new LiveComputer(driver, (state) => context.push(computerContract, 'session', state)) : null;
   const isTimed = !electron.app.isPackaged || !!process.env['PENGY_COMPUTER_TIMING'];
   const timings = isTimed ? new TimingLog((line) => console.log(`[computer] ${line}`)) : null;
+  /** The stop shortcut is one for the whole app: only the set-up that registered it may give it back. */
+  let hasShortcut = false;
   const lock = new ControlLock((holder) => {
     live?.hold(holder);
     if (holder) {
@@ -106,12 +119,17 @@ export async function createComputer({ context, database, worksAlone, personaNam
     stopComputer = holder ? () => stopRun(holder) : () => {};
     if (!holder) {
       overlay.hide();
+      if (hasShortcut) {
+        hasShortcut = false;
+        electron.globalShortcut.unregister(STOP_COMPUTER);
+      }
 
-      return electron.globalShortcut.unregister(STOP_COMPUTER);
+      return;
     }
 
-    if (!electron.globalShortcut.register(STOP_COMPUTER, () => stopRun(holder))) {
-      console.warn(`[computer] The stop shortcut ${STOP_COMPUTER} is taken by another electron.app.`);
+    hasShortcut = electron.globalShortcut.register(STOP_COMPUTER, () => stopRun(holder));
+    if (!hasShortcut) {
+      console.warn(`[computer] The stop shortcut ${STOP_COMPUTER} is taken by another app.`);
     }
   });
   const tools = driver
@@ -163,7 +181,7 @@ export async function createComputer({ context, database, worksAlone, personaNam
       started = deps;
 
       return implement(computerContract, {
-        status: () => statusOf(),
+        status: () => statusOf(electron),
         session: () => live?.state ?? null,
         showApp: () => {
           const bundleId = live?.state?.window?.bundleId;
@@ -173,7 +191,7 @@ export async function createComputer({ context, database, worksAlone, personaNam
         },
         openPermission: async (which) => {
           if (process.platform !== 'darwin') {
-            return statusOf();
+            return statusOf(electron);
           }
 
           // Each of these puts Mempengy into the list in System Settings, where the user then switches it on.
@@ -185,7 +203,7 @@ export async function createComputer({ context, database, worksAlone, personaNam
 
           await electron.shell.openExternal(PERMISSION_PANES[which]);
 
-          return statusOf();
+          return statusOf(electron);
         },
         mode,
         setMode
@@ -194,6 +212,12 @@ export async function createComputer({ context, database, worksAlone, personaNam
     onThreadDeleted: (threadId) => chats.forget(threadId),
     sweepOrphans: (liveChatIds) => chats.sweep(liveChatIds),
     flush: () => chats.flush(),
-    onQuit: () => void electron.globalShortcut.unregisterAll()
+    // Busy while a chat has the computer, and while an answer of the user's is not yet saved.
+    isBusy: () => lock.isHeld || chats.hasPendingWrites,
+    onQuit: async () => {
+      // Letting go also stops the watch on the window, the overlay and the shortcut.
+      lock.close();
+      await chats.flush();
+    }
   };
 }

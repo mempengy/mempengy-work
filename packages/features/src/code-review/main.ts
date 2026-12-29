@@ -21,6 +21,7 @@ import { GitHubProvider } from './server/github-provider';
 import { GitLabProvider } from './server/gitlab-provider';
 import { RepoCacheManager } from './server/repo-cache';
 import { ReviewRunner, type ActiveReviewContext } from './server/review-runner';
+import { settleWithin } from './server/settle';
 import { migrations } from './server/migrations';
 import { CodeReviewStore, type CodeReviewDatabase } from './server/store';
 import { codeReview, codeReviewContract } from '@mempengy/shared/features/code-review/shared';
@@ -36,7 +37,14 @@ export const codeReviewMain: MainFeature = {
     const runner = new ReviewRunner(context, store);
     // The cache folder is the caller's own, so each user's clones are kept and served apart.
     const repoCaches = new Map<string, RepoCacheManager>();
+    let isClosed = false;
+    /** Look-ups that go on after the call that started them has been answered. */
+    const background = new Set<Promise<unknown>>();
     const repoCache = (): RepoCacheManager => {
+      if (isClosed) {
+        throw new Error('Code review has closed.');
+      }
+
       const dir = context.cacheDir();
       let cache = repoCaches.get(dir);
       if (!cache) {
@@ -331,6 +339,9 @@ export const codeReviewMain: MainFeature = {
     };
 
     return {
+      // Busy while a review or question is being answered, or a sign-in or token renewal is under way. An open diff is not counted: it
+      // is only held so that it can be acted on, and is opened again as after a restart.
+      isBusy: () => auth.isBusy() || runner.isBusy(),
       ipc: implement(codeReviewContract, {
         getConfig: () => auth.getConfigView(),
         setPreferences: (patch) => auth.setPreferences(patch),
@@ -436,9 +447,9 @@ export const codeReviewMain: MainFeature = {
           // Non-blocking background detection: if the compared commit matches an active or merged PR/MR,
           // auto-upgrade to the remote PR/MR session with the verified local repo attached.
           if (headRef !== WORKING_TREE_REF) {
-            void detectRemotePullForLocalDiff({ repoPath, baseRef, headRef })
+            const upgrade = detectRemotePullForLocalDiff({ repoPath, baseRef, headRef })
               .then(async (match) => {
-                if (!match) {
+                if (!match || isClosed) {
                   return;
                 }
 
@@ -471,6 +482,8 @@ export const codeReviewMain: MainFeature = {
               .catch(() => {
                 // Keep local diff quietly on any network/auth failure
               });
+            background.add(upgrade);
+            void upgrade.finally(() => background.delete(upgrade));
           }
 
           return review;
@@ -728,12 +741,11 @@ export const codeReviewMain: MainFeature = {
         cancelReviewRun: (runId) => runner.cancelRun(runId)
       }),
       exportData: () => store.exportData(),
-      onQuit: () => {
-        auth.dispose();
-        runner.dispose();
-        for (const cache of repoCaches.values()) {
-          cache.dispose();
-        }
+      onQuit: async () => {
+        isClosed = true;
+        await Promise.all([auth.dispose(), runner.dispose(), ...[...repoCaches.values()].map((cache) => cache.dispose())]);
+        await settleWithin(background);
+        activeContexts.clear();
       }
     };
   }

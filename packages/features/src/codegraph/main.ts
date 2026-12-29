@@ -28,6 +28,8 @@ export const codegraphMain: MainFeature = {
     const service = new CodeGraphService(() => loadGraphLib(read().dirName));
 
     return {
+      // Busy while an index is being built.
+      isBusy: () => service.isBusy(),
       tools: () => (read().enabled ? codegraphTools(service) : []),
       ipc: implement(codegraphContract, {
         getSettings: state,
@@ -35,7 +37,7 @@ export const codegraphMain: MainFeature = {
           const enabled = !!on;
           context.settings.write({ ...read(), enabled });
           if (!enabled) {
-            service.dispose();
+            void service.releaseAll();
           }
 
           context.invalidateAgents();

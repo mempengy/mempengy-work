@@ -30,6 +30,7 @@ export class ChatAccessStore {
   private readonly db;
   private readonly cache = new Map<string, CachedAccess>();
   private pending = Promise.resolve();
+  private unwritten = 0;
   private failure: unknown;
   private readonly hydrated: Promise<void>;
 
@@ -52,13 +53,22 @@ export class ChatAccessStore {
     return this.hydrated;
   }
 
+  /** Whether an answer of the user's is still on its way to the database. */
+  get hasPendingWrites(): boolean {
+    return this.unwritten > 0;
+  }
+
   private write(work: () => Promise<unknown>) {
+    this.unwritten++;
     this.pending = this.pending
       .then(async () => {
         await work();
       })
       .catch((error) => {
         this.failure = error;
+      })
+      .finally(() => {
+        this.unwritten--;
       });
   }
 

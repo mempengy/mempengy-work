@@ -393,6 +393,9 @@ export class HeadlessBrowserService implements BrowserPage {
 export class HeadlessBrowserManager implements BrowserToolManager {
   private cdp: CdpClient | null = null;
   private launching: Promise<CdpClient> | null = null;
+  private isDestroyed = false;
+  /** Tabs being made, which have no entry yet. */
+  private opening = 0;
   private readonly tabs = new Map<string, HeadlessBrowserService>();
   private readonly current = new Map<string, string>();
   private readonly busyN = new Map<string, number>();
@@ -429,12 +432,22 @@ export class HeadlessBrowserManager implements BrowserToolManager {
   }
 
   private async ensureClient(): Promise<CdpClient> {
+    if (this.isDestroyed) {
+      throw new Error('The browser has closed.');
+    }
+
     if (this.cdp) {
       return this.cdp;
     }
 
     this.launching ??= CdpClient.launch()
       .then(async (client) => {
+        // Destroyed while Chrome was starting: nothing else will end this one.
+        if (this.isDestroyed) {
+          await client.close();
+          throw new Error('The browser has closed.');
+        }
+
         this.cdp = client;
         client.onEvent((method, params, sessionId) => this.handleCdpEvent(method, params, sessionId));
         client.onClose(() => {
@@ -565,6 +578,15 @@ export class HeadlessBrowserManager implements BrowserToolManager {
       return this.describeTab(tabId);
     }
 
+    this.opening++;
+    try {
+      return await this.createTab(threadId, tabId, url, byAgent);
+    } finally {
+      this.opening--;
+    }
+  }
+
+  private async createTab(threadId: string, tabId: string, url: string | undefined, byAgent: boolean): Promise<BrowserTabInfo> {
     const cdp = await this.ensureClient();
     const { targetId } = await cdp.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
@@ -729,10 +751,28 @@ export class HeadlessBrowserManager implements BrowserToolManager {
     }
   }
 
-  destroy(): void {
+  /** Whether a tab is in use: being made, shown to the user, held by them, or worked in by the agent. */
+  isBusy(): boolean {
+    const isInUse = (service: HeadlessBrowserService) => {
+      const { id, visible } = service.stateObj;
+
+      return visible || this.controlled.has(id) || this.working.has(id) || (this.busyN.get(id) ?? 0) > 0;
+    };
+
+    return this.opening > 0 || [...this.tabs.values()].some(isInUse);
+  }
+
+  /** Ends Chrome for good: nothing starts it again through this manager. A Chrome that is still starting is ended by its own launch. */
+  async destroy(): Promise<void> {
+    this.isDestroyed = true;
     this.tabs.clear();
-    this.cdp?.close();
+    const { cdp, launching } = this;
     this.cdp = null;
     this.launching = null;
+    if (cdp) {
+      await cdp.close();
+    } else {
+      await launching?.catch(() => undefined);
+    }
   }
 }

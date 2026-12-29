@@ -34,6 +34,22 @@ interface PendingCall {
   reject: (error: Error) => void;
 }
 
+/** How long Chrome has to leave before it is killed. */
+const EXIT_WAIT_MS = 3000;
+
+async function endChrome(child: ChildProcess, userDataDir: string): Promise<void> {
+  if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+    const gone = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+    const timer = setTimeout(() => child.kill('SIGKILL'), EXIT_WAIT_MS);
+    child.kill('SIGTERM');
+    await gone;
+    clearTimeout(timer);
+  }
+
+  // Chrome's helpers may still be writing as it leaves.
+  rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+}
+
 type EventListener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
 
 /** Minimal Chrome DevTools Protocol client over WebSocket (zero external browser driver dependencies). */
@@ -120,6 +136,16 @@ export class CdpClient {
       { stdio: ['ignore', 'ignore', 'pipe'] }
     );
 
+    try {
+      return new CdpClient(child, await CdpClient.connect(child), userDataDir);
+    } catch (error) {
+      await endChrome(child, userDataDir);
+      throw error;
+    }
+  }
+
+  /** The socket of a Chrome that was just started, once it says where it listens. */
+  private static async connect(child: ChildProcess): Promise<WebSocket> {
     const wsUrl = await new Promise<string>((resolveUrl, rejectUrl) => {
       let stderr = '';
       const timer = setTimeout(() => {
@@ -152,7 +178,7 @@ export class CdpClient {
       ws.once('error', rejectOpen);
     });
 
-    return new CdpClient(child, ws, userDataDir);
+    return ws;
   }
 
   onEvent(listener: EventListener): () => void {
@@ -184,10 +210,11 @@ export class CdpClient {
     });
   }
 
-  close(): void {
+  /** Ends Chrome and removes its profile. Resolves once the process has gone. */
+  close(): Promise<void> {
     this.listeners.clear();
     this.ws.close();
-    this.child.kill('SIGTERM');
-    rmSync(this.userDataDir, { recursive: true, force: true });
+
+    return endChrome(this.child, this.userDataDir);
   }
 }

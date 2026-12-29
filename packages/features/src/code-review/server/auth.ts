@@ -18,6 +18,7 @@ import { normalizeBaseUrl, normalizeHost } from '@mempengy/shared/features/code-
 import type { AuthFlowStart, AuthStatus, CodeReviewConfigView, DiffLayout, GitLabServerView } from '@mempengy/shared/features/code-review/common/types';
 import { codeReviewContract } from '@mempengy/shared/features/code-review/shared';
 import { theme } from '@mempengy/shared/feature-api/shared';
+import { settleWithin } from './settle';
 
 export const GITLAB_LOOPBACK_PORT = 43821;
 export const GITLAB_CALLBACK_PATH = '/callback';
@@ -115,6 +116,9 @@ function toAuthStatus(credential: ReviewOAuthCredential | null): AuthStatus {
 export class ReviewAuthManager {
   private activeFlows = new Map<string, AbortController>();
   private inflightRefreshes = new Map<string, Promise<string>>();
+  /** Sign-ins that are not yet waiting on the user: asking the server how to begin, or checking a token. */
+  private pendingSignIns = 0;
+  private isDisposed = false;
 
   constructor(
     private context: Pick<FeatureContext, 'settings' | 'secrets' | 'openExternal' | 'push'>,
@@ -224,8 +228,33 @@ export class ReviewAuthManager {
     return nextServers.map((server) => this.toGitLabServerView(server));
   }
 
+  /** Whether a sign-in is under way, or a token is being renewed: closing would lose it. */
+  isBusy(): boolean {
+    return this.activeFlows.size > 0 || this.pendingSignIns > 0 || this.inflightRefreshes.size > 0;
+  }
+
+  private async whileSigningIn<Result>(work: () => Promise<Result>): Promise<Result> {
+    this.assertOpen();
+    this.pendingSignIns++;
+    try {
+      return await work();
+    } finally {
+      this.pendingSignIns--;
+    }
+  }
+
+  private assertOpen(): void {
+    if (this.isDisposed) {
+      throw new Error('Code review has closed.');
+    }
+  }
+
   /** Starts GitHub OAuth 2.0 Device Authorization Grant (RFC 8628). */
-  async startGitHubSignIn(): Promise<AuthFlowStart> {
+  startGitHubSignIn(): Promise<AuthFlowStart> {
+    return this.whileSigningIn(() => this.beginGitHubSignIn());
+  }
+
+  private async beginGitHubSignIn(): Promise<AuthFlowStart> {
     const clientId = DEFAULT_GITHUB_CLIENT_ID;
     const flowConfig: DeviceCodeFlowConfig = {
       deviceAuthorizationUrl: 'https://github.com/login/device/code',
@@ -237,6 +266,7 @@ export class ReviewAuthManager {
     };
 
     const deviceAuth = await startDeviceAuth(flowConfig, this.fetchFn);
+    this.assertOpen();
     const flowId = `gh-auth-${randomUUID()}`;
     const controller = new AbortController();
     this.activeFlows.set(flowId, controller);
@@ -246,6 +276,10 @@ export class ReviewAuthManager {
 
     void pollDeviceToken(flowConfig, deviceAuth, { fetch: this.fetchFn, signal: controller.signal })
       .then((result) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+
         this.saveCredential(GITHUB_SECRET_KEY, result, clientId);
         this.context.push(codeReviewContract, 'authState', {
           provider: 'github',
@@ -275,13 +309,18 @@ export class ReviewAuthManager {
   }
 
   /** Signs in to GitHub using a Personal Access Token (PAT) verified against `/user`. */
-  async signInGitHubWithToken(rawToken: string): Promise<AuthStatus> {
+  signInGitHubWithToken(rawToken: string): Promise<AuthStatus> {
+    return this.whileSigningIn(() => this.checkGitHubToken(rawToken));
+  }
+
+  private async checkGitHubToken(rawToken: string): Promise<AuthStatus> {
     const token = rawToken.trim();
     if (!token) {
       throw new Error('Enter a GitHub Personal Access Token.');
     }
 
     const account = await this.verifyGitHubToken(token);
+    this.assertOpen();
     this.savePatCredential(GITHUB_SECRET_KEY, token, account);
     const status = toAuthStatus(this.getGitHubCredential());
     this.context.push(codeReviewContract, 'authState', { provider: 'github', status });
@@ -290,7 +329,11 @@ export class ReviewAuthManager {
   }
 
   /** Starts GitLab OAuth 2.0 Authorization Code + PKCE flow over local loopback callback. */
-  async startGitLabSignIn(serverId: string): Promise<AuthFlowStart> {
+  startGitLabSignIn(serverId: string): Promise<AuthFlowStart> {
+    return this.whileSigningIn(() => this.beginGitLabSignIn(serverId));
+  }
+
+  private async beginGitLabSignIn(serverId: string): Promise<AuthFlowStart> {
     const server = this.getGitLabServer(serverId);
     if (!server) {
       throw new Error(`Unknown GitLab server: ${serverId}`);
@@ -324,59 +367,84 @@ export class ReviewAuthManager {
     const state = randomBytes(16).toString('base64url');
     const flowId = `gl-auth-${randomUUID()}`;
     const controller = new AbortController();
-    this.activeFlows.set(flowId, controller);
 
+    // The port is one for the whole machine, so this fails while another sign-in holds it.
     const listener = await listenForPkceCallback({
       port: GITLAB_LOOPBACK_PORT,
       callbackPath: GITLAB_CALLBACK_PATH,
       expectedState: state
     });
+    if (this.isDisposed) {
+      listener.close();
+      this.assertOpen();
+    }
+
+    this.activeFlows.set(flowId, controller);
     controller.signal.addEventListener('abort', () => listener.close(), { once: true });
 
     const authorizeUrl = buildPkceAuthorizeUrl(flowConfig, listener.callbackUrl, pkce.challenge, state);
     this.context.openExternal(authorizeUrl);
 
-    void listener.result
-      .then(async (code) => {
-        const result = await exchangePkceCode(flowConfig, code, pkce.verifier, {
-          callbackUrl: listener.callbackUrl,
-          fetchFn: this.fetchFn,
-          signal: controller.signal
-        });
-        if (result.scope && !hasGitLabApiReadScope(result.scope)) {
-          throw new Error(
-            `${server.label} granted insufficient OAuth scopes (${result.scope}). Sign in with a Personal Access Token or an OAuth app that grants api access.`
-          );
-        }
-
-        const account = await this.fetchGitLabAccount(server.baseUrl, result.accessToken, controller.signal);
-        this.saveCredential(gitlabSecretKey(server.id), { ...result, account }, clientId);
-        this.context.push(codeReviewContract, 'authState', {
-          provider: 'gitlab',
-          serverId: server.id,
-          status: toAuthStatus(this.getGitLabCredential(server.id))
-        });
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) {
-          this.context.push(codeReviewContract, 'authState', {
-            provider: 'gitlab',
-            serverId: server.id,
-            status: toAuthStatus(this.getGitLabCredential(server.id)),
-            error: e instanceof Error ? e.message : String(e)
-          });
-        }
-      })
-      .finally(() => {
-        listener.close();
-        this.activeFlows.delete(flowId);
-      });
+    void this.finishGitLabSignIn({ server, clientId, flowConfig, verifier: pkce.verifier, listener, controller }).finally(() => {
+      listener.close();
+      this.activeFlows.delete(flowId);
+    });
 
     return { flowId, kind: 'pkce', verificationUri: authorizeUrl };
   }
 
+  /** Waits for the browser to come back from GitLab, then saves what it grants and tells the window how it went. */
+  private async finishGitLabSignIn(flow: {
+    server: GitLabServerConfig;
+    clientId: string;
+    flowConfig: PkceFlowConfig;
+    verifier: string;
+    listener: Awaited<ReturnType<typeof listenForPkceCallback>>;
+    controller: AbortController;
+  }): Promise<void> {
+    const { server, clientId, flowConfig, verifier, listener, controller } = flow;
+    try {
+      const code = await listener.result;
+      const result = await exchangePkceCode(flowConfig, code, verifier, {
+        callbackUrl: listener.callbackUrl,
+        fetchFn: this.fetchFn,
+        signal: controller.signal
+      });
+      if (result.scope && !hasGitLabApiReadScope(result.scope)) {
+        throw new Error(
+          `${server.label} granted insufficient OAuth scopes (${result.scope}). Sign in with a Personal Access Token or an OAuth app that grants api access.`
+        );
+      }
+
+      const account = await this.fetchGitLabAccount(server.baseUrl, result.accessToken, controller.signal);
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      this.saveCredential(gitlabSecretKey(server.id), { ...result, account }, clientId);
+      this.context.push(codeReviewContract, 'authState', {
+        provider: 'gitlab',
+        serverId: server.id,
+        status: toAuthStatus(this.getGitLabCredential(server.id))
+      });
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        this.context.push(codeReviewContract, 'authState', {
+          provider: 'gitlab',
+          serverId: server.id,
+          status: toAuthStatus(this.getGitLabCredential(server.id)),
+          error: e instanceof Error ? e.message : String(e)
+        });
+      }
+    }
+  }
+
   /** Signs in to a GitLab server using a Personal Access Token (PAT) verified against `/api/v4/user`. */
-  async signInGitLabWithToken(serverId: string, rawToken: string): Promise<GitLabServerView[]> {
+  signInGitLabWithToken(serverId: string, rawToken: string): Promise<GitLabServerView[]> {
+    return this.whileSigningIn(() => this.checkGitLabToken(serverId, rawToken));
+  }
+
+  private async checkGitLabToken(serverId: string, rawToken: string): Promise<GitLabServerView[]> {
     const server = this.getGitLabServer(serverId);
     if (!server) {
       throw new Error(`Unknown GitLab server: ${serverId}`);
@@ -388,6 +456,7 @@ export class ReviewAuthManager {
     }
 
     const account = await this.verifyGitLabToken(server.baseUrl, token);
+    this.assertOpen();
     this.savePatCredential(gitlabSecretKey(server.id), token, account);
     this.context.push(codeReviewContract, 'authState', {
       provider: 'gitlab',
@@ -512,12 +581,18 @@ export class ReviewAuthManager {
     });
   }
 
-  dispose(): void {
+  /**
+   * Gives up every sign-in. A renewal under way is waited for: GitLab replaces the refresh token with each one, so dropping the answer
+   * would sign the user out.
+   */
+  async dispose(): Promise<void> {
+    this.isDisposed = true;
     for (const controller of this.activeFlows.values()) {
       controller.abort();
     }
 
     this.activeFlows.clear();
+    await settleWithin([...this.inflightRefreshes.values()]);
   }
 
   private async refreshCoalesced(secretKey: string, run: () => Promise<string>): Promise<string> {

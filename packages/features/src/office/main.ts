@@ -15,6 +15,9 @@ export const officeMain: MainFeature = {
     const live = new OfficeLive((request) => context.push(officeContract, 'live', request));
 
     return {
+      // Busy while an open editor is being asked for something.
+      isBusy: () => live.isBusy(),
+      onQuit: () => live.dispose(),
       tools: () => officeTools(artifacts, (threadId) => context.resourceIdOf(threadId), live, { actorOf, claims: claims() }),
       ipc: implement(officeContract, { reply: (rid, value) => live.reply(rid, value) })
     };
