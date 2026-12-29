@@ -6,12 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { DOCUMENTS_DIR } from '@mempengy/core/container/control/documents';
 import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
-import { GitApprovalRequests } from '@mempengy/core/container/control/git-approvals';
 import { openSettings } from '@mempengy/core/container/control/user-settings';
 import {
   CONTAINER_PATHS,
   PLUGIN_RECORD_FILE,
-  type ContainerGitCredential,
   type ContainerSetup,
   type ControlFrame,
   type DocumentChange,
@@ -331,36 +329,4 @@ test('a change from a container is made on what is kept now, and only where a fe
     setup.connectors.map((connector) => connector.name),
     ['tools']
   );
-});
-
-test('a chat may use a git credential only after a window said yes to the card that asked for it', async () => {
-  const plane = await startControlPlane('hostile');
-  const alice = await joinContainer(plane, 'alice');
-  const credential = await plane.gitCredentials.add('alice', { label: 'Work', kind: 'github', host: 'git.example', secret: 'token-1' });
-  const listed = await alice.value<ContainerGitCredential[]>('git.credentials', []);
-  assert.deepEqual(
-    listed.map(({ host, isAutoApproved }) => [host, isAutoApproved]),
-    [['git.example', false]]
-  );
-  assert.ok(!JSON.stringify(listed).includes('token-1'));
-  const isAllowed = () => alice.value<boolean>('git.isAllowed', ['chat-1', credential.id]);
-  assert.equal(await isAllowed(), false);
-
-  const approvals = new GitApprovalRequests({ credentials: plane.gitCredentials, approvals: plane.gitApprovals });
-  const card = (name: string) => ({
-    threadId: 'chat-1',
-    item: { kind: 'event', event: { type: 'interrupt', requests: [{ call: { id: 'call-1', name, args: { host: 'git.example' } }, allowed: ['approve'] }] } }
-  });
-  const answer = (ownerId: string, type: 'approve' | 'reject') => approvals.takeCall(ownerId, 'agent:resume', ['chat-1', [{ type }]]);
-
-  // A yes to another card, a no, and another user's yes grant nothing.
-  approvals.takeEvent('alice', 'chat:delta', card('bash'));
-  await answer('alice', 'approve');
-  approvals.takeEvent('alice', 'chat:delta', card('credential_access'));
-  await answer('alice', 'reject');
-  await answer('bob', 'approve');
-  assert.equal(await isAllowed(), false);
-  approvals.takeEvent('alice', 'chat:delta', card('credential_access'));
-  await answer('alice', 'approve');
-  assert.equal(await isAllowed(), true);
 });

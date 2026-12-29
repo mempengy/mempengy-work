@@ -143,11 +143,7 @@ export class GitServices {
 
         return list;
       },
-      allow: async (chatId, credentialId) => {
-        this.approvals.allow(chatId, credentialId);
-
-        return true;
-      },
+      allow: (chatId, credentialId) => this.approvals.allow(chatId, credentialId),
       find: async (chatId, host, path) => {
         const list = await this.credentials.list(ownerOf(chatId));
         this.snapshots.set(ownerOf(chatId), list);

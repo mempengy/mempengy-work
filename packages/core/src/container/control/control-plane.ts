@@ -10,8 +10,7 @@ import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
 import type { GitCredentials } from '../../git-credentials';
 import type { GitApprovals } from '../../git-egress/approvals';
-import { DEFAULT_EGRESS_POLICY } from '../../git-egress/egress';
-import type { EgressPolicy } from '../../git-egress/egress';
+import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '../../git-egress/egress';
 import { runAsOwner } from '../../ownership';
 import type { ComputeProvisioner } from '../../provisioning/types';
 import type { Cipher } from '../../settings';
@@ -82,6 +81,15 @@ async function gitHostsOf({ gitCredentials, gitPolicy }: Pick<ControlPlaneParts,
   const allowed = gitPolicy?.allowedHosts ?? [];
 
   return [...hosts].filter((host) => !allowed.length || allowed.includes(host));
+}
+
+/** The credentials a chat may be asked to use, without their secrets: none where the server takes no personal ones. */
+async function gitCredentialsOf({ gitCredentials, gitPolicy = DEFAULT_EGRESS_POLICY }: ControlPlaneParts, ownerId: string) {
+  const all = gitPolicy.allowUserCredentials ? await gitCredentials.list(ownerId) : [];
+
+  return all
+    .filter((credential) => !credential.needsSignIn)
+    .map(({ id, label, host, pathPrefix, isAutoApproved }) => ({ id, label, host, pathPrefix, isAsked: gitPolicy.requireApproval && !isAutoApproved }));
 }
 
 /** Who answers windows: each user's control side, opened when first asked, and the containers. */
@@ -232,8 +240,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
       savedWork,
       projects: stores.projects,
       cipher,
-      git: { credentials: parts.gitCredentials, approvals: parts.gitApprovals, policy: parts.gitPolicy ?? DEFAULT_EGRESS_POLICY },
-      gitHosts: (ownerId) => gitHostsOf(parts, ownerId)
+      gitHosts: (ownerId) => gitHostsOf(parts, ownerId),
+      gitCredentials: (ownerId) => gitCredentialsOf(parts, ownerId)
     })
   };
   const readerFor = readersOf(parts, core, own);

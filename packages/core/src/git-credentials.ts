@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { bestMatch } from './git-match';
 import type { GitUse } from './git-egress/egress';
 import type { AppDb } from './domains';
 import { runUnscoped } from './ownership';
 import type { Cipher } from './settings/secrets';
 
-import { bestMatch, normalizeGitHost, normalizePathPrefix } from './git-match';
-
-export { bestMatch, isUnderPrefix, normalizeGitHost, normalizePathPrefix } from './git-match';
+export { bestMatch, isUnderPrefix } from './git-match';
 
 export type GitCredentialKind = 'github' | 'gitlab' | 'password';
 
@@ -42,6 +41,39 @@ export interface GitSecret {
 
 const FIXED_USERNAMES: Record<Exclude<GitCredentialKind, 'password'>, string> = { github: 'x-access-token', gitlab: 'oauth2' };
 const MAX_SECRET_LENGTH = 4096;
+
+/** `https://GitHub.com/` and `github.com:443` are both `github.com`. */
+export function normalizeGitHost(text: string): string {
+  const withoutScheme = text
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//, '');
+  const host = withoutScheme.split('/')[0].replace(/:\d+$/, '');
+  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) || host.length > 190) {
+    throw new Error('Write the host as a name such as github.com or gitlab.example.com.');
+  }
+
+  return host;
+}
+
+/** `/Acme`, `acme/` and `acme` are all `acme/`; `acme/app` stays `acme/app`. Empty means every path. */
+export function normalizePathPrefix(text: string | undefined): string {
+  const trimmed = (text ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\/+/, '')
+    .replace(/\.git$/, '');
+  if (!trimmed || trimmed === '*') {
+    return '';
+  }
+
+  const prefix = trimmed.replace(/\/\*$/, '').replace(/\/+$/, '');
+  if (!/^[a-z0-9._~/-]+$/.test(prefix) || prefix.length > 190) {
+    throw new Error('Write the path as an owner or a repository, such as acme or acme/app.');
+  }
+
+  return prefix.includes('/') ? prefix : `${prefix}/`;
+}
 
 interface Row {
   id: string;

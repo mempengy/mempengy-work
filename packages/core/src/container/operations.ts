@@ -69,8 +69,6 @@ export const CONTAINER_OPERATIONS: OperationTable<ContainerData> = {
   'setup.setPluginEnabled': write(z.tuple([pluginFolder, z.boolean()])),
   'setup.addConnector': write(z.tuple([connectorName, connector])),
   'setup.removeConnector': write(z.tuple([connectorName])),
-  'git.credentials': read(z.tuple([])),
-  'git.isAllowed': read(z.tuple([id, id])),
   'savedWork.list': read(z.tuple([id])),
   'savedWork.commit': write(z.tuple([id, savedWork, version.nullable()])),
   'savedWork.clear': write(z.tuple([id, folder, version]))
