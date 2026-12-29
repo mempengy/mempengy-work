@@ -18,7 +18,7 @@ async function readyContainer(plane: TestControlPlane, ownerId: string) {
 }
 
 test('a call that arrives while a container stops waits, and a new container answers it', async () => {
-  const plane = await startControlPlane('hostile');
+  const plane = await startControlPlane('events');
   const first = await readyContainer(plane, 'alice');
   plane.hub.stop('alice', 'idle');
   await until(() => first.frames.some((frame) => frame.type === 'stop'));
@@ -39,7 +39,7 @@ test('a call that arrives while a container stops waits, and a new container ans
 });
 
 test('a container that does not stop in time loses its lease all the same', async () => {
-  const plane = await startControlPlane('hostile', { timing: { stopGraceMs: 50 } });
+  const plane = await startControlPlane('events', { timing: { stopGraceMs: 50 } });
   const events = await readyContainer(plane, 'alice');
   plane.hub.stop('alice', 'upgrade');
   await until(() => events.socket.readyState === events.socket.CLOSED);
@@ -48,7 +48,7 @@ test('a container that does not stop in time loses its lease all the same', asyn
 
 test('a container is stopped after it has had nothing to do', async () => {
   let now = Date.now();
-  const plane = await startControlPlane('hostile', { timing: { idleStopMs: 1000, now: () => now } });
+  const plane = await startControlPlane('events', { timing: { idleStopMs: 1000, now: () => now } });
   const events = await readyContainer(plane, 'alice');
   events.send({ type: 'status', runningChats: ['chat'], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
   await until(() => plane.hub.runningChats('alice').length === 1);
@@ -64,7 +64,7 @@ test('a container is stopped after it has had nothing to do', async () => {
 });
 
 test('a call that takes too long is cancelled in the container', async () => {
-  const plane = await startControlPlane('hostile', { timing: { callTimeoutMs: 100 } });
+  const plane = await startControlPlane('events', { timing: { callTimeoutMs: 100 } });
   const events = await readyContainer(plane, 'alice');
   await assert.rejects(callFor(plane, 'alice'), /took too long/);
   await until(() => events.frames.some((frame) => frame.type === 'cancel'));
@@ -72,7 +72,7 @@ test('a call that takes too long is cancelled in the container', async () => {
 
 test('a provisioner that fails fails the call and frees the lease', async () => {
   const provisioner = { id: 'broken', profiles: () => [], start: async () => Promise.reject(new Error('No room.')), stopAll: () => undefined };
-  const plane = await startControlPlane('hostile', { provisioner });
+  const plane = await startControlPlane('events', { provisioner });
   await assert.rejects(callFor(plane, 'alice'), /No room/);
   assert.equal(await plane.leases.current('alice'), undefined);
 });

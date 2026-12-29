@@ -11,7 +11,7 @@ const ask = <Result>(plane: TestControlPlane, ownerId: string, channel: string, 
 const startedBy = (plane: TestControlPlane) => plane.started.length;
 
 test('settings changed in a window are saved as the user’s and reach the next container, without starting one', async () => {
-  const plane = await startControlPlane('hostile');
+  const plane = await startControlPlane('windows');
   await ask(plane, 'alice', 'instructions:setGlobal', 'alice-only instructions');
   await ask(plane, 'alice', 'contrib:memory:list');
 
@@ -27,7 +27,7 @@ test('settings changed in a window are saved as the user’s and reach the next 
 });
 
 test('two servers changing different settings lose neither', async () => {
-  const plane = await startControlPlane('hostile');
+  const plane = await startControlPlane('windows');
   await ask(plane, 'alice', 'instructions:setGlobal', 'first');
   // A change made elsewhere between this server's reads.
   await plane.documents.update('alice', (files) => {
@@ -42,7 +42,7 @@ test('two servers changing different settings lose neither', async () => {
 });
 
 test('projects, chats and what is at rest are answered from the data, and one user sees none of another’s', async () => {
-  const plane = await startControlPlane('hostile');
+  const plane = await startControlPlane('windows');
   const workspace = await ask<{ createdId: string }>(plane, 'alice', 'workspaces:create', 'Plans');
   await ask(plane, 'alice', 'projects:create', workspace.createdId, 'Secret project', '', null, 'work', []);
   const { id: chat } = await runAsOwner('alice', () =>
@@ -68,7 +68,7 @@ test('projects, chats and what is at rest are answered from the data, and one us
 });
 
 test('a call that needs the agent starts a container, and one for the desktop is refused', async () => {
-  const plane = await startControlPlane('hostile');
+  const plane = await startControlPlane('windows');
   void ask(plane, 'alice', 'agent:send', randomUUID(), 'hello', []).catch(() => undefined);
   await assert.rejects(ask(plane, 'alice', 'projects:pickFolder'), /does not answer/);
   while (!startedBy(plane)) {
