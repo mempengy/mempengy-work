@@ -4,6 +4,7 @@ import { hasPersonaMention } from '@mempengy/shared/features/code-review/common/
 import { normalizeHost, parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
 import type { LoadedReview, MatchedRemotePull, ReviewSessionSummary, ReviewSkillItem } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
+import { gitAccountGatewaySecrets } from './server/gateway';
 import { ReviewAuthManager } from './server/auth';
 import { createHybridCodeLookup, createLocalCodeLookup } from './server/code-lookup';
 import {
@@ -27,6 +28,7 @@ import { codeReview, codeReviewContract } from '@mempengy/shared/features/code-r
 
 export const codeReviewMain: MainFeature = {
   manifest: codeReview,
+  gatewaySecrets: gitAccountGatewaySecrets,
   dataHalf: codeReviewData,
   async setup(context) {
     const kept = context.dataClient(codeReviewData.operations);

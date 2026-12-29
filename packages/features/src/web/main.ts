@@ -1,6 +1,7 @@
 import { implement, type MainFeature } from '@mempengy/feature-api/main';
 import { isSearchProvider, SEARCH_PROVIDERS, type SearchProviderId, type SearchSettingsView } from '@mempengy/shared/features/web/common/providers';
 import { web, webContract } from '@mempengy/shared/features/web/shared';
+import { searchGatewaySecrets } from './server/gateway';
 import { webTools } from './server/tools';
 
 /** In the prompt: where facts from the web come from. */
@@ -18,6 +19,7 @@ const DEFAULT_CHOICE: SearchChoice = { provider: 'duckduckgo', searxngUrl: '' };
 /** Web search and page reading as a feature. The provider, its address and its key are the feature's own settings, read when a search runs. */
 export const webMain: MainFeature = {
   manifest: web,
+  gatewaySecrets: searchGatewaySecrets,
   setup(context) {
     const choice = (): SearchChoice => {
       const saved = context.settings.read(DEFAULT_CHOICE);

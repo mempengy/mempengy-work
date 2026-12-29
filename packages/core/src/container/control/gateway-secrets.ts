@@ -5,6 +5,7 @@ import { isRecord } from '@mempengy/shared/guards';
 import { LENT_PROVIDER_ORIGINS } from '../../agent/providers/lent';
 import { readJson, type TextFiles } from '../../json-file';
 import type { Cipher, ProviderCredential, Settings } from '../../settings';
+import type { MainFeature } from '../../contrib-host/types';
 import type { UsageCall } from '../../data/types';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import type { GatewayRequest, GatewaySecret, SecretSource } from './gateway';
@@ -25,6 +26,8 @@ export interface ManagedSecret {
 export interface GatewaySecretParts {
   documents: UserDocuments;
   cipher: Cipher;
+  /** The features of this server, some of which keep keys a container's requests use. */
+  features: readonly MainFeature[];
   /** Records the tokens of a call, run for its owner. */
   recordUsage: (ownerId: string, call: UsageCall) => Promise<void>;
   /** Whether a chat is the owner's: usage is filed under it only then. */
@@ -36,15 +39,6 @@ export interface GatewaySecretParts {
   /** Trades a refresh token for a new sign-in. */
   refresh?: (providerId: string, credential: OAuthCredential) => Promise<OAuthCredential>;
 }
-
-/** The hosts whose key opens each search service, and the header it goes in. */
-const SEARCH_KEYS: Record<string, { name: string; put: (headers: OutgoingHttpHeaders, key: string) => void }> = {
-  'https://api.search.brave.com': { name: 'brave', put: (headers, key) => void (headers['x-subscription-token'] = key) },
-  'https://api.tavily.com': { name: 'tavily', put: (headers, key) => void (headers.authorization = `Bearer ${key}`) },
-  'https://api.exa.ai': { name: 'exa', put: (headers, key) => void (headers['x-api-key'] = key) }
-};
-
-const GITHUB_ORIGINS = ['https://api.github.com', 'https://uploads.github.com'];
 
 const bearer = (headers: OutgoingHttpHeaders, token: string) => {
   headers.authorization = `Bearer ${token}`;
@@ -77,12 +71,28 @@ class GatewaySecrets {
       case 'connector':
         return connectorSecret(files, cipher, request.id);
       case 'feature':
-        return request.id === 'search' ? searchSecret(settings, request.target) : undefined;
       case 'git-account':
-        return gitAccountSecret(files, settings, request.id);
+        return this.featureSecret(request, files, settings);
       default:
         throw new ContainerRefusal('not_allowed', 'There is no such kind of secret.');
     }
+  }
+
+  /** A feature says itself which of its secrets goes where. */
+  private featureSecret({ kind, id, target }: GatewayRequest, files: TextFiles, settings: Settings): GatewaySecret | undefined {
+    for (const { manifest, gatewaySecrets } of this.parts.features) {
+      if (gatewaySecrets?.kind !== kind) {
+        continue;
+      }
+
+      const secrets = settings.featureSecrets(manifest.id);
+      const found = gatewaySecrets.find({ id, target }, { secret: (name) => secrets.get(name), file: (name) => files.read(`${DOCUMENTS_DIR}/${name}`) });
+      if (found) {
+        return { origins: found.origins, apply: (headers) => void Object.assign(headers, found.headers) };
+      }
+    }
+
+    return undefined;
   }
 
   private async providerSecret(request: GatewayRequest, settings: Settings): Promise<GatewaySecret | undefined> {
@@ -204,46 +214,4 @@ function connectorToken(files: TextFiles, cipher: Cipher, name: string): string 
   } catch {
     return undefined;
   }
-}
-
-function searchSecret(settings: Settings, target: URL): GatewaySecret | undefined {
-  const service = SEARCH_KEYS[target.origin];
-  const key = service && settings.featureSecrets('web').get(service.name);
-
-  return key ? { origins: [target.origin], apply: (headers) => service.put(headers, key) } : undefined;
-}
-
-/** The account the person signed in to for code review, for that host's own API. */
-function gitAccountSecret(files: TextFiles, settings: Settings, host: string): GatewaySecret | undefined {
-  const secrets = settings.featureSecrets('code-review');
-  const tokenOf = (name: string): string | undefined => {
-    try {
-      const credential = JSON.parse(secrets.get(name) ?? '') as { accessToken?: unknown };
-
-      return typeof credential.accessToken === 'string' ? credential.accessToken : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-
-  if (host === 'github.com') {
-    const token = tokenOf('github:oauth');
-
-    return token ? { origins: GITHUB_ORIGINS, apply: (headers) => bearer(headers, token) } : undefined;
-  }
-
-  const { gitlabServers = [{ id: 'gitlab.com', baseUrl: 'https://gitlab.com' }] } = readJson<{ gitlabServers?: { id: string; baseUrl: string }[] }>(
-    `${DOCUMENTS_DIR}/code-review.json`,
-    {},
-    files.read
-  );
-  for (const server of gitlabServers) {
-    const origin = originOf(server.baseUrl);
-    const token = origin && new URL(origin).host === host ? tokenOf(`gitlab:${server.id}:oauth`) : undefined;
-    if (origin && token) {
-      return { origins: [origin], apply: (headers) => bearer(headers, token) };
-    }
-  }
-
-  return undefined;
 }

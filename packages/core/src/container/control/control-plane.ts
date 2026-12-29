@@ -103,6 +103,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     secretOf: createSecretSource({
       documents,
       cipher,
+      features,
       ownsChat,
       recordUsage: (ownerId, call) => runAsOwner(ownerId, () => stores.usage.record(call)),
       ...parts.secrets
