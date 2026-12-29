@@ -687,7 +687,7 @@ async function seedCodeReview(server: TwoUsers, projectId: string) {
   const thread = await call<{ id: string; comments: { id: string }[] }>('contrib:code-review:createComment', {
     sessionId,
     filePath: 'notes.txt',
-    side: 'right',
+    side: 'new',
     lineStart: 2,
     body: `${ALICE_MARK}-review-comment`
   });

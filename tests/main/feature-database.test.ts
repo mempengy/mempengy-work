@@ -60,8 +60,8 @@ function notesFeature(): MainFeature & { db: () => FeatureDb<{ note: { chat: str
     manifest: { id: 'notes', tools: {} },
     dataHalf: kept.dataHalf,
     db: () => db!,
-    async setup(context) {
-      db = await kept.openDatabase(context);
+    async setup() {
+      db = await kept.openDatabase();
 
       return {
         onThreadDeleted: async (chatId) => void (await db!.run(db!.kysely.deleteFrom('note').where('chat', '=', chatId))),

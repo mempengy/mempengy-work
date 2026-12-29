@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { scopeBlobsToOwner } from '../owned-stores';
 import { ArtifactStore } from '../artifacts';
 import { AttachmentStore } from '../attachments';
+import { connectCoreData } from '../data/connect-core';
 import { createDatabaseFiles } from '../data/database';
 import { EventBus } from '../event-bus';
 import { BlobLedger, storageUsageOf, trackBlobs, type StorageLimits } from '../blob-quota';
@@ -54,7 +55,7 @@ export function createUserStores(
   { appDb, appData }: Pick<Models, 'appDb' | 'appData'>,
   { projects, frames }: { projects: ProjectStore; frames: FrameServer }
 ) {
-  const files = createDatabaseFiles(appDb, { artifacts: blobs, attachments: rootBlobs.scope('attachments') });
+  const files = connectCoreData(createDatabaseFiles(appDb, { artifacts: blobs, attachments: rootBlobs.scope('attachments') }));
   const artifacts = new ArtifactStore(files.artifacts);
   const { comments } = appData;
   artifacts.anchors = new AnchorFollower(comments, async (threadId, docId) => {

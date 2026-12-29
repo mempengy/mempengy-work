@@ -76,7 +76,7 @@ function createProbe() {
     manifest: { id: 'probe' },
     dataHalf: kept.dataHalf,
     async setup(context) {
-      const database = await kept.openDatabase(context);
+      const database = await kept.openDatabase();
       if (probe.isFailing) {
         throw new Error('simulated failure');
       }

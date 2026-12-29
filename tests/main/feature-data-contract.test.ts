@@ -25,7 +25,7 @@ const ALICE = 'alice';
 const BOB = 'bob';
 
 /** A connector that sends every call through an encoded request, as its owner's. */
-const connectData: HostDeps['connectData'] = (table, implementation, ownerId) => createLoopbackData(table, implementation, () => ownerId);
+const connectData: HostDeps['connectData'] = (table, implementation, ownerOfRequest) => createLoopbackData(table, implementation, ownerOfRequest);
 
 async function setUpBoth(feature: MainFeature, more: () => Partial<HostDeps> = () => ({})) {
   const app = installation();

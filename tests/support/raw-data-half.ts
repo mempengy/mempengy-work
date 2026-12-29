@@ -1,18 +1,21 @@
 // A data half that hands its database to the test, for tests of the database a host opens for a feature. A real data half never does:
 // its working half gets only operations on plain values.
-import { z } from 'zod';
-import type { FeatureContext } from '@mempengy/core/contrib-host/types';
 import type { FeatureData } from '@mempengy/core/data/database/feature-data';
-import { read, type OperationTable } from '@mempengy/core/data/operation-table';
+import { currentOwnerId } from '@mempengy/core/ownership';
 import type { FeatureDb, NamedMigrations } from '@mempengy/core/storage';
 
-interface Raw<Schema> {
-  raw: { handle(): Promise<FeatureDb<Schema>> };
-}
-
 export function rawDataHalf<Schema>(migrations: NamedMigrations) {
-  const operations: OperationTable<Raw<Schema>> = { 'raw.handle': read(z.tuple([])) };
-  const dataHalf: FeatureData<Schema, Raw<Schema>> = { migrations, operations, implement: ({ db }) => ({ raw: { handle: async () => db } }) };
+  const opened = new Map<string, FeatureDb<Schema>>();
+  const dataHalf: FeatureData<Schema, object> = {
+    migrations,
+    operations: {},
+    implement: ({ db, ownerId }) => {
+      opened.set(ownerId, db);
 
-  return { dataHalf, openDatabase: (context: FeatureContext) => context.dataClient(operations).raw.handle() };
+      return {};
+    }
+  };
+
+  /** The database the current user's host opened: call it while setting the feature up. */
+  return { dataHalf, openDatabase: () => Promise.resolve(opened.get(currentOwnerId())!) };
 }

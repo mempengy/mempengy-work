@@ -2,6 +2,7 @@ import { ArtifactStore } from '@mempengy/core/artifacts';
 import type { SideChatSource } from '@mempengy/shared/ipc';
 import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { DatabaseCheckpoints } from '@mempengy/core/data/database/checkpoints';
+import { connectCoreData } from '@mempengy/core/data/connect-core';
 import { createDatabaseData } from '@mempengy/core/data/database';
 import { DatabaseArtifacts } from '@mempengy/core/data/database/artifacts';
 import { findOrphanedRuns } from '@mempengy/core/data/database/control-plane';
@@ -13,7 +14,7 @@ import { openTestDb } from './db-fixture';
 
 /** The stores for chats and for what was said in them on a database, as startup makes them. */
 export function storesOn(appDb: AppDb) {
-  const appData = createDatabaseData(appDb);
+  const appData = connectCoreData(createDatabaseData(appDb));
   const threads = new ThreadStore(appData.threads, appData.threads);
 
   const transcripts = new TranscriptStore(appData.transcripts, threads);
@@ -30,10 +31,10 @@ export function openStores(path = ':memory:') {
 
 /** The artifact store on a test database, with its files in memory unless the test keeps them somewhere. */
 export const artifactsOn = (appDb: AppDb, now?: () => number, blobs: BlobStore = storageRegistry.createLazyBlobStore('memory:')): ArtifactStore =>
-  new ArtifactStore(new DatabaseArtifacts(appDb, blobs), now);
+  new ArtifactStore(connectCoreData({ artifacts: new DatabaseArtifacts(appDb, blobs) }).artifacts, now);
 
 /** The checkpointer on a test database. */
-export const saverOn = (appDb: AppDb): DatabaseSaver => new DatabaseSaver(new DatabaseCheckpoints(appDb));
+export const saverOn = (appDb: AppDb): DatabaseSaver => new DatabaseSaver(connectCoreData({ checkpoints: new DatabaseCheckpoints(appDb) }).checkpoints);
 
 /** Chat rows under given ids: the saved state of a chat is kept only for a chat that is there. */
 export async function addChats(appDb: AppDb, ...ids: string[]): Promise<void> {

@@ -1,6 +1,6 @@
 // Sets up a feature's data half for one user and connects the working half to it.
 import type { DeclaredDataHalf, FeatureData, FeatureDataSide } from '../data/database/feature-data';
-import { connectDirectly, connectFeatureData, type DataConnector } from '../data/feature-connection';
+import { connectData, connectFeatureData, type DataConnector } from '../data/feature-connection';
 import type { OperationTable } from '../data/operation-table';
 import { currentAudience, runAsOwner } from '../ownership';
 import type { BlobStore } from '../storage';
@@ -25,7 +25,7 @@ export interface DataHalfHost<Schema> {
 export async function openDataHalf(
   featureId: string,
   declared: DeclaredDataHalf,
-  { ownerId, openView, blobs, connect = connectDirectly }: DataHalfHost<unknown>
+  { ownerId, openView, blobs, connect = connectData }: DataHalfHost<unknown>
 ): Promise<ConnectedData> {
   // What the declaration was checked against where it was written.
   const dataHalf = declared as unknown as FeatureData<unknown, object>;
