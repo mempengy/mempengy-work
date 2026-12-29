@@ -20,6 +20,8 @@ interface Channel {
   readsSharedFolder?: true;
   /** The id is only a key in the caller's own settings, which grow with each call: two answers are not compared. */
   isOwnKey?: true;
+  /** What it reads is only held while the server runs. */
+  forgetsOnRestart?: true;
 }
 
 const read = (args: Channel['args'] = () => [], more: Partial<Channel> = {}): Channel => ({ kind: 'read', args, ...more });
@@ -46,8 +48,8 @@ const CHANNELS: Record<string, Channel> = {
   'sideChats:list': read(thread),
   'chat:attach': read(),
   'chat:snapshot': read(thread),
-  'jobs:list': read(thread),
-  'jobs:output': read((ids) => [ids.jobId, 0]),
+  'jobs:list': read(thread, { forgetsOnRestart: true }),
+  'jobs:output': read((ids) => [ids.jobId, 0], { forgetsOnRestart: true }),
   'workspaces:list': read(),
   'projects:missingFolders': read((ids) => [ids.projectId]),
   'app:library': read(),
@@ -107,7 +109,7 @@ const CHANNELS: Record<string, Channel> = {
   'contrib:code-review:getConfig': read(),
   'contrib:code-review:listRecentSessions': read(),
   'contrib:code-review:listSkills': read(),
-  'contrib:code-review:readFileLines': read((ids) => [{ ...session(ids), filePath: 'notes.txt' }]),
+  'contrib:code-review:readFileLines': read((ids) => [{ ...session(ids), filePath: 'notes.txt' }], { forgetsOnRestart: true }),
   'contrib:code-review:listGitHubRepos': read(),
   'contrib:code-review:listGitHubPrs': read(() => [{ filter: 'authored' }]),
   'contrib:code-review:listGitLabProjects': read(() => ['alicemark.gitlab.test']),
@@ -467,5 +469,57 @@ describe('the other users’ calls to every channel', () => {
         assert.equal(now, aliceReadings.get(name));
       });
     }
+  }
+});
+
+describe('what each user reads after a restart', () => {
+  let server: TwoUsers;
+  let ids: AliceIds;
+  const beforeRestart = new Map<string, string>();
+  const reads = Object.entries(CHANNELS).filter(([, channel]) => channel.kind === 'read' && !channel.isVolatile);
+
+  before(async () => {
+    server = await TwoUsers.start();
+    ids = await seedAlice(server);
+    for (const [name, channel] of reads) {
+      beforeRestart.set(name, settled(await server.attempt('alice', name, ...channel.args(ids))));
+    }
+
+    await server.restart();
+  });
+
+  after(async () => {
+    await server?.close();
+  });
+
+  for (const [name, channel] of reads) {
+    it(`gives Alice back what she had through ${name}, and the others none of it`, async () => {
+      // Only that what was hers before is still there: a restart may forget what was only going on.
+      if (mentionsAlice(beforeRestart.get(name)!) && !channel.forgetsOnRestart) {
+        const now = await server.attempt('alice', name, ...channel.args(ids));
+        const kept = textOf(now).toLowerCase();
+        const lost = (
+          beforeRestart
+            .get(name)!
+            .toLowerCase()
+            .match(/alicemark[\w.-]*/g) ?? []
+        ).filter((word) => !kept.includes(word));
+        assert.deepEqual([...new Set(lost)], [], `Alice no longer reads these through ${name}: ${kept.slice(0, 300)}`);
+      }
+
+      if (channel.readsSharedFolder) {
+        return;
+      }
+
+      for (const user of OTHERS) {
+        const passed = textOf(channel.args(ids)).toLowerCase();
+        let told = textOf(await server.attempt(user, name, ...channel.args(ids))).toLowerCase();
+        for (const word of passed.match(/alicemark[\w.-]*/g) ?? []) {
+          told = told.replaceAll(word, '<passed>');
+        }
+
+        assert.ok(!mentionsAlice(told), `after a restart ${user} is told of Alice by ${name}: ${told.slice(0, 600)}`);
+      }
+    });
   }
 });
