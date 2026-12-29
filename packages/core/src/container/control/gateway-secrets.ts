@@ -1,65 +1,49 @@
-// The secrets the gateway adds, read from the user's documents at each request: model providers (keys, sign-ins, lent and managed
-// models), connectors, features' keys and git host accounts.
-import type { OutgoingHttpHeaders } from 'node:http';
-import { isRecord } from '@mempengy/shared/guards';
-import { LENT_PROVIDER_ORIGINS } from '../../agent/providers/lent';
-import { readJson, type TextFiles } from '../../json-file';
-import type { Cipher, ProviderCredential, Settings } from '../../settings';
+// The secrets the gateway adds, read for each request: model providers (keys, sign-ins, lent and managed models), connectors,
+// features' keys and git host accounts.
+import { lentProviderOf } from '@mempengy/shared/model-lend';
+import type { ModelProvider } from '../../agent/providers/types';
 import type { MainFeature } from '../../contrib-host/types';
 import type { UsageCall } from '../../data/types';
+import type { TextFiles } from '../../json-file';
+import type { Cipher, Settings } from '../../settings';
+import { ConnectorSecrets } from './connector-secrets';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import type { GatewayRequest, GatewaySecret, SecretSource } from './gateway';
+import { managedSecret, type ManagedRules } from './managed-secrets';
+import { lentSecret, ProviderSecrets, type ProviderKey } from './provider-secrets';
 import { ContainerRefusal } from './refusal';
-import { openSettings, originOf, providerOrigins } from './user-settings';
-
-/** A sign-in that runs out within this long is renewed first. */
-const REFRESH_AHEAD_MS = 60_000;
-
-export type OAuthCredential = Extract<ProviderCredential, { kind: 'oauth' }>;
-
-/** A model the operator provides: its address and headers, and whether this person may use it, asked for each request. */
-export interface ManagedSecret {
-  origins: readonly string[];
-  headers: Record<string, string>;
-}
+import type { Renewals } from './renewals';
+import type { StoredSecrets } from './stored-secrets';
+import { openSettings } from './user-settings';
 
 export interface GatewaySecretParts {
   documents: UserDocuments;
+  stored: StoredSecrets;
+  renewals: Renewals;
   cipher: Cipher;
-  /** The features of this server, some of which keep keys a container's requests use. */
+  /** The features of this server, some of which keep keys a container's requests use or contribute providers. */
   features: readonly MainFeature[];
+  /** For the sign-ins' own requests. */
+  signInFetch: typeof fetch;
   /** Records the tokens of a call, run for its owner. */
   recordUsage: (ownerId: string, call: UsageCall) => Promise<void>;
   /** Whether a chat is the owner's: usage is filed under it only then. */
   ownsChat: (ownerId: string, chatId: string) => Promise<boolean>;
   /** A key a Desktop lent for the turn a chat is running, held by this server. */
-  lentKey?: (ownerId: string, chatId: string, providerId: string) => { key: string; kind: 'apiKey' | 'oauth' } | undefined;
-  /** The managed provider of that name, if there is one. Throws `ContainerRefusal` when the person may not use it. */
-  managed?: (ownerId: string, providerId: string, target: URL) => Promise<ManagedSecret | undefined>;
-  /** Trades a refresh token for a new sign-in. */
-  refresh?: (providerId: string, credential: OAuthCredential) => Promise<OAuthCredential>;
-}
-
-const bearer = (headers: OutgoingHttpHeaders, token: string) => {
-  headers.authorization = `Bearer ${token}`;
-};
-
-/** How each provider wants its key. */
-function putProviderKey(providerId: string, key: { key: string; kind: 'apiKey' | 'oauth' }, headers: OutgoingHttpHeaders): void {
-  if (providerId === 'anthropic' && key.kind === 'apiKey') {
-    headers['x-api-key'] = key.key;
-  } else if (providerId === 'google' && key.kind === 'apiKey') {
-    headers['x-goog-api-key'] = key.key;
-  } else {
-    bearer(headers, key.key);
-  }
+  lentKey: (ownerId: string, chatId: string, providerId: string) => Promise<ProviderKey | undefined>;
+  /** The provider of that ID that the operator configured, if there is one. */
+  managed?: (providerId: string) => ManagedRules | undefined;
 }
 
 class GatewaySecrets {
-  /** The sign-ins being renewed, so that several requests at a time renew one once. */
-  private readonly renewals = new Map<string, Promise<OAuthCredential>>();
+  private readonly providers: ProviderSecrets;
+  private readonly connectors: ConnectorSecrets;
 
-  constructor(private readonly parts: GatewaySecretParts) {}
+  constructor(private readonly parts: GatewaySecretParts) {
+    const { stored, renewals, features, signInFetch } = parts;
+    this.providers = new ProviderSecrets({ stored, renewals, signInFetch, providers: contributedProviders(features) });
+    this.connectors = new ConnectorSecrets({ stored, renewals, signInFetch });
+  }
 
   async secretOf(request: GatewayRequest): Promise<GatewaySecret | undefined> {
     const { documents, cipher } = this.parts;
@@ -69,7 +53,7 @@ class GatewaySecrets {
       case 'provider':
         return this.providerSecret(request, settings);
       case 'connector':
-        return connectorSecret(files, cipher, request.id);
+        return this.connectors.secretOf(request, files);
       case 'feature':
       case 'git-account':
         return this.featureSecret(request, files, settings);
@@ -99,33 +83,21 @@ class GatewaySecrets {
     const {
       identity: { ownerId },
       id,
-      chatId,
-      target
+      chatId
     } = request;
     const record = this.usageRecord(request);
-    const lent = chatId && (await this.parts.ownsChat(ownerId, chatId)) ? this.parts.lentKey?.(ownerId, chatId, id) : undefined;
-    if (lent) {
-      // A lent key goes to its provider's own host and nowhere the person configured.
-      const origin = LENT_PROVIDER_ORIGINS[id];
+    const source = lentProviderOf(`${id}:`);
+    if (source) {
+      const isOwn = !!chatId && (await this.parts.ownsChat(ownerId, chatId));
+      const secret = lentSecret(source, isOwn ? await this.parts.lentKey(ownerId, chatId, source) : undefined);
 
-      return origin ? { origins: [origin], apply: (headers) => putProviderKey(id, lent, headers), record } : undefined;
+      return secret && { ...secret, record };
     }
 
-    const operators = await this.parts.managed?.(ownerId, id, target);
-    if (operators) {
-      return { origins: operators.origins, apply: (headers) => void Object.assign(headers, operators.headers), record };
-    }
+    const rules = this.parts.managed?.(id);
+    const found = rules ? managedSecret(rules) : await this.providers.storedSecret(request, settings);
 
-    const origins = providerOrigins(settings, id);
-    const credential = await this.freshCredential(ownerId, id, settings.getCredential(id));
-    if (!credential) {
-      // Ollama and a custom provider on the person's network may take no key at all.
-      return id === 'ollama' || settings.customProvider(id) ? { origins, apply: () => undefined, record } : undefined;
-    }
-
-    const key = credential.kind === 'oauth' ? { key: credential.accessToken, kind: 'oauth' as const } : { key: credential.apiKey, kind: 'apiKey' as const };
-
-    return { origins, apply: (headers) => putProviderKey(id, key, headers), record };
+    return found && withRecord(found, record);
   }
 
   private usageRecord({ identity, chatId, id }: GatewayRequest): GatewaySecret['record'] {
@@ -134,84 +106,29 @@ class GatewaySecrets {
       await this.parts.recordUsage(identity.ownerId, { threadId, provider: id, model, ...counts });
     };
   }
-
-  /** The sign-in, renewed first when it is about to run out. */
-  private async freshCredential(ownerId: string, providerId: string, credential: ProviderCredential | undefined) {
-    const isRunningOut = credential?.kind === 'oauth' && (credential.expiresAt ?? Infinity) - Date.now() < REFRESH_AHEAD_MS;
-    if (credential?.kind !== 'oauth' || !isRunningOut || !credential.refreshToken || !this.parts.refresh) {
-      return credential;
-    }
-
-    const key = `${ownerId}\n${providerId}`;
-    let renewal = this.renewals.get(key);
-    if (!renewal) {
-      renewal = this.renew(ownerId, providerId, credential).finally(() => this.renewals.delete(key));
-      this.renewals.set(key, renewal);
-    }
-
-    return renewal;
-  }
-
-  /** The network is asked while nothing is locked. Read again first: it may just have been renewed. */
-  private async renew(ownerId: string, providerId: string, credential: OAuthCredential): Promise<OAuthCredential> {
-    const { documents, cipher, refresh } = this.parts;
-    const current = openSettings(await documents.read(ownerId), cipher).getCredential(providerId);
-    if (current?.kind !== 'oauth' || current.accessToken !== credential.accessToken) {
-      return current as OAuthCredential;
-    }
-
-    const renewed = await refresh!(providerId, current);
-    await documents.update(ownerId, (files) => void openSettings(files, cipher).setCredential(providerId, renewed));
-
-    return renewed;
-  }
 }
+
+/** The secret, and its renewals, recording to the same place. */
+function withRecord(secret: GatewaySecret, record: GatewaySecret['record']): GatewaySecret {
+  const { renew } = secret;
+
+  return {
+    ...secret,
+    record,
+    renew:
+      renew &&
+      (async (refusal) => {
+        const next = await renew(refusal);
+
+        return next && withRecord(next, record);
+      })
+  };
+}
+
+const contributedProviders = (features: readonly MainFeature[]): ModelProvider[] => features.flatMap((feature) => feature.providers?.() ?? []);
 
 export function createSecretSource(parts: GatewaySecretParts): SecretSource {
   const secrets = new GatewaySecrets(parts);
 
   return (request) => secrets.secretOf(request);
-}
-
-/** A connector's address and what it is signed in with. */
-function connectorSecret(files: TextFiles, cipher: Cipher, name: string): GatewaySecret | undefined {
-  const document = readJson<{ mcpServers?: Record<string, unknown> }>(`${DOCUMENTS_DIR}/mcp.json`, {}, files.read);
-  const server = document.mcpServers && Object.hasOwn(document.mcpServers, name) ? document.mcpServers[name] : undefined;
-  const origin = isRecord(server) && typeof server.url === 'string' ? originOf(server.url) : undefined;
-  if (!isRecord(server) || !origin) {
-    return undefined;
-  }
-
-  return {
-    origins: [origin],
-    apply: (headers) => {
-      for (const [header, value] of Object.entries(isRecord(server.headers) ? server.headers : {})) {
-        if (typeof value === 'string') {
-          headers[header.toLowerCase()] = value;
-        }
-      }
-
-      const token = connectorToken(files, cipher, name);
-      if (token) {
-        bearer(headers, token);
-      }
-    }
-  };
-}
-
-/** The access token a connector was signed in with, from the encrypted record of the sign-ins. */
-function connectorToken(files: TextFiles, cipher: Cipher, name: string): string | undefined {
-  const sealed = files.read(`${DOCUMENTS_DIR}/mcp-oauth.json`);
-  if (!sealed) {
-    return undefined;
-  }
-
-  try {
-    const records = JSON.parse(cipher.decrypt(sealed)) as Record<string, { tokens?: { access_token?: unknown } }>;
-    const token = Object.hasOwn(records, name) ? records[name].tokens?.access_token : undefined;
-
-    return typeof token === 'string' ? token : undefined;
-  } catch {
-    return undefined;
-  }
 }

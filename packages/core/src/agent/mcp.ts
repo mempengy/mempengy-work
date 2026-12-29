@@ -95,9 +95,9 @@ export class McpManager {
   private callbackHub?: OAuthCallbackHub;
   private canRunCommands: boolean;
   private extra: () => Record<string, PluginConnector>;
+  private readonly servers?: () => Record<string, McpServerConfig>;
   private readonly files: TextFiles;
   private readonly atRest?: McpAtRest;
-  private readonly servers?: () => Record<string, McpServerConfig>;
   private readonly signIns = new ConnectorSignIn();
   private flows = new Map<string, () => void>();
 

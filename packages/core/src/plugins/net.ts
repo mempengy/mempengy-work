@@ -1,4 +1,5 @@
 /** Downloads for plugins and skills. Tests replace it. */
+import { withCallSignal } from '../call-signal';
 import { createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeWebStream } from 'node:stream/web';
@@ -11,7 +12,11 @@ export interface Net {
 }
 
 async function get(fetchFn: typeof fetch, url: string): Promise<Response> {
-  const response = await fetchFn(url, { redirect: 'follow', signal: AbortSignal.timeout(90_000), headers: { 'user-agent': theme.brand.shortName } });
+  const response = await fetchFn(url, {
+    redirect: 'follow',
+    signal: withCallSignal(AbortSignal.timeout(90_000)),
+    headers: { 'user-agent': theme.brand.shortName }
+  });
   if (!response.ok) {
     throw new Error(copy.system.plugins.answered(new URL(url).host, response.status));
   }

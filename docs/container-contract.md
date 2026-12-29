@@ -19,7 +19,7 @@ There is one container per user and one user per container.
 
 ## Joining
 
-1. The control plane raises the user's epoch in `container_leases`, makes a one-use join token (hash kept, 2 minutes) and asks the provisioner for a container with `PENGY_CONTAINER_HUB_URL` and `PENGY_JOIN_TOKEN`.
+1. The control plane raises the user's epoch in `container_leases`, makes a one-use join token (hash kept, 2 minutes) and asks the provisioner for a container with `PENGY_CONTAINER_HUB_URL` and the token. The process reads the token from the first line of its standard input, so that nothing in `/proc/<pid>/environ` holds it. A provisioner that can only set variables starts the image's agent command, which moves `PENGY_JOIN_TOKEN` to standard input before the process replaces the shell.
 2. The container posts the token, its protocol version and its image version. It gets a credential, its epoch and the address of the server that holds it. It takes the token out of its environment and keeps the credential in memory, outside project folders. The agent can still get at it; everything below assumes so.
 3. It opens the event connection, says `hello`, reads `setup.read`, restores nothing yet, and says `ready`. Calls wait in the control plane until then.
 4. Wrong version: refused with `version`. The control plane starts one with the configured image, once, and otherwise tells the person that the image does not fit the server.
@@ -59,6 +59,29 @@ Kept in the control plane as archives, one for each skill, installed plugin and 
   change tells the container with an `extensions` notice (a switched skill is a setting, so `settings`). What fetches a plugin's or a
   GitHub skill's files (`plugins:inspect` and `install`, `skills:previewGithub` and `installGithub`) runs in the container.
 - **A new container** unpacks what `setup.read` lists, and builds the plugin manager's `state.json` from the records.
+
+### What the agent changes outside its projects
+
+Everything a container writes to its own disk, and where it has to go:
+
+| What                                                                     | Kept as                                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Chats, transcripts, checkpoints, documents, comments, uploads            | Rows, by the data operations, as they happen                                                |
+| Memory notes and scratchpad notes                                        | Rows (user documents), by `setup.changeDocument`                                            |
+| Files in a chat's `outputs/` folder                                      | Rows and blobs (artifacts), when a turn ends                                                |
+| Skills, plugins and marketplaces the agent made, installed, removed      | Archives, by `setup.putSkill` and the like                                                  |
+| Skills and plugins the agent switched on or off                          | Rows, by `setup.setSkillEnabled`, `setPluginEnabled`                                        |
+| Connectors the agent added or removed (never with a key)                 | Rows, by `setup.addConnector`, `removeConnector`                                            |
+| Git work of projects, linked worktrees and nested repositories with it   | Saved work (see below)                                                                      |
+| Summarised history and oversized tool results (`history/spill`)          | May go: copies of messages that are rows                                                    |
+| Snapshots of turns for rewinding files (`history/snapshots`)             | May go: the files themselves are saved work. A rewind after a restart cannot put files back |
+| Repository caches of code review, code indexes, tool caches, logs        | May go: made again when needed                                                              |
+| Background jobs and their output                                         | May go: they end with the container                                                         |
+| Where GitHub skills came from (`github-sources.json`)                    | May go: the skill itself is kept                                                            |
+| Settings, connectors and marketplace state copied from the control plane | May go: copies                                                                              |
+| Anything else in a folder that is no git repository                      | May go, by decision; the person is told in the chat that first writes such a file           |
+
+A change is sent as that change (this field, this note added or removed, this switch) and made on the current row under its lock. No two copies are compared, and applying one twice does nothing more.
 
 ## Events and window calls
 
@@ -100,6 +123,8 @@ The container's git is configured, through the environment, so that `https://<ho
 The control plane allows only git's own requests (`info/refs`, `git-upload-pack`, `git-receive-pack`, LFS batch and locks), looks into a push for the refs it changes before passing it on, and keeps today's rules: allowed hosts, push prefix, approval, audit. A refused push is answered in git's own format, with the reason, so that git shows it.
 
 A credential is used for a user's container when one of that user's running chats is allowed to use it. Approvals are given only by a window call.
+
+The container's `credential_access` tool asks with `git.credentials` (hosts and labels, no secret) and `git.isAllowed`, and shows the card. No operation grants anything: the control plane sees the card it passes on to the windows and the `agent:resume` that answers it, and allows the chat the credential for the host the card named. The card is shown without a description, and two different questions before an answer approve neither. After a restart of the server it has seen no card, `git.isAllowed` says no and the next call asks again.
 
 `gh` is configured to use a local socket (`http_unix_socket`); a relay in the container passes its requests to `<gateway>/git-account/<host>/`.
 

@@ -2,6 +2,7 @@
 // to begin. An answer that has begun may go on for as long as it goes on. Redirects are never followed for a secret.
 import { request as httpRequest, type ClientRequest, type IncomingMessage, type OutgoingHttpHeaders } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { checkedFetch } from './checked-fetch';
 import { checkTarget, type AddressPolicy } from './network';
 import { ContainerRefusal } from './refusal';
 
@@ -9,8 +10,6 @@ import { ContainerRefusal } from './refusal';
 export const HEADER_TIMEOUT_MS = 10 * 60_000;
 /** How long a sign-in's own requests may take. */
 const FETCH_TIMEOUT_MS = 15_000;
-const MAX_FETCH_BYTES = 1024 * 1024;
-const MAX_REDIRECTS = 3;
 
 export interface OutboundRequest {
   target: URL;
@@ -71,67 +70,17 @@ export async function openOutbound({ target, method, headers, addresses, headerT
   return { upstream, answer, keepWaiting: () => (hasAnswered ? undefined : keepWaiting()) };
 }
 
-async function readAll(incoming: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of incoming) {
-    size += (chunk as Buffer).length;
-    if (size > MAX_FETCH_BYTES) {
-      throw new ContainerRefusal('over_limit', 'The answer is too large.');
-    }
-
-    chunks.push(chunk as Buffer);
-  }
-
-  return Buffer.concat(chunks);
-}
-
 /**
- * A `fetch` under the same address rules, for the requests a sign-in makes: where they go can be named by a server a person entered.
- * Small answers only. A redirect of a read is followed, each step checked; a redirect of a request that carries something is not.
+ * `fetch` for the requests a sign-in makes: under the same address rules, given up after a while, and never following a redirect of a
+ * request that carries something, which may be a refresh token or a client secret.
  */
-export function createGuardedFetch(addresses: AddressPolicy, timeoutMs = FETCH_TIMEOUT_MS): typeof fetch {
-  const send = async (request: Request, body: Buffer | undefined, redirects: number): Promise<Response> => {
-    const target = new URL(request.url);
-    const headers = Object.fromEntries(request.headers);
-    const { upstream, answer } = await openOutbound({ target, method: request.method, headers, addresses, headerTimeoutMs: timeoutMs });
-    const stop = () => upstream.destroy();
-    request.signal.addEventListener('abort', stop, { once: true });
-    const limit = setTimeout(stop, timeoutMs);
-    try {
-      upstream.end(body);
-      const received = await answer;
-      const status = received.statusCode ?? 502;
-      const location = received.headers.location;
-      if (location && status >= 300 && status < 400 && ['GET', 'HEAD'].includes(request.method) && redirects < MAX_REDIRECTS) {
-        received.resume();
-        const next = new Request(new URL(location, target), { method: request.method, headers: { accept: request.headers.get('accept') ?? '*/*' } });
+export function createSignInFetch(addresses: AddressPolicy, timeoutMs = FETCH_TIMEOUT_MS): typeof fetch {
+  const send = checkedFetch(addresses);
 
-        return send(next, undefined, redirects + 1);
-      }
-
-      const bytes = await readAll(received);
-      const answered = new Headers();
-      for (const [name, value] of Object.entries(received.headers)) {
-        for (const each of [value ?? []].flat()) {
-          answered.append(name, each);
-        }
-      }
-
-      return new Response([101, 204, 205, 304].includes(status) ? null : new Uint8Array(bytes), { status, headers: answered });
-    } finally {
-      clearTimeout(limit);
-      request.signal.removeEventListener('abort', stop);
-    }
-  };
-
-  return async (input, init) => {
+  return (input, init) => {
     const request = new Request(input, init);
-    const body = request.body ? Buffer.from(await request.arrayBuffer()) : undefined;
-    if (body) {
-      request.headers.set('content-length', String(body.length));
-    }
+    const limit = AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]);
 
-    return send(request, body, 0);
+    return send(new Request(request, { signal: limit, redirect: request.body ? 'manual' : request.redirect }));
   };
 }

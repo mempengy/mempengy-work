@@ -94,6 +94,8 @@ export interface FeatureContext {
    * OS backups, hidden from sandboxed chat shell commands, and wiped on "Clear data". Created with 0700 on POSIX.
    */
   cacheDir(): string;
+  /** Where small files of the feature's own go when this machine's disk is not where they are kept (a user's container). */
+  keptFiles?: TextFiles;
   /**
    * The feature's data half (`MainFeature.dataHalf`), the only way to what it keeps. `operations` is the table that half declares. Every
    * call reads and writes this user's rows only, and is refused while acting for another. The feature owns cleanup of deleted chats
@@ -283,6 +285,11 @@ export interface MainFeature {
    * state, registered once per process.
    */
   partRules?: Record<string, PartRules>;
+  /**
+   * Which files the feature's working half writes with `settings` or `keptFiles` and wants kept, where the agent works in a user's
+   * container. Its settings file is `<id>.json`.
+   */
+  agentDocuments?(name: string): boolean;
   /** Which of the feature's secrets the gateway may add to a container's request, on a server whose users have containers. */
   gatewaySecrets?: GatewaySecretRule;
   /** What the feature keeps and the operations on it: `packages/features/src/<id>/data/`. Its database is opened before `setup`. */

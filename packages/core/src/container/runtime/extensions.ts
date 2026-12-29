@@ -1,6 +1,6 @@
 // The user's skills, plugins and connectors in the container, as the control plane lists them.
 import { join } from 'node:path';
-import { McpManager, type McpServerConfig } from '../../agent/mcp';
+import type { McpServerConfig } from '../../agent/mcp';
 import type { AppPaths } from '../../paths';
 import { PluginManager } from '../../plugins';
 import type { ProjectStore } from '../../projects';
@@ -9,6 +9,7 @@ import { SkillMirror } from '../../skill-mirror';
 import { SkillStore } from '../../skills';
 import { gatewayUrl, type ContainerConnector, type ContainerData, type ContainerSetup } from '../protocol';
 import { ArchiveSync } from './archives';
+import { ContainerConnectors, type KeptConnectors } from './connectors';
 import type { ControlSession } from './session';
 import { PLACEHOLDERS, type ContainerSettings } from './settings';
 
@@ -32,13 +33,15 @@ interface ExtensionParts {
   settings: ContainerSettings;
   projects: ProjectStore;
   setup: () => ContainerSetup;
+  /** Where a connector the agent adds or removes is kept. */
+  connectors: KeptConnectors;
   cleanup: Shutdown;
 }
 
 export async function openExtensions(
   session: ControlSession,
   containerData: ContainerData,
-  { paths, builtinSkillsDir, settings, projects, setup, cleanup }: ExtensionParts
+  { paths, builtinSkillsDir, settings, projects, setup, connectors, cleanup }: ExtensionParts
 ) {
   const pluginsDir = join(paths.user, 'plugins');
   const skillsDir = join(paths.user, 'skills');
@@ -76,13 +79,17 @@ export async function openExtensions(
     return sources;
   };
 
-  const mcp = new McpManager(join(paths.config, 'mcp.json'), {
-    cipher: PLACEHOLDERS,
-    open: () => undefined,
-    servers: () => connectorServers(session, setup().connectors),
-    extra: () => plugins.connectors(),
-    canRunCommands: true
-  });
+  const mcp = new ContainerConnectors(
+    join(paths.config, 'mcp.json'),
+    {
+      cipher: PLACEHOLDERS,
+      open: () => undefined,
+      servers: () => connectorServers(session, setup().connectors),
+      extra: () => plugins.connectors(),
+      canRunCommands: true
+    },
+    connectors
+  );
   cleanup.add('connectors', () => mcp.close());
   cleanup.add(
     'plugin connectors',

@@ -14,6 +14,7 @@ import { createScratchBlobs } from './scratch-blobs';
 import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '@mempengy/shared/contrib';
 import type { ContentHit } from '@mempengy/shared/ipc/chats';
+import type { TextFiles } from '../json-file';
 import { createSettingsFile } from '../settings-file';
 import { joinFirstParty } from '../first-party';
 import { copy, theme } from '@mempengy/themes/active';
@@ -39,6 +40,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   /** Whether another live process is running the chat. Left out, none is (one process). */
   isRunningElsewhere?: FeatureContext['isRunningElsewhere'];
   settingsDir: string;
+  /** See `FeatureContext.keptFiles`. */
+  settingsFiles?: TextFiles;
   /** The feature's encrypted keys, by feature id. Left out (in tests), keys are kept in memory only. */
   secretsOf?: (feature: string) => FeatureContext['secrets'];
   dataDir: string;
@@ -98,7 +101,7 @@ interface FeatureGrants {
 
 function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores, connected }: FeatureGrants): FeatureContext {
   const { ownerId, run, canSee } = host;
-  const settingsFile = createSettingsFile(ownerDirectory(deps.settingsDir, ownerId), id);
+  const settingsFile = createSettingsFile(ownerDirectory(deps.settingsDir, ownerId), id, deps.settingsFiles);
   const ownDirectory = (parent: string, mode?: number) => {
     const dir = ownerDirectory(join(parent, id), ownerId);
     mkdirSync(dir, { recursive: true, ...(mode === undefined ? {} : { mode }) });
@@ -111,6 +114,7 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores
     ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
     settings: { read: (defaults) => settingsFile.read(defaults), write: (value) => settingsFile.write(value) },
     secrets: deps.secretsOf ? secretsOfOwner(run, id, deps.secretsOf) : secretsInMemory(),
+    keptFiles: deps.settingsFiles,
     dataDir: () => ownDirectory(deps.dataDir),
     cacheDir: () => ownDirectory(deps.cacheDir ?? join(deps.dataDir, '.cache'), 0o700),
     dataClient: <Families>(operations: OperationTable<Families>): Families => {

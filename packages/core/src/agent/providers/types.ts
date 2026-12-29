@@ -44,6 +44,9 @@ export interface ProviderRequestContext {
 export interface ModelProvider {
   readonly meta: ProviderMeta;
 
+  /** For a contributed provider: the origins its key may be sent to. Without it, a server cannot send the key for a container. */
+  readonly origins?: readonly string[];
+
   /** Optional OAuth 2.0 Device Authorization Grant (RFC 8628) configuration for providers that support browser sign-in. */
   readonly deviceCodeFlow?: DeviceCodeFlowConfig;
 

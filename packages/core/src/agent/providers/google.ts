@@ -1,5 +1,5 @@
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
-import { initChatModel } from 'langchain/chat_models/universal';
+import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '@mempengy/shared/ipc';
 import { dedupeModels, defaultSupportsModality, fetchJson } from './helpers';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types';
@@ -10,6 +10,25 @@ interface GeminiModel {
   displayName?: unknown;
   supportedGenerationMethods?: string[];
   inputTokenLimit?: unknown;
+}
+
+/**
+ * The SDK splits a stream in two: the chunks, and a promise of the whole answer that the model class never reads. When a stream is
+ * cancelled or breaks, that promise fails with nobody listening, which ends a process. The chunks' reader is told of the failure anyway.
+ */
+class Gemini extends ChatGoogleGenerativeAI {
+  constructor(fields: ConstructorParameters<typeof ChatGoogleGenerativeAI>[0]) {
+    super(fields);
+    // Private to the class, but the only place the promise can be reached.
+    const client = this['client'];
+    const send = client.generateContentStream.bind(client);
+    client.generateContentStream = async (...args: Parameters<typeof send>) => {
+      const result = await send(...args);
+      result.response.catch(() => undefined);
+
+      return result;
+    };
+  }
 }
 
 export class GoogleProvider implements ModelProvider {
@@ -45,12 +64,12 @@ export class GoogleProvider implements ModelProvider {
 
     const through = ctx.through?.('https://generativelanguage.googleapis.com');
 
-    return (await initChatModel(modelId, {
-      modelProvider: 'google-genai',
+    return new Gemini({
+      model: modelId,
       callbacks: ctx.callbacks,
       apiKey: ctx.apiKey,
       ...(through ? { baseUrl: through.baseUrl, customHeaders: through.headers } : {})
-    })) as unknown as BaseLanguageModel;
+    });
   }
 
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {

@@ -146,7 +146,24 @@ export interface ContainerSetup {
   gitHosts: string[];
   /** The built-in marketplaces that were added once, so one that the user removed does not come back. */
   addedBuiltins: string[];
+  /** Features' own small files by name: each one's settings (`<feature>.json`) and what a feature keeps beside them. */
+  documents: Record<string, string>;
 }
+
+/** An entry of a list in a feature's file, told apart from the others by its number. */
+export type DocumentEntry = { id: number } & Record<string, unknown>;
+
+/** One change of a feature's file, made on the file as the control plane holds it when the change arrives. */
+export type DocumentChange =
+  | { type: 'set'; key: string; value: unknown }
+  | { type: 'delete'; key: string }
+  | { type: 'addEntry'; key: string; entry: DocumentEntry }
+  | { type: 'putEntry'; key: string; entry: DocumentEntry }
+  | { type: 'removeEntry'; key: string; id: number }
+  | { type: 'clear' };
+
+/** A connector the agent adds: an address or a command, never a key. */
+export type NewConnector = { url: string } | { command: string; args: string[] };
 
 /** What a `chat` notice carries: the chat as it is now, or null when it is gone. The other notices carry nothing: what they name is read again. */
 export interface ChatNotice {
@@ -166,7 +183,23 @@ export const PLUGIN_RECORD_FILE = 'pengy-record.json';
 export const SAVED_PART_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 /** What only containers ask, beside the core's and the features' data operations and in the same kind of table. */
+/** A git credential as a container knows it: which hosts and paths it is for, never the secret. */
+export interface ContainerGitCredential {
+  id: string;
+  label: string;
+  host: string;
+  pathPrefix: string;
+  needsSignIn: boolean;
+  /** The person is not asked before a chat uses it, by their choice or the server's rules. */
+  isAutoApproved: boolean;
+}
+
 export interface ContainerData {
+  git: {
+    credentials(): Promise<ContainerGitCredential[]>;
+    /** Whether the chat may use the credential: the person said yes in a window, or is not to be asked. */
+    isAllowed(chatId: string, credentialId: string): Promise<boolean>;
+  };
   setup: {
     /** Everything the loop starts from: the settings as saved, with no secret in them. */
     read(): Promise<ContainerSetup>;
@@ -180,6 +213,14 @@ export interface ContainerData {
     putMarketplace(name: string, archive: Uint8Array): Promise<{ hash: string }>;
     removeMarketplace(name: string): Promise<void>;
     setBuiltinMarketplaces(repos: string[]): Promise<void>;
+    /** What a feature's working half changed in one of the files it declares (`agentDocuments`). */
+    changeDocument(name: string, changes: DocumentChange[]): Promise<void>;
+    /** A skill the agent switched off or on. */
+    setSkillEnabled(id: string, isEnabled: boolean): Promise<void>;
+    setPluginEnabled(folder: string, isEnabled: boolean): Promise<void>;
+    /** Refused when the name is taken, or a sign-in is still kept for it: an address can never take over another's secrets. */
+    addConnector(name: string, connector: NewConnector): Promise<void>;
+    removeConnector(name: string): Promise<void>;
   };
   savedWork: {
     /** What is saved of a project, newest first. The parts are fetched over HTTP. */

@@ -13,6 +13,9 @@ export const GATEWAY_KEY = 'pengy-gateway';
 export const PLACEHOLDERS = { available: () => false, encrypt: (plain: string) => plain, decrypt: () => GATEWAY_KEY };
 
 export class ContainerSettings extends Settings {
+  /** Told of the one setting the agent itself changes. */
+  onSkillSwitched: (id: string, isEnabled: boolean) => void = () => undefined;
+
   private constructor(
     private readonly dir: string,
     providers: () => ModelProvider[]
@@ -30,6 +33,17 @@ export class ContainerSettings extends Settings {
     write(dir, setup);
 
     return new ContainerSettings(dir, providers);
+  }
+
+  override setDisabledSkills(ids: string[]): void {
+    const before = new Set(this.disabledSkills);
+    super.setDisabledSkills(ids);
+    const after = new Set(this.disabledSkills);
+    for (const id of new Set([...before, ...after])) {
+      if (before.has(id) !== after.has(id)) {
+        this.onSkillSwitched(id, !after.has(id));
+      }
+    }
   }
 
   /** The control plane's copy changed. Listeners hear of it once, as after any change. */

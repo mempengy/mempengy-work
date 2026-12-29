@@ -12,6 +12,7 @@ import yazl from 'yazl';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { StateFile } from '@mempengy/core/plugins/records';
+import { runWithCallSignal } from '@mempengy/core/call-signal';
 import { McpManager } from '@mempengy/core/agent/mcp';
 import { connectorServers } from '@mempengy/core/container/runtime/extensions';
 import { ArchiveSync, packFolder, unpackArchive } from '@mempengy/core/container/runtime/archives';
@@ -21,7 +22,7 @@ import { proxyEnvironment } from '@mempengy/core/container/runtime/git';
 import { ControlSession } from '@mempengy/core/container/runtime/session';
 import { gitExec, gitRaw, AS_CONFIGURED_ENV } from '@mempengy/core/git';
 import { runInThread } from '@mempengy/core/agent/providers/thread-context';
-import { scrubbedEnv } from '@mempengy/core/sandbox';
+import { SandboxManager, scrubbedEnv } from '@mempengy/core/sandbox';
 import { startControl } from '../support/container-control';
 
 const HOST = 'git.example.test';
@@ -269,4 +270,22 @@ test('plugins and marketplaces installed here are kept, come back in the next co
   writeFileSync(join(next.folders.plugins, 'state.json'), JSON.stringify({ marketplaces: [], installed: [], addedBuiltins: ['team/shop'] }));
   await next.sync.sendChanges();
   assert.deepEqual(control.setup('ada').archives, []);
+});
+
+test('a call that is given up ends the git, search and commands started for it', async (context) => {
+  const folder = mkdtempSync(join(tmpdir(), 'given-up-'));
+  context.after(() => rmSync(folder, { recursive: true, force: true }));
+  const controller = new AbortController();
+  const sandbox = new SandboxManager();
+  const run = () => sandbox.execute({ command: 'sleep 30', cwd: folder, env: scrubbedEnv(), timeoutSec: 60 }, folder, { enabled: false, network: false }, {});
+  const started = Date.now();
+  const command = runWithCallSignal(controller.signal, run);
+  // Waits for input that never comes.
+  const hooked = runWithCallSignal(controller.signal, () => gitExec(folder, ['hash-object', '--stdin']));
+  setTimeout(() => controller.abort(), 200);
+  await assert.rejects(hooked);
+  assert.notEqual((await command).exitCode, 0);
+  assert.ok(Date.now() - started < 15_000);
+  // Outside a call nothing is cut short.
+  assert.equal((await gitExec(folder, ['--version'])).code, 0);
 });

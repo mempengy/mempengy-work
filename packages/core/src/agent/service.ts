@@ -1,4 +1,5 @@
 import { LeaseHeldError, LeaseLostError, runWithLease, type RunLeases } from '../run-leases';
+import { withCallSignal } from '../call-signal';
 import type { StructuredTool, StructuredToolInterface } from '@langchain/core/tools';
 import { currentOwnerId } from '../ownership';
 import { Command } from '@langchain/langgraph';
@@ -150,7 +151,7 @@ export class AgentService {
   async complete(threadId: string, model: string, prompt: string, timeoutMs: number): Promise<string | null> {
     try {
       const resolved = await this.deps.resolveModel(model, '');
-      const out = await runInThread(threadId, () => resolved.invoke(prompt, { tags: ['nostream'], signal: AbortSignal.timeout(timeoutMs) }));
+      const out = await runInThread(threadId, () => resolved.invoke(prompt, { tags: ['nostream'], signal: withCallSignal(AbortSignal.timeout(timeoutMs)) }));
 
       return textOf((out as { content?: unknown }).content).trim() || null;
     } catch {

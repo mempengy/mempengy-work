@@ -6,6 +6,9 @@ import { migrations as artifactsMigrations } from './artifacts/migrations';
 import { schema as artifactsSchema } from './artifacts/schema';
 import type { ArtifactsTables } from './artifacts/tables';
 import { migrations as leasesMigrations } from './leases/migrations';
+import { migrations as renewalsMigrations } from './renewals/migrations';
+import { schema as renewalsSchema } from './renewals/schema';
+import type { RenewalsTables } from './renewals/tables';
 import { migrations as stateMigrations } from './state/migrations';
 import { schema as stateSchema } from './state/schema';
 import type { StateTables } from './state/tables';
@@ -47,6 +50,7 @@ export type {
 export type { LgCheckpointsTable, LgMessagesTable, LgWritesTable } from './checkpoints/tables';
 export type { ContainerLeaseState, ContainerLeasesTable, ContainerWritesTable } from './containers/tables';
 export type { RunLeasesTable } from './leases/tables';
+export type { RenewalLocksTable } from './renewals/tables';
 export type { ComputeRuntimesTable, ComputeJoinTokensTable, GitCredentialsTable, GitCredentialUsesTable } from './compute/tables';
 export type { CommentsTable } from './comments/tables';
 export type { ChatModesTable, ItemsTable, SideChatsTable, ThreadKind, ThreadMetaTable, ThreadsTable, TitleSource } from './threads/tables';
@@ -64,6 +68,7 @@ export type AppDatabase = WorkspacesTables &
   LeasesTables &
   StateTables &
   ContainersTables &
+  RenewalsTables &
   UserFilesTables;
 
 export type AppDb = DatabaseHandle<AppDatabase> & {
@@ -85,7 +90,8 @@ export const DOMAIN_SCHEMAS: readonly { readonly id: string; readonly schema: Sc
   { id: 'leases', schema: leasesSchema },
   { id: 'state', schema: stateSchema },
   { id: 'containers', schema: containersSchema },
-  { id: 'user-files', schema: userFilesSchema }
+  { id: 'user-files', schema: userFilesSchema },
+  { id: 'renewals', schema: renewalsSchema }
 ];
 
 /**
@@ -116,7 +122,8 @@ export const DOMAIN_MIGRATIONS: readonly DomainMigrationSpec[] = [
   { id: 'leases', migrations: leasesMigrations },
   { id: 'state', migrations: stateMigrations },
   { id: 'containers', migrations: containersMigrations },
-  { id: 'user-files', migrations: userFilesMigrations }
+  { id: 'user-files', migrations: userFilesMigrations },
+  { id: 'renewals', migrations: renewalsMigrations }
 ];
 
 /** Opens the application database and runs every domain's own migrations. */

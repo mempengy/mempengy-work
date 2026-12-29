@@ -1,7 +1,7 @@
 import { implement, implementPart, type FeatureContext, type MainFeature } from '@mempengy/feature-api/main';
 import { theme } from '@mempengy/shared/feature-api/shared';
 import { scratchpad, scratchpadContract } from '@mempengy/shared/features/scratchpad/shared';
-import { ScratchpadStore } from './store';
+import { KEPT_PREFIX, ScratchpadStore } from './store';
 import { scratchpadTools } from './tools';
 
 /** What a window does with the notes, over wherever they are kept. */
@@ -24,11 +24,12 @@ function noteHandlers(context: Pick<FeatureContext, 'settings' | 'chat' | 'resou
 
 export const scratchpadMain: MainFeature = {
   manifest: scratchpad,
+  agentDocuments: (name) => name.startsWith(KEPT_PREFIX),
   controlSetup: (context) => ({
     ipc: implementPart(scratchpadContract, noteHandlers(context, new ScratchpadStore(() => 'scratchpad', context.files)))
   }),
   setup(context) {
-    const store = new ScratchpadStore(context.dataDir);
+    const store = context.keptFiles ? new ScratchpadStore(() => 'scratchpad', context.keptFiles) : new ScratchpadStore(context.dataDir);
     const isEnabled = () => context.settings.read({ enabled: false }).enabled;
     const handlers = noteHandlers(context, store);
 

@@ -30,6 +30,23 @@ const openAiChunk = (content: string, finish: string | null) =>
 
 const OPENAI_CHUNKS = [openAiChunk('hello', null), openAiChunk('', 'stop'), 'data: [DONE]\n\n'];
 
+const response = (type: string, body: Record<string, unknown>) => sse(type, { type, sequence_number: 0, ...body });
+const answered = {
+  id: 'r',
+  object: 'response',
+  created_at: 1,
+  model: 'm',
+  status: 'completed',
+  output: [],
+  usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 }
+};
+/** An answer of the Responses API, which a ChatGPT sign-in speaks. */
+const RESPONSES_CHUNKS = [
+  response('response.created', { response: { ...answered, status: 'in_progress' } }),
+  response('response.output_text.delta', { item_id: 'i', output_index: 0, content_index: 0, delta: 'hello', logprobs: [] }),
+  response('response.completed', { response: answered })
+];
+
 const VENDORS: Vendor[] = [
   {
     provider: 'custom-fake',
@@ -74,6 +91,30 @@ const VENDORS: Vendor[] = [
       sse(undefined, { candidates: [{ index: 0, content: { role: 'model', parts: [{ text: 'hello' }] } }] }),
       sse(undefined, { candidates: [{ index: 0, content: { role: 'model', parts: [{ text: '' }] }, finishReason: 'STOP' }] })
     ],
+    contentType: 'text/event-stream'
+  },
+  {
+    provider: 'openai',
+    model: 'gpt-test',
+    origin: 'https://api.openai.com',
+    path: /^\/v1\/chat\/completions$/,
+    chunks: OPENAI_CHUNKS,
+    contentType: 'text/event-stream'
+  },
+  {
+    provider: 'openai-chatgpt',
+    model: 'gpt-test',
+    origin: 'https://api.openai.com',
+    path: /^\/v1\/responses$/,
+    chunks: RESPONSES_CHUNKS,
+    contentType: 'text/event-stream'
+  },
+  {
+    provider: 'opencode',
+    model: 'oc-test',
+    origin: 'https://opencode.ai',
+    path: /^\/inference\/openai\/v1\/chat\/completions$/,
+    chunks: OPENAI_CHUNKS,
     contentType: 'text/event-stream'
   },
   {
@@ -156,7 +197,8 @@ for (const vendor of VENDORS) {
         connectors: [],
         archives: [],
         gitHosts: [],
-        addedBuiltins: []
+        addedBuiltins: [],
+        documents: {}
       },
       () => providers
     );
@@ -181,17 +223,6 @@ for (const vendor of VENDORS) {
     assert.equal(through.headers.authorization, `Bearer ${session.credential}`, 'the container shows its own credential only');
 
     upstream.state.isHolding = true;
-    // Google's library leaves the failure of a second reader of an aborted stream unhandled, wherever it runs.
-    const listeners = process.listeners('unhandledRejection');
-    if (vendor.provider === 'google') {
-      process.removeAllListeners('unhandledRejection');
-      process.on('unhandledRejection', () => undefined);
-    }
-
-    context.after(() => {
-      process.removeAllListeners('unhandledRejection');
-      listeners.forEach((listener) => process.on('unhandledRejection', listener));
-    });
     const controller = new AbortController();
     await assert.rejects(
       runInThread('chat-7', async () => {

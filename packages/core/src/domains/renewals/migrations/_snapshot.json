@@ -1,0 +1,28 @@
+{
+  "tables": {
+    "renewal_locks": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "name": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "holder": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "primaryKey": ["owner_id", "name"]
+    }
+  }
+}

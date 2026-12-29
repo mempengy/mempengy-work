@@ -33,11 +33,11 @@ export class ProcessProvisioner implements ComputeProvisioner {
     mkdirSync(folder, { recursive: true });
     const isAgent = request.role === 'agent';
     const child = spawn(program, isAgent ? [...leading, 'container'] : [...leading], {
-      stdio: ['ignore', 'inherit', 'inherit'],
+      stdio: [isAgent ? 'pipe' : 'ignore', 'inherit', 'inherit'],
       env: {
         ...(this.options.environment ?? { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' }),
-        // The token is for this one start: it goes in the environment, not the command line, so it stays out of the process list.
-        PENGY_JOIN_TOKEN: request.joinToken,
+        // The token is for this one start. A user's agent is given it on standard input; either way it stays out of the process list.
+        ...(isAgent ? {} : { PENGY_JOIN_TOKEN: request.joinToken }),
         ...(isAgent
           ? {
               PENGY_AGENT_IN_CONTAINER: '1',
@@ -50,6 +50,9 @@ export class ProcessProvisioner implements ComputeProvisioner {
         ...(request.idleExitMinutes ? { PENGY_IDLE_EXIT_MINUTES: String(request.idleExitMinutes) } : {})
       }
     });
+    // A process that ends before it reads is reported by its exit.
+    child.stdin?.on('error', () => undefined);
+    child.stdin?.end(`${request.joinToken}\n`);
     this.children.add(child);
     child.once('exit', () => this.children.delete(child));
     await new Promise<void>((resolve, reject) => {

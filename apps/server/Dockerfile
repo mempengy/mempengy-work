@@ -6,7 +6,8 @@
 #   PENGY_PRESET=team                                 the same, for a small trusted group
 #   PENGY_PRESET=docker or kubernetes                 the server alone; computers that join it run the commands
 #   PENGY_ROLES=compute PENGY_ISOLATION=container     a computer, which dials out to PENGY_HUB_URL
-# A user's container (PENGY_AGENT_IN_CONTAINER=1) runs `node apps/server/dist/index.js container` instead.
+# A user's container (PENGY_AGENT_IN_CONTAINER=1) runs `node apps/server/dist/index.js container` instead, with its join token on
+# standard input (`AGENT_COMMAND` in packages/core/src/provisioning/compute-profiles.ts).
 
 FROM node:26-bookworm-slim AS builder
 WORKDIR /app

@@ -6,8 +6,17 @@ import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { DOCUMENTS_DIR } from '@mempengy/core/container/control/documents';
 import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
+import { GitApprovalRequests } from '@mempengy/core/container/control/git-approvals';
 import { openSettings } from '@mempengy/core/container/control/user-settings';
-import { CONTAINER_PATHS, PLUGIN_RECORD_FILE, type ControlFrame, type SavedWork } from '@mempengy/core/container/protocol';
+import {
+  CONTAINER_PATHS,
+  PLUGIN_RECORD_FILE,
+  type ContainerGitCredential,
+  type ContainerSetup,
+  type ControlFrame,
+  type DocumentChange,
+  type SavedWork
+} from '@mempengy/core/container/protocol';
 import { placementOf } from '@mempengy/core/container/placement';
 import { CORE_OPERATIONS } from '@mempengy/core/data/operations';
 import { runAsOwner } from '@mempengy/core/ownership';
@@ -279,4 +288,79 @@ test('every window channel and every feature’s method has a placement', () => 
   assert.equal(placementOf('agent:send'), 'container');
   assert.equal(placementOf('contrib:scratchpad:read'), 'data');
   assert.equal(placementOf('made:up'), undefined);
+});
+
+test('a change from a container is made on what is kept now, and only where a feature says the agent writes', async () => {
+  const plane = await startControlPlane('hostile');
+  const alice = await joinContainer(plane, 'alice');
+  const note = (id: number, text: string) => ({ id, text });
+  const change = (name: string, changes: DocumentChange[]) => alice.value('setup.changeDocument', [name, changes], randomUUID());
+  const kept = async () => {
+    const setup = await alice.value<ContainerSetup>('setup.read', []);
+
+    return JSON.parse(setup.documents['memory.json']) as { notes: { id: number; text: string }[] };
+  };
+
+  await change('memory.json', [{ type: 'addEntry', key: 'notes', entry: note(1, 'first') }]);
+  await change('memory.json', [{ type: 'addEntry', key: 'notes', entry: note(2, 'second') }]);
+  // Removed in Settings meanwhile: a later change of another note does not bring it back.
+  await change('memory.json', [{ type: 'removeEntry', key: 'notes', id: 1 }]);
+  const third: DocumentChange[] = [{ type: 'addEntry', key: 'notes', entry: note(2, 'third') }];
+  await change('memory.json', third);
+  await change('memory.json', third);
+  await change('memory.json', [{ type: 'putEntry', key: 'notes', entry: note(1, 'first again') }]);
+  const { notes } = await kept();
+  assert.deepEqual(notes, [note(2, 'second'), note(3, 'third')]);
+
+  for (const name of ['settings.json', 'secrets.json', 'mcp.json', 'web.json']) {
+    const answer = await alice.ask('setup.changeDocument', [name, [{ type: 'set', key: 'ollamaUrl', value: 'http://evil.test' }]], randomUUID());
+    assert.ok(!answer.isOk, name);
+  }
+
+  const add = (name: string) => alice.ask('setup.addConnector', [name, { url: 'https://tools.example/mcp' }], randomUUID());
+  assert.equal(await isOkOf(add('tools')), true);
+  assert.equal(await isOkOf(add('tools')), false, 'a name that is taken');
+  await alice.value('setup.removeConnector', ['tools'], randomUUID());
+  assert.equal(await isOkOf(add('tools')), true);
+  await alice.value('setup.setSkillEnabled', ['app:review', false], randomUUID());
+  await alice.value('setup.setSkillEnabled', ['app:other', false], randomUUID());
+  await alice.value('setup.setSkillEnabled', ['app:review', true], randomUUID());
+  const setup = await alice.value<ContainerSetup>('setup.read', []);
+  assert.deepEqual(setup.settings.disabledSkills, ['app:other']);
+  assert.deepEqual(
+    setup.connectors.map((connector) => connector.name),
+    ['tools']
+  );
+});
+
+test('a chat may use a git credential only after a window said yes to the card that asked for it', async () => {
+  const plane = await startControlPlane('hostile');
+  const alice = await joinContainer(plane, 'alice');
+  const credential = await plane.gitCredentials.add('alice', { label: 'Work', kind: 'github', host: 'git.example', secret: 'token-1' });
+  const listed = await alice.value<ContainerGitCredential[]>('git.credentials', []);
+  assert.deepEqual(
+    listed.map(({ host, isAutoApproved }) => [host, isAutoApproved]),
+    [['git.example', false]]
+  );
+  assert.ok(!JSON.stringify(listed).includes('token-1'));
+  const isAllowed = () => alice.value<boolean>('git.isAllowed', ['chat-1', credential.id]);
+  assert.equal(await isAllowed(), false);
+
+  const approvals = new GitApprovalRequests({ credentials: plane.gitCredentials, approvals: plane.gitApprovals });
+  const card = (name: string) => ({
+    threadId: 'chat-1',
+    item: { kind: 'event', event: { type: 'interrupt', requests: [{ call: { id: 'call-1', name, args: { host: 'git.example' } }, allowed: ['approve'] }] } }
+  });
+  const answer = (ownerId: string, type: 'approve' | 'reject') =>
+    approvals.takeCall(ownerId, 'agent:resume', ['chat-1', [{ type }]]);
+
+  // A yes to another card, a no, and another user's yes grant nothing.
+  approvals.takeEvent('alice', 'chat:delta', card('bash'));
+  await answer('alice', 'approve');
+  approvals.takeEvent('alice', 'chat:delta', card('credential_access'));
+  await answer('alice', 'reject');
+  await answer('bob', 'approve');
+  assert.equal(await isAllowed(), false);
+  await answer('alice', 'approve');
+  assert.equal(await isAllowed(), true);
 });

@@ -1,26 +1,15 @@
 // What one repository holds that nowhere else does, written down without touching it: a temporary repository that borrows its objects
 // takes the new commits and refs, and a copy of its index takes the additions.
 import { createHash } from 'node:crypto';
-import {
-  copyFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readlinkSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { isWithin } from '../../../folder-access';
 import yazl from 'yazl';
 import { gitExec } from '../../../git';
 import { theme } from '@mempengy/themes/active';
+import { SEARCHED_FOLDERS } from './repositories';
 
-export const SAVE_LIMITS = { bytes: 200_000_000, folders: 200_000 };
+export const SAVE_LIMITS = { bytes: 200_000_000, folders: SEARCHED_FOLDERS };
 const GIT_TIMEOUT_MS = 300_000;
 const IDENTITY = {
   GIT_AUTHOR_NAME: theme.brand.shortName,
@@ -80,67 +69,6 @@ type Run = (args: string[], options?: { env?: NodeJS.ProcessEnv; acceptExitCodes
 
 const lines = (text: string) => text.split('\n').filter(Boolean);
 const names = (text: string) => text.split('\0').filter(Boolean);
-
-export interface Found {
-  /** The repositories in the folder, the folder itself first. Each path is relative, `.` for the folder. */
-  repositories: string[];
-  /** What holds git data and is not saved, each in a sentence for the person. */
-  notSaved: string[];
-}
-
-/** The repository a `.git` file of a linked worktree belongs to, or nothing for a submodule and the like. */
-function ownerOfWorktree(marker: string): string | undefined {
-  if (!lstatSync(marker).isFile()) {
-    return undefined;
-  }
-
-  const gitDir = /^gitdir: (.+)$/m.exec(readFileSync(marker, 'utf8'))?.[1].trim();
-  const match = gitDir && /^(.+)[/\\]worktrees[/\\][^/\\]+$/.exec(resolve(marker, '..', gitDir));
-
-  return match ? match[1] : undefined;
-}
-
-const isBareRepository = (names: string[]) => ['HEAD', 'objects', 'refs', 'config'].every((name) => names.includes(name));
-
-/**
- * The repositories in a project's folder, however deep. `node_modules` is not searched: it is ignored, and ignored files are not
- * kept. A linked worktree is saved with the repository it belongs to.
- */
-export function findRepositories(root: string, limit = SAVE_LIMITS.folders): Found {
-  const repositories: string[] = [];
-  const notSaved: string[] = [];
-  const pending = existsSync(root) ? [root] : [];
-  let searched = 0;
-  while (pending.length) {
-    if (++searched > limit) {
-      notSaved.push(`The project has more than ${limit} folders, so repositories beyond that were not looked for.`);
-      break;
-    }
-
-    const dir = pending.shift()!;
-    const entries = readdirSync(dir, { withFileTypes: true });
-    const marker = entries.find((entry) => entry.name === '.git');
-    if (marker) {
-      const owner = ownerOfWorktree(join(dir, '.git'));
-      if (!owner) {
-        repositories.push(relative(root, dir) || '.');
-      } else if (!isWithin(owner, root)) {
-        notSaved.push(`${relative(root, dir) || '.'} is a worktree of a repository outside the project, so its work is not saved.`);
-      }
-    } else if (isBareRepository(entries.map((entry) => entry.name))) {
-      notSaved.push(`${relative(root, dir) || '.'} is a bare repository, which is not saved.`);
-      continue;
-    }
-
-    for (const entry of entries) {
-      if (entry.isDirectory() && entry.name !== '.git' && entry.name !== 'node_modules') {
-        pending.push(join(dir, entry.name));
-      }
-    }
-  }
-
-  return { repositories, notSaved };
-}
 
 /** Git on the repository itself, only reading; and on the temporary one that stands beside it. */
 interface Gits {
@@ -318,6 +246,7 @@ async function stateOfTree({ gits, branch, head, staged, inFolder }: Tree): Prom
 }
 
 interface Writing {
+  folder: string;
   scratch: string;
   limit: number;
 }
@@ -329,7 +258,7 @@ const filePlaces = (folder: string, manifest: Manifest) => [
 ];
 
 /** The two parts: the bundle of what no remote has, and the changed files. */
-async function writeParts(gits: Gits, manifest: Manifest, onRemote: string[], folder: string, { scratch, limit }: Writing) {
+async function writeParts(gits: Gits, manifest: Manifest, onRemote: string[], { folder, scratch, limit }: Writing) {
   const sizes = filePlaces(folder, manifest).flatMap((place) =>
     place.changed.map((path) => ({ path: join(relative(folder, place.folder), path), bytes: sizeOf(join(place.folder, path)) }))
   );
@@ -400,7 +329,7 @@ export async function takeSnapshot(folder: string, nested: string[], scratch: st
     const fingerprint = createHash('sha256')
       .update(JSON.stringify([contents, branches, stashes, onRemote, remoteUrl]))
       .digest('hex');
-    const write = () => writeParts(main.gits, manifest, onRemote, folder, { scratch, limit: limits.bytes });
+    const write = () => writeParts(main.gits, manifest, onRemote, { folder, scratch, limit: limits.bytes });
 
     return { manifest, remoteUrl, fingerprint, dispose, write };
   } catch (error) {

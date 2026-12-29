@@ -4,13 +4,15 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { currentCallSignal, runWithCallSignal } from '../../../call-signal';
 import { gitExec } from '../../../git';
 import { isWithin } from '../../../folder-access';
 import { readJson, writeJson } from '../../../json-file';
 import { CONTAINER_PATHS, type ContainerData, type SavedWork } from '../../protocol';
 import { Refused, type ControlSession } from '../session';
 import { restoreInto, type Restored } from './restore';
-import { findRepositories, SAVE_LIMITS, SaveRefused, takeSnapshot } from './snapshot';
+import { findRepositories } from './repositories';
+import { SAVE_LIMITS, SaveRefused, takeSnapshot } from './snapshot';
 
 export { SaveRefused } from './snapshot';
 
@@ -34,9 +36,30 @@ export interface ProjectCopy {
 const versionOf = (work: SavedWork) => work.files.part;
 const hasFiles = (folder: string) => existsSync(folder) && readdirSync(folder).length > 0;
 
+/** A project's folder being made ready, and the callers that still want it. */
+interface Opening {
+  done: Promise<string[]>;
+  controller: AbortController;
+  waiting: number;
+}
+
+/** A caller with no signal never gives up. */
+function waitFor(opening: Opening, signal: AbortSignal | undefined): void {
+  opening.waiting++;
+  signal?.addEventListener(
+    'abort',
+    () => {
+      if (--opening.waiting === 0) {
+        opening.controller.abort();
+      }
+    },
+    { once: true }
+  );
+}
+
 export class SavedWorkKeeper {
   private readonly projects = new Map<string, Project>();
-  private readonly opening = new Map<string, Promise<string[]>>();
+  private readonly opening = new Map<string, Opening>();
   private readonly unsaved = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -81,19 +104,23 @@ export class SavedWorkKeeper {
   }
 
   /**
-   * Makes a project's folder ready: cloned, with the saved work put back. Calls that arrive together share the work. Returns what the
-   * person has to be told.
+   * Makes a project's folder ready: cloned, with the saved work put back. Calls that arrive together share the work, which is given up
+   * only when every one of them is. Returns what the person has to be told.
    */
   open(copy: ProjectCopy, onStart: () => void = () => undefined): Promise<string[]> {
     let opening = this.opening.get(copy.projectId);
     if (!opening) {
-      opening = this.prepare(copy, onStart);
+      const controller = new AbortController();
+      const done = runWithCallSignal(controller.signal, () => this.prepare(copy, onStart));
+      opening = { done, controller, waiting: 0 };
       this.opening.set(copy.projectId, opening);
       // A failed opening is not kept, so the next use tries again.
-      opening.catch(() => this.opening.delete(copy.projectId));
+      done.catch(() => this.opening.delete(copy.projectId));
     }
 
-    return opening;
+    waitFor(opening, currentCallSignal());
+
+    return opening.done;
   }
 
   private async prepare(copy: ProjectCopy, onStart: () => void): Promise<string[]> {

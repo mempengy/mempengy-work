@@ -1,5 +1,5 @@
 // An OpenAI-compatible model vendor for tests of the container, reached through the stand-in's gateway. A message `RUN: <command>` makes
-// it call the shell tool; `HOLD` makes it wait until released.
+// it call the shell tool; `TOOL: <name> <arguments as JSON>` another one; `HOLD` makes it wait until released.
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -24,9 +24,26 @@ function textOf(content: unknown): string {
   return typeof content === 'string' ? content : '';
 }
 
+interface Call {
+  name: string;
+  arguments: string;
+}
+
+/** The call of a tool a message asks for. */
+function callFor(asked: string): Call | undefined {
+  const command = /RUN: (.*)/.exec(asked)?.[1];
+  if (command) {
+    return { name: 'bash', arguments: JSON.stringify({ command }) };
+  }
+
+  const [, name, input] = /TOOL: (\S+) (\{.*\})/.exec(asked) ?? [];
+
+  return name ? { name, arguments: input } : undefined;
+}
+
 /** The answer of `/chat/completions`, streamed or not: a call of the shell tool, or plain words. */
-function complete(response: ServerResponse, { isStreamed, words, command, id }: { isStreamed: boolean; words: string; command?: string; id: number }) {
-  const toolCall = command && { index: 0, id: `call-${id}`, type: 'function', function: { name: 'bash', arguments: JSON.stringify({ command }) } };
+function complete(response: ServerResponse, { isStreamed, words, call, id }: { isStreamed: boolean; words: string; call?: Call; id: number }) {
+  const toolCall = call && { index: 0, id: `call-${id}`, type: 'function', function: call };
   const finish = toolCall ? 'tool_calls' : 'stop';
   const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
   const base = { id: `completion-${id}`, created: 1, model: 'fake-model' };
@@ -50,13 +67,13 @@ function complete(response: ServerResponse, { isStreamed, words, command, id }: 
   response.end('data: [DONE]\n\n');
 }
 
-/** What the last message of the user asks, and the command to run for it. Only a run has tools: a title or a summary gets plain words. */
+/** What the last message of the user asks, and the tool to call for it. Only a run has tools: a title or a summary gets plain words. */
 function readRequest({ messages, tools }: { messages: Message[]; tools?: unknown[] }) {
   const asked = textOf([...messages].reverse().find((message) => message.role === 'user')?.content);
   const isRun = !!tools?.length;
-  const command = isRun && messages.at(-1)!.role === 'user' ? /RUN: (.*)/.exec(asked)?.[1] : undefined;
+  const call = isRun && messages.at(-1)!.role === 'user' ? callFor(asked) : undefined;
 
-  return { asked, command, isHeld: isRun && asked.includes('HOLD') };
+  return { asked, call, isHeld: isRun && asked.includes('HOLD') };
 }
 
 export async function startVendor() {
@@ -81,12 +98,12 @@ export async function startVendor() {
       chat: String(request.headers['x-pengy-chat'] ?? ''),
       messages: body.messages
     });
-    const { asked, command, isHeld } = readRequest(body);
+    const { asked, call, isHeld } = readRequest(body);
     if (isHeld && isHolding) {
       await new Promise<void>((resolve) => held.push(resolve));
     }
 
-    complete(response, { isStreamed: !!body.stream, words: `answer to: ${asked.slice(0, 80)}`, command, id: requests.length });
+    complete(response, { isStreamed: !!body.stream, words: `answer to: ${asked.slice(0, 80)}`, call, id: requests.length });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 

@@ -1,5 +1,7 @@
 // A user's container from joining to leaving: it answers the window calls passed to it, says what runs, saves unsaved work after each run
 // and before stopping, and exits with a code that says why.
+import type { Readable } from 'node:stream';
+import { runWithCallSignal } from '../../call-signal';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { MainFeature } from '../../contrib-host/types';
@@ -23,6 +25,8 @@ import { ControlSession, Refused } from './session';
 import type { ChatChange } from '../../data/types';
 
 export interface ContainerOptions {
+  /** Where the join token is read from; standard input when left out. */
+  input?: Readable;
   mainFeatures: readonly MainFeature[];
   builtinSkillsDir: string;
   providers?: HostOptions['providers'];
@@ -39,14 +43,25 @@ type NoticeTopic = Extract<ControlFrame, { type: 'notice' }>['topic'];
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+async function firstLine(input: Readable): Promise<string> {
+  let text = '';
+  for await (const chunk of input) {
+    text += String(chunk);
+    if (text.includes('\n')) {
+      break;
+    }
+  }
+
+  return text.split('\n')[0].trim();
+}
+
 /** Runs until the container has to end, and says with what exit code. */
 export async function runContainer({ env = process.env, ...options }: ContainerOptions): Promise<ExitCode> {
   const hubUrl = env.PENGY_CONTAINER_HUB_URL;
-  const joinToken = env.PENGY_JOIN_TOKEN;
-  // Gone from the environment before anything can be started from it.
-  delete env.PENGY_JOIN_TOKEN;
+  // From standard input and not a variable: a variable stays readable in /proc for as long as the process runs.
+  const joinToken = await firstLine(options.input ?? process.stdin);
   if (!hubUrl || !joinToken) {
-    console.error('[container] PENGY_CONTAINER_HUB_URL and PENGY_JOIN_TOKEN are needed.');
+    console.error('[container] PENGY_CONTAINER_HUB_URL and a join token on standard input are needed.');
 
     return EXIT.refused;
   }
@@ -126,13 +141,13 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
   let calls: Record<string, Call> = {};
   let onStop: (reason: StopReason, deadlineAt: number) => void = () => undefined;
   const connection = new ControlConnection(session, workspaceRoot, {
-    call: async (channel, senderId, args) => {
+    call: async (channel, senderId, args, signal) => {
       const call = calls[channel];
       if (!call) {
         throw new Error(`This container does not answer ${channel}.`);
       }
 
-      return runAsOwner(session.ownerId, () => call(senderId, ...args));
+      return runWithCallSignal(signal, () => runAsOwner(session.ownerId, () => call(senderId, ...args)));
     },
     notice: (topic, payload) => void runAsOwner(session.ownerId, () => hearOf(topic, payload)),
     stop: (reason, deadlineAt) => onStop(reason, deadlineAt),

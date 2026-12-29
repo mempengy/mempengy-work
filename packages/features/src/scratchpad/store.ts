@@ -2,6 +2,9 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DISK_FILES, readJson, type TextFiles } from '@mempengy/feature-api/main';
 
+/** How the files of notes are named where they are kept with the user's documents. */
+export const KEPT_PREFIX = 'scratchpad.';
+
 interface Note {
   text: string;
   /** The user changed it since the agent was last told. */
@@ -16,7 +19,8 @@ export class ScratchpadStore {
     private files: TextFiles = DISK_FILES
   ) {}
 
-  private file = (threadId: string) => join(this.dir(), `${encodeURIComponent(threadId)}.json`);
+  /** Among the user's documents a note's file needs a name that says whose it is. */
+  private file = (threadId: string) => join(this.dir(), `${this.files === DISK_FILES ? '' : KEPT_PREFIX}${encodeURIComponent(threadId)}.json`);
   /** The file may come from an imported export, so only what has the right shape is taken. */
   private get(threadId: string): Note {
     const note = readJson<Partial<Note> | null>(this.file(threadId), null, this.files.read);

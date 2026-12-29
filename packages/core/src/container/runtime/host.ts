@@ -21,8 +21,12 @@ import { toolSetup } from '../../tool-setup';
 import { TranscriptStore } from '../../transcript-store';
 import { createLocalWorkspace } from '../../workspace/local';
 import { WorkspaceFiles } from '../../workspace-files';
-import type { ContainerSetup } from '../protocol';
+import type { ContainerSetup, NewConnector } from '../protocol';
 import { openExtensions } from './extensions';
+import { ContainerGitAccess } from './git-access';
+import { KeptDocuments } from './kept-documents';
+import { Outbox } from './outbox';
+import { createOutputs, hasUnkeptFiles } from './outputs';
 import { openStores } from './stores';
 import type { ChatNoticeFeed, ContainerClients } from './data';
 import { providerTransport } from './gateway';
@@ -77,10 +81,11 @@ interface RunsParts {
   extensions: Parameters<typeof createAgent>[0]['extensions'];
   sessions: SessionStore;
   cleanup: Shutdown;
+  documents: KeptDocuments;
 }
 
 /** The agent, its features and the runs on the user's chats. */
-async function openRuns({ options, workspace, models, services, stores, extensions, sessions, cleanup }: RunsParts) {
+async function openRuns({ options, workspace, models, services, stores, extensions, sessions, cleanup, documents }: RunsParts) {
   const { session, clients, paths, mainFeatures } = options;
   // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
   let runs: Runs | undefined;
@@ -89,12 +94,13 @@ async function openRuns({ options, workspace, models, services, stores, extensio
     state: { workspace, checkpointer: new DatabaseSaver(clients.core.checkpoints), publishedOutputs: new Map() },
     mainFeatures,
     paths,
+    featureFiles: documents,
     models,
     stores,
     extensions,
     services,
     // The container is the computer: nothing else is started, and what is in it is saved by the keeper.
-    computers: { wire: () => undefined, unsavedWork: () => undefined, outputs: () => undefined },
+    computers: { wire: () => undefined, unsavedWork: () => undefined, outputs: createOutputs({ artifacts: stores.artifacts, threads: models.threads }) },
     featureData: (featureId, operations) => clients.featureClient(featureId, operations),
     startRun: (id, text) => runs!.runs.start(id, text),
     stopRun: (id) => runs!.runs.stop(id),
@@ -171,6 +177,30 @@ function openCallDeps({ agent, runs, sessions, stores, models, services, extensi
   return { privileged, callDeps };
 }
 
+/** What the container changes that the control plane keeps, on its way there. */
+function openOutbox(container: ContainerClients['container'], settings: ContainerSettings, mainFeatures: readonly MainFeature[], setup: ContainerSetup) {
+  const outbox = new Outbox();
+  settings.onSkillSwitched = (id, isEnabled) => outbox.put(`the switch of ${id}`, () => container.setup.setSkillEnabled(id, isEnabled));
+  const documents = new KeptDocuments(container, outbox, (name) => mainFeatures.some((feature) => feature.agentDocuments?.(name)));
+  documents.apply(setup.documents);
+  /** `refresh` takes up a change at once, so that the agent sees what it did. */
+  const connectors = (refresh: () => Promise<void>) => ({
+    add: (name: string, connector: NewConnector) => container.setup.addConnector(name, connector).then(refresh),
+    remove: (name: string) => container.setup.removeConnector(name).then(refresh)
+  });
+
+  return { outbox, documents, connectors };
+}
+
+/** `credential_access` as on a server, with the control plane deciding. */
+async function openGitAccess(controlData: ContainerClients['container'], networkApprovals: NetworkApprovals): Promise<ContainerGitAccess> {
+  const gitAccess = new ContainerGitAccess(controlData);
+  await gitAccess.refresh();
+  networkApprovals.bindGit({ needsApproval: (chatId, args) => gitAccess.needsApproval(chatId, args), forget: (chatId) => gitAccess.forget(chatId) });
+
+  return gitAccess;
+}
+
 export async function openAgentHost(options: HostOptions) {
   const { session, clients, paths, workspaceRoot } = options;
   const { core, container } = clients;
@@ -185,6 +215,7 @@ export async function openAgentHost(options: HostOptions) {
 
   const { sandbox, jobs, search, networkApprovals } = openServices(options.paths, cleanup);
   const sessions = new SessionStore(threads, transcripts);
+  const { outbox, documents, connectors } = openOutbox(container, settings, options.mainFeatures, setup);
   const { stores, keeper } = openStores(session, clients, { paths, workspaceRoot, sessions });
   const { projects, snapshots } = stores;
   const {
@@ -197,26 +228,42 @@ export async function openAgentHost(options: HostOptions) {
     settings,
     projects,
     setup: () => setup,
+    connectors: connectors(() => refreshSetup()),
     cleanup
   });
   const { mcp } = extensions;
   const workspace = createLocalWorkspace({ sandbox, jobs, search, snapshots });
+  const gitAccess = await openGitAccess(container, networkApprovals);
 
   const { agent, runs } = await openRuns({
     options,
     workspace,
+    documents,
     models: { threads, transcripts, settings, providers, sandbox, appData: core },
-    services: { jobs, search, networkApprovals, git: { access: () => undefined } },
+    services: { jobs, search, networkApprovals, git: { access: () => gitAccess } },
     stores,
     extensions,
     sessions,
     cleanup
   });
+
+  /** Reads the setup again and brings what was made from it up to date. */
+  async function refreshSetup(): Promise<void> {
+    setup = await container.setup.read();
+    settings.apply(setup);
+    documents.apply(setup.documents);
+    await gitAccess.refresh();
+    await refreshExtensions();
+  }
+
   const models = { settings, threads, transcripts };
   const { privileged, callDeps } = openCallDeps({ agent, runs, sessions, stores, models, services: { jobs, networkApprovals }, extensions, core });
 
   return {
     ownerId,
+    outbox,
+    /** Whether the chat's folder holds files that will not outlive this container. */
+    hasUnkeptFiles: async (chatId: string) => hasUnkeptFiles(await projects.rootOf(chatId), workspaceRoot),
     keeper,
     archives,
     settings,
@@ -231,12 +278,7 @@ export async function openAgentHost(options: HostOptions) {
     runs,
     callDeps,
     gitHosts: () => setup.gitHosts,
-    /** Reads the setup again and brings what was made from it up to date. */
-    async refreshSetup(): Promise<void> {
-      setup = await container.setup.read();
-      settings.apply(setup);
-      await refreshExtensions();
-    },
+    refreshSetup,
     setup: () => setup,
     close: () => cleanup.run()
   };
