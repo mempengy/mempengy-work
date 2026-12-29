@@ -87,9 +87,8 @@ const claimStoreOf = (db: AppDb, huddles: HuddleStore, isWaiting: (threadId: str
   return claims;
 };
 
-/** What closing a user's container needs of a feature, and the runtime does not name yet. */
+/** What closing a user's container needs of the huddle. */
 export type ClosableFeature = FirstPartyFeature & {
-  /** MERGE: `isBusy` and `onQuit` are on `FeatureRuntime` once the feature host's types have them. */
   isBusy: () => boolean;
   onQuit: () => Promise<void>;
 };

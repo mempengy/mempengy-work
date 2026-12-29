@@ -116,6 +116,11 @@ export interface FeatureContext {
    * `Chat not found` for another user's chat.
    */
   runForChat<Result>(threadId: string, work: () => Result): Result;
+  /**
+   * Whether another live process is running the chat (several servers on one database). Ask before resetting work that looks left over:
+   * setup also runs when a user's container opens here while their chat runs elsewhere.
+   */
+  isRunningElsewhere(threadId: string): Promise<boolean>;
   /** The folder the chat works in, or null when it cannot be found. */
   rootOf(threadId: string): Promise<string | null> | string | null;
   /** The app window that made the call being answered, for a handler that needs to know which window asked. Only meaningful at the start of a handler. */

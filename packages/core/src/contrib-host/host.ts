@@ -30,6 +30,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   canSeeChat?: (threadId: string) => boolean;
   /** Runs work as a chat's owner. Left out, work runs as whoever is asking (the single-user app, and tests). */
   runForChat?: FeatureContext['runForChat'];
+  /** Whether another live process is running the chat. Left out, none is (one process). */
+  isRunningElsewhere?: FeatureContext['isRunningElsewhere'];
   settingsDir: string;
   /** The feature's encrypted keys, by feature id. Left out (in tests), keys are kept in memory only. */
   secretsOf?: (feature: string) => FeatureContext['secrets'];
@@ -107,6 +109,7 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, hasCoreStores: 
     chat: boundTo(run, (threadId: string) => (canSee(threadId) ? deps.chat(threadId) : undefined)),
     resourceIdOf: boundTo(run, deps.resourceIdOf),
     runForChat: host.enterChat,
+    isRunningElsewhere: boundTo(run, deps.isRunningElsewhere ?? (async () => false)),
     rootOf: boundTo(run, deps.rootOf),
     push: (contract, name, payload) => run(() => deps.send({ feature: contract.id, name, payload })),
     spawnIsolated: boundTo(run, deps.spawnIsolated),

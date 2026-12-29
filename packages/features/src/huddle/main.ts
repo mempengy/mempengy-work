@@ -3,7 +3,7 @@ import { countNumberedRows, exportHuddleData, importHuddleData, sweepHuddleData 
 import type { HuddleDatabase } from './server/db-types';
 import { HuddleRecords } from './server/records';
 import { createHuddle } from './server/feature';
-import { huddlesRunningElsewhere, type LeaseAwareContext } from './server/elsewhere';
+import { huddlesRunningElsewhere } from './server/elsewhere';
 import { HuddleSettingsStore } from './server/settings';
 import { migrations } from './server/migrations';
 import { huddle } from '@mempengy/shared/features/huddle/shared';
@@ -15,7 +15,7 @@ export const huddleMain: MainFeature = {
     const { db, threads, transcripts, settings } = context.core!;
     const database = await context.database<HuddleDatabase>(migrations);
     const records = await HuddleRecords.open(database);
-    const elsewhere = await huddlesRunningElsewhere(records, (context as LeaseAwareContext).isRunningElsewhere);
+    const elsewhere = await huddlesRunningElsewhere(records, context.isRunningElsewhere);
     const {
       id: _id,
       hooks,

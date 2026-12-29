@@ -14,9 +14,6 @@ import { workerModelHooks, workerModelOf } from './build-model';
 import { WorkerStore, type WorkerDatabase } from './store';
 import { workerBrief, workerTools } from './tools';
 
-/** MERGE: `isBusy` is on `FeatureRuntime` once the feature host's types have it. */
-export type ClosableRuntime = FeatureRuntime & { isBusy: () => boolean };
-
 interface WorkerDeps {
   context: FeatureContext;
   database: FeatureDb<WorkerDatabase>;
@@ -38,7 +35,7 @@ export async function createWorker({
   worktreesDir,
   notifyWhenAway,
   isRunningElsewhere
-}: WorkerDeps): Promise<ClosableRuntime> {
+}: WorkerDeps): Promise<FeatureRuntime> {
   const workers = new WorkerStore(database, worktreesDir, isRunningElsewhere);
   await workers.whenReady();
   let started: FirstPartyStartDeps | undefined;

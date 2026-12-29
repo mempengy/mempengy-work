@@ -4,8 +4,7 @@ export class PendingWork {
 
   track<Result>(work: Promise<Result>): Promise<Result> {
     this.running.add(work);
-    const forget = () => void this.running.delete(work);
-    void work.then(forget, forget);
+    void work.catch((error) => console.warn('[huddle] Background work failed:', error)).finally(() => this.running.delete(work));
 
     return work;
   }
