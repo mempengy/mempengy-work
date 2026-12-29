@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { bootCore, type CoreRuntime } from '@mempengy/server/boot-core';
 import { runAsUser } from '@mempengy/server/identity';
 import { createNodePlatform, requestClient } from '@mempengy/core/platform/node-platform';
@@ -90,7 +90,7 @@ interface ChatMessage {
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers });
 
 /** The answer of `/chat/completions`, streamed or not: a tool call, or plain words. */
-function completion(isStreamed: boolean, words: string, call: { name: string; args: unknown } | undefined): Response {
+function completion(isStreamed: boolean, words: string, call: { name: string; args: unknown } | undefined, headers: Record<string, string>): Response {
   const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
   const toolCall = call && { index: 0, id: `call-${call.name}`, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } };
   const finish = call ? 'tool_calls' : 'stop';
@@ -98,7 +98,7 @@ function completion(isStreamed: boolean, words: string, call: { name: string; ar
   if (!isStreamed) {
     const message = { role: 'assistant', content: call ? null : words, ...(toolCall ? { tool_calls: [toolCall] } : {}) };
 
-    return json({ ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: finish }], usage });
+    return json({ ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: finish }], usage }, 200, headers);
   }
 
   const delta = { role: 'assistant', ...(toolCall ? { tool_calls: [toolCall] } : { content: words }) };
@@ -108,9 +108,13 @@ function completion(isStreamed: boolean, words: string, call: { name: string; ar
   ];
 
   return new Response([...chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`), 'data: [DONE]\n\n'].join(''), {
-    headers: { 'content-type': 'text/event-stream' }
+    headers: { ...headers, 'content-type': 'text/event-stream' }
   });
 }
+
+/** The rate limits a provider reports with each answer. Alice's are numbers that no one else is given. */
+const rateHeaders = (token: string): Record<string, string> =>
+  token.includes(ALICE_MARK) ? { 'x-ratelimit-limit-tokens': '424242', 'x-ratelimit-remaining-tokens': '4242' } : {};
 
 const contentText = (content: unknown) => (typeof content === 'string' ? content : JSON.stringify(content ?? ''));
 
@@ -229,10 +233,7 @@ export class FakeOutside {
     }
 
     if (url.pathname.endsWith('/models')) {
-      const isAlice = token.includes(ALICE_MARK);
-      const rates: Record<string, string> = isAlice ? { 'x-ratelimit-limit-tokens': '424242', 'x-ratelimit-remaining-tokens': '4242' } : {};
-
-      return json({ object: 'list', data: [{ id: url.hostname === 'api.openai.com' ? 'gpt-5' : 'model-a' }] }, 200, rates);
+      return json({ object: 'list', data: [{ id: url.hostname === 'api.openai.com' ? 'gpt-5' : 'model-a' }] }, 200, rateHeaders(token));
     }
 
     if (url.pathname === '/api/tags') {
@@ -267,7 +268,9 @@ export class FakeOutside {
     const note = last?.role === 'user' && canRemember && asked.includes(REMEMBER) ? asked.slice(asked.indexOf(REMEMBER) + REMEMBER.length) : '';
     const words = token.includes(ALICE_MARK) ? `${ALICE_MARK}-answer` : 'An answer.';
 
-    return completion(!!body.stream, words, note ? { name: 'memory_save', args: { note: note.replace(/["\]}].*$/s, '') } } : undefined);
+    const call = note ? { name: 'memory_save', args: { note: note.replace(/["\]}].*$/s, '') } } : undefined;
+
+    return completion(!!body.stream, words, call, rateHeaders(token));
   }
 }
 
@@ -402,14 +405,14 @@ export class TwoUsers {
   }
 
   /**
-   * Joins a computer of `user`'s and runs a command on it in `threadId` that prints `words`, then either ends by itself or is stopped by
-   * the user. The connection is made outside any request, as the server's socket for computers is.
+   * Joins a computer of `user`'s and runs a command on it in `threadId` that prints `words`, then ends by itself, is stopped by the
+   * user, or goes on. The connection is made outside any request, as the server's socket for computers is.
    */
   async runJobOnOwnComputer(
     user: User,
     threadId: string,
     words: string,
-    ending: 'by-itself' | 'stopped'
+    ending: 'by-itself' | 'stopped' | 'left-running'
   ): Promise<{ jobId: string; runtimeId: string }> {
     const registry = this.core.compute as RuntimeRegistry;
     const { runtimeId, credential } = await registry.issue(ownerIdOf(user), `${user === 'alice' ? ALICE_MARK : user}-laptop`);
@@ -426,17 +429,21 @@ export class TwoUsers {
     const runtime = registry.runtimeFor(ownerIdOf(user));
     assert.ok(runtime, 'the computer is connected');
     const folder = mkdtempSync(join(this.folder, 'computer-work-'));
-    const command = ending === 'stopped' ? `echo ${words}; sleep 30` : `echo ${words}`;
+    const command = ending === 'by-itself' ? `echo ${words}` : `echo ${words}; sleep 30`;
     const job = await runtime.workspace.jobs.start(threadId, folder, command, { name: words, sandbox: UNSANDBOXED });
-    const statusOfJob = async () => (await this.call<{ id: string; status: string }[]>(user, 'jobs:list', threadId)).find((entry) => entry.id === job.id)?.status;
+    const statusOfJob = async () =>
+      (await this.call<{ id: string; status: string }[]>(user, 'jobs:list', threadId)).find((entry) => entry.id === job.id)?.status;
+    if (ending === 'by-itself') {
+      await waitUntil(async () => (await statusOfJob()) === 'exited', 'the job on the computer has ended');
+
+      return { jobId: job.id, runtimeId };
+    }
+
+    const hasPrinted = async () => (await statusOfJob()) === 'running' && textOf(await this.attempt(user, 'jobs:output', job.id, 0)).includes(words);
+    await waitUntil(hasPrinted, 'the job on the computer has printed');
     if (ending === 'stopped') {
-      const printed = async () => (await this.attempt(user, 'jobs:output', job.id, 0)).isOk && (await statusOfJob()) === 'running';
-      await waitUntil(printed, 'the job on the computer is listed');
-      await waitUntil(async () => textOf(await this.attempt(user, 'jobs:output', job.id, 0)).includes(words), 'the job has printed');
       await this.call(user, 'jobs:kill', job.id);
       await waitUntil(async () => (await statusOfJob()) === 'killed', 'the job on the computer is stopped');
-    } else {
-      await waitUntil(async () => (await statusOfJob()) === 'exited', 'the job on the computer has ended');
     }
 
     return { jobId: job.id, runtimeId };
@@ -476,28 +483,26 @@ export class TwoUsers {
 
   /** The files that hold one user's own settings, and what each says. For the local user, the files that are not in another's folder. */
   ownFiles(user: User): { path: string; text: string }[] {
-    const config = join(this.dataDir, 'config');
-    const hash = createHash('sha256').update(ownerIdOf(user)).digest('hex').slice(0, 32);
+    const mine = join('users', createHash('sha256').update(ownerIdOf(user)).digest('hex').slice(0, 32));
     const found: { path: string; text: string }[] = [];
     const walk = (dir: string) => {
       for (const name of existsSync(dir) ? readdirSync(dir) : []) {
         const path = join(dir, name);
         if (statSync(path).isDirectory()) {
-          if (user !== 'local' || name !== 'users') {
-            walk(path);
-          }
-        } else {
+          walk(path);
+          continue;
+        }
+
+        // The local user's files are those in no user's folder.
+        const isTheirs = user === 'local' ? !path.includes(`${sep}users${sep}`) : path.includes(`${sep}${mine}${sep}`);
+        if (isTheirs) {
           found.push({ path: relative(this.dataDir, path), text: readFileSync(path, 'utf8') });
         }
       }
     };
 
-    for (const root of [config, join(this.dataDir, 'history', 'contrib')]) {
-      if (user === 'local') {
-        walk(root);
-      } else if (root === config) {
-        walk(join(root, 'users', hash));
-      }
+    for (const root of [join(this.dataDir, 'private', 'config'), join(this.dataDir, 'private', 'history', 'contrib')]) {
+      walk(root);
     }
 
     return found;
