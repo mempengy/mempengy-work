@@ -1,76 +1,54 @@
 # One container per user
 
-Status: **being built** on `dev-b17mh5`. Extends [hub-tenancy.md](hub-tenancy.md) and [hub-tenancy-features.md](hub-tenancy-features.md).
+Extends [hub-tenancy.md](hub-tenancy.md) and [hub-tenancy-features.md](hub-tenancy-features.md).
 
 ## Why
 
-Features and services were made once, when the process started, with no user around. Whatever such an object kept in a field was shared by every user: memory notes, experts, huddle settings, OAuth refreshes, sign-in codes, usage limits. Looking the user up on each call does not help an object that looked once. And work with no user behind it quietly became the `local` user, so nothing failed.
+Features and services used to be made once, when the process started, with no user around. Whatever such an object kept in a field was shared by every user: memory notes, experts, huddle settings, OAuth refreshes, sign-in codes, usage limits. Looking the user up on each call does not help an object that looked once. And work with no user behind it quietly became the `local` user's, so nothing failed.
 
 The rule now: **an object that can hold something of a user's is made for that user.** A feature is never told whose it is, and has no way to reach another user's.
 
 ## The two scopes
 
-**Process scope**, one per process, a short reviewed list. Holds nothing of a user's except behind an explicit owner or a chat ID whose owner is checked: database pool, feature database connections (and their migrations), blob store, thread cache, transcripts, sessions, run leases, checkpointer, cluster, sandbox, job processes, compute runtimes, git egress, provisioning, snapshots, plugins and skills on disk, lent keys (`TurnKeys`), managed (operator) providers.
+**Process scope**, one per process. It holds nothing of a user's except behind an explicit owner, or a chat ID whose owner is checked: the database pool, the feature database connections and their migrations, the blob store, the thread cache, transcripts, sessions, run leases, the checkpointer, the cluster, the sandbox, job processes, compute runtimes, git egress, provisioning, snapshots, plugins and skills on disk, lent keys (`TurnKeys`) and the operator's (managed) providers. See `ProcessScope` in `boot/user.ts`.
 
-**User scope**, one per user, made on first use: settings, connectors (MCP), provider registry with its own built-in provider instances, provider sign-in, artifact/comment/attachment stores and event bus (features attach to them), every feature, agent service, run coordinator, message submission, comment asks, usage recorder, IPC handlers.
+**User scope**, one per user, made on first use: settings, connectors (MCP), the provider registry with its own built-in provider instances, provider sign-in, the artifact, comment and attachment stores and their event bus (features attach to them), every feature, the agent service, the run coordinator, message submission, comment asks, the usage recorder and the IPC handlers.
 
-Process code never holds a user object. When it has something to tell a user (a job ended, a computer gave up, another server asks), it finds the container by owner and enters it.
+Process code never keeps a user's object. When it has something to tell a user (a job ended, a computer gave up, another server asks), it finds the container by owner and enters it (`boot/routing.ts`).
 
-## Contract
+## Containers
 
-These names are fixed, so that pieces built separately fit.
+`UserContainers` (`packages/core/src/boot/user-containers.ts`) opens and closes them. `boot/user.ts` says what one is made of; `apps/server/src/boot-user.ts` and `apps/desktop/src/bootstrap.ts` add what their app needs.
 
-```ts
-// packages/core/src/boot/user-containers.ts
-export interface UserContainer {
-  readonly ownerId: string;
-  /** Runs work as this user. Everything a container starts is started inside it, so timers and listeners keep the user. */
-  run<Result>(work: () => Result): Result;
-  readonly handlers: Record<string, (senderId: string, ...args: unknown[]) => unknown>;
-  /** Whether a run, job, timer or sign-in is under way, so it must not be closed. */
-  isBusy(): boolean;
-  close(): Promise<void>;
-}
-export class UserContainers<Container extends UserContainer = UserContainer> {
-  constructor(open: (ownerId: string) => Promise<Container>, options?: { idleMs?: number });
-  /** The user's container, opened on first use. Concurrent calls share one opening; a failed opening is not kept. */
-  of(ownerId: string): Promise<Container>;
-  /** Only if it is open already: for telling a user something that matters only while they have one. */
-  ifOpen(ownerId: string): Container | undefined;
-  all(): Container[];
-  closeAll(): Promise<void>;
-}
+- A container is opened on first use, as its user, outside the request that asked for it, so that nothing it starts keeps what that request lent. Calls that arrive together share one opening. A failed opening is not kept.
+- `CoreRuntime.handlers[channel]` finds the caller's container and calls its handler inside it. The `local` user's container opens at start: it gives the list of channels, and a broken set-up shows at once.
+- A server closes a container after 30 idle minutes, never the `local` one, and never one that is busy (a run, a job, a timer or a sign-in under way) or has a call in it. Desktop opens one container, `local`, through the same code.
+- Closing waits for the runs being got ready and the turns being recorded, for up to half of the time the whole closing has. From then on no waiting message is sent and no chat is woken. A run that was got ready meanwhile is not sent to the model: the next start finds it cut off.
+- When another server changes a user's settings or connectors, an open container reads them again in place, since things hold them directly.
 
-// packages/core/src/ownership.ts
-/** What work with no user does. 'single-user' (Desktop, CLI, unit tests): it is `local`'s. 'log': as that, with one warning per place. 'refuse': it throws. */
-export type MissingOwnerPolicy = 'single-user' | 'log' | 'refuse';
-export function setMissingOwnerPolicy(policy: MissingOwnerPolicy): void;
-/** The plugin takes an owner it is bound to: a query made while acting for someone else is refused; with nobody acting it is the bound owner's. */
-new OwnerScopePlugin(map, { boundTo?: string })
+## Ownership
 
-// packages/core/src/contrib-host
-/** Process scope: opens each feature's database once and migrates it once. */
-export function createFeatureDatabases(open: OpenFeatureDatabase): FeatureDatabases;
-interface FeatureDatabases { viewFor<Schema>(ownerId: string, featureId: string, migrations: FeatureMigrations): Promise<FeatureDb<Schema>>; close(): Promise<void> }
-/** Process scope: what a feature gives that is code and no state. Once per process. */
-export function registerFeatureStatics(features: readonly MainFeature[]): void;
-/** User scope. `deps.ownerId` says whose; settings, secrets, folders and database are bound to it. Does not close databases. */
-createFeatureHost(features, { ...deps, ownerId, databases })
-host.isBusy(): boolean
-
-interface MainFeature { fileEngines?; partRules?; providers?; setup? /* once per user */ }   // the first two move here from FeatureRuntime
-interface FeatureRuntime { /** Work under way that closing would cut off. */ isBusy?(): boolean; onQuit? /* this user's container closes */ }
-```
-
-- `ownerDirectory(dir, ownerId)` takes the owner explicitly; `scopeStoreToOwner` and its Proxy go away.
-- Settings changed by another server are read again **in place** (`Settings.reload()`), since containers hold direct references.
-- `CoreRuntime.handlers[channel](sender, ...args)` stays as it is for callers: it finds the current user's container and calls its handler inside it. The `local` container opens at start, which gives the channel list and surfaces a broken set-up at once.
-- Cluster `serve` handlers and IPC registration happen once per process and route by owner.
-- Desktop opens one container, `local`, through the same code.
+- Every database query is narrowed to the owner of the work it is made in (`ownership.ts`). Work carries its owner through `await`s, timers and listeners.
+- A server refuses work with no user behind it (`setMissingOwnerPolicy('refuse')`). Desktop, the CLI and tests take it as `local`'s. System work that is meant to see every user's rows says so with `runUnscoped`.
+- Each user's settings, connectors, feature settings and feature folders are in `ownerDirectory(dir, ownerId)`. The `local` user keeps `dir` itself.
+- Each feature database is opened and migrated once. A user's feature gets a view bound to them: a query made while acting for someone else is refused.
+- File engines and part rules are code with no state. They are registered once per process.
+- On a server with many users, only `local`, the one user of a server that has one, may clear or reset everything. Others are told only what they have stored themselves.
 
 ## Rules for features
 
 1. Keep state in what `setup` makes, never at module level.
 2. `setup` runs once per user, maybe many times in a process, and may run again for the same user after an idle close. It must not assume it is the only one, bind a fixed port or path, or reset rows another live process owns.
 3. `onQuit` stops timers, child processes and listeners. `isBusy` says when closing would lose work.
-4. No imports from `ownership`.
+4. Do not import from `ownership`. In a timer or a listener that acts on a chat, use `context.runForChat`.
+
+## What the lint checks
+
+`tools/lint/user-scopes.js`, switched on in `.oxlintrc.json`:
+
+- `no-ownership`: nothing in `packages/features/src` imports `ownership` or names `currentOwnerId`, `runAsOwner` or `runUnscoped`.
+- `no-module-state`: no top-level `let`, and no top-level value that a function in the same file changes, in the core, the server and the server half of features. What is rightly one per process has a disable comment that says why it is nobody's. The rule does not see a change made from another file, or one made through a method it does not know, such as `register`.
+
+## Still shared
+
+Plugins, user skills, snapshots and workspace folders on disk. See the known gaps in [hub-tenancy.md](hub-tenancy.md).
