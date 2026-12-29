@@ -100,6 +100,18 @@ interface ServerKeys {
   oauthCallbackHub: OAuthCallbackHub;
 }
 
+/** The features that work with no window of their own. */
+function headlessFeaturesOf(features: typeof mainFeatures): typeof mainFeatures {
+  return features.filter((feature) => {
+    const environments = feature.manifest.environments;
+    if (environments && !environments.includes('headless')) {
+      return false;
+    }
+
+    return !feature.manifest.requiresWindow;
+  });
+}
+
 /** Everything the server makes once, for all of its users. */
 async function bootProcess(
   options: BootCoreOptions,
@@ -145,7 +157,10 @@ async function bootProcess(
     oauthCallbackHub
   });
   const services = createServices(models, shutdown, { paths, policy: options.gitPolicy }, (title, body) => platform.notify(title(), body));
-  const agentState = await openAgentState({ models, stores, services, hasLocalCompute: options.hasLocalCompute }, shutdown);
+  const agentState = await openAgentState(
+    { models, stores, services, features: headlessFeaturesOf(mainFeatures), hasLocalCompute: options.hasLocalCompute },
+    shutdown
+  );
 
   return {
     paths,
@@ -220,14 +235,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   const processScope = await bootProcess(options, paths, shutdown, { managedProviders, turnKeys, desktopKeys, oauthCallbackHub });
   const { models, stores, services } = processScope;
 
-  const headlessFeatures = mainFeatures.filter((feature) => {
-    const envs = feature.manifest.environments;
-    if (envs && !envs.includes('headless')) {
-      return false;
-    }
-
-    return !feature.manifest.requiresWindow;
-  });
+  const headlessFeatures = headlessFeaturesOf(mainFeatures);
   const server: ServerUserParts = {
     processScope,
     managedProviders,

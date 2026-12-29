@@ -15,7 +15,7 @@ import { Shutdown } from '../shutdown';
 import { createAgent, type AgentPlatform, type AgentState } from './agent';
 import { createUserExtensions, type ProcessExtensions } from './extensions';
 import type { HandlerParts } from './handlers';
-import { isFeatureBusy, isSigningIn } from './merge-shims';
+import { isSigningIn } from './merge-shims';
 import { createUserModels, type ProcessModels } from './models';
 import { connectSessions, createRuns, type Runs } from './runs';
 import type { Services } from './services';
@@ -75,7 +75,7 @@ function isUserBusy(processScope: ProcessScope, ownerId: string, { models, agent
       models.providerAuth,
       models.settings.public().providers.map((provider) => provider.id)
     ) ||
-    isFeatureBusy(agent.features)
+    agent.features.isBusy()
   );
 }
 

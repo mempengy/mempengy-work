@@ -15,7 +15,7 @@ import { getEventHub, push } from '../push';
 import { createCodeAttach } from './code-attach';
 import { localAccessOf } from './local-access';
 import type { Extensions } from './extensions';
-import { shareFeatureDatabases } from './merge-shims';
+import { createFeatureDatabases, createFeatureHost, registerFeatureStatics } from '../contrib-host/host';
 import type { Models, ProcessModels } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
@@ -104,7 +104,9 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     });
 
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
-  const features = await parts.state.databases.createHost(featureList, {
+  const features = await createFeatureHost(featureList, {
+    ownerId: parts.ownerId,
+    databases: parts.state.databases,
     settingsDir: join(paths.config, 'contrib'),
     secretsOf: (feature) => settings.featureSecrets(feature),
     core: {
@@ -224,7 +226,19 @@ function wireComputerFolders({ stores, services, hasLocalCompute }: AgentParts) 
  * None of it holds anything of a user's but by chat or owner, so there is one for the process.
  */
 export async function openAgentState(
-  { models, stores, services, hasLocalCompute }: { models: ProcessModels; stores: Pick<Stores, 'snapshots'>; services: Services; hasLocalCompute?: boolean },
+  {
+    models,
+    stores,
+    services,
+    features,
+    hasLocalCompute
+  }: {
+    models: ProcessModels;
+    stores: Pick<Stores, 'snapshots'>;
+    services: Services;
+    features: readonly MainFeature[];
+    hasLocalCompute?: boolean;
+  },
   shutdown: Shutdown
 ) {
   const { appDb, threads, sandbox } = models;
@@ -245,7 +259,9 @@ export async function openAgentState(
   );
   await threads.hydrateCache();
   const checkpointer = await DatabaseSaver.open(appDb);
-  const databases = shareFeatureDatabases(models.openFeature);
+  // Their engines and part rules are code with no state, and each database is migrated once: both are every user's.
+  registerFeatureStatics(features);
+  const databases = createFeatureDatabases(models.openFeature);
   shutdown.add('feature databases', () => databases.close());
 
   return { workspace, checkpointer, publishedOutputs, databases };

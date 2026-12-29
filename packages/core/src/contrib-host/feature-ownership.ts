@@ -55,23 +55,36 @@ async function addOwnerColumns(kysely: Kysely<unknown>, tables: readonly string[
   }
 }
 
-/**
- * Opens a feature's database so that it belongs to whoever is asking: each of its tables carries `owner_id`, and every query is narrowed
- * to the current user, as the app's own database is (see `OwnerScopePlugin`). Tables the feature declares `shared` are left alone.
- */
-export async function openOwnedFeatureDatabase<Schema>(open: OpenFeatureDatabase, id: string, migrations: FeatureMigrations): Promise<FeatureDb<Schema>> {
-  const plain = await open(id, migrations);
+export interface OwnedDatabase<Schema> {
+  /** The connection with no owner rule of its own: every use of it has to add one. */
+  database: FeatureDb<Schema>;
+  map: OwnershipMap;
+}
+
+/** Opens a feature's database, migrates it and makes each of its tables carry `owner_id`, except those the feature declares `shared`. */
+export async function prepareOwnedDatabase<Schema>(open: OpenFeatureDatabase, id: string, migrations: FeatureMigrations): Promise<OwnedDatabase<Schema>> {
+  const database = await open<Schema>(id, migrations);
   try {
     const { owned } = await declaredTables(migrations);
-    await addOwnerColumns(plain.kysely as Kysely<unknown>, owned);
+    await addOwnerColumns(database.kysely as Kysely<unknown>, owned);
     const map: OwnershipMap = Object.fromEntries(owned.map((table) => [table, { kind: 'owner', column: OWNER_COLUMN } as const]));
 
-    // The feature's own schema gets the same rule inside the database, behind the query rule below.
-    await runUnscoped(async () => plain.enforceRowSecurity?.(map));
+    // The feature's own schema gets the same rule inside the database, behind the query rule.
+    await runUnscoped(async () => database.enforceRowSecurity?.(map));
 
-    return createFeatureDb((plain.kysely as Kysely<Schema>).withPlugin(new OwnerScopePlugin(map)));
+    return { database, map };
   } catch (error) {
-    await plain.close();
+    await database.close();
     throw error;
   }
+}
+
+/**
+ * Opens a feature's database so that it belongs to whoever is asking: every query is narrowed to the current user, as the app's own
+ * database is (see `OwnerScopePlugin`). The host uses a view bound to one owner instead (see `feature-databases.ts`).
+ */
+export async function openOwnedFeatureDatabase<Schema>(open: OpenFeatureDatabase, id: string, migrations: FeatureMigrations): Promise<FeatureDb<Schema>> {
+  const { database, map } = await prepareOwnedDatabase<Schema>(open, id, migrations);
+
+  return createFeatureDb(database.kysely.withPlugin(new OwnerScopePlugin(map)));
 }

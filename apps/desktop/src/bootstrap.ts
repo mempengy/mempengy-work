@@ -88,7 +88,7 @@ async function bootProcess(paths: AppPaths, library: Library, shutdown: Shutdown
   const stores = createProcessStores(paths, models);
   const extensions = createProcessExtensions(paths, models, shutdown);
   const services = createServices(models, shutdown, { paths }, notifyWhenAway);
-  const agentState = await openAgentState({ models, stores, services }, shutdown);
+  const agentState = await openAgentState({ models, stores, services, features: mainFeatures }, shutdown);
 
   return { paths, mainFeatures, models, stores, extensions, services, sessions: createSessions(models), agentState };
 }

@@ -75,7 +75,7 @@ export interface CoreAccess {
 export interface FeatureContext {
   /** The app's own stores, for a feature with the `core-stores` capability; undefined for any other. */
   core?: CoreAccess;
-  /** The feature's own settings file, so it needs no field in the app's `Settings`. */
+  /** The feature's own settings file, one per user, so it needs no field in the app's `Settings`. */
   settings: {
     read<Value extends object>(defaults: Value): Value;
     write(value: object): void;
@@ -93,7 +93,8 @@ export interface FeatureContext {
    */
   cacheDir(): string;
   /**
-   * The feature's own database. The host applies migrations in order and returns the same handle on every call.
+   * The feature's own database. The host applies migrations in order and returns the same handle on every call. It reads and writes
+   * this user's rows only, and refuses a query made while acting for another.
    * The feature owns cleanup of deleted chats and orphaned rows.
    */
   database<Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>>;
@@ -111,7 +112,8 @@ export interface FeatureContext {
   resourceIdOf(threadId: string): string;
   /**
    * Runs `work` as the chat's owner. Use it in a timer, a listener or anything else that acts on a chat when no request is behind it, so
-   * what it writes belongs to the chat's owner and not to nobody. The host already does this for hooks and `listen`.
+   * what it writes belongs to the chat's owner and not to nobody. The host already does this for hooks and `listen`. Throws
+   * `Chat not found` for another user's chat.
    */
   runForChat<Result>(threadId: string, work: () => Result): Result;
   /** The folder the chat works in, or null when it cannot be found. */
@@ -168,12 +170,8 @@ export type FeatureHooks = Omit<
 export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' | 'describeChat'> {
   /** Read every time an agent is built. Each tool needs an entry in the manifest's `tools`. */
   tools?: () => StructuredToolInterface[];
-  /** What the parts of the feature's kinds of artifact are called, by kind, for claims. A kind with none has only its page. */
-  partRules?: Record<string, PartRules>;
   /** Told when an app window is made, navigates, is about to close, and when the last one has closed. A window that exists when the feature starts counts as made. */
   windows?: WindowObserver;
-  /** What to do with the files of the formats the feature owns, by format: see `FileEngine`. */
-  fileEngines?: Record<string, FileEngine>;
   hooks?: FeatureHooks;
   ipc?: FeatureIpc;
   onThreadDeleted?: (threadId: string) => void | Promise<void>;
@@ -199,7 +197,12 @@ export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' 
   sweepOrphans?: (liveChatIds: ReadonlySet<string>) => void | Promise<void>;
   /** Wait for writes scheduled by synchronous hooks before completing an IPC request or closing. */
   flush?: () => Promise<void>;
-  /** The app is quitting. Called before the database closes. */
+  /**
+   * Work under way that closing would cut off (a run of the feature's own, a child process mid-task, a sign-in waiting for its answer).
+   * The user's container is not closed while this is true.
+   */
+  isBusy?: () => boolean;
+  /** This user's container is closing: stop timers, child processes and listeners. Called before the database closes. */
   onQuit?: () => void | Promise<void>;
   /** Hooks that decide more than the restricted ones above (a role, who takes a message). Needs the `full-hooks` capability. The parts above that need a capability (see `CAPABILITIES`) are ignored without it. */
   fullHooks?: RunHooks;
@@ -218,6 +221,17 @@ export interface MainFeature {
   /** Asked before anything else is made, because settings need to know every provider. */
   providers?: () => ModelProvider[];
   profiles?: readonly ModelProfile[];
+  /** What to do with the files of the formats the feature owns, by format: see `FileEngine`. Code and no state, registered once per process. */
+  fileEngines?: Record<string, FileEngine>;
+  /**
+   * What the parts of the feature's kinds of artifact are called, by kind, for claims. A kind with none has only its page. Code and no
+   * state, registered once per process.
+   */
+  partRules?: Record<string, PartRules>;
+  /**
+   * Runs once for each user, maybe many times in one process. What it makes is that user's alone, so state belongs inside it and never
+   * at module level.
+   */
   setup?: (context: FeatureContext) => FeatureRuntime | Promise<FeatureRuntime>;
   /**
    * Stand-alone checks for developers, by the name given in `PENGY_SPIKE`: each runs instead of the app and ends it. Load what a check

@@ -32,7 +32,6 @@ export function scopeBlobsToOwner(store: BlobStore): BlobStore {
 }
 
 /** The folder under `dir` that is one user's own. The local user keeps `dir` itself, so nothing moves for the single-user server. */
-// MERGE: drop the default once contrib-host passes its owner: then no caller takes it from whoever is asking.
-export function ownerDirectory(dir: string, ownerId: string = currentOwnerId()): string {
+export function ownerDirectory(dir: string, ownerId: string): string {
   return ownerId === LOCAL_OWNER_ID ? dir : join(dir, 'users', createHash('sha256').update(ownerId).digest('hex').slice(0, 32));
 }
