@@ -76,3 +76,26 @@ test('a provisioner that fails fails the call and frees the lease', async () => 
   await assert.rejects(callFor(plane, 'alice'), /No room/);
   assert.equal(await plane.leases.current('alice'), undefined);
 });
+
+test('events are passed to windows in the order the container sent them, however long each takes to check', async (context) => {
+  const plane = await startControlPlane('events');
+  const events = await readyContainer(plane, 'alice');
+  const touch = plane.leases.touch.bind(plane.leases);
+  let asked = 0;
+  // The database answers the first check after the second.
+  context.mock.method(plane.leases, 'touch', async (...args: Parameters<typeof touch>) => {
+    const isFirst = asked++ === 0;
+    await new Promise((resolve) => setTimeout(resolve, isFirst ? 100 : 0));
+
+    return touch(...args);
+  });
+  for (const sequence of [1, 2]) {
+    events.send({ type: 'event', sequence, senderId: null, channel: 'library:changed', payload: sequence });
+  }
+
+  await until(() => events.frames.some((frame) => frame.type === 'received' && frame.sequence === 2));
+  assert.deepEqual(
+    plane.sent.filter((event) => event.channel === 'library:changed').map((event) => event.payload),
+    [1, 2]
+  );
+});

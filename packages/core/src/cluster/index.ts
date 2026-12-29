@@ -111,7 +111,8 @@ export class Cluster {
   }
 
   /** Asks the process `nodeId` to do `method` as `ownerId` and returns what it answers. Rejects when it fails or does not answer in time. */
-  call(nodeId: string, method: string, args: unknown[], ownerId: string, timeoutMs = this.callTimeoutMs): Promise<unknown> {
+  call(nodeId: string, method: string, args: unknown[], caller: string | { ownerId: string; timeoutMs: number }): Promise<unknown> {
+    const { ownerId, timeoutMs } = typeof caller === 'string' ? { ownerId: caller, timeoutMs: this.callTimeoutMs } : caller;
     const id = randomUUID();
     const result = new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {

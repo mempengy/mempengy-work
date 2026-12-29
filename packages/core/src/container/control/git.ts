@@ -89,7 +89,7 @@ class GitAddress {
   async serve(incoming: IncomingMessage, response: ServerResponse, identity: ContainerIdentity): Promise<void> {
     const request = await this.read(incoming, identity.ownerId);
     const { credential, chatId, method, path } = request;
-    if (credential && !chatId) {
+    if (credential && chatId === undefined) {
       const message = `No running chat may use your ${credential.label} credential for ${credential.host} yet. Ask the user with the credential_access tool, then try again.`;
 
       return this.stop(incoming, response, request, { status: 403, outcome: 'needs-approval', message });
@@ -131,7 +131,13 @@ class GitAddress {
     }
 
     const credential = this.policy.allowUserCredentials ? await this.parts.credentials.find(ownerId, host, path) : null;
-    const chatId = credential ? await this.chatThatMay(ownerId, credential, namedChatId) : undefined;
+    let chatId: string | undefined;
+    if (credential) {
+      const isAsked = this.policy.requireApproval && !credential.isAutoApproved;
+      // One the person need not be asked about is also used with no chat running: a project is cloned before its chat starts, and
+      // saved after it ended.
+      chatId = isAsked ? await this.chatThatMay(ownerId, credential, namedChatId) : (namedChatId ?? '');
+    }
 
     return { ownerId, method, host, path, query, namedChatId, credential, chatId };
   }
@@ -145,12 +151,11 @@ class GitAddress {
     return times.length > REQUESTS_PER_MINUTE;
   }
 
-  /** The running chat that may use the credential: the one the request names, if it may, else any of the user's. */
+  /** The running chat the person allowed the credential: the one the request names, if it is one, else any of the user's. */
   private async chatThatMay(ownerId: string, credential: GitCredential, named: string | null): Promise<string | undefined> {
     const running = this.parts.runningChats(ownerId);
     for (const chatId of named && running.includes(named) ? [named, ...running] : running) {
-      const isApproved = !this.policy.requireApproval || credential.isAutoApproved || this.parts.approvals.isAllowed(chatId, credential.id);
-      if (isApproved && (await this.parts.ownsChat(ownerId, chatId))) {
+      if (this.parts.approvals.isAllowed(chatId, credential.id) && (await this.parts.ownsChat(ownerId, chatId))) {
         return chatId;
       }
     }

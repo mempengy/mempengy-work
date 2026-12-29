@@ -327,8 +327,11 @@ test('a change from a container is made on what is kept now, and only where a fe
     files.write('/documents/mcp-oauth.json', testCipher.encrypt(JSON.stringify({ orphan: { tokens: { access_token: 'kept', token_type: 'Bearer' } } })));
   });
   assert.equal(await isOkOf(add('orphan')), false, 'a name that still has a sign-in');
-  const addresses = (await alice.value<ContainerSetup>('setup.read', [])).connectors.map((connector) => connector.name);
-  assert.deepEqual(addresses, ['tools']);
+  const { connectors } = await alice.value<ContainerSetup>('setup.read', []);
+  assert.deepEqual(
+    connectors.map((connector) => connector.name),
+    ['tools']
+  );
   await alice.value('setup.setSkillEnabled', ['app:review', false], randomUUID());
   await alice.value('setup.setSkillEnabled', ['app:other', false], randomUUID());
   await alice.value('setup.setSkillEnabled', ['app:review', true], randomUUID());

@@ -54,7 +54,7 @@ export async function forwardCall(
 ): Promise<unknown> {
   const id = randomUUID();
   const cancel = () => void cluster.call(serverId, CANCEL, [id], ownerId).catch((error: unknown) => console.warn('[containers] Could not cancel:', error));
-  const answered = cluster.call(serverId, CALL, [id, senderId, channel, args.map(encodeValue)], ownerId, timeoutMs);
+  const answered = cluster.call(serverId, CALL, [id, senderId, channel, args.map(encodeValue)], { ownerId, timeoutMs });
   // Sent after the call, on the same channel, so it cannot arrive first.
   if (signal?.aborted) {
     cancel();

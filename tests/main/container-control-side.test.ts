@@ -54,6 +54,8 @@ function standIn() {
       return url.pathname.endsWith('/user') ? json({ username: 'alice-lab' }) : json([]);
     }
 
+    // The shape a vendor answers in.
+    // oxlint-disable-next-line eslint/id-denylist
     return json({ data: [{ id: 'gpt-5' }], models: [] });
   };
 
@@ -71,7 +73,8 @@ test('a provider key is tried with the vendor, saved sealed, and refused when th
   const plane = await startControlPlane('control_side', { fetch: vendor.fetch });
 
   await assert.rejects(ask(plane, 'alice', 'settings:setKey', 'openai', 'wrong-key'));
-  assert.ok(!(await storedOf(plane, 'alice')).names.includes('secrets.json/openai'));
+  const afterRefusal = await storedOf(plane, 'alice');
+  assert.ok(!afterRefusal.names.includes('secrets.json/openai'));
 
   await ask(plane, 'alice', 'settings:setKey', 'openai', 'sk-right');
   assert.ok(vendor.asked.some((request) => request.authorization === 'Bearer sk-right'));

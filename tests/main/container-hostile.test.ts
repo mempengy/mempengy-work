@@ -394,7 +394,8 @@ function tableOf(plane: TestControlPlane) {
 async function rowsOfAlice(plane: TestControlPlane): Promise<string> {
   const databases: unknown[] = [plane.appDb];
   for (const { id, migrations } of dataHalves()) {
-    databases.push((await runAsOwner('alice', () => plane.featureDatabases.viewFor('alice', id, migrations))).kysely);
+    const view = await runAsOwner('alice', () => plane.featureDatabases.viewFor('alice', id, migrations));
+    databases.push(view.kysely);
   }
 
   const rows: string[] = [];
@@ -416,10 +417,14 @@ async function rowsOfAlice(plane: TestControlPlane): Promise<string> {
 
 /** Any answer or row as text, bytes read as the text they hold. */
 const asText = (value: unknown): string =>
-  JSON.stringify(value, (_key, held: unknown) => {
-    const isBytes = typeof held === 'object' && held !== null && (held as { type?: unknown }).type === 'Buffer';
+  JSON.stringify(value, function read(this: Record<string, unknown>, key: string, held: unknown) {
+    // As it was before JSON made something else of it.
+    const original = this[key];
+    if (original instanceof Uint8Array) {
+      return Buffer.from(original).toString('utf8');
+    }
 
-    return isBytes ? Buffer.from((held as { data: number[] }).data).toString('utf8') : typeof held === 'bigint' ? Number(held) : held;
+    return typeof held === 'bigint' ? Number(held) : held;
   }) ?? '';
 
 /** Whether a request names something that was never made. */
@@ -443,7 +448,8 @@ async function seed(plane: TestControlPlane, made: Made) {
     const workspace = await plane.stores.projects.createWorkspace(SECRET);
     const settings = { workspaceId: workspace.id, name: SECRET, instructions: SECRET, folderPath: null, mode: 'work' as const, extraFolders: [] };
     made.workspace = workspace.id;
-    made.project = (await plane.stores.projects.createProject(settings)).id;
+    const project = await plane.stores.projects.createProject(settings);
+    made.project = project.id;
     made.attachment = await plane.core.attachments.add(`${SECRET}.txt`, 'text/plain', bytesOf(SECRET));
   });
 }
@@ -453,7 +459,8 @@ async function seedChat(plane: TestControlPlane, made: Made) {
     await plane.core.usage.record({ threadId: made.chat, provider: SECRET, model: SECRET, input: 10, output: 2, cacheRead: 0, cacheWrite: 0, reported: true });
     const stamp = { updatedAt: 1, editor: 'user' as const, editorName: null, actor: 'user' as const, author: 'user' as const, authorName: null };
     const file = { bytes: bytesOf(SECRET), filename: `${SECRET}.txt`, contentType: 'text/plain' };
-    made.fileDoc = (await plane.core.artifacts.create(made.chat, { ...stamp, title: SECRET, kind: 'file', markdown: '', blocks: [], file })).artifact.id;
+    const { artifact } = await plane.core.artifacts.create(made.chat, { ...stamp, title: SECRET, kind: 'file', markdown: '', blocks: [], file });
+    made.fileDoc = artifact.id;
   });
 }
 
@@ -469,6 +476,7 @@ test('another user’s container sees and changes nothing of a user’s, whichev
       assert.equal(put.status, 200);
     }
   };
+
   const cases = casesFor(made, upload);
   const table = tableOf(plane);
   assert.deepEqual(Object.keys(cases).sort(), Object.keys(table).sort(), 'every operation of the table has a case, and no other');
@@ -495,6 +503,7 @@ test('another user’s container sees and changes nothing of a user’s, whichev
         findings.push(`${operation}: Bob changed what Alice keeps: ${difference(before, after)}`);
       }
     };
+
     if (!isMaking) {
       await attack();
     }
@@ -580,7 +589,8 @@ test('a malformed or oversized request changes nothing and leaves the server ans
   }
 
   assert.equal(await rowsOfAlice(plane), before);
-  assert.ok((await alice.ask('projects.tree', [])).isOk);
+  const after = await alice.ask('projects.tree', []);
+  assert.ok(after.isOk);
 });
 
 test('a malformed or oversized frame ends at most its own connection', async () => {
@@ -596,5 +606,6 @@ test('a malformed or oversized frame ends at most its own connection', async () 
     await closed;
   }
 
-  assert.ok((await alice.ask('projects.tree', [])).isOk);
+  const after = await alice.ask('projects.tree', []);
+  assert.ok(after.isOk);
 });

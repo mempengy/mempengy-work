@@ -94,6 +94,36 @@ function contextFor(parts: ControlFeatureParts, id: string, connected: { operati
   return context;
 }
 
+interface Registration {
+  run: RunAsHostOwner;
+  threads: ControlFeatureParts['core']['threads'];
+}
+
+type Handle = (channel: string, listener: (senderId: string, ...args: unknown[]) => unknown) => void;
+
+/** One half's channels. A call naming a chat that is not the caller's is refused. */
+function registerHalf({ ipc }: Opened['half'], handle: Handle, { run, threads }: Registration): void {
+  for (const [method, handler] of Object.entries(ipc?.handlers ?? {})) {
+    handle(channelOf(ipc!.id, method), (_senderId, ...args) =>
+      run(async () => {
+        for (const position of ipc!.chats?.[method] ?? []) {
+          const threadId = args[position];
+          if (typeof threadId !== 'string') {
+            continue;
+          }
+
+          await readChat(threads, threadId);
+          if (!threads.isVisibleToCaller(threadId)) {
+            throw new Error('Chat not found');
+          }
+        }
+
+        return handler(...args);
+      })
+    );
+  }
+}
+
 export async function createControlFeatureHost(parts: ControlFeatureParts) {
   const { ownerId, features, databases, rootBlobs } = parts;
   const run: RunAsHostOwner = (work) => runAsOwner(ownerId, work);
@@ -133,28 +163,9 @@ export async function createControlFeatureHost(parts: ControlFeatureParts) {
       }
     },
     /** Gives `handle` each feature channel this side answers. A call naming a chat that is not the caller's is refused. */
-    registerIpc(handle: (channel: string, listener: (senderId: string, ...args: unknown[]) => unknown) => void): void {
+    registerIpc(handle: Handle): void {
       for (const { half } of opened) {
-        const { ipc } = half;
-        for (const [method, handler] of Object.entries(ipc?.handlers ?? {})) {
-          handle(channelOf(ipc!.id, method), (_senderId, ...args) =>
-            run(async () => {
-              for (const position of ipc!.chats?.[method] ?? []) {
-                const threadId = args[position];
-                if (typeof threadId !== 'string') {
-                  continue;
-                }
-
-                await readChat(parts.core.threads, threadId);
-                if (!parts.core.threads.isVisibleToCaller(threadId)) {
-                  throw new Error('Chat not found');
-                }
-              }
-
-              return handler(...args);
-            })
-          );
-        }
+        registerHalf(half, handle, { run, threads: parts.core.threads });
       }
     },
     async isNameTaken(name: string): Promise<boolean> {

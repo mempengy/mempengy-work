@@ -161,6 +161,7 @@ async function openFeatures(
 /** The stores a call reads and writes, made new so that they hold nothing a container has changed since. */
 function storesOpener(parts: UserControlParts) {
   const { records, rootBlobs } = parts;
+
   return () => {
     const threads = new ThreadStore(records.threads, records.threads);
     const transcripts = new TranscriptStore(records.transcripts, threads);
