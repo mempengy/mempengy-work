@@ -716,6 +716,7 @@ for (const next of ['message', 'compaction'] as const) {
 
       return { files: [{ path: 'notes.md', status: 'M', additions: 1, deletions: 0 }], additions: 1, deletions: 0, truncated: false };
     };
+
     const runs = new RunCoordinator(deps);
 
     runs.start(id, 'first', []);
