@@ -1,9 +1,12 @@
 // The control plane's side of containers, put together: leases, the event connections, data operations, the gateway and the git
 // address. A server mounts `routes` and runs `sweep` every few seconds.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Cluster } from '../../cluster';
 import type { FeatureDatabases } from '../../contrib-host/feature-databases';
 import type { MainFeature } from '../../contrib-host/types';
-import { createDatabaseData, createDatabaseFiles } from '../../data/database';
+import { createDatabaseData, createDatabaseFiles, type DatabaseData } from '../../data/database';
 import type { OperationReader } from '../../data/dispatcher';
 import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
@@ -23,13 +26,15 @@ import { createGateway } from './gateway';
 import { createSecretSource, type GatewaySecretParts } from './gateway-secrets';
 import { createGitAddress, type GitAddressParts } from './git';
 import { ContainerRoutes } from './http';
-import { ContainerHub, type ContainerHubParts } from './hub';
+import { ContainerHub, type ContainerHubParts, type WindowCall } from './hub';
 import { ContainerLeases, type ServerAddress } from './leases';
 import type { AddressPolicy } from './network';
 import { containerOperationSet, readerOf } from './operation-set';
 import { recoverCutOffRuns } from './recovery';
 import { SavedWorkStore } from './saved-work';
+import { openUserControl, type UserControl, type UserControlParts } from './user-control';
 import { openFeatureData } from './user-data';
+import { answerWindowCall } from './window-calls';
 import { createContainerOperations } from './writes';
 
 /** A container that has lost its server and has nothing to do exits after this. */
@@ -53,6 +58,9 @@ export interface ControlPlaneParts {
   gitUpstreamOf?: GitAddressParts['upstreamOf'];
   /** Lent Desktop keys, managed models and renewing sign-ins, where the server has them. */
   secrets?: Pick<GatewaySecretParts, 'lentKey' | 'managed' | 'refresh'>;
+  /** A folder of this server's own for copies of users' documents. Left out, one is made under the system's temporary folder. */
+  scratchDir?: string;
+  oauthCallback?: UserControlParts['oauthCallback'];
 }
 
 /** The public hosts anyone may clone from, and those the user keeps a credential for, within what the server allows. */
@@ -61,6 +69,56 @@ async function gitHostsOf({ gitCredentials, gitPolicy }: Pick<ControlPlaneParts,
   const allowed = gitPolicy?.allowedHosts ?? [];
 
   return [...hosts].filter((host) => !allowed.length || allowed.includes(host));
+}
+
+/** Who answers windows: each user's control side, opened when first asked, and the containers. */
+function openWindowSide(
+  parts: ControlPlaneParts,
+  { records, core, documents, hub }: { records: DatabaseData; core: CoreData; documents: UserDocuments; hub: ContainerHub }
+) {
+  const { appDb, features, featureDatabases, rootBlobs, cipher } = parts;
+  const scratchDir = parts.scratchDir ?? mkdtempSync(join(tmpdir(), 'pengy-control-'));
+  const controls = new Map<string, Promise<UserControl>>();
+  const controlFor = (ownerId: string) => {
+    let control = controls.get(ownerId);
+    if (!control) {
+      control = openUserControl(
+        {
+          appDb,
+          records,
+          core,
+          features,
+          featureDatabases,
+          rootBlobs,
+          documents,
+          cipher,
+          scratchDir,
+          git: { credentials: parts.gitCredentials, approvals: parts.gitApprovals, policy: parts.gitPolicy },
+          runningChats: (user) => hub.runningChats(user),
+          sendToWindows: parts.sendToWindows,
+          oauthCallback: parts.oauthCallback
+        },
+        ownerId
+      );
+      // A failed opening is tried again at the next call.
+      control.catch(() => controls.delete(ownerId));
+      controls.set(ownerId, control);
+    }
+
+    return control;
+  };
+
+  /** A window's call, answered by whoever the contract says. */
+  const answer = async (request: WindowCall) => answerWindowCall(await controlFor(request.ownerId), hub, request);
+  const close = async () => {
+    hub.close();
+    for (const control of controls.values()) {
+      const opened = await control;
+      opened.close();
+    }
+  };
+
+  return { answer, close };
 }
 
 export function createContainerControlPlane(parts: ControlPlaneParts) {
@@ -140,7 +198,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     hub
   });
 
-  return { leases, hub, routes, documents, archives, savedWork, stores, core };
+  return { leases, hub, routes, documents, archives, savedWork, stores, core, ...openWindowSide(parts, { records: stores, core, documents, hub }) };
 }
 
 export type ContainerControlPlane = ReturnType<typeof createContainerControlPlane>;

@@ -79,7 +79,7 @@ export async function startControlPlane(database: string, overrides: Partial<Con
     gitApprovals,
     ...overrides
   });
-  cleanups.push(() => plane.hub.close());
+  cleanups.push(() => plane.close());
 
   return { ...plane, appDb, url, started, sent, gitCredentials, gitApprovals };
 }
