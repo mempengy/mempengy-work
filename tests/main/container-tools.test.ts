@@ -1,0 +1,160 @@
+// Git, `gh`, skills and plugins in a container, against the stand-in.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import yazl from 'yazl';
+import { ArchiveSync, packFolder, unpackArchive } from '@mempengy/core/container/runtime/archives';
+import { createClients } from '@mempengy/core/container/runtime/data';
+import { openCommandEnvironment } from '@mempengy/core/container/runtime/environment';
+import { proxyEnvironment } from '@mempengy/core/container/runtime/git';
+import { ControlSession } from '@mempengy/core/container/runtime/session';
+import { gitExec, gitRaw, AS_CONFIGURED_ENV } from '@mempengy/core/git';
+import { runInThread } from '@mempengy/core/agent/providers/thread-context';
+import { scrubbedEnv } from '@mempengy/core/sandbox';
+import { startControl } from '../support/container-control';
+
+const HOST = 'git.example.test';
+const REMOTE = `https://${HOST}/team/app.git`;
+const run = promisify(execFile);
+
+async function setUp(context: { after(hook: () => unknown): void }) {
+  const control = await startControl();
+  const dir = mkdtempSync(join(tmpdir(), 'tools-'));
+  context.after(async () => {
+    await control.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const session = await ControlSession.join(control.url, control.startContainer('ada'), 'test');
+
+  return { control, session, dir };
+}
+
+/** A command as the shell tool runs one: with the scrubbed environment only. */
+const command = (cwd: string, script: string) => run('bash', ['-c', script], { cwd, env: scrubbedEnv() });
+
+test('commands and our own git calls go through the control plane, and people are shown the real address', async (context) => {
+  const { control, session, dir } = await setUp(context);
+  const bare = control.createRepository(HOST, 'team/app.git', { 'readme.md': 'hello\n' });
+  const environment = openCommandEnvironment(session, { dataDir: dir, hosts: () => [HOST] });
+  context.after(() => environment.close());
+
+  await runInThread('chat-3', () =>
+    command(dir, `git clone -q git@${HOST}:team/app.git app && cd app && echo more >> readme.md && git -c user.name=A -c user.email=a@b.test commit -qam more && git push -q origin main`)
+  );
+  const pushed = await run('git', ['log', '--format=%s', 'main'], { cwd: bare });
+  assert.equal(pushed.stdout.split('\n')[0], 'more');
+  assert.ok(control.log.git.every((entry) => entry.authorization === `Bearer ${session.credential}`));
+  const app = join(dir, 'app');
+  assert.equal(readFileSync(join(app, '.git', 'config'), 'utf8').includes(session.credential), false, 'no repository holds the credential');
+  assert.match(await gitRaw(app, ['ls-remote', 'origin']), /refs\/heads\/main/);
+  const shown = await gitExec(app, ['remote', 'get-url', 'origin'], { env: AS_CONFIGURED_ENV });
+  assert.equal(shown.stdout.trim(), `git@${HOST}:team/app.git`);
+  assert.ok(!(await command(app, 'git config --list')).stdout.includes('PENGY_JOIN_TOKEN'));
+});
+
+test('the operator’s outgoing proxy is set for programs, and the control plane is reached directly', () => {
+  assert.deepEqual(proxyEnvironment(undefined, 'http://hub.test'), {});
+  const environment = proxyEnvironment('http://proxy.test:3128', 'https://hub.test:8443');
+  assert.equal(environment.HTTPS_PROXY, 'http://proxy.test:3128');
+  assert.equal(environment.NODE_USE_ENV_PROXY, '1');
+  assert.ok(environment.NO_PROXY.split(',').includes('hub.test'));
+});
+
+test('gh’s socket passes requests to the gateway for the hosts that are served, and no others', async (context) => {
+  const { control, session, dir } = await setUp(context);
+  const api = createServer((incoming, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ path: incoming.url, token: incoming.headers.authorization }));
+  });
+  await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
+  context.after(() => api.close());
+  control.upstreams.set('https://api.github.com', {
+    target: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+    headers: { authorization: 'token the-account' }
+  });
+  const environment = openCommandEnvironment(session, { dataDir: dir, hosts: () => ['github.com'] });
+  context.after(() => environment.close());
+  const socket = join(dir, 'gh.sock');
+  assert.match(readFileSync(join(scrubbedEnv().GH_CONFIG_DIR, 'config.yml'), 'utf8'), /http_unix_socket/);
+
+  const ask = (host: string) =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const sent = request({ socketPath: socket, path: '/user', headers: { host, authorization: 'token pengy-gateway' } }, (response) => {
+        let body = '';
+        response.on('data', (chunk) => (body += chunk));
+        response.on('end', () => resolve({ status: response.statusCode!, body }));
+      });
+      sent.on('error', reject);
+      sent.end();
+    });
+  const answer = await ask('api.github.com');
+  assert.deepEqual(JSON.parse(answer.body), { path: '/user', token: 'token the-account' });
+  assert.equal(control.log.gateway.at(-1)!.kind, 'git-account');
+  assert.equal(control.log.gateway.at(-1)!.id, 'github.com');
+  assert.equal((await ask('internal.example.test')).status, 403);
+});
+
+const zipOf = async (entries: { path: string; content: string; mode?: number }[]) => {
+  const zip = new yazl.ZipFile();
+  for (const { path, content, mode } of entries) {
+    zip.addBuffer(Buffer.from(content), path, mode ? { mode } : {});
+  }
+
+  zip.end();
+  const chunks: Buffer[] = [];
+  for await (const chunk of zip.outputStream) {
+    chunks.push(chunk as Buffer);
+  }
+
+  return Buffer.concat(chunks);
+};
+
+test('an archive cannot write outside its folder, hold a link or be too large', async (context) => {
+  const dir = mkdtempSync(join(tmpdir(), 'unpack-'));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  // yazl refuses such a name itself, so it is put in by changing the bytes of a harmless one of the same length.
+  const harmless = await zipOf([{ path: 'aa/escaped', content: 'x' }]);
+  const outside = Buffer.from(harmless.toString('latin1').replaceAll('aa/escaped', '../escaped'), 'latin1');
+  await assert.rejects(unpackArchive(outside, join(dir, 'one', 'into')));
+  assert.ok(!existsSync(join(dir, 'one', 'escaped')));
+  await assert.rejects(unpackArchive(await zipOf([{ path: 'link', content: '/etc/passwd', mode: 0o120777 }]), join(dir, 'two')), /not allowed/);
+  const large = await zipOf([{ path: 'large', content: 'x'.repeat(2000) }]);
+  await assert.rejects(unpackArchive(large, join(dir, 'three'), { bytes: 10_000, unpackedBytes: 1000, files: 10 }), /too large/);
+});
+
+test('skills are fetched by hash, those the agent makes or removes are sent back, and a wrong archive is left out', async (context) => {
+  const { control, session, dir } = await setUp(context);
+  const folders = { skills: join(dir, 'skills'), plugins: join(dir, 'plugins') };
+  const source = join(dir, 'source');
+  mkdirSync(source);
+  writeFileSync(join(source, 'SKILL.md'), '# Listed\n');
+  const data = createClients(session).container;
+  const { hash } = await data.setup.putSkill('listed', await packFolder(source));
+  control.archives.set('b'.repeat(64), await packFolder(source));
+  const sync = new ArchiveSync(session, data, folders);
+  const listed = () => control.setup('ada').archives;
+  await sync.apply([...listed(), { kind: 'skill', name: 'forged', hash: 'b'.repeat(64), isEnabled: true }]);
+  assert.equal(readFileSync(join(folders.skills, 'listed', 'SKILL.md'), 'utf8'), '# Listed\n');
+  assert.ok(!existsSync(join(folders.skills, 'forged')), 'its content is not what the hash names');
+
+  await sync.sendSkillChanges();
+  assert.equal(listed()[0].hash, hash, 'nothing changed, so nothing is sent');
+  mkdirSync(join(folders.skills, 'made'));
+  writeFileSync(join(folders.skills, 'made', 'SKILL.md'), '# Made by the agent\n');
+  rmSync(join(folders.skills, 'listed'), { recursive: true });
+  await sync.sendSkillChanges();
+  assert.deepEqual(
+    listed().map(({ name }) => name),
+    ['made']
+  );
+
+  await sync.apply([]);
+  assert.ok(!existsSync(join(folders.skills, 'listed')));
+});
