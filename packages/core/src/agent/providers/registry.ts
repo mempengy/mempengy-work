@@ -54,6 +54,7 @@ export class ProviderRegistry {
   private readonly byId = new Map<string, ModelProvider>();
   private readonly customs = new Map<string, { url: string; name: string; provider: CustomOpenAIProvider }>();
   /** Limits are for one person's account, so each user has their own entry. */
+  // MERGE: once every user's container makes its own registry, the owner in the key (and the `ownership` import) can go.
   private usageKey(providerId: string): string {
     return `${currentOwnerId()}\u0000${providerId}`;
   }
@@ -121,7 +122,30 @@ export class ProviderRegistry {
     return () => this.usageListeners.delete(listener);
   }
 
+  private isDisposed = false;
+
+  /** Whether a sign-in is being refreshed. Closing now would let a second registry present the same refresh token. */
+  isBusy(): boolean {
+    return this.refreshInflight.size > 0;
+  }
+
+  /**
+   * The user's registry is being closed: nobody hears of usage any more, what was cached is forgotten and no refresh starts. One already
+   * sent is left to finish and save its tokens: the provider has replaced the refresh token by then, so dropping the answer would sign
+   * the user out. The provider objects are not touched, since some are shared by every user.
+   */
+  dispose(): void {
+    this.isDisposed = true;
+    this.usageListeners.clear();
+    this.usageCache.clear();
+    this.customs.clear();
+  }
+
   private emitUsage(usage: ProviderUsage) {
+    if (this.isDisposed) {
+      return;
+    }
+
     this.usageCache.set(this.usageKey(usage.providerId), { usage, fetchedAt: usage.updatedAt });
     for (const fn of this.usageListeners) {
       fn(usage);
@@ -143,7 +167,8 @@ export class ProviderRegistry {
     }
 
     const canRefresh = !!provider && (!!provider.refreshCredential || !!provider.deviceCodeFlow);
-    const needsRefresh = cred.refreshToken && canRefresh && cred.expiresAt !== undefined && Date.now() >= cred.expiresAt - TOKEN_REFRESH_BUFFER_MS;
+    const needsRefresh =
+      !this.isDisposed && cred.refreshToken && canRefresh && cred.expiresAt !== undefined && Date.now() >= cred.expiresAt - TOKEN_REFRESH_BUFFER_MS;
     if (!needsRefresh) {
       return cred.accessToken;
     }

@@ -5,6 +5,7 @@ import type { Selectable } from 'kysely';
 import type { TokenTotals, UsageReport } from '@mempengy/shared/ipc';
 import { formatModelRef } from '@mempengy/shared/model-ref';
 import type { AppDb, TokenUsageTable } from './domains';
+import { runAsOwner } from './ownership';
 
 type UsageRow = Selectable<TokenUsageTable>;
 
@@ -132,9 +133,15 @@ export class UsageStore {
     return { days: [...byDay].map(([day, totals]) => ({ day, ...totals })), models: totalsByModel(inRange) };
   }
 
-  /** A callback that records each call of one model. It never throws: a lost count must not break a reply. */
-  recorder(provider: string, model: string): BaseCallbackHandler {
-    return new UsageRecorder(this, provider, model);
+  /**
+   * A callback that records each call of one model. It never throws: a lost count must not break a reply. With `ownerId`, for a
+   * registry that is one user's, every call is theirs, also one made with nobody acting. Without it the row is whoever's call it is.
+   */
+  // MERGE: each user's container passes its owner here.
+  recorder(provider: string, model: string, ownerId?: string): BaseCallbackHandler {
+    const record = (call: UsageCall) => (ownerId ? runAsOwner(ownerId, () => this.record(call)) : this.record(call));
+
+    return new UsageRecorder(record, provider, model);
   }
 }
 
@@ -158,7 +165,7 @@ class UsageRecorder extends BaseCallbackHandler {
   private threads = new Map<string, string>(); // run id -> chat, from the call's start to its end
 
   constructor(
-    private readonly store: UsageStore,
+    private readonly record: (call: UsageCall) => Promise<void>,
     private readonly provider: string,
     private readonly model: string
   ) {
@@ -188,7 +195,7 @@ class UsageRecorder extends BaseCallbackHandler {
     const threadId = this.threads.get(runId) ?? null;
     this.threads.delete(runId);
     try {
-      await this.store.record({ threadId, provider: this.provider, model: this.model, ...tokensOf(output) });
+      await this.record({ threadId, provider: this.provider, model: this.model, ...tokensOf(output) });
     } catch (err) {
       console.warn('[usage] Could not record a model call:', err);
     }

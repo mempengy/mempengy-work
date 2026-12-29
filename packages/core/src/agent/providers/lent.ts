@@ -17,11 +17,11 @@ export const LENT_PROVIDER_ORIGINS: Readonly<Record<string, string>> = {
 
 export const LENT_PROVIDER_IDS = Object.keys(LENT_PROVIDER_ORIGINS);
 
-/** The providers' own implementations, for listing their models and building their chat models. */
+/** The providers' own implementations, for listing their models and building their chat models. The server shares them between users. */
 export function createLentSourceProviders(): ModelProvider[] {
   return [
-    new OpenAIProvider(),
-    new AnthropicProvider(),
+    new OpenAIProvider({ isShared: true }),
+    new AnthropicProvider({ isShared: true }),
     new GoogleProvider(),
     new OpenRouterProvider(),
     new OpenCodeProvider('opencode-go'),

@@ -48,12 +48,20 @@ export class OAuthStore {
     private file: string,
     private cipher: Cipher
   ) {
+    this.reload();
+  }
+
+  /**
+   * Reads the file again, for sign-ins and sign-outs made by another server. A file that is missing or cannot be read leaves what is
+   * held: signing out writes the file, it never removes it.
+   */
+  reload() {
     try {
-      if (existsSync(file) && cipher.available()) {
-        this.records = JSON.parse(cipher.decrypt(readFileSync(file, 'utf8')));
+      if (existsSync(this.file) && this.cipher.available()) {
+        this.records = JSON.parse(this.cipher.decrypt(readFileSync(this.file, 'utf8')));
       }
     } catch {
-      this.records = {};
+      // Keep what is held.
     }
   }
 

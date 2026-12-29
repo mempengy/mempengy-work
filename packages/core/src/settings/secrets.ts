@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { isRecord } from '@mempengy/shared/guards';
 import { copy } from '@mempengy/themes/active';
 import { readJson, writeAtomic } from '../json-file';
 
@@ -94,6 +96,21 @@ export class SecretStore {
     private cipher: Cipher
   ) {
     this.encrypted = readJson(file, {});
+  }
+
+  /**
+   * Reads the file again. A file that is missing or cannot be read whole leaves what is held. True when something differs. Every write
+   * of this store's own is on disk before it returns, so there is none to lose.
+   */
+  reload(): boolean {
+    const encrypted = readJson<unknown>(this.file, undefined);
+    if (!isRecord(encrypted) || isDeepStrictEqual(encrypted, this.encrypted)) {
+      return false;
+    }
+
+    this.encrypted = encrypted as SecretStore['encrypted'];
+
+    return true;
   }
 
   get isAvailable(): boolean {

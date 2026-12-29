@@ -14,7 +14,7 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
     'mcp:cancelsignin': (_e, name) => mcp.cancelSignIn(name),
     'mcp:signout': (_e, name) => mcp.signOut(name),
     'mcp:reload': async () => {
-      await mcp.reload();
+      await mcp.reconnect();
 
       return mcp.list();
     },

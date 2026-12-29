@@ -23,6 +23,7 @@ import { installedSkills, namedConnectors } from './installed';
 import { realNet, type Net } from './net';
 import type { InstalledRecord, MarketplaceRecord, PluginSkill, StateFile } from './records';
 import { fetchTree, MAX_FILES, MAX_PLUGIN, previewOf, stagePlugin } from './stage';
+import { StagedPlugins } from './staged';
 
 /** Where the agent sees an installed plugin's skills. */
 export const PLUGIN_SKILLS_ROUTE = '/skills/plugins/';
@@ -43,7 +44,7 @@ export class PluginManager {
   private installedDir: string;
   private mpDir: string;
   private state: StateFile;
-  private staged = new Map<string, { dir: string; preview: PluginPreview; at: number; sha?: string }>();
+  private readonly staged = new StagedPlugins();
   private catalogCache = new Map<string, CatalogEntry[]>();
 
   constructor(
@@ -227,11 +228,8 @@ export class PluginManager {
   }
 
   async inspect(key: string): Promise<PluginPreview> {
-    this.sweep();
-    const old = this.staged.get(key);
-    if (old) {
-      rmSync(join(old.dir, '..'), { recursive: true, force: true });
-    }
+    this.staged.sweep();
+    this.staged.discard(key);
 
     const stagedFiles = await this.stage(key);
     try {
@@ -257,7 +255,7 @@ export class PluginManager {
 
   /** What `inspect` showed, while it can still be installed. */
   stagedPreview(key: string): PluginPreview | null {
-    this.sweep();
+    this.staged.sweep();
 
     return this.staged.get(key)?.preview ?? null;
   }
@@ -298,6 +296,7 @@ export class PluginManager {
       sha: staged.sha,
       enabled: prev?.enabled ?? true,
       installedAt: prev?.installedAt ?? Date.now(),
+      revision: Date.now(),
       description: staged.preview.description,
       author: staged.preview.author,
       displayName: staged.preview.displayName,
@@ -312,26 +311,11 @@ export class PluginManager {
   }
 
   discard(key: string) {
-    const staged = this.staged.get(key);
-    if (staged) {
-      rmSync(join(staged.dir, '..'), { recursive: true, force: true });
-    }
-
-    this.staged.delete(key);
-  }
-
-  private sweep() {
-    for (const [stagedKey, staged] of this.staged) {
-      if (Date.now() - staged.at > 15 * 60_000) {
-        this.discard(stagedKey);
-      }
-    }
+    this.staged.discard(key);
   }
 
   dispose() {
-    for (const stagedKey of [...this.staged.keys()]) {
-      this.discard(stagedKey);
-    }
+    this.staged.clear();
   }
 
   toggle(key: string, enabled: boolean): PluginsState {

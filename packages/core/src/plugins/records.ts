@@ -14,6 +14,8 @@ export interface InstalledRecord {
   sha?: string;
   enabled: boolean;
   installedAt: number;
+  /** When these files were put here: an update changes it, so what runs from them is started again. */
+  revision?: number;
   description?: string;
   author?: string;
   displayName?: string;
