@@ -1,3 +1,4 @@
+import { rawDataHalf } from '../support/raw-data-half';
 import type { FeatureDb } from '@mempengy/core/contrib-host/feature-database';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -53,11 +54,14 @@ const hostDeps = (dir: string): HostDeps => ({
 function notesFeature(): MainFeature & { db: () => FeatureDb<{ note: { chat: string; body: string } }> } {
   let db: FeatureDb<{ note: { chat: string; body: string } }> | undefined;
 
+  const kept = rawDataHalf<Notes>(STEPS);
+
   return {
     manifest: { id: 'notes', tools: {} },
+    dataHalf: kept.dataHalf,
     db: () => db!,
     async setup(context) {
-      db = await context.database<{ note: { chat: string; body: string } }>(STEPS);
+      db = await kept.openDatabase(context);
 
       return {
         onThreadDeleted: async (chatId) => void (await db!.run(db!.kysely.deleteFrom('note').where('chat', '=', chatId))),

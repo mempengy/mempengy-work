@@ -1,6 +1,8 @@
+// Code review's data as it is in the feature's own database.
 import { randomUUID } from 'node:crypto';
 import type { Kysely, Selectable } from 'kysely';
-import type { FeatureDb } from '@mempengy/feature-api/main';
+import type { FeatureDb } from '@mempengy/feature-api/data';
+import type { NewLocalThread, NewPrivateNote, NewReviewSession } from './operations';
 import type {
   CommentThread,
   DiffSide,
@@ -143,14 +145,14 @@ function toReviewRun(row: ReviewRunRow): ReviewRun {
   };
 }
 
-export class CodeReviewStore {
+export class CodeReviewRows {
   private readonly db: Kysely<CodeReviewDatabase>;
 
   constructor(private readonly featureDb: FeatureDb<CodeReviewDatabase>) {
     this.db = featureDb.kysely;
   }
 
-  async upsertSession(input: Omit<ReviewSessionSummary, 'viewedFiles' | 'updatedAt' | 'openCommentCount'>): Promise<ReviewSessionSummary> {
+  async upsertSession(input: NewReviewSession): Promise<ReviewSessionSummary> {
     const now = Date.now();
     const existing = await this.getSession(input.id);
     if (existing) {
@@ -256,15 +258,7 @@ export class CodeReviewStore {
     return thread ? this.hydrateLocalThread(thread) : null;
   }
 
-  async createLocalThread(input: {
-    sessionId: string;
-    filePath: string;
-    side: DiffSide;
-    lineStart: number;
-    lineEnd?: number;
-    authorKind?: 'user' | 'assistant';
-    body: string;
-  }): Promise<CommentThread> {
+  async createLocalThread(input: NewLocalThread): Promise<CommentThread> {
     const now = Date.now();
     const threadId = `lt-${randomUUID()}`;
     const commentId = `lc-${randomUUID()}`;
@@ -391,20 +385,7 @@ export class CodeReviewStore {
     return rows.map(toPrivateNote);
   }
 
-  async addPrivateNote(input: {
-    id?: string;
-    sessionId: string;
-    remoteThreadId?: string | null;
-    parentNoteId?: string | null;
-    filePath: string;
-    side: DiffSide;
-    line: number;
-    role: 'user' | 'assistant';
-    severity?: FindingSeverity | null;
-    shortTitle?: string;
-    body: string;
-    suggestedReply?: string | null;
-  }): Promise<PrivateNote> {
+  async addPrivateNote(input: NewPrivateNote & { id?: string }): Promise<PrivateNote> {
     const id = input.id ?? `pn-${randomUUID()}`;
     const now = Date.now();
     await this.db
@@ -504,7 +485,7 @@ export class CodeReviewStore {
     return row ? toReviewRun(row) : null;
   }
 
-  // ---- Export / Import (kept sync until Wave 5 switches DataTransfer to async) ----
+  // ---- Export ----
 
   async exportData(): Promise<unknown> {
     return {

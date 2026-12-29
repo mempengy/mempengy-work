@@ -10,7 +10,7 @@ import { codeReviewContract } from '@mempengy/shared/features/code-review/shared
 import type { CodeLookup } from './code-lookup';
 import { blameLocalFile, readLocalFileRange, searchLocalRepo } from './git-provider';
 import { settleWithin } from './settle';
-import type { CodeReviewStore } from './store';
+import type { CodeReviewData } from '../data/operations';
 
 export interface ActiveReviewContext {
   review: LoadedReview;
@@ -112,7 +112,7 @@ export class ReviewRunner {
 
   constructor(
     private context: Pick<FeatureContext, 'createChatModel' | 'skills' | 'push'>,
-    private store: CodeReviewStore
+    private kept: CodeReviewData
   ) {}
 
   cancelRun(runId: string): void {
@@ -183,27 +183,17 @@ export class ReviewRunner {
     const { active } = input;
     const sessionId = active.review.session.id;
     const runId = `qa-${randomUUID()}`;
-    const userNote = await this.store.addPrivateNote({
-      sessionId,
-      remoteThreadId: input.remoteThreadId ?? null,
-      parentNoteId: input.parentNoteId ?? null,
-      filePath: input.filePath,
-      side: input.side,
-      line: input.line,
-      role: 'user',
-      body: input.question
-    });
-
-    const assistantNote = await this.store.addPrivateNote({
-      sessionId,
-      remoteThreadId: input.remoteThreadId ?? null,
-      parentNoteId: input.parentNoteId ?? null,
-      filePath: input.filePath,
-      side: input.side,
-      line: input.line,
-      role: 'assistant',
-      body: ''
-    });
+    const { question: userNote, answer: assistantNote } = await this.kept.notes.ask(
+      {
+        sessionId,
+        remoteThreadId: input.remoteThreadId ?? null,
+        parentNoteId: input.parentNoteId ?? null,
+        filePath: input.filePath,
+        side: input.side,
+        line: input.line
+      },
+      input.question
+    );
 
     const controller = this.controllerFor(runId);
 
@@ -211,7 +201,7 @@ export class ReviewRunner {
       .catch(async (e) => {
         if (!controller.signal.aborted) {
           const message = e instanceof Error ? e.message : String(e);
-          await this.store.updatePrivateNote(assistantNote.id, { body: `Error: ${message}` });
+          await this.kept.notes.change(assistantNote.id, { body: `Error: ${message}` });
           this.context.push(codeReviewContract, 'runError', { runId, sessionId, message });
         }
       })
@@ -252,7 +242,7 @@ export class ReviewRunner {
 
       const { body } = splitSuggestedReply(raw);
       if (body && !controller.signal.aborted) {
-        const updated = await this.store.replyLocalThread(input.thread.id, body, 'assistant');
+        const updated = await this.kept.threads.reply(input.thread.id, body, 'assistant');
         this.context.push(codeReviewContract, 'localCommentAdded', {
           sessionId: input.active.review.session.id,
           threadId: input.thread.id,
@@ -285,14 +275,14 @@ export class ReviewRunner {
   private async beginFullDiffReview(input: Parameters<ReviewRunner['startFullDiffReview']>[0]): Promise<{ runId: string }> {
     this.assertOpen();
     const sessionId = input.active.review.session.id;
-    const run = await this.store.createReviewRun(sessionId);
+    const run = await this.kept.runs.create(sessionId);
     const controller = this.controllerFor(run.id);
 
     const reviewing = this.executeFullReview(run.id, input, controller.signal)
       .catch(async (e) => {
         const isCancelled = controller.signal.aborted;
         const message = e instanceof Error ? e.message : String(e);
-        const finished = await this.store.finishReviewRun(run.id, isCancelled ? 'cancelled' : 'error', '', isCancelled ? undefined : message);
+        const finished = await this.kept.runs.finish(run.id, isCancelled ? 'cancelled' : 'error', '', isCancelled ? undefined : message);
         this.context.push(codeReviewContract, 'reviewDone', { runId: run.id, sessionId, run: finished });
         if (!isCancelled) {
           this.context.push(codeReviewContract, 'runError', { runId: run.id, sessionId, message });
@@ -320,7 +310,7 @@ export class ReviewRunner {
     const thread = input.remoteThreadId ? active.review.threads.find((entry) => entry.id === input.remoteThreadId) : undefined;
     const publicHistory = thread ? thread.comments.map((comment) => `${comment.author}: ${comment.body}`).join('\n') : '';
 
-    const priorNotes = (await this.store.listPrivateNotes(sessionId)).filter(
+    const priorNotes = (await this.kept.notes.list(sessionId)).filter(
       (note) =>
         note.id !== assistantNote.id &&
         (input.parentNoteId
@@ -357,13 +347,13 @@ export class ReviewRunner {
     });
 
     if (signal.aborted) {
-      await this.store.dismissPrivateNote(assistantNote.id);
+      await this.kept.notes.dismiss(assistantNote.id);
 
       return;
     }
 
     const { body, suggestedReply } = splitSuggestedReply(raw);
-    const saved = (await this.store.updatePrivateNote(assistantNote.id, { body: body || '(No response)', suggestedReply })) ?? assistantNote;
+    const saved = (await this.kept.notes.change(assistantNote.id, { body: body || '(No response)', suggestedReply })) ?? assistantNote;
     this.context.push(codeReviewContract, 'noteDone', { runId, sessionId, note: saved });
   }
 
@@ -378,7 +368,7 @@ export class ReviewRunner {
     const totalFiles = reviewableFiles.length;
 
     if (totalFiles === 0) {
-      const done = await this.store.finishReviewRun(runId, 'done', 'No text file changes to review.');
+      const done = await this.kept.runs.finish(runId, 'done', 'No text file changes to review.');
       this.context.push(codeReviewContract, 'reviewDone', { runId, sessionId, run: done });
 
       return;
@@ -404,7 +394,7 @@ export class ReviewRunner {
       });
       await active.lookup.ensureReady();
       if (signal.aborted) {
-        const cancelled = await this.store.finishReviewRun(runId, 'cancelled', '');
+        const cancelled = await this.kept.runs.finish(runId, 'cancelled', '');
         this.context.push(codeReviewContract, 'reviewDone', { runId, sessionId, run: cancelled });
 
         return;
@@ -446,7 +436,7 @@ export class ReviewRunner {
       }
 
       perFileCount.set(file.path, fileCount + 1);
-      const note = await this.store.addPrivateNote({
+      const note = await this.kept.notes.add({
         sessionId,
         remoteThreadId: null,
         filePath: file.path,
@@ -595,7 +585,7 @@ export class ReviewRunner {
     }
 
     const status = signal.aborted ? 'cancelled' : 'done';
-    const finished = await this.store.finishReviewRun(runId, status, finalSummary || this.defaultSummary(findings.length));
+    const finished = await this.kept.runs.finish(runId, status, finalSummary || this.defaultSummary(findings.length));
     this.context.push(codeReviewContract, 'reviewDone', { runId, sessionId, run: finished });
   }
 

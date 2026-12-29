@@ -16,7 +16,7 @@ export interface ConnectedData {
 export interface DataHalfHost<Schema> {
   ownerId: string;
   /** The feature's database as the owner sees it. */
-  openView: (migrations: FeatureMigrations) => Promise<FeatureDataSide<Schema>['db']>;
+  openView: (id: string, migrations: FeatureMigrations) => Promise<FeatureDataSide<Schema>['db']>;
   blobs: BlobStore;
   /** Left out, the working half calls the data half directly. */
   connect?: DataConnector;
@@ -29,7 +29,7 @@ export async function openDataHalf(
 ): Promise<ConnectedData> {
   // What the declaration was checked against where it was written.
   const dataHalf = declared as unknown as FeatureData<unknown, object>;
-  const db = await openView(dataHalf.migrations);
+  const db = await openView(featureId, dataHalf.migrations);
   const { operations } = dataHalf;
   const implementation = dataHalf.implement({ db, ownerId, blobs });
   const connected = connectFeatureData({ featureId, operations, implementation, connect, ownerId });

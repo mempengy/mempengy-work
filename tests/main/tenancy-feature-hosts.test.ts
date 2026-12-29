@@ -1,3 +1,4 @@
+import { rawDataHalf } from '../support/raw-data-half';
 /** Two users' hosts over one set of feature database connections, as a Hub makes them. */
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -70,10 +71,12 @@ function startProcess() {
 /** A feature that keeps what it is told in a field, and in each of the places the host gives it. */
 function createProbe() {
   const probe = { isFailing: false, contexts: [] as FeatureContext[], views: [] as FeatureDb<Entries>[], quits: [] as string[] };
+  const kept = rawDataHalf<Entries>(migrations);
   const feature: MainFeature = {
     manifest: { id: 'probe' },
+    dataHalf: kept.dataHalf,
     async setup(context) {
-      const database = await context.database<Entries>(migrations);
+      const database = await kept.openDatabase(context);
       if (probe.isFailing) {
         throw new Error('simulated failure');
       }

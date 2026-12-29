@@ -1,6 +1,6 @@
 import type { ImportShift } from '../transfer/shift';
 import type { DataConnector } from '../data/feature-connection';
-import { openDataHalf, type ConnectedData } from './data-half';
+import { openDataHalf, type ConnectedData, type DataHalfHost } from './data-half';
 import { guarded, guardedAsync, guardedHooks } from './guarded';
 import type { OperationTable } from '../data/operation-table';
 import { createClosableFeatureDatabases, type FeatureDatabases } from './feature-databases';
@@ -8,7 +8,7 @@ import { blobsOfOwner, boundParts, boundTo, secretsInMemory, secretsOfOwner, wit
 import { ownerDirectory } from '../owned-stores';
 import { currentAudience, currentOwnerId, LOCAL_OWNER_ID, runAsOwner } from '../ownership';
 import { join } from 'node:path';
-import type { FeatureDb, FeatureMigrations, OpenFeatureDatabase } from './feature-database';
+import type { OpenFeatureDatabase } from './feature-database';
 import { storageRegistry, type BlobStore } from '../storage';
 import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '@mempengy/shared/contrib';
@@ -78,7 +78,7 @@ interface OwnerHost {
   run: RunAsHostOwner;
   enterChat: FeatureContext['runForChat'];
   canSee: (threadId: string) => boolean;
-  openView: <Schema>(id: string, migrations: FeatureMigrations) => Promise<FeatureDb<Schema>>;
+  openView: DataHalfHost<unknown>['openView'];
   rootBlobs: BlobStore;
   /** Who sent the call being answered, for `senderWindow`. Handlers start synchronously, so nothing else can change it before they read it. */
   sender: { current: unknown };
@@ -93,7 +93,6 @@ interface FeatureGrants {
 function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores, connected }: FeatureGrants): FeatureContext {
   const { ownerId, run, canSee } = host;
   const settingsFile = createSettingsFile(ownerDirectory(deps.settingsDir, ownerId), id);
-  let database: Promise<FeatureDb<unknown>> | undefined;
   const ownDirectory = (parent: string, mode?: number) => {
     const dir = ownerDirectory(join(parent, id), ownerId);
     mkdirSync(dir, { recursive: true, ...(mode === undefined ? {} : { mode }) });
@@ -114,14 +113,6 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores
       }
 
       return connected!.client as Families;
-    },
-    database: <Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>> => {
-      if (!database) {
-        database = host.openView<unknown>(id, migrations);
-        database.catch(() => (database = undefined));
-      }
-
-      return database as Promise<FeatureDb<Schema>>;
     },
     blobs: blobsOfOwner(run, host.rootBlobs.scope(`contrib:${id}`)),
     assertFolderHere: boundTo(run, (folder: string) => {
@@ -198,7 +189,7 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
     run,
     enterChat: enter,
     canSee,
-    openView: <Schema>(id: string, migrations: FeatureMigrations) => databases.viewFor<Schema>(ownerId, id, migrations),
+    openView: (id, migrations) => databases.viewFor(ownerId, id, migrations),
     rootBlobs: deps.blobs ?? (await storageRegistry.openBlobStore('memory:')),
     sender: { current: undefined }
   };
@@ -215,7 +206,7 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
         const connected = dataHalf
           ? await openDataHalf(id, dataHalf, {
               ownerId,
-              openView: (migrations) => host.openView(id, migrations),
+              openView: host.openView,
               blobs: blobsOfOwner(run, host.rootBlobs.scope(`contrib:${id}`)),
               connect: deps.connectData
             })

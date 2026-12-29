@@ -2,7 +2,7 @@ import { implement, type MainFeature } from '@mempengy/feature-api/main';
 import { estimateDiffTokens } from '@mempengy/shared/features/code-review/common/diff-parser';
 import { hasPersonaMention } from '@mempengy/shared/features/code-review/common/mention-guard';
 import { normalizeHost, parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
-import type { LoadedReview, MatchedRemotePull, ReviewSkillItem } from '@mempengy/shared/features/code-review/common/types';
+import type { LoadedReview, MatchedRemotePull, ReviewSessionSummary, ReviewSkillItem } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import { ReviewAuthManager } from './server/auth';
 import { createHybridCodeLookup, createLocalCodeLookup } from './server/code-lookup';
@@ -22,19 +22,18 @@ import { GitLabProvider } from './server/gitlab-provider';
 import { RepoCacheManager } from './server/repo-cache';
 import { ReviewRunner, type ActiveReviewContext } from './server/review-runner';
 import { settleWithin } from './server/settle';
-import { migrations } from './data/migrations';
-import { CodeReviewStore, type CodeReviewDatabase } from './server/store';
+import { codeReviewData } from './data';
 import { codeReview, codeReviewContract } from '@mempengy/shared/features/code-review/shared';
 
 export const codeReviewMain: MainFeature = {
   manifest: codeReview,
+  dataHalf: codeReviewData,
   async setup(context) {
-    const db = await context.database<CodeReviewDatabase>(migrations);
-    const store = new CodeReviewStore(db);
+    const kept = context.dataClient(codeReviewData.operations);
     const auth = new ReviewAuthManager(context);
     const github = new GitHubProvider(auth);
     const gitlab = new GitLabProvider(auth);
-    const runner = new ReviewRunner(context, store);
+    const runner = new ReviewRunner(context, kept);
     // The cache folder is the caller's own, so each user's clones are kept and served apart.
     const repoCaches = new Map<string, RepoCacheManager>();
     let isClosed = false;
@@ -213,13 +212,27 @@ export const codeReviewMain: MainFeature = {
       });
     };
 
-    const requireActive = (sessionId: string): ActiveReviewContext => {
-      const active = activeContexts.get(sessionId);
-      if (!active) {
+    /**
+     * The open review, to act on. One that is not open here any more (the app was restarted) is opened again from what is kept of it,
+     * which gives nothing for a review that is not the caller's.
+     */
+    const requireActive = async (sessionId: string): Promise<ActiveReviewContext> => {
+      const open = activeContexts.get(sessionId);
+      if (open) {
+        return open;
+      }
+
+      const session = await kept.sessions.get(sessionId);
+      if (session) {
+        await reopen(session);
+      }
+
+      const reopened = activeContexts.get(sessionId);
+      if (!reopened) {
         throw new Error('Open the diff first before taking actions on it.');
       }
 
-      return active;
+      return reopened;
     };
 
     const assertNoRemotePersonaMention = (body: string, remoteName: string) => {
@@ -229,13 +242,41 @@ export const codeReviewMain: MainFeature = {
       }
     };
 
+    const openLocalDiff = async ({ repoPath, baseRef, headRef }: { repoPath: string; baseRef: string; headRef: string }): Promise<LoadedReview> => {
+      context.assertFolderHere(repoPath);
+      const data = await loadLocalGitDiff(repoPath, baseRef, headRef);
+      const { session, localThreads, privateNotes, latestRun } = await kept.sessions.open({
+        id: `git:${repoPath}:${baseRef}..${headRef}`,
+        source: 'git',
+        title: `${baseRef} ← ${headRef === WORKING_TREE_REF ? copy.git.uncommitted : headRef}`,
+        repoPath,
+        hostId: null,
+        repoSlug: null,
+        externalId: null,
+        baseRef,
+        headRef
+      });
+      const review: LoadedReview = {
+        session,
+        description: data.description,
+        files: data.files,
+        threads: localThreads,
+        privateNotes,
+        latestRun,
+        estimatedTokens: estimateDiffTokens(data.files)
+      };
+      activeContexts.set(session.id, { review, lookup: createLocalCodeLookup(repoPath, headRef) });
+
+      return review;
+    };
+
     const loadGitHubPr = async (input: { owner: string; repo: string; number: number; localRepoPath?: string | null }): Promise<LoadedReview> => {
       const slug = `${input.owner}/${input.repo}`;
       const [data, verifiedLocalRepo] = await Promise.all([
         github.loadPullRequest(input.owner, input.repo, input.number),
         verifyLocalRepoForRemote(input.localRepoPath, { source: 'github', host: 'github.com', repoSlug: slug })
       ]);
-      const session = await store.upsertSession({
+      const { session, privateNotes, latestRun } = await kept.sessions.open({
         id: `gh:${slug}#${input.number}`,
         source: 'github',
         title: data.title,
@@ -255,8 +296,8 @@ export const codeReviewMain: MainFeature = {
         diffRefs: data.diffRefs,
         files: data.files,
         threads: data.threads,
-        privateNotes: await store.listPrivateNotes(session.id),
-        latestRun: await store.latestReviewRun(session.id),
+        privateNotes,
+        latestRun,
         estimatedTokens: estimateDiffTokens(data.files)
       };
 
@@ -288,7 +329,7 @@ export const codeReviewMain: MainFeature = {
         gitlab.loadMergeRequest(input.serverId, input.projectPath, input.iid),
         verifyLocalRepoForRemote(input.localRepoPath, { source: 'gitlab', host, repoSlug: input.projectPath })
       ]);
-      const session = await store.upsertSession({
+      const { session, privateNotes, latestRun } = await kept.sessions.open({
         id: `gl:${input.serverId}:${input.projectPath}!${input.iid}`,
         source: 'gitlab',
         title: data.title,
@@ -308,8 +349,8 @@ export const codeReviewMain: MainFeature = {
         diffRefs: data.diffRefs,
         files: data.files,
         threads: data.threads,
-        privateNotes: await store.listPrivateNotes(session.id),
-        latestRun: await store.latestReviewRun(session.id),
+        privateNotes,
+        latestRun,
         estimatedTokens: estimateDiffTokens(data.files)
       };
 
@@ -338,6 +379,19 @@ export const codeReviewMain: MainFeature = {
       activeContexts.set(session.id, { review, lookup, fetchRemoteFile });
 
       return review;
+    };
+
+    const reopen = async ({ source, repoPath, baseRef, headRef, hostId, repoSlug, externalId }: ReviewSessionSummary): Promise<void> => {
+      if (source === 'git') {
+        if (repoPath) {
+          await openLocalDiff({ repoPath, baseRef, headRef });
+        }
+      } else if (source === 'github') {
+        const [owner, repo] = (repoSlug ?? '').split('/');
+        await loadGitHubPr({ owner, repo, number: Number(externalId), localRepoPath: repoPath });
+      } else {
+        await loadGitLabMr({ serverId: hostId ?? 'gitlab.com', projectPath: repoSlug ?? '', iid: Number(externalId), localRepoPath: repoPath });
+      }
     };
 
     return {
@@ -396,7 +450,7 @@ export const codeReviewMain: MainFeature = {
           return loadGitLabMr({ serverId: server.id, projectPath: parsed.projectPath, iid: parsed.iid, localRepoPath });
         },
 
-        listRecentSessions: (source) => store.listSessions(source),
+        listRecentSessions: (source) => kept.sessions.list(source),
         listGitRefs: async (repoPath) => {
           context.assertFolderHere(repoPath);
 
@@ -425,32 +479,10 @@ export const codeReviewMain: MainFeature = {
         listGitLabProjects: (serverId) => gitlab.listProjects(serverId),
         listGitLabMrs: (query) => gitlab.listMergeRequests(query),
 
-        loadGitDiff: async ({ repoPath, baseRef, headRef }) => {
-          context.assertFolderHere(repoPath);
-          const data = await loadLocalGitDiff(repoPath, baseRef, headRef);
-          const session = await store.upsertSession({
-            id: `git:${repoPath}:${baseRef}..${headRef}`,
-            source: 'git',
-            title: `${baseRef} ← ${headRef === '__WORKING_TREE__' ? copy.git.uncommitted : headRef}`,
-            repoPath,
-            hostId: null,
-            repoSlug: null,
-            externalId: null,
-            baseRef,
-            headRef
-          });
-
-          const review: LoadedReview = {
-            session,
-            description: data.description,
-            files: data.files,
-            threads: await store.listLocalThreads(session.id),
-            privateNotes: await store.listPrivateNotes(session.id),
-            latestRun: await store.latestReviewRun(session.id),
-            estimatedTokens: estimateDiffTokens(data.files)
-          };
-
-          activeContexts.set(session.id, { review, lookup: createLocalCodeLookup(repoPath, headRef) });
+        loadGitDiff: async (input) => {
+          const review = await openLocalDiff(input);
+          const { session } = review;
+          const { repoPath, baseRef, headRef } = input;
 
           // Non-blocking background detection: if the compared commit matches an active or merged PR/MR,
           // auto-upgrade to the remote PR/MR session with the verified local repo attached.
@@ -500,22 +532,14 @@ export const codeReviewMain: MainFeature = {
         loadGitHubPr,
         loadGitLabMr,
 
-        setFileViewed: async ({ sessionId, filePath, viewed }) => {
-          const updated = await store.setFileViewed(sessionId, filePath, viewed);
-          const active = activeContexts.get(sessionId);
-          if (active) {
-            active.review.session.viewedFiles = updated;
-          }
-
-          return updated;
-        },
+        setFileViewed: ({ sessionId, filePath, viewed }) => kept.sessions.setFileViewed(sessionId, filePath, viewed),
 
         createComment: async (input) => {
-          const active = requireActive(input.sessionId);
+          const active = await requireActive(input.sessionId);
           const session = active.review.session;
 
           if (session.source === 'git') {
-            const thread = await store.createLocalThread({
+            const thread = await kept.threads.create({
               sessionId: session.id,
               filePath: input.filePath,
               side: input.side,
@@ -523,7 +547,7 @@ export const codeReviewMain: MainFeature = {
               lineEnd: input.lineEnd,
               body: input.body
             });
-            active.review.threads = await store.listLocalThreads(session.id);
+            active.review.threads = await kept.threads.list(session.id);
 
             if (hasPersonaMention(input.body, context.personaName())) {
               const modelRef = auth.readSettings().reviewModel;
@@ -575,12 +599,12 @@ export const codeReviewMain: MainFeature = {
         },
 
         replyComment: async ({ sessionId, threadId, body }) => {
-          const active = requireActive(sessionId);
+          const active = await requireActive(sessionId);
           const session = active.review.session;
 
           if (session.source === 'git') {
-            const updated = await store.replyLocalThread(threadId, body, 'user');
-            active.review.threads = await store.listLocalThreads(session.id);
+            const updated = await kept.threads.reply(threadId, body, 'user');
+            active.review.threads = await kept.threads.list(session.id);
 
             if (hasPersonaMention(body, context.personaName())) {
               const modelRef = auth.readSettings().reviewModel;
@@ -620,12 +644,12 @@ export const codeReviewMain: MainFeature = {
         },
 
         setThreadResolved: async ({ sessionId, threadId, resolved }) => {
-          const active = requireActive(sessionId);
+          const active = await requireActive(sessionId);
           const session = active.review.session;
 
           if (session.source === 'git') {
-            const updated = await store.setLocalThreadResolved(threadId, resolved);
-            active.review.threads = await store.listLocalThreads(session.id);
+            const updated = await kept.threads.setResolved(threadId, resolved);
+            active.review.threads = await kept.threads.list(session.id);
 
             return updated;
           }
@@ -650,12 +674,12 @@ export const codeReviewMain: MainFeature = {
         },
 
         deleteComment: async ({ sessionId, threadId, commentId }) => {
-          const active = requireActive(sessionId);
+          const active = await requireActive(sessionId);
           const session = active.review.session;
 
           if (session.source === 'git') {
-            const result = await store.deleteLocalComment(threadId, commentId);
-            active.review.threads = await store.listLocalThreads(session.id);
+            const result = await kept.threads.deleteComment(threadId, commentId);
+            active.review.threads = await kept.threads.list(session.id);
 
             return result;
           }
@@ -693,7 +717,7 @@ export const codeReviewMain: MainFeature = {
         },
 
         askPrivateNote: async (input) => {
-          const active = requireActive(input.sessionId);
+          const active = await requireActive(input.sessionId);
           const modelRef = input.modelRef !== undefined ? input.modelRef : auth.readSettings().reviewModel;
 
           return runner.startPrivateQuestion({
@@ -709,7 +733,7 @@ export const codeReviewMain: MainFeature = {
         },
 
         readFileLines: async ({ sessionId, filePath }) => {
-          const { review, lookup, fetchRemoteFile } = requireActive(sessionId);
+          const { review, lookup, fetchRemoteFile } = await requireActive(sessionId);
           if (lookup) {
             return lookup.readFileLines(filePath);
           }
@@ -724,16 +748,10 @@ export const codeReviewMain: MainFeature = {
           return repoPath && source === 'git' ? readLocalFileLines(repoPath, filePath, headRef) : null;
         },
 
-        dismissPrivateNote: async ({ sessionId, noteId }) => {
-          await store.dismissPrivateNote(noteId);
-          const active = activeContexts.get(sessionId);
-          if (active) {
-            active.review.privateNotes = active.review.privateNotes.filter((note) => note.id !== noteId);
-          }
-        },
+        dismissPrivateNote: ({ noteId }) => kept.notes.dismiss(noteId),
 
         startFullDiffReview: async ({ sessionId, modelRef, skillIds, instructions }) => {
-          const active = requireActive(sessionId);
+          const active = await requireActive(sessionId);
           const currentSettings = auth.readSettings();
           const chosenModel = modelRef !== undefined ? modelRef : currentSettings.reviewModel;
           const chosenSkills = skillIds ?? currentSettings.reviewSkillIds;
@@ -748,7 +766,7 @@ export const codeReviewMain: MainFeature = {
 
         cancelReviewRun: (runId) => runner.cancelRun(runId)
       }),
-      exportData: () => store.exportData(),
+      exportData: () => kept.backup.export(),
       onQuit: async () => {
         isClosed = true;
         await Promise.all([auth.dispose(), runner.dispose(), ...[...repoCaches.values()].map((cache) => cache.dispose())]);

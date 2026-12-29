@@ -4,7 +4,6 @@ import type { CommentData, CoreData } from '../data/types';
 import type { DeclaredDataHalf } from '../data/database/feature-data';
 import type { OperationTable } from '../data/operation-table';
 import type { BlobStore } from '../storage';
-import type { FeatureDb, FeatureMigrations } from './feature-database';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { Contract, FeatureManifest } from '@mempengy/shared/contrib';
 import type { ContentHit } from '@mempengy/shared/ipc/chats';
@@ -96,15 +95,10 @@ export interface FeatureContext {
   cacheDir(): string;
   /**
    * The feature's data half (`MainFeature.dataHalf`), the only way to what it keeps. `operations` is the table that half declares. Every
-   * call reads and writes this user's rows only.
+   * call reads and writes this user's rows only, and is refused while acting for another. The feature owns cleanup of deleted chats
+   * and orphaned rows.
    */
   dataClient<Families>(operations: OperationTable<Families>): Families;
-  /**
-   * The feature's own database. The host applies migrations in order and returns the same handle on every call. It reads and writes
-   * this user's rows only, and refuses a query made while acting for another.
-   * The feature owns cleanup of deleted chats and orphaned rows.
-   */
-  database<Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>>;
   /**
    * The feature's own scoped binary object store, backed by the app's configured BlobProvider.
    */

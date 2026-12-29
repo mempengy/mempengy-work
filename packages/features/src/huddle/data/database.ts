@@ -1,6 +1,7 @@
 // The huddle's data as it is in the feature's own database.
 import type { Generated, Kysely } from 'kysely';
-import { insertReturningId, type FeatureDataSide, type FeatureDb } from '@mempengy/feature-api/main';
+import { type FeatureDataSide } from '@mempengy/feature-api/main';
+import { insertReturningId, type FeatureDb } from '@mempengy/feature-api/data';
 import type { HuddleCopy, HuddleData } from './operations';
 import { IdBlocks } from './row-ids';
 import type * as rows from './rows';

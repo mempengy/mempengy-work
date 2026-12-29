@@ -2,6 +2,10 @@
 // installation: another user's ID gives nothing and changes nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createLoopbackData } from '@mempengy/core/data/loopback';
 import type { HostDeps } from '@mempengy/core/contrib-host/host';
 import type { MainFeature } from '@mempengy/core/contrib-host/types';
@@ -9,6 +13,8 @@ import { computerData } from '@mempengy/features/computer/data';
 import { workerData } from '@mempengy/features/worker/data';
 import { huddleData } from '@mempengy/features/huddle/data';
 import { huddleMain } from '@mempengy/features/huddle/main';
+import { codeReviewData } from '@mempengy/features/code-review/data';
+import { codeReviewMain } from '@mempengy/features/code-review/main';
 import { visualsData } from '@mempengy/features/visuals/data';
 import { computerMain } from '@mempengy/features/computer/main';
 import { workerMain } from '@mempengy/features/worker/main';
@@ -129,4 +135,64 @@ test('huddle: another user’s IDs give nothing and change nothing', async () =>
 
   assert.deepEqual(await alice.run(() => hers.rows.load()), before);
   await close();
+});
+
+test('code review: another user’s review, thread and note give nothing and change nothing', async () => {
+  const feature: MainFeature = { manifest: codeReviewMain.manifest, dataHalf: codeReviewData, setup: () => ({}) };
+  const { alice, bob, close } = await setUpBoth(feature);
+  const hers = alice.context.dataClient(codeReviewData.operations);
+  const his = bob.context.dataClient(codeReviewData.operations);
+  const input = { id: 'git:/r:a..b', source: 'git' as const, title: 't', repoPath: '/r', hostId: null, repoSlug: null, externalId: null };
+  const session = { ...input, baseRef: 'a', headRef: 'b' };
+  const { thread, note } = await alice.run(async () => {
+    await hers.sessions.open(session);
+
+    return {
+      thread: await hers.threads.create({ sessionId: session.id, filePath: 'a.ts', side: 'new', lineStart: 1, body: 'mine' }),
+      note: await hers.notes.add({ sessionId: session.id, filePath: 'a.ts', side: 'new', line: 1, role: 'user', body: 'private' })
+    };
+  });
+  const before = await alice.run(() => hers.backup.export());
+
+  await bob.run(async () => {
+    assert.equal(await his.sessions.get(session.id), null);
+    assert.deepEqual(await his.sessions.list(), []);
+    assert.deepEqual(await his.sessions.setFileViewed(session.id, 'a.ts', true), []);
+    assert.deepEqual(await his.threads.list(session.id), []);
+    assert.deepEqual(await his.notes.list(session.id), []);
+    assert.equal(await his.notes.change(note.id, { body: 'taken' }), null);
+    await his.notes.dismiss(note.id);
+    await assert.rejects(() => his.threads.reply(thread.id, 'taken', 'user'), /not found/);
+    await assert.rejects(() => his.threads.setResolved(thread.id, true), /not found/);
+    assert.deepEqual(await his.threads.deleteComment(thread.id, thread.comments[0].id), { threadDeleted: false });
+  });
+
+  assert.deepEqual(await alice.run(() => hers.backup.export()), before);
+  await close();
+});
+
+test('code review: a review left open before a restart can still be acted on, by its owner only', async () => {
+  const repository = mkdtempSync(join(tmpdir(), 'pengy-review-restart-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repository, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test User');
+  git('config', 'commit.gpgsign', 'false');
+  writeFileSync(join(repository, 'a.txt'), 'one\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'first');
+  writeFileSync(join(repository, 'a.txt'), 'two\n');
+  const app = installation();
+  const before = await app.setUp(ALICE, codeReviewMain, { connectData });
+  const review = await before.call<{ session: { id: string } }>('loadGitDiff', { repoPath: repository, baseRef: 'HEAD', headRef: '__WORKING_TREE__' });
+  await before.close();
+
+  const again = await app.setUp(ALICE, codeReviewMain, { connectData });
+  const bob = await app.setUp(BOB, codeReviewMain, { connectData });
+  const comment = { sessionId: review.session.id, filePath: 'a.txt', side: 'new', lineStart: 1, lineEnd: 1, body: 'still here' };
+  await assert.rejects(() => bob.call('createComment', comment), /Open the diff first/);
+  const thread = await again.call<{ comments: { body: string }[] }>('createComment', comment);
+  assert.equal(thread.comments[0].body, 'still here');
+  await again.close();
+  await bob.close();
 });

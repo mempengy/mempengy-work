@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openFeatureDatabases, openFeatureFixture } from '../support/db-fixture';
+import { openFeatureDatabases, openFeatureFixture, dataSideOf } from '../support/db-fixture';
 import { codeReviewMain } from '@mempengy/features/code-review/main';
 import {
   estimateDiffTokens,
@@ -25,7 +25,8 @@ import {
   WORKING_TREE_REF
 } from '@mempengy/features/code-review/server/git-provider';
 import { schema as codeReviewSchema } from '@mempengy/features/code-review/data/schema';
-import { CodeReviewStore, type CodeReviewDatabase } from '@mempengy/features/code-review/server/store';
+import type { CodeReviewDatabase } from '@mempengy/features/code-review/data/database';
+import { createCodeReviewData } from '@mempengy/features/code-review/data/implementation';
 import { createFeatureHost, type HostDeps } from '@mempengy/core/contrib-host/host';
 import { channelOf, type ContribEvent } from '@mempengy/shared/contrib';
 
@@ -112,10 +113,10 @@ test('mention-guard detects and strips dynamic persona names cleanly', () => {
 
 test('CodeReviewStore persists sessions, local threads, private notes, and review runs', async () => {
   const { db } = openFeatureFixture<CodeReviewDatabase>(codeReviewSchema);
-  const store = new CodeReviewStore(db);
-  const session = await store.upsertSession({
+  const kept = createCodeReviewData(dataSideOf(db));
+  const input = {
     id: 'git:/repo:main..feat',
-    source: 'git',
+    source: 'git' as const,
     title: 'main ← feat',
     repoPath: '/repo',
     hostId: null,
@@ -123,28 +124,29 @@ test('CodeReviewStore persists sessions, local threads, private notes, and revie
     externalId: null,
     baseRef: 'main',
     headRef: 'feat'
-  });
+  };
+  const { session } = await kept.sessions.open(input);
 
-  assert.deepEqual(await store.setFileViewed(session.id, 'src/a.ts', true), ['src/a.ts']);
-  assert.deepEqual(await store.setFileViewed(session.id, 'src/a.ts', false), []);
+  assert.deepEqual(await kept.sessions.setFileViewed(session.id, 'src/a.ts', true), ['src/a.ts']);
+  assert.deepEqual(await kept.sessions.setFileViewed(session.id, 'src/a.ts', false), []);
 
-  const thread = await store.createLocalThread({ sessionId: session.id, filePath: 'src/a.ts', side: 'new', lineStart: 10, body: 'Initial note' });
+  const thread = await kept.threads.create({ sessionId: session.id, filePath: 'src/a.ts', side: 'new', lineStart: 10, body: 'Initial note' });
   assert.equal(thread.comments.length, 1);
 
-  const replied = await store.replyLocalThread(thread.id, 'Follow-up', 'user');
+  const replied = await kept.threads.reply(thread.id, 'Follow-up', 'user');
   assert.equal(replied.comments.length, 2);
 
-  const resolved = await store.setLocalThreadResolved(thread.id, true);
+  const resolved = await kept.threads.setResolved(thread.id, true);
   assert.equal(resolved.isResolved, true);
 
-  const delChild = await store.deleteLocalComment(thread.id, replied.comments[1].id);
+  const delChild = await kept.threads.deleteComment(thread.id, replied.comments[1].id);
   assert.equal(delChild.threadDeleted, false);
 
-  const delRoot = await store.deleteLocalComment(thread.id, replied.comments[0].id);
+  const delRoot = await kept.threads.deleteComment(thread.id, replied.comments[0].id);
   assert.equal(delRoot.threadDeleted, true);
-  assert.equal((await store.listLocalThreads(session.id)).length, 0);
+  assert.equal((await kept.threads.list(session.id)).length, 0);
 
-  const note = await store.addPrivateNote({
+  const note = await kept.notes.add({
     sessionId: session.id,
     filePath: 'src/a.ts',
     side: 'new',
@@ -155,14 +157,15 @@ test('CodeReviewStore persists sessions, local threads, private notes, and revie
     body: 'Check null',
     suggestedReply: 'Could we add a null check?'
   });
-  assert.equal((await store.listPrivateNotes(session.id)).length, 1);
-  await store.dismissPrivateNote(note.id);
-  assert.equal((await store.listPrivateNotes(session.id)).length, 0);
+  assert.equal((await kept.notes.list(session.id)).length, 1);
+  await kept.notes.dismiss(note.id);
+  assert.equal((await kept.notes.list(session.id)).length, 0);
 
-  const run = await store.createReviewRun(session.id);
-  const done = await store.finishReviewRun(run.id, 'done', 'Looks good.');
+  const run = await kept.runs.create(session.id);
+  const done = await kept.runs.finish(run.id, 'done', 'Looks good.');
   assert.equal(done.status, 'done');
-  assert.equal((await store.latestReviewRun(session.id))?.summary, 'Looks good.');
+  const reopened = await kept.sessions.open(input);
+  assert.equal(reopened.latestRun?.summary, 'Looks good.');
   db.close();
 });
 
@@ -232,8 +235,8 @@ test('git-provider keeps every file of a diff longer than the 30,000 characters 
 
 test('a reply to a finding keeps its link to the finding', async () => {
   const { db } = openFeatureFixture<CodeReviewDatabase>(codeReviewSchema);
-  const store = new CodeReviewStore(db);
-  const session = await store.upsertSession({
+  const kept = createCodeReviewData(dataSideOf(db));
+  const { session } = await kept.sessions.open({
     id: 'git:/r:a..b',
     source: 'git',
     title: 't',
@@ -244,8 +247,8 @@ test('a reply to a finding keeps its link to the finding', async () => {
     baseRef: 'a',
     headRef: 'b'
   });
-  const finding = await store.addPrivateNote({ sessionId: session.id, filePath: 'a.ts', side: 'new', line: 4, role: 'assistant', body: 'Possible bug' });
-  const question = await store.addPrivateNote({
+  const finding = await kept.notes.add({ sessionId: session.id, filePath: 'a.ts', side: 'new', line: 4, role: 'assistant', body: 'Possible bug' });
+  const question = await kept.notes.add({
     sessionId: session.id,
     parentNoteId: finding.id,
     filePath: 'a.ts',
@@ -258,7 +261,7 @@ test('a reply to a finding keeps its link to the finding', async () => {
   assert.equal(finding.parentNoteId, null);
   assert.equal(question.parentNoteId, finding.id);
   assert.deepEqual(
-    (await store.listPrivateNotes(session.id)).map((note) => note.parentNoteId),
+    (await kept.notes.list(session.id)).map((note) => note.parentNoteId),
     [null, finding.id]
   );
 });

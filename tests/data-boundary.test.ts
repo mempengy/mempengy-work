@@ -20,8 +20,12 @@ const DATABASE_USES = [
   { name: 'the database handle', pattern: /\b(?:AppDb|FeatureDb)\b|\bcontext\s*\.\s*database\b/ }
 ];
 
-/** The database itself and the data implementations, which are where the queries are. */
-const DATABASE_LAYERS = [/^packages\/core\/src\/(?:storage|domains|data\/database)\//, /^packages\/features\/src\/[^/]+\/data\//];
+/** The database itself and the data implementations, which are where the queries are, and the facade's door to them. */
+const DATABASE_LAYERS = [
+  /^packages\/core\/src\/(?:storage|domains|data\/database)\//,
+  /^packages\/features\/src\/[^/]+\/data\//,
+  /^packages\/feature-api\/src\/data\.ts$/
+];
 
 /**
  * The control plane keeps direct access: it stays with the database when the loop moves into a container. Say why when adding one.
@@ -45,18 +49,6 @@ const CONTROL_PLANE = [
   /^apps\/(?:server\/src\/doctor|desktop\/src\/dev\/e2e)\.ts$/
 ];
 
-/**
- * Files that still use the database directly. The list may only shrink: a converted file comes off it, and the test fails while it
- * stays on, so the debt cannot hide.
- */
-const NOT_YET_CONVERTED: string[] = [
-  'packages/core/src/contrib-host/host.ts',
-  'packages/core/src/contrib-host/types.ts',
-  'packages/feature-api/src/main.ts',
-  'packages/features/src/code-review/main.ts',
-  'packages/features/src/code-review/server/store.ts'
-];
-
 function sourceFiles(): string[] {
   return execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'apps', 'packages'], { cwd: root, encoding: 'utf8' })
     .split('\0')
@@ -74,16 +66,10 @@ function findUses(file: string): string[] {
 
 test('only the data implementations and the control plane use the database', () => {
   const unlisted = sourceFiles()
-    .filter((file) => !isAllowed(file) && !NOT_YET_CONVERTED.includes(file))
+    .filter((file) => !isAllowed(file))
     .map((file) => ({ file, uses: findUses(file) }))
     .filter(({ uses }) => uses.length)
     .map(({ file, uses }) => `${file}: ${uses.join(', ')}`);
 
   assert.deepEqual(unlisted, []);
-});
-
-test('a file that no longer uses the database is taken off the list of those not yet converted', () => {
-  const stale = NOT_YET_CONVERTED.filter((file) => isAllowed(file) || !existsSync(join(root, file)) || !findUses(file).length);
-
-  assert.deepEqual(stale, []);
 });

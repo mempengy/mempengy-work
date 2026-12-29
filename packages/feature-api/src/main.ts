@@ -10,12 +10,10 @@ export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeat
 export {
   col,
   defineSchema,
-  insertReturningId,
   type BlobMeta,
   type BlobRecord,
   type BlobStore,
   type ColumnDef,
-  type FeatureDb,
   type FullTextColumnDef,
   type FullTextIndexDef,
   type IndexDef,
