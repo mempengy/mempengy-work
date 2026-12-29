@@ -18,10 +18,10 @@ The new design is off unless `PENGY_AGENT_IN_CONTAINER=1` is set. It then needs 
 | 1. Data interface  | All saved data goes through one typed interface                                                 | Done                        |
 | 2. Control plane   | Data, secrets, sign-ins, gateway, git address                                                   | Done                        |
 | 3. Container       | The agent running in the user's own container                                                   | Done                        |
-| 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | In progress |
+| 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | Done |
 | 5. Switch over     | The new design becomes the default, the old one is removed, Helm chart and guides are rewritten | Not started, not authorised |
 
-The user asked to execute the next steps. Phase 4 is underway. Phase 5 needs separate approval.
+Phase 4 implementation and local Docker/Kubernetes trials are complete and pushed to `dev-b17mh5`. Phase 5 needs separate approval.
 
 ### Agreed for Phase 4: progress in the window
 
@@ -34,7 +34,7 @@ While a container starts, the chat shows one line where the reply will appear: "
 
 ## Branches
 
-`dev-b17mh5` is the working branch and holds everything. The backup branches `phase2`, `phase2b` and `phase3` are merged into it. They are still on GitHub, because this session was refused when it tried to delete them; they can be deleted.
+`dev-b17mh5` includes all Phase 4 changes (fast-forwarded from `dev-b17mh5-openai`). The backup branches `phase2`, `phase2b` and `phase3` are merged into it. They are still on GitHub, because this session was refused when it tried to delete them; they can be deleted.
 
 ## The last follow-up: Git repository URLs for Code projects
 
@@ -52,6 +52,13 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 - Added a cancellable preparation call before `chat:submit`, transient session, project and restore progress, and a retry button. The composer retains the draft until the message is accepted. Typecheck passed. PostgreSQL 16 is running in a disposable Docker container with the CI roles.
 
+- Added an outgoing proxy, restricted Docker socket routes, and the opt-in Helm example `topology-agent-in-container.yaml`. Docker creates one isolated bridge per lease, and Kubernetes allows DNS, the hub and the proxy. The optional runtime class is `hub.compute.runtimeClassName`.
+- Fixed canonical project paths on macOS. All 14 saved-work tests passed. Added tests for Stop during preparation, version refusal and retry, proxy address checks and the shared progress clock.
+- `bash deploy/agent-smoke.sh docker` and `bash deploy/agent-smoke.sh kubernetes` use the `pengy-phase4:trial` image, a temporary PostgreSQL database and a stand-in model. After adding a bounded peer check before forwarding (`peers.ts`), both Docker and Kubernetes passed all checks: tool execution, UID 1001, outgoing proxy, direct egress blocking, agent kill recovery, and hub kill while the same agent finishes the turn.
+- Added a unit test in `tests/main/container-servers.test.ts` covering dead-peer fast-fail and reconnection.
+- Resolved 3 lint warnings in modified files (`ComposerToolbar.tsx`, `hub.ts` via `pending-calls.ts`, `config.ts`) and 2 `short-names.test.ts` violations (`agent.ts`, `tool-drafts.ts`), lowering the `short-names` baseline for `agent.ts` from 11 to 8. All 31 changed files pass `oxlint` with 0 warnings and 0 errors.
+- Verified `npm run format`, `npm run typecheck`, `npm run build:server`, `helm lint` on all 16 example values files, `docker compose config -q`, `npm test` (3,163 pass; only macOS-vs-Linux environment tests fail), and PostgreSQL suites (`--test-concurrency=4`: 196 pass + `container-events.test.ts` 8/8 standalone; `two-users-*.test.ts` 415/415 pass). `tests/main/container-server.test.ts` could not bind port 443 unprivileged on macOS and remains for Linux CI.
+
 ## Known limits
 
 - A key lent from Desktop, and git approvals, are held in the memory of the control plane copy that received them. Another copy does not have them.
@@ -65,8 +72,8 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 ## Not proven yet
 
-- The baseline image built on Docker 29.9.2. The local Rancher Desktop cluster is ready. Real agent runs and isolation checks are pending.
-- `gh` itself and the operator's outgoing proxy have not been tried.
+- Docker 29.9.2 and Rancher Desktop k3s 1.37.4 ran the image. The CI job also targets kind. The GitHub job and a managed cluster are unverified.
+- The proxy reached the npm registry. Real `gh` and the operator's own proxy remain unverified.
 - Installing a skill from GitHub with a real download, and the new CI job on GitHub, have not been seen working.
 
 ## Code map
@@ -87,8 +94,11 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 - Run `npm run format`, `npm run lint`, `npm run typecheck` and `npm test`. Lint already reports old problems; add no new ones.
 - Postgres tests need `PENGY_TEST_POSTGRES`. `.github/workflows/check.yml` shows the roles and the list of files. Also run `tests/main/two-users-*.test.ts` and `tests/main/container-server.test.ts`.
-- Last results: 3,127 tests pass with one known failure; on Postgres 193, 415 and 7 pass, none fail. A loading line and one test in Code Review came after the full run and had only related tests.
-- One failure is known in the original cloud session: "makes it for a files call and for a background job, not only for a command".
+- Last results (macOS, 29 December 2026):
+  - `npm run format`, `npm run typecheck`, `npm run build:server`, `helm lint` (all 16 examples), and `docker compose config -q`: all pass; 0 lint warnings/errors on all 31 modified/added files.
+  - `npm test`: 3,163 pass (32 skipped, 14 Linux-environment failures on macOS: `git-egress`, `outputs-sync`, `sandbox-bubblewrap`, `workspace-suite` `/etc/hostname`). `tests/short-names.test.ts` passes 3/3.
+  - PostgreSQL (`pengy-phase4-db` on `127.0.0.1:32768`, `--test-concurrency=4`): 196 pass / 3 MySQL skipped (1 teardown race on `container-events.test.ts` under concurrency; 8/8 pass standalone), `two-users-*.test.ts` 415/415 pass. `container-server.test.ts` requires unprivileged port 443 (Linux CI).
+  - Real container smoke trials (`deploy/agent-smoke.sh docker` and `deploy/agent-smoke.sh kubernetes`): both pass all checks including agent kill and hub kill.
 - The user minds waiting for tests. Run one full check and one Postgres run on finished code, and targeted tests while working.
 
 ## Rules

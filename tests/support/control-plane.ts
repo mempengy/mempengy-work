@@ -81,7 +81,7 @@ async function mountServer(shared: ServerParts, serverId: string, cluster?: Clus
     await cluster?.close();
   });
 
-  return { ...plane, url, started, sent };
+  return { ...plane, url, started, sent, cluster };
 }
 
 async function prepare(database: string, overrides: Partial<ControlPlaneParts>) {

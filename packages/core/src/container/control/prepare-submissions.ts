@@ -16,7 +16,11 @@ export function prepareSubmissions(
   const preparing = new Map<string, AbortController>();
 
   return async (request: WindowCall) => {
-    const { ownerId, channel, args: [threadId] } = request;
+    const {
+      ownerId,
+      channel,
+      args: [threadId]
+    } = request;
     if (typeof threadId !== 'string' || (channel !== 'chat:submit' && channel !== 'agent:stop')) {
       return answer(request);
     }
@@ -39,6 +43,7 @@ export function prepareSubmissions(
       const delta: ChatDelta = { threadId, at, seq: 0, transient: true, item: { kind: 'event', event: { type: 'workspace_status', phase, at } } };
       send(ownerId, null, 'chat:delta', delta);
     };
+
     try {
       const thread = await runAsOwner(ownerId, () => threads.get(threadId));
       if (!thread || controller.signal.aborted) {
@@ -48,6 +53,7 @@ export function prepareSubmissions(
       if (!(await hub.isLive(ownerId))) {
         tell('session');
       }
+
       await hub.call({ ownerId, senderId: request.senderId, channel: PREPARE_CHAT_CHANNEL, args: [threadId], signal: controller.signal });
       if (controller.signal.aborted) {
         tell('ready');

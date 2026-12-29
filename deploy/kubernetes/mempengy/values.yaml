@@ -106,8 +106,7 @@ hub:
   # idleExitMinutes, nodeSelector, imagePullSecrets, ... With provisioner: kubernetes the chart fills in `image` (the one above, or computeImage),
   # `hubUrl` (this release's service) and `namespace` (this release's) when you leave them out.
   compute: {}
-  # Optional RuntimeClass for agent pods (for example, gvisor). Can also be set in hub.compute.
-  agentRuntimeClass: ""
+  # For agent pods, set hub.compute.runtimeClassName to an installed RuntimeClass if needed.
 
 # Models the server offers without anyone's key: the PENGY_PROVIDERS_FILE document, as YAML. See docs/self-hosting.md.
 modelProviders: ''
@@ -196,6 +195,11 @@ priorityClassName: ''
 podAnnotations: {}
 podLabels: {}
 terminationGracePeriodSeconds: 30
+# Experimental per-user agents. Requires the Kubernetes provisioner, PostgreSQL and an enforcing network plugin.
+agentInContainer:
+  enabled: false
+  # Empty allows public hosts. Otherwise list exact hostnames.
+  allowedHosts: []
 extraEnv: []
 extraEnvFrom: []
 # Volumes for third-party modules (hub.modulesDir), CA bundles and the like.

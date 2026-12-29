@@ -6,8 +6,8 @@ import { CONTAINER_PROTOCOL_VERSION, containerFrame, type ContainerFrame, type C
 import type { ContainerIdentity } from './leases';
 import { ContainerRefusal } from './refusal';
 import type { ContainerHubParts, ContainerSocket, WindowCall } from './hub-parts';
-import { forwardCall, serveForwardedCalls } from './peers';
-import { queueCall, sendFrame, type PendingCall } from './pending-calls';
+import { forwardToHolder, serveForwardedCalls } from './peers';
+import { answerCall, failCalls, queueCall, sendFrame, type PendingCall } from './pending-calls';
 import { waitForStop, type Stopping } from './stopping';
 
 const CLUSTER_RUNNING = 'container:running';
@@ -17,8 +17,7 @@ export const IDLE_STOP_MS = 30 * 60_000;
 export const PING_MS = 10_000;
 const READY_TIMEOUT_MS = 2 * 60_000;
 const STOP_GRACE_MS = 60_000;
-/** How much longer than the server it passes a call to a server waits, so that the answer to a call given up there still arrives. */
-const FORWARD_MARGIN_MS = 10_000;
+
 /** Far above the longest thing a window waits for, such as installing a plugin. */
 const CALL_TIMEOUT_MS = 10 * 60_000;
 
@@ -54,14 +53,6 @@ interface Held {
 const isWorking = ({ status, calls }: Held) => !!(status?.runningChats.length || status?.runningJobs || status?.waitingTimers || calls.size);
 const isIdle = (container: Held) => container.isReady && !container.stopping && !isWorking(container);
 
-function failCalls(container: Held | undefined, error: Error): void {
-  for (const call of container?.calls.values() ?? []) {
-    call.reject(error);
-  }
-
-  container?.calls.clear();
-}
-
 export class ContainerHub {
   private readonly held = new Map<string, Held>();
   private readonly now: () => number;
@@ -71,7 +62,7 @@ export class ContainerHub {
   constructor(private readonly parts: ContainerHubParts) {
     this.now = parts.now ?? Date.now;
     if (parts.cluster) {
-      serveForwardedCalls(parts.cluster, (request) => this.call(request));
+      serveForwardedCalls(parts.cluster, (request) => this.deliver(request));
     }
 
     parts.cluster?.onNotice(CLUSTER_RUNNING, (body) => {
@@ -86,6 +77,28 @@ export class ContainerHub {
 
   /** Answers a window's call from the user's container, starting one if there is none. */
   async call(request: WindowCall): Promise<unknown> {
+    try {
+      return await this.deliver(request);
+    } catch (error) {
+      if (!(error instanceof ContainerRefusal && error.code === 'version')) {
+        throw error;
+      }
+
+      return this.deliver(request);
+    }
+  }
+
+  /** Only the rejected epoch's waiting calls may retry. No call has reached the incompatible image. */
+  refuseImage(ownerId: string, epoch: number): void {
+    const container = this.held.get(ownerId);
+    if (container?.epoch === epoch) {
+      this.held.delete(ownerId);
+      failCalls(container, new ContainerRefusal('version', 'The container image does not fit this server.'));
+    }
+  }
+
+  private async deliver(request: WindowCall): Promise<unknown> {
+    request.signal?.throwIfAborted();
     const reached = await this.reach(request.ownerId);
     request.signal?.throwIfAborted();
     if ('container' in reached) {
@@ -95,13 +108,7 @@ export class ContainerHub {
       return queueCall(reached.container, request, { readyTimeoutMs, callTimeoutMs, now: this.now });
     }
 
-    if (!this.parts.cluster) {
-      throw new ContainerRefusal('unavailable', 'Another server holds this container and cannot be reached.');
-    }
-
-    const { callTimeoutMs = CALL_TIMEOUT_MS, readyTimeoutMs = READY_TIMEOUT_MS } = this.parts;
-
-    return forwardCall(this.parts.cluster, reached.serverId, request, callTimeoutMs + readyTimeoutMs + FORWARD_MARGIN_MS);
+    return forwardToHolder(this.parts, reached.serverId, request, () => this.deliver(request));
   }
 
   /** Takes a container's event connection, whose credential the caller has checked. */
@@ -340,7 +347,7 @@ export class ContainerHub {
         this.takeReady(container, identity);
         break;
       case 'answer':
-        this.takeAnswer(container, frame);
+        answerCall(container, frame, this.now);
         break;
       case 'event':
         this.takeEvent(identity.ownerId, container, frame);
@@ -363,16 +370,6 @@ export class ContainerHub {
     void this.parts.leases.touch(identity, { isReady: true, server: this.parts.server });
     for (const pending of container.calls.values()) {
       sendFrame(container, pending.frame);
-    }
-  }
-
-  private takeAnswer(container: Held, frame: Extract<ContainerFrame, { type: 'answer' }>): void {
-    const pending = container.calls.get(frame.id);
-    container.busyAt = this.now();
-    if (frame.isOk) {
-      pending?.resolve(decodeValue(frame.value));
-    } else {
-      pending?.reject(Object.assign(new Error(frame.error.message), { name: frame.error.name }, frame.error.details));
     }
   }
 

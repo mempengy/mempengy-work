@@ -116,7 +116,7 @@
   "packages/shared/src/features/office/common/engine/slide-map.ts": 1,
   "packages/shared/src/transcript-events.ts": 27,
   "packages/shared/src/transcript.ts": 4,
-  "packages/ui/src/agent.ts": 11,
+  "packages/ui/src/agent.ts": 8,
   "packages/ui/src/chat-slots.tsx": 2,
   "packages/ui/src/components/FilePreview.tsx": 2,
   "packages/ui/src/components/chat/AddedConnectorCard.tsx": 1,

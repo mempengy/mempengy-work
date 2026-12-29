@@ -97,6 +97,13 @@ async function doctorInput(deployment: Deployment, hubConfig: HubConfig | undefi
 }
 
 async function main() {
+  if (process.argv[2] === 'outgoing-proxy') {
+    const { createOutgoingProxy } = await import('./outgoing-proxy');
+    createOutgoingProxy(process.env.PENGY_PROXY_HOSTS).listen(3128, '0.0.0.0');
+
+    return;
+  }
+
   // A user's container is not a deployment of the server: nothing below applies to it.
   if (process.argv[2] === 'container') {
     const { runContainerRole } = await import('./container-role');

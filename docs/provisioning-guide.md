@@ -4,6 +4,14 @@ How to run Mempengy for several people so that each person's commands, files and
 
 This guide describes what the code does today. Things nobody has run against a real Docker engine, Kubernetes cluster, NFS server or git host are marked **not verified**. Plan to test each of them on a spare namespace or host before relying on it. The design background is in [stage-3-roles-and-topology.md](./stage-3-roles-and-topology.md); the sign-in side is in [hub-authentication.md](./hub-authentication.md).
 
+## Experimental agent in a container
+
+With `PENGY_AGENT_IN_CONTAINER=1`, a session starts the user's agent on demand. Use a fresh PostgreSQL database, `PENGY_SECRET_KEY`, a provisioner and the same image for the server and its agents. The server keeps lasting data. A stopped session loses scratch files and restores saved Git work when the project reopens. The default idle period is 30 minutes. The process provisioner is for local testing only.
+
+For Docker, use an engine that supports isolated bridge gateways. Set `compute.hubUrl` to the hub container's name and port, and `PENGY_OUTGOING_PROXY` to the proxy container's name and port. Run the proxy separately with `node apps/server/dist/index.js outgoing-proxy` on port 3128 and no server secrets. Set `PENGY_PROXY_HOSTS` to a comma-separated list of public hostnames to limit requests. An unset list permits public hosts. The proxy checks all resolved addresses before connecting, including for HTTPS tunnels.
+
+Use `compute.dockerUrl` for the restricted socket service, on a private network shared only with the hub. See `deploy/docker/agent-socket.cfg` for the allowed API routes. The socket service is privileged. Each agent gets its own internal bridge with an isolated IPv4 gateway. Only the hub and proxy join it. The lease ID names the bridge and container for cleanup. For Kubernetes use the [Helm example](helm-guide.md) and an enforcing network plugin. The [handover](handover-agent-in-container.md) records the trial results.
+
 ## 1. Terms
 
 | Term            | Meaning                                                                                                                                                                                             |

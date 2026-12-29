@@ -60,7 +60,17 @@ spec:
             matchLabels: {{- include "mempengy.hubSelector" . | nindent 14 }}
       ports:
         - { port: 47800, protocol: TCP }
-    {{- if .Values.networkPolicy.computers.internet }}
+    {{- if .Values.agentInContainer.enabled }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "mempengy.fullname" . }}-proxy
+      ports:
+        - { port: 3128, protocol: TCP }
+    {{- else if .Values.networkPolicy.computers.internet }}
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
@@ -68,7 +78,9 @@ spec:
             except: {{- toYaml . | nindent 14 }}
             {{- end }}
     {{- end }}
+    {{- if not .Values.agentInContainer.enabled }}
     {{- with .Values.networkPolicy.computers.extraEgress }}
     {{- toYaml . | nindent 4 }}
+    {{- end }}
     {{- end }}
 {{- end }}

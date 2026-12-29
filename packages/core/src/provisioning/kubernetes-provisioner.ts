@@ -176,7 +176,15 @@ export class KubernetesProvisioner implements ComputeProvisioner {
     await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/pods`, {
       apiVersion: 'v1',
       kind: 'Pod',
-      metadata: { name, labels: { ...this.options.labels, 'app.kubernetes.io/name': 'mempengy-compute', 'mempengy/owner': digest.slice(0, 24), ...(isAgent ? { 'mempengy/role': 'agent' } : {}) } },
+      metadata: {
+        name,
+        labels: {
+          ...this.options.labels,
+          'app.kubernetes.io/name': 'mempengy-compute',
+          'mempengy/owner': digest.slice(0, 24),
+          ...(isAgent ? { 'mempengy/role': 'agent' } : {})
+        }
+      },
       spec: {
         restartPolicy: 'Never',
         automountServiceAccountToken: false,

@@ -1,3 +1,4 @@
+import type { AgentEvent } from '@mempengy/shared/events';
 import { signal } from '@preact/signals';
 
 /** A call the model is writing, or has written and not run yet. */
@@ -63,6 +64,20 @@ export function setModelStatus(threadId: string, st: ModelStatus | null) {
 
 /** A computer being started for a chat's call, so the person sees a wait that would otherwise look like a hang. Gone once it has started or failed. */
 export const workspaceStarting = signal<Record<string, { at: number; phase?: 'session' | 'project' | 'restoring' | 'failed'; name?: string }>>({});
+
+export function updateWorkspaceProgress(threadId: string, event: AgentEvent) {
+  if (event.type === 'workspace_status') {
+    if (event.phase === 'starting' || event.phase === 'ready') {
+      setWorkspaceStarting(threadId, event.phase === 'starting' ? event.at : null);
+    } else {
+      showPreparation(threadId, event.phase, event.at, event.detail);
+    }
+  }
+
+  if (event.type === 'run_end' || event.type === 'error') {
+    setWorkspaceStarting(threadId, null);
+  }
+}
 
 export function showPreparation(threadId: string, phase: 'session' | 'project' | 'restoring' | 'failed', at: number, name?: string) {
   const previous = workspaceStarting.value[threadId];

@@ -7,10 +7,12 @@ import { reviveError } from '../../data/errors';
 import { encodeFailure } from '../../data/dispatcher';
 import { decodeMessage, decodeValue, encodeMessage, encodeValue, type DataResponse } from '../../data/wire';
 import type { LentModel } from '../../chat-lends';
-import type { WindowCall } from './hub';
+import type { WindowCall, ContainerHubParts } from './hub';
+import { ContainerRefusal } from './refusal';
 import { lentModelOf } from './pending-calls';
 
 const CALL = 'container:call';
+const CHECK = 'container:check';
 const CANCEL = 'container:cancel';
 const SIGN_IN = 'container:signIn';
 const SIGN_IN_NOTICE = 'container:signInStarted';
@@ -24,6 +26,10 @@ export function serveForwardedCalls(cluster: Cluster, call: (request: WindowCall
 
   cluster.serve(
     async (method, args, ownerId) => {
+      if (method === CHECK) {
+        return true;
+      }
+
       if (method === CANCEL) {
         running.get(keyOf(ownerId, args[0]))?.abort();
 
@@ -50,8 +56,38 @@ export function serveForwardedCalls(cluster: Cluster, call: (request: WindowCall
         running.delete(keyOf(ownerId, id));
       }
     },
-    (method) => method === CALL || method === CANCEL
+    (method) => method === CALL || method === CANCEL || method === CHECK
   );
+}
+
+/** A lease can still point to a dead server while its container reconnects. Check before sending
+ * a call with effects, so moving to the new holder never requires repeating a dispatched call. */
+async function hasPeer(cluster: Cluster, serverId: string, ownerId: string): Promise<boolean> {
+  return cluster.call(serverId, CHECK, [], { ownerId, timeoutMs: 2000 }).then(
+    () => true,
+    () => false
+  );
+}
+
+export async function forwardToHolder(parts: ContainerHubParts, serverId: string, request: WindowCall, retry: () => Promise<unknown>) {
+  const { cluster, leases } = parts;
+  if (!cluster) {
+    throw new ContainerRefusal('unavailable', 'Another server holds this container and cannot be reached.');
+  }
+
+  if (!(await hasPeer(cluster, serverId, request.ownerId))) {
+    const lease = await leases.current(request.ownerId);
+    if (lease && lease.serverId !== serverId) {
+      return retry();
+    }
+
+    throw new ContainerRefusal('unavailable', 'The session is reconnecting. Try again in a moment.');
+  }
+
+  request.signal?.throwIfAborted();
+  const timeoutMs = (parts.callTimeoutMs ?? 600_000) + (parts.readyTimeoutMs ?? 120_000) + 10_000;
+
+  return forwardCall(cluster, serverId, request, timeoutMs);
 }
 
 /** Passes a window call to the server that holds the user's container. The key lent with a call does not go along. */

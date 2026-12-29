@@ -1,7 +1,7 @@
 // The calls waiting for one container's answer: sent when it is ready, given up when it takes too long or the caller cancels.
 import { randomUUID } from 'node:crypto';
-import { encodeValue } from '../../data/wire';
-import type { ControlFrame } from '../protocol';
+import { decodeValue, encodeValue } from '../../data/wire';
+import type { ContainerFrame, ControlFrame } from '../protocol';
 import type { LentModel } from '../../chat-lends';
 import type { ContainerSocket, WindowCall } from './hub';
 import { ContainerRefusal } from './refusal';
@@ -27,6 +27,24 @@ export interface CallLimits {
 }
 
 export const sendFrame = (container: Pick<CallTarget, 'socket'>, frame: ControlFrame) => container.socket?.send(JSON.stringify(frame));
+
+export function failCalls(container: Pick<CallTarget, 'calls'> | undefined, error: Error): void {
+  for (const call of container?.calls.values() ?? []) {
+    call.reject(error);
+  }
+
+  container?.calls.clear();
+}
+
+export function answerCall(container: Pick<CallTarget, 'calls' | 'busyAt'>, frame: Extract<ContainerFrame, { type: 'answer' }>, now: () => number): void {
+  const pending = container.calls.get(frame.id);
+  container.busyAt = now();
+  if (frame.isOk) {
+    pending?.resolve(decodeValue(frame.value));
+  } else {
+    pending?.reject(Object.assign(new Error(frame.error.message), { name: frame.error.name }, frame.error.details));
+  }
+}
 
 /** What of a call's lend may leave this server: the model, never the key. */
 export function lentModelOf({ lend, lentModel }: WindowCall): LentModel | undefined {

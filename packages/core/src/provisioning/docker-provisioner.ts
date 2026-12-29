@@ -131,36 +131,53 @@ export class DockerProvisioner implements ComputeProvisioner {
     }
 
     try {
-      await this.launch(name, network, isAgent, plan, environment, digest, projects, mounts, profile);
+      await this.launch(name, { network, isAgent, plan, environment, digest, projects, mounts, profile });
     } catch (error) {
       if (isAgent) {
         await this.networks.remove(name);
       }
+
       throw error;
     }
   }
 
-  private async launch(name: string, network: string | undefined, isAgent: boolean, plan: StartPlan, environment: Record<string,string>, digest: string, projects: object, mounts: object[], profile?: ComputeProfile) {
-    const created = await callApi<{ Id: string }>(
-      this.target,
-      'POST',
-      `/containers/create?name=${name}`,
-      {
-        Image: this.options.image,
-        // The image's health check asks a server; a user's container listens on no port.
-        ...(isAgent ? { Cmd: AGENT_COMMAND, Healthcheck: { Test: ['NONE'] } } : {}),
-        ...(plan.runAs ? { User: `${plan.runAs.uid}:${plan.runAs.gid}` } : {}),
-        Env: Object.entries(environment).map(([name, value]) => `${name}=${value}`),
-        Labels: { ...this.options.labels, 'mempengy.compute': 'true', 'mempengy.owner': digest.slice(0, 24) },
-        HostConfig: {
-          AutoRemove: true,
-          ...projects,
-          ...(mounts.length > 0 ? { Mounts: mounts } : {}),
-          ...(network ? { NetworkMode: network } : {}),
-          ...limitsOf(profile, isAgent)
-        }
+  private async launch(
+    name: string,
+    {
+      network,
+      isAgent,
+      plan,
+      environment,
+      digest,
+      projects,
+      mounts,
+      profile
+    }: {
+      network?: string;
+      isAgent: boolean;
+      plan: StartPlan;
+      environment: Record<string, string>;
+      digest: string;
+      projects: object;
+      mounts: object[];
+      profile?: ComputeProfile;
+    }
+  ) {
+    const created = await callApi<{ Id: string }>(this.target, 'POST', `/containers/create?name=${name}`, {
+      Image: this.options.image,
+      // The image's health check asks a server; a user's container listens on no port.
+      ...(isAgent ? { Cmd: AGENT_COMMAND, Healthcheck: { Test: ['NONE'] } } : {}),
+      ...(plan.runAs ? { User: `${plan.runAs.uid}:${plan.runAs.gid}` } : {}),
+      Env: Object.entries(environment).map(([name, value]) => `${name}=${value}`),
+      Labels: { ...this.options.labels, 'mempengy.compute': 'true', 'mempengy.owner': digest.slice(0, 24) },
+      HostConfig: {
+        AutoRemove: true,
+        ...projects,
+        ...(mounts.length > 0 ? { Mounts: mounts } : {}),
+        ...(network ? { NetworkMode: network } : {}),
+        ...limitsOf(profile, isAgent)
       }
-    );
+    });
     if (!created?.Id) {
       throw new Error('Docker did not say which container it made.');
     }

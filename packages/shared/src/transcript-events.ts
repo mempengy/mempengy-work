@@ -368,6 +368,7 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
   },
   model_status: ignore, // where the model call is, shown on the thinking row, not a block
   workspace_status: ignore, // a line while a computer starts, shown under the transcript, not a block
+  run_interrupted: ignore,
   tool_draft: ignore, // a line under the transcript while the call is written, not a block
   message_draft: ignore, // the feature the chat's role belongs to shows it
   artifact_draft: ignore, // shown in the artifact editor, not in the transcript

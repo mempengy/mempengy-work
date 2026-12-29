@@ -153,6 +153,7 @@ function parseGit(value: unknown): GitPolicy {
 
     return raw;
   };
+
   const pushBranchPrefix = git.pushBranchPrefix;
   if (pushBranchPrefix !== undefined && (typeof pushBranchPrefix !== 'string' || !/^[A-Za-z0-9._-]+\/$/.test(pushBranchPrefix))) {
     throw new Error('Invalid git.pushBranchPrefix: a branch name ending in a slash, such as pengy/');
@@ -190,6 +191,7 @@ function parseProfiles(value: unknown): ComputeStartConfig['profiles'] {
 
       return raw as number | undefined;
     };
+
     if (typeof profile.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,30}$/.test(profile.id) || typeof profile.label !== 'string' || !profile.label.trim()) {
       throw new Error(`Invalid compute.profiles[${i}]: give an id of lowercase letters, digits and dashes, and a label.`);
     }
@@ -206,8 +208,7 @@ function parsePullPolicy(raw: string | undefined): ComputeStartConfig['imagePull
   return raw;
 }
 
-function parseCompute(value: unknown): ComputeStartConfig {
-  const compute = value === undefined ? {} : record(value, 'compute');
+function rejectRemovedComputeKeys(compute: Record<string, unknown>): void {
   for (const removed of ['persistWorkspace', 'volumeSize', 'storageClass']) {
     if (compute[removed] !== undefined) {
       throw new Error(
@@ -215,6 +216,11 @@ function parseCompute(value: unknown): ComputeStartConfig {
       );
     }
   }
+}
+
+function parseCompute(value: unknown): ComputeStartConfig {
+  const compute = value === undefined ? {} : record(value, 'compute');
+  rejectRemovedComputeKeys(compute);
 
   const provisioner = compute.provisioner ?? 'none';
   if (provisioner !== 'none' && provisioner !== 'process' && provisioner !== 'docker' && provisioner !== 'kubernetes') {
@@ -247,6 +253,7 @@ function parseCompute(value: unknown): ComputeStartConfig {
 
     return raw as string | undefined;
   };
+
   const strings = (name: string) => {
     const raw = compute[name];
     if (raw !== undefined && (!Array.isArray(raw) || raw.some((entry) => typeof entry !== 'string'))) {
@@ -255,6 +262,7 @@ function parseCompute(value: unknown): ComputeStartConfig {
 
     return raw as string[] | undefined;
   };
+
   const labels = (name: string) => {
     const raw = compute[name];
     if (raw !== undefined && (!raw || typeof raw !== 'object' || Object.values(raw).some((entry) => typeof entry !== 'string'))) {

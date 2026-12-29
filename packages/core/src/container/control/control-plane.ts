@@ -275,6 +275,28 @@ function openOutwardAddresses(
   return { gateway, git };
 }
 
+function openLeases(parts: ControlPlaneParts, stores: DatabaseData, onVersionMismatch: (ownerId: string, epoch: number) => void) {
+  const { appDb } = parts;
+
+  return new ContainerLeases(appDb, {
+    onVersionMismatch,
+    release: (containerId) => parts.provisioner.release?.(containerId),
+    orphanExitMs: ORPHAN_EXIT_MS,
+    recover: async (ownerId) => {
+      const interrupted = await runAsOwner(ownerId, () => recoverCutOffRuns(appDb, stores, ownerId));
+      for (const threadId of interrupted) {
+        parts.sendToWindows(ownerId, null, 'chat:delta', {
+          threadId,
+          seq: 0,
+          at: Date.now(),
+          transient: true,
+          item: { kind: 'event', event: { type: 'run_interrupted' } }
+        });
+      }
+    }
+  });
+}
+
 export function createContainerControlPlane(parts: ControlPlaneParts) {
   const { appDb, features, rootBlobs, cipher, server } = parts;
   const stores = createDatabaseData(appDb);
@@ -291,11 +313,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
       return chat?.parentId ?? undefined;
     });
   const lentKeys = new LentKeys(starterOf, parts.unstartedLendMs);
-  const leases = new ContainerLeases(appDb, {
-    release: (containerId) => parts.provisioner.release?.(containerId),
-    orphanExitMs: ORPHAN_EXIT_MS,
-    recover: async (ownerId) => void (await runAsOwner(ownerId, () => recoverCutOffRuns(appDb, stores, ownerId)))
-  });
+  const leases = openLeases(parts, stores, (ownerId, epoch) => hub.refuseImage(ownerId, epoch));
   const gitRequests = new GitApprovalRequests({ credentials: parts.gitCredentials, approvals: parts.gitApprovals });
   const hub = new ContainerHub({
     onEvent: (ownerId, channel, payload) => gitRequests.takeEvent(ownerId, channel, payload),

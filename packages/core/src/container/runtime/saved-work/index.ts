@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { currentCallSignal, runWithCallSignal } from '../../../call-signal';
+import { ProjectOpenings, type Progress } from './opening';
 import { gitExec } from '../../../git';
 import { isWithin } from '../../../folder-access';
 import { isRemoteGitUrl, withoutRemoteSignIn } from '../../../git-remote';
@@ -41,34 +41,9 @@ export interface ProjectCopy {
 const versionOf = (work: SavedWork) => work.files.part;
 const hasFiles = (folder: string) => existsSync(folder) && readdirSync(folder).length > 0;
 
-/** A project's folder being made ready, and the callers that still want it. */
-type Progress = (phase: 'project' | 'restoring') => void;
-
-interface Opening {
-  listeners: Set<Progress>;
-  phase?: 'project' | 'restoring';
-  done: Promise<string[]>;
-  controller: AbortController;
-  waiting: number;
-}
-
-/** A caller with no signal never gives up. */
-function waitFor(opening: Opening, signal: AbortSignal | undefined): void {
-  opening.waiting++;
-  signal?.addEventListener(
-    'abort',
-    () => {
-      if (--opening.waiting === 0) {
-        opening.controller.abort();
-      }
-    },
-    { once: true }
-  );
-}
-
 export class SavedWorkKeeper {
   private readonly projects = new Map<string, Project>();
-  private readonly opening = new Map<string, Opening>();
+  private readonly opening = new ProjectOpenings();
   private readonly unsaved = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -117,30 +92,7 @@ export class SavedWorkKeeper {
    * only when every one of them is. Returns what the person has to be told.
    */
   open(copy: ProjectCopy, onProgress: Progress = () => undefined): Promise<string[]> {
-    let opening = this.opening.get(copy.projectId);
-    if (!opening) {
-      const controller = new AbortController();
-      const listeners = new Set<Progress>();
-      const done = runWithCallSignal(controller.signal, () => this.prepare(copy, (phase) => {
-        opening!.phase = phase;
-        listeners.forEach((listener) => listener(phase));
-      }));
-      opening = { done, controller, waiting: 0, listeners };
-      this.opening.set(copy.projectId, opening);
-      // A failed opening is not kept, so the next use tries again.
-      done.catch(() => this.opening.delete(copy.projectId));
-    }
-
-    opening.listeners.add(onProgress);
-    if (opening.phase) {
-      onProgress(opening.phase);
-    }
-    waitFor(opening, currentCallSignal());
-
-    return opening.done.finally(() => {
-      opening!.listeners.delete(onProgress);
-      opening!.phase = undefined;
-    });
+    return this.opening.open(copy.projectId, (progress) => this.prepare(copy, progress), onProgress);
   }
 
   private async prepare(copy: ProjectCopy, onProgress: Progress): Promise<string[]> {
@@ -187,6 +139,7 @@ export class SavedWorkKeeper {
       if (saved.length) {
         onProgress('restoring');
       }
+
       for (const work of [...saved].sort((left, right) => left.folder.length - right.folder.length)) {
         restored.push({ work, result: await this.restore(projectId, staging, work) });
       }

@@ -1,5 +1,5 @@
 // The git repositories in a project's folder.
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { isWithin } from '../../../folder-access';
 
@@ -39,7 +39,8 @@ function lookAt(root: string, dir: string, names: string[]): { repository?: stri
     return { repository: path, isSearched: true };
   }
 
-  return isWithin(owner, root)
+  // Git writes canonical paths even when the project was opened through a symlink (macOS /var).
+  return isWithin(owner, realpathSync(root))
     ? { isSearched: true }
     : { notSaved: `${path} is a worktree of a repository outside the project, so its work is not saved.`, isSearched: true };
 }

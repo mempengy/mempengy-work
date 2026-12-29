@@ -2,7 +2,13 @@
 
 The chart at `deploy/kubernetes/mempengy` installs the server in every shape this repository supports, with every bundled sign-in method. You choose the shape by picking a values file from `deploy/kubernetes/mempengy/examples/` and changing the addresses and names in it. This page says which file to start from, what each one makes, and what every value does.
 
-**Status.** The chart renders and its values are checked by `tests/helm-chart.test.ts` (every example is rendered, and the Hub config inside it is parsed by the server's own parser). It has **never been installed on a real cluster**: the `containers` CI job lints it, and the Rancher test plan is the first real run. Treat the first install as a trial.
+**Status.** The chart renders and its values are checked by `tests/helm-chart.test.ts`. The experimental agent deployment ran on Rancher Desktop k3s. See the [handover](handover-agent-in-container.md) for the scope of the tests.
+
+## Experimental agent pods
+
+Start from `examples/topology-agent-in-container.yaml`. Set the public URL, image and Secret names. The Secret must contain the usual server keys, the PostgreSQL URL and the sign-in token. Use a fresh database. Set `agentInContainer.enabled: true`, `hub.compute.provisioner: kubernetes` and `networkPolicy.enabled: true`. The cluster must enforce NetworkPolicy. Use a dedicated namespace and a single hub with persistent storage for the trial.
+
+The chart runs a separate outgoing proxy with no server Secret or service account token. Agent pods may reach DNS, the hub and the proxy. `agentInContainer.allowedHosts` lists exact public hostnames. An empty list permits public destinations. The proxy supports HTTP on port 80 and HTTPS tunnels on port 443. Set `hub.compute.runtimeClassName` to an installed RuntimeClass for additional isolation. See the [provisioning guide](provisioning-guide.md) for the lifecycle.
 
 ## 1. Install
 

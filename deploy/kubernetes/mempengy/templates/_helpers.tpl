@@ -133,6 +133,9 @@ true
 
 {{/* Stops the install, with the reason, when the values contradict a rule the server enforces or the topology needs. */}}
 {{- define "mempengy.validate" -}}
+{{- if and .Values.agentInContainer.enabled (or (not .Values.networkPolicy.enabled) (ne (include "mempengy.provisioner" .) "kubernetes") (not .Values.database.secretName) .Values.joinedCompute.enabled) -}}
+{{- fail "agentInContainer needs NetworkPolicy, the Kubernetes provisioner, a PostgreSQL secret and no joined computers." -}}
+{{- end -}}
 {{- $replicas := int .Values.replicas -}}
 {{- $isHub := .Values.hub.enabled -}}
 {{- $runsCommands := or (eq .Values.preset "solo") (eq .Values.preset "team") -}}

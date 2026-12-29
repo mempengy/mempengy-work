@@ -3,6 +3,42 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { containerWith, joinContainer, startControlPlane, type TestControlPlane } from '../support/control-plane';
 import { connectEvents, until } from '../support/event-socket';
+import { runAsOwner } from '@mempengy/core/ownership';
+
+test('stopping a cold submission keeps the draft and never sends the message to the agent', async () => {
+  const plane = await startControlPlane('events');
+  await runAsOwner('alice', () =>
+    plane.appDb.insertInto('threads').values({ id: 'chat', title: 'T', model: 'm', mode: 'work', created_at: 1, updated_at: 1 }).execute()
+  );
+  const call = (ownerId: string, channel: string) => plane.answer({ ownerId, channel, senderId: 'window', args: ['chat', 'draft', []] });
+  const submitted = call('alice', 'chat:submit');
+  await until(() => plane.started.length === 1);
+  assert.equal(await call('bob', 'chat:submit'), 'notSent');
+  await call('alice', 'agent:stop');
+  assert.equal(await submitted, 'notSent');
+  const container = await containerWith(plane.url, plane.started[0].joinToken);
+  const events = connectEvents(plane.url, container.headers);
+  await until(() => events.frames.some((frame) => frame.type === 'welcome'));
+  assert.equal(events.calls().length, 0);
+  assert.ok(plane.sent.every((event) => event.ownerId === 'alice'));
+  assert.deepEqual(
+    plane.sent.map((event) => (event.payload as { item: { event: { phase: string } } }).item.event.phase),
+    ['session', 'ready']
+  );
+  events.socket.close();
+});
+
+test('a version mismatch retries the image once and reports the second refusal', async () => {
+  const plane = await startControlPlane('events');
+  const result = assert.rejects(callFor(plane, 'alice'), /image does not fit/);
+  for (const index of [0, 1]) {
+    await until(() => plane.started.length > index);
+    await assert.rejects(plane.leases.join({ joinToken: plane.started[index].joinToken, protocolVersion: 99, imageVersion: 'old' }), /image does not fit/);
+  }
+
+  await result;
+  assert.equal(plane.started.length, 2);
+});
 
 const callFor = (plane: TestControlPlane, ownerId: string, channel = 'files:tree') => plane.hub.call({ ownerId, senderId: 'window', channel, args: [] });
 

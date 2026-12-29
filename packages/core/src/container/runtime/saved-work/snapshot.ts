@@ -302,8 +302,9 @@ export async function takeSnapshot(folder: string, nested: string[], scratch: st
   const dispose = () => rmSync(scratch, { recursive: true, force: true });
   try {
     const paths = await linkedWorktrees(folder);
+    const root = realpathSync(folder);
     // A worktree inside the folder is not part of the folder's own files.
-    const inside = paths.filter((path) => isWithin(path, folder)).map((path) => relative(folder, path));
+    const inside = paths.filter((path) => isWithin(path, root)).map((path) => relative(root, path));
     const shadow = await openShadow(folder, [...nested, ...inside], scratch);
     const main = await lookAt(await openTree(folder, shadow, join(scratch, 'index')), folder);
     const linked: Tree[] = [];
@@ -321,7 +322,7 @@ export async function takeSnapshot(folder: string, nested: string[], scratch: st
     const { branches, stashes, onRemote, remoteUrl } = refs;
     const worktrees: WorktreeState[] = [];
     for (const tree of linked) {
-      worktrees.push({ path: isWithin(tree.folder, folder) ? relative(folder, tree.folder) : tree.folder, ...(await stateOfTree(tree)) });
+      worktrees.push({ path: isWithin(tree.folder, root) ? relative(root, tree.folder) : tree.folder, ...(await stateOfTree(tree)) });
     }
 
     const manifest: Manifest = { ...(await stateOfTree(main)), branches, stashes, worktrees };

@@ -126,6 +126,24 @@ test('a container that connects to another server is called there, and is not ta
   assert.deepEqual(one.hub.runningChats('alice'), []);
 });
 
+test('a call fails quickly when the server that held the container is gone, then succeeds once the container reconnects', async () => {
+  const { one, two } = await startTwoServers('servers');
+  const events = await containerOnOne(one);
+  await one.cluster?.close();
+
+  await assert.rejects(ask(two, 'alice', 'files:read', 'chat', 'a.txt'), /reconnecting/);
+
+  events.socket.close();
+  const moved = connectEvents(two.url, events.headers);
+  await until(() => moved.frames.some((frame) => frame.type === 'welcome'));
+
+  const answered = ask(two, 'alice', 'files:read', 'chat', 'a.txt');
+  await until(() => moved.calls().length === 1);
+  moved.answer(moved.calls()[0], 'reconnected');
+  assert.equal(await answered, 'reconnected');
+  moved.socket.close();
+});
+
 test('a change made on one server is told to the container on the other', async () => {
   const { one, two } = await startTwoServers('servers');
   const events = await containerOnOne(one);

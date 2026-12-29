@@ -30,6 +30,7 @@ export type LeaseStart =
   { isStarted: true; epoch: number; containerId: string; joinToken: string } | { isStarted: false; epoch: number; serverId: string; isReady: boolean };
 
 export interface ContainerLeaseOptions {
+  onVersionMismatch?: (ownerId: string, epoch: number) => void;
   release?: (containerId: string) => Promise<void> | undefined;
   orphanExitMs: number;
   now?: () => number;
@@ -95,6 +96,7 @@ export class ContainerLeases {
       if (previous) {
         await this.release(previous);
       }
+
       await this.options.recover(ownerId);
     }
 
@@ -103,7 +105,7 @@ export class ContainerLeases {
 
   /** `POST join`: trades a join token, once, for a credential. */
   async join({ joinToken, protocolVersion }: JoinRequest): Promise<JoinAnswer> {
-    let rejected: string | undefined;
+    let rejected: ContainerIdentity | undefined;
     const answer = await runUnscoped(() =>
       joined(this.db, async (): Promise<JoinAnswer | ContainerRefusal> => {
         const token = await this.db.selectFrom('container_join_tokens').selectAll().where('token_hash', '=', hashOf(joinToken)).executeTakeFirst();
@@ -122,7 +124,7 @@ export class ContainerLeases {
         }
 
         if (protocolVersion !== CONTAINER_PROTOCOL_VERSION) {
-          rejected = lease.container_id;
+          rejected = { ownerId: lease.owner_id, epoch: Number(lease.epoch), containerId: lease.container_id };
           // Kept, not thrown: the token is spent and the lease is free for a container with another image.
           await this.db.updateTable('container_leases').set({ state: 'ended' }).where('owner_id', '=', token.owner_id).execute();
 
@@ -149,8 +151,10 @@ export class ContainerLeases {
     );
     if (answer instanceof ContainerRefusal) {
       if (rejected) {
-        await this.release(rejected);
+        await this.release(rejected.containerId);
+        this.options.onVersionMismatch?.(rejected.ownerId, rejected.epoch);
       }
+
       throw answer;
     }
 
@@ -224,7 +228,7 @@ export class ContainerLeases {
   }
 
   /** The container of this epoch is gone: its lease ends and what it was doing is recovered. */
-  async end(ownerId: string, epoch: number): Promise<void> {
+  async end(ownerId: string, epoch: number, silentAt?: number): Promise<boolean> {
     const ended = await runUnscoped(() =>
       this.db
         .updateTable('container_leases')
@@ -232,6 +236,7 @@ export class ContainerLeases {
         .where('owner_id', '=', ownerId)
         .where('epoch', '=', epoch)
         .where('state', '!=', 'ended')
+        .$if(silentAt !== undefined, (query) => query.where('last_seen_at', '<=', silentAt!))
         .returning('container_id')
         .executeTakeFirst()
     );
@@ -239,6 +244,8 @@ export class ContainerLeases {
       await this.release(ended.container_id);
       await this.options.recover(ownerId);
     }
+
+    return !!ended;
   }
 
   private async release(containerId: string): Promise<void> {
@@ -260,11 +267,13 @@ export class ContainerLeases {
         .where('last_seen_at', '<=', now - LEASE_SILENCE_MS)
         .execute()
     );
-    const gone = silent
-      .filter((row) => now - Number(row.last_seen_at) >= (row.state === 'starting' ? JOIN_TOKEN_MS : LEASE_SILENCE_MS))
-      .map((row) => ({ ownerId: row.owner_id, epoch: Number(row.epoch) }));
-    for (const { ownerId, epoch } of gone) {
-      await this.end(ownerId, epoch);
+    const gone: { ownerId: string; epoch: number }[] = [];
+    for (const row of silent) {
+      const cutoff = now - (row.state === 'starting' ? JOIN_TOKEN_MS : LEASE_SILENCE_MS);
+      const epoch = Number(row.epoch);
+      if (Number(row.last_seen_at) <= cutoff && (await this.end(row.owner_id, epoch, cutoff))) {
+        gone.push({ ownerId: row.owner_id, epoch });
+      }
     }
 
     await this.forgetOld(now - ANSWER_KEPT_MS);

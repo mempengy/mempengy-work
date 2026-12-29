@@ -18,7 +18,7 @@ import { categoryOf } from '@mempengy/shared/policy';
 import { emptyQueue, type Queue } from '@mempengy/shared/queue';
 import { api, invokeAtPlace } from './api';
 import { announceSend } from './chat-sends';
-import { clearToolDrafts, setWorkspaceStarting, showPreparation, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
+import { clearToolDrafts, setWorkspaceStarting, updateWorkspaceProgress, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '@mempengy/themes/active';
 
@@ -65,6 +65,12 @@ function sync(id: string, early: ChatDelta[] = []): Promise<void> {
 
 /** A change to a chat, from the main process. Applied in order; if one is missing, the chat is fetched again. */
 export function onDelta(delta: ChatDelta) {
+  if (delta.item.kind === 'event' && delta.item.event.type === 'run_interrupted') {
+    setWorkspaceStarting(delta.threadId, null);
+
+    return void sync(delta.threadId);
+  }
+
   if (delta.transient) {
     return showTransient(delta);
   }
@@ -100,37 +106,27 @@ function showTransient(delta: ChatDelta) {
     return;
   }
 
-  const ev = delta.item.event;
-  if (ev.type === 'title') {
+  const event = delta.item.event;
+  if (event.type === 'title') {
     void refreshThreads(placeOf(delta.threadId));
   }
 
-  chatSlots.onMoment?.(delta.threadId, ev);
-  if (ev.type === 'model_status') {
-    setModelStatus(delta.threadId, ev);
-    if (ev.phase === 'sent' || ev.phase === 'retry') {
+  chatSlots.onMoment?.(delta.threadId, event);
+  if (event.type === 'model_status') {
+    setModelStatus(delta.threadId, event);
+    if (event.phase === 'sent' || event.phase === 'retry') {
       clearToolDrafts(delta.threadId);
     }
   }
 
-  if (ev.type === 'workspace_status') {
-    if (ev.phase === 'starting' || ev.phase === 'ready') {
-      setWorkspaceStarting(delta.threadId, ev.phase === 'starting' ? ev.at : null);
-    } else {
-      showPreparation(delta.threadId, ev.phase, ev.at, ev.detail);
-    }
+  updateWorkspaceProgress(delta.threadId, event);
+
+  if (event.type === 'tool_draft') {
+    updateToolDraft(delta.threadId, { index: event.index, name: event.name, chars: event.chars, subject: event.subject });
   }
 
-  if (ev.type === 'run_end' || ev.type === 'error') {
-    setWorkspaceStarting(delta.threadId, null);
-  }
-
-  if (ev.type === 'tool_draft') {
-    updateToolDraft(delta.threadId, { index: ev.index, name: ev.name, chars: ev.chars, subject: ev.subject });
-  }
-
-  if (ev.type === 'artifact_draft') {
-    liveSections.value = { ...liveSections.value, [delta.threadId]: ev };
+  if (event.type === 'artifact_draft') {
+    liveSections.value = { ...liveSections.value, [delta.threadId]: event };
   }
 }
 

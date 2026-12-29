@@ -54,6 +54,12 @@ spec:
             - /config/hub.yaml
             {{- end }}
           env:
+            {{- if .Values.agentInContainer.enabled }}
+            - name: PENGY_AGENT_IN_CONTAINER
+              value: "1"
+            - name: PENGY_OUTGOING_PROXY
+              value: "http://{{ include "mempengy.fullname" . }}-proxy.{{ .Release.Namespace }}.svc:3128"
+            {{- end }}
             - name: PENGY_PRESET
               value: {{ .Values.preset | quote }}
             # Each pod has its own name for the run leases, though they share one data volume.

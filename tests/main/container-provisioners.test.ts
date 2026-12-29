@@ -200,10 +200,17 @@ describe('a user’s container', () => {
     await new DockerProvisioner({ image: 'work:1', socketPath, outgoingProxy: 'http://proxy:3128' }).start(agent);
 
     assert.deepEqual(engine.calls[0].body, {
-      Name: 'pengy-agent-trial', Driver: 'bridge', Internal: true, EnableIPv6: false,
-      Options: { 'com.docker.network.bridge.gateway_mode_ipv4': 'isolated' }, Labels: { 'mempengy.agent': 'true' }
+      Name: 'pengy-agent-trial',
+      Driver: 'bridge',
+      Internal: true,
+      EnableIPv6: false,
+      Options: { 'com.docker.network.bridge.gateway_mode_ipv4': 'isolated' },
+      Labels: { 'mempengy.agent': 'true' }
     });
-    assert.deepEqual(engine.calls.slice(1, 3).map((call) => (call.body as {Container:string}).Container), ['hub', 'proxy']);
+    assert.deepEqual(
+      engine.calls.slice(1, 3).map((call) => (call.body as { Container: string }).Container),
+      ['hub', 'proxy']
+    );
     const body = engine.calls[3].body as { Cmd: string[]; Env: string[]; Healthcheck: unknown; HostConfig: Record<string, unknown> };
     assert.deepEqual(body.Cmd, AGENT_COMMAND);
     assert.deepEqual(body.Env.sort(), environment);

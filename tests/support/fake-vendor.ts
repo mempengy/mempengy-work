@@ -79,7 +79,7 @@ function readRequest({ messages, tools }: { messages: Message[]; tools?: unknown
 }
 
 /** With `tls`, it stands where a vendor's real name leads, on port 443 of an address of its own. */
-export async function startVendor(tls?: { key: string; certificate: string; address: string }) {
+export async function startVendor(tls?: { key: string; certificate: string; address: string }, listen = { port: 0, address: '127.0.0.1' }) {
   const requests: VendorRequest[] = [];
   const held: (() => void)[] = [];
   let isHolding = true;
@@ -110,7 +110,7 @@ export async function startVendor(tls?: { key: string; certificate: string; addr
   };
 
   const server = tls ? createSecureServer({ key: readFileSync(tls.key), cert: readFileSync(tls.certificate) }, serve) : createServer(serve);
-  await new Promise<void>((resolve) => server.listen(tls ? 443 : 0, tls?.address ?? '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(tls ? 443 : listen.port, tls?.address ?? listen.address, resolve));
 
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,

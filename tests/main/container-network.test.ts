@@ -6,6 +6,35 @@ import { readAddressPolicy } from '@mempengy/core/container/control/environment'
 import { checkTarget, isInternalAddress } from '@mempengy/core/container/control/network';
 import { createSignInFetch } from '@mempengy/core/container/control/outbound';
 import { listen } from '../support/control-plane';
+import { createOutgoingProxy } from '@mempengy/server/outgoing-proxy';
+import { request } from 'node:http';
+
+test('the outgoing proxy refuses internal destinations even on the operator list and checks the full DNS answer', async (context) => {
+  const proxy = createOutgoingProxy('mixed.example,127.0.0.1', async () => ['93.184.216.34', '10.0.0.1']);
+  await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done));
+  context.after(() => proxy.close());
+  const port = (proxy.address() as { port: number }).port;
+  for (const [method, path] of [
+    ['GET', 'http://127.0.0.1/'],
+    ['CONNECT', 'mixed.example:443'],
+    ['CONNECT', 'other.example:443'],
+    ['CONNECT', 'mixed.example:22']
+  ]) {
+    const status = await new Promise<number | undefined>((done, fail) => {
+      const outgoing = request({ host: '127.0.0.1', port, method, path }, (response) => {
+        response.resume();
+        done(response.statusCode);
+      });
+      outgoing.on('connect', (response, socket) => {
+        socket.destroy();
+        done(response.statusCode);
+      });
+      outgoing.on('error', fail);
+      outgoing.end();
+    });
+    assert.equal(status, 403, path);
+  }
+});
 
 const INTERNAL: Record<string, string[]> = {
   loopback: ['127.0.0.1', '127.255.0.9', '::1'],

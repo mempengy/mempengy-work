@@ -145,6 +145,24 @@ jobs:
           docker compose -f deploy/docker/compose.yaml --profile compute config -q
       - name: The docker preset, end to end
         run: deploy/smoke.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - name: A user's agent on isolated Docker networks
+        run: |
+          docker build -f apps/server/Dockerfile -t pengy-phase4:trial .
+          bash deploy/agent-smoke.sh docker
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: pengy-agent
+      - name: The same agent and recovery checks on Kubernetes
+        run: |
+          kind load docker-image --name pengy-agent pengy-phase4:trial
+          bash deploy/agent-smoke.sh kubernetes
 
   check:
     if: github.event_name == 'workflow_dispatch'

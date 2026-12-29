@@ -45,6 +45,74 @@ interface ComposerToolbarProps {
   onSubmit: () => void;
 }
 
+function isPreparing(phase: string | undefined) {
+  return !!phase && phase !== 'failed';
+}
+
+function RetrySession({ isVisible, onSubmit }: { isVisible: boolean; onSubmit: () => void }) {
+  return isVisible ? (
+    <div role="status" class="enter flex items-center gap-2 text-xs text-muted-foreground">
+      {copy.chat.status.sessionFailed}
+      <Button variant="outline" size="xs" onClick={onSubmit}>
+        {copy.chat.status.retrySession}
+      </Button>
+    </div>
+  ) : null;
+}
+
+function ActionButtons({
+  isBusy,
+  hasContent,
+  needsFolder,
+  needsModel,
+  stop,
+  onSubmit
+}: {
+  isBusy: boolean;
+  hasContent: boolean;
+  needsFolder: boolean;
+  needsModel: boolean;
+  stop: ReturnType<typeof stopButtonOf>;
+  onSubmit: () => void;
+}) {
+  return (
+    <div class="ml-auto flex shrink-0 items-center gap-1.5">
+      <ProviderUsageMeter />
+      {isBusy && hasContent && (
+        <Button
+          size="icon"
+          class="size-8 rounded-full"
+          disabled={needsModel}
+          onClick={onSubmit}
+          aria-label={copy.chat.composer.queue}
+          title={copy.chat.composer.queueTitle}
+        >
+          <ListPlus size={15} />
+        </Button>
+      )}
+      {stop ? (
+        <Button size="icon" variant="outline" class="pop size-8 rounded-full" onClick={stop.run} aria-label={stop.label} title={stop.title}>
+          <Square size={11} fill="currentColor" />
+        </Button>
+      ) : (
+        <Button
+          size="icon"
+          class={cn(
+            'size-8 rounded-full transition-[background-color,color,transform] duration-200 ease-[var(--ease)]',
+            hasContent && !needsFolder && !needsModel ? 'scale-100' : 'scale-95'
+          )}
+          disabled={!hasContent || needsFolder || needsModel}
+          onClick={onSubmit}
+          aria-label={copy.chat.composer.send}
+          title={sendTitle(needsFolder, needsModel, hasContent)}
+        >
+          <ArrowUp size={15} />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** The row under the message box: attach, the choices for the run, and send or stop. */
 export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelPicker, onSubmit }: ComposerToolbarProps) {
   const picker = useRef<HTMLInputElement>(null);
@@ -54,7 +122,7 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelP
   const hasContent = !!(draft.trim() || pendingOf(composerKey).length);
   // With nothing to send, the button stops whoever the user waits for.
   const phase = threadId ? workspaceStarting.value[threadId]?.phase : undefined;
-  const stop = stopButtonOf(threadId, isBusy || (!!phase && phase !== 'failed'), hasContent);
+  const stop = stopButtonOf(threadId, isBusy || isPreparing(phase), hasContent);
 
   return (
     <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
@@ -83,46 +151,8 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelP
       <PermissionPicker />
       {FeatureToggle && <FeatureToggle />}
       <PlanToggle />
-      {phase === 'failed' && hasContent && (
-        <div role="status" class="enter flex items-center gap-2 text-xs text-muted-foreground">
-          {copy.chat.status.sessionFailed}
-          <Button variant="outline" size="xs" onClick={onSubmit}>{copy.chat.status.retrySession}</Button>
-        </div>
-      )}
-      <div class="ml-auto flex shrink-0 items-center gap-1.5">
-        <ProviderUsageMeter />
-        {isBusy && hasContent && (
-          <Button
-            size="icon"
-            class="size-8 rounded-full"
-            disabled={needsModel}
-            onClick={onSubmit}
-            aria-label={copy.chat.composer.queue}
-            title={copy.chat.composer.queueTitle}
-          >
-            <ListPlus size={15} />
-          </Button>
-        )}
-        {stop ? (
-          <Button size="icon" variant="outline" class="pop size-8 rounded-full" onClick={stop.run} aria-label={stop.label} title={stop.title}>
-            <Square size={11} fill="currentColor" />
-          </Button>
-        ) : (
-          <Button
-            size="icon"
-            class={cn(
-              'size-8 rounded-full transition-[background-color,color,transform] duration-200 ease-[var(--ease)]',
-              hasContent && !needsFolder && !needsModel ? 'scale-100' : 'scale-95'
-            )}
-            disabled={!hasContent || needsFolder || needsModel}
-            onClick={onSubmit}
-            aria-label={copy.chat.composer.send}
-            title={sendTitle(needsFolder, needsModel, hasContent)}
-          >
-            <ArrowUp size={15} />
-          </Button>
-        )}
-      </div>
+      <RetrySession isVisible={phase === 'failed' && hasContent} onSubmit={onSubmit} />
+      <ActionButtons isBusy={isBusy} hasContent={hasContent} needsFolder={needsFolder} needsModel={needsModel} stop={stop} onSubmit={onSubmit} />
     </div>
   );
 }

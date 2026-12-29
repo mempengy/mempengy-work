@@ -103,6 +103,20 @@ test('the Cognito example reads groups from the claim Cognito sends and keeps it
   assert.doesNotMatch(config, /clientSecret: [^\s{]/);
 });
 
+test('agent pods reach the proxy and hub, and the proxy has no access to server secrets', { skip }, () => {
+  const values = ['-f', join(chart, 'examples/topology-agent-in-container.yaml'), '--set', 'hub.compute.runtimeClassName=gvisor'];
+  const { manifests, error } = render(values);
+  assert.equal(error, '');
+  assert.equal(parseHubConfig(hubConfigOf(manifests)!, '/config').compute.runtimeClassName, 'gvisor');
+  const proxy = manifests.find((manifest) => manifest.kind === 'Deployment' && manifest.metadata.name.endsWith('-proxy'));
+  assert.match(JSON.stringify(proxy), /registry.npmjs.org,github.com/);
+  assert.doesNotMatch(JSON.stringify(proxy), /secretRef|secretKeyRef|envFrom/);
+  const policy = manifests.find((manifest) => manifest.kind === 'NetworkPolicy' && manifest.metadata.name.endsWith('-computers'));
+  assert.match(JSON.stringify(policy), /3128/);
+  assert.doesNotMatch(JSON.stringify(policy), /ipBlock/);
+  assert.match(render([...values, '--set', 'networkPolicy.enabled=false']).error, /needs NetworkPolicy/);
+});
+
 test('the provisioner example fills in what the server needs to start a computer', { skip }, () => {
   const { manifests } = render(['-f', join(chart, 'examples/topology-hub-provisioned.yaml')]);
   const compute = parse(hubConfigOf(manifests) ?? '').compute;
