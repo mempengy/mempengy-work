@@ -295,7 +295,7 @@ export async function createAgent(parts: AgentParts) {
       context: workspace.context,
       diagnostics: { exec: workspace.exec, context: workspace.context, getSandboxSettings: threadSandbox(settings, threads) }
     },
-    parts.hasLocalCompute === false ? createDispatch(parts, checkpointer, control) : undefined
+    parts.hasLocalCompute === false ? createDispatch(parts, checkpointer, control, () => features.privileged.agentExtension?.aboutUser?.() ?? '') : undefined
   );
 
   // Only sweep after loading the full set of live chats.

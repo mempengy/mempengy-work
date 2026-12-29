@@ -51,6 +51,8 @@ export interface Turn {
   allowedCommands: string[];
   isPlanning: boolean;
   hasNetwork: boolean;
+  unsavedBranch?: string;
+  publishesOutputs?: boolean;
 }
 
 export type TurnRequest =
@@ -59,6 +61,9 @@ export type TurnRequest =
   | { kind: 'event'; event: AgentEvent }
   | { kind: 'steer'; task?: string }
   | { kind: 'steered'; index: number }
+  | { kind: 'unsaved-work' }
+  | { kind: 'publish-outputs' }
+  | { kind: 'fresh-computer' }
   | { kind: 'checkpoint'; saved: SavedThread; spill?: ExtensionFile[] }
   | { kind: 'model'; model: string; variant?: string; messages: StoredMessage[]; tools: unknown[]; toolChoice?: BaseChatModelCallOptions['tool_choice'] };
 

@@ -10,7 +10,7 @@ import { runAsOwner } from '../ownership';
 import { streamModel } from '../workspace/remote/turn-model';
 import type { Turn, TurnHandler, TurnInput, TurnRequest } from '../workspace/remote/turns';
 import type { AgentParts } from './agent';
-import { scopeOfChat } from './temporary-chats';
+import { outputsOf, scopeOfChat, unsavedWorkOf } from './temporary-chats';
 
 async function prepareTurn(parts: AgentParts, saver: DatabaseSaver, options: RunOptions, input: TurnInput): Promise<Turn> {
   const { settings, providers, threads } = parts.models;
@@ -43,7 +43,9 @@ async function prepareTurn(parts: AgentParts, saver: DatabaseSaver, options: Run
   };
 }
 
-export function createDispatch(parts: AgentParts, saver: DatabaseSaver, control: () => StructuredToolInterface[]) {
+export function createDispatch(parts: AgentParts, saver: DatabaseSaver, control: () => StructuredToolInterface[], aboutUser: () => string) {
+  const publishedOutputs = new Map<string, Map<string, string>>();
+
   return async (options: RunOptions, input: TurnInput, emit: Emit, signal: AbortSignal) => {
     const { threadId } = options;
     const scope = scopeOfChat(parts.models.threads, threadId);
@@ -64,6 +66,12 @@ export function createDispatch(parts: AgentParts, saver: DatabaseSaver, control:
     }
 
     const turn = await prepareTurn(parts, saver, options, input);
+    turn.aboutUser = aboutUser();
+    const guards = { threads: parts.models.threads, services: parts.services, workspace: runtime.workspace };
+    const unsaved = unsavedWorkOf(threadId, guards);
+    const outputs = outputsOf(threadId, { ...guards, artifacts: parts.stores.artifacts, seen: publishedOutputs });
+    turn.unsavedBranch = unsaved?.branch;
+    turn.publishesOutputs = !!outputs;
     const external = await parts.extensions.mcp.tools();
     turn.externalTools = external.map(({ name }) => name);
     turn.connectors = parts.extensions.mcp.localConnectors();
@@ -73,7 +81,7 @@ export function createDispatch(parts: AgentParts, saver: DatabaseSaver, control:
       description: tool.description,
       schema: convertToOpenAITool(tool).function.parameters ?? {}
     }));
-    const handle = controlRequests({ parts, saver, options, turn, tools, emit, signal });
+    const handle = controlRequests({ parts, saver, options, turn, tools, emit, signal, unsaved, outputs });
     const release = parts.extensions.mcp.hold();
     try {
       return await runtime.runTurn(turn, handle, signal);
@@ -91,6 +99,26 @@ interface Assignment {
   tools: Map<string, StructuredToolInterface>;
   emit: Emit;
   signal: AbortSignal;
+  unsaved: ReturnType<typeof unsavedWorkOf>;
+  outputs: ReturnType<typeof outputsOf>;
+}
+
+async function runGuard(assignment: Assignment, kind: 'unsaved-work' | 'publish-outputs' | 'fresh-computer') {
+  const { options, unsaved, outputs } = assignment;
+  const folders = [options.workspace, ...(options.readOnlyFolders ? [] : (options.folders ?? []))];
+  if (kind === 'unsaved-work') {
+    if (!unsaved) {
+      throw new Error('Unsaved-work checking is unavailable.');
+    }
+
+    return unsaved.find(folders);
+  }
+
+  if (!outputs) {
+    throw new Error('Output publishing is unavailable.');
+  }
+
+  return kind === 'publish-outputs' ? outputs.publish(folders) : outputs.isFreshComputer();
 }
 
 function controlRequests(assignment: Assignment): TurnHandler {
@@ -104,6 +132,10 @@ function controlRequests(assignment: Assignment): TurnHandler {
     switch (request.kind) {
       case 'tool':
         return invokeControlTool(assignment, request);
+      case 'unsaved-work':
+      case 'publish-outputs':
+      case 'fresh-computer':
+        return runGuard(assignment, request.kind);
       case 'plan':
         return parts.models.threads.setPlan(threadId, request.isPlanning);
       case 'event':

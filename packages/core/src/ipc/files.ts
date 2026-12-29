@@ -1,3 +1,4 @@
+import { runInChat } from '../agent/file-stamps';
 import type { Deps, Handlers } from './types';
 import { requireDesktop } from './electron-ui';
 import { blankFile, textOfFile, untitledFile } from '../file-engine';
@@ -163,4 +164,29 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
   }) satisfies Partial<Handlers>;
 
 /** The `files` channels. */
-export const filesHandlers = (deps: Deps) => ({ ...folderHandlers(deps), ...workspaceHandlers(deps), ...documentHandlers(deps) }) satisfies Partial<Handlers>;
+export const filesHandlers = (deps: Deps) => {
+  const handlers = { ...folderHandlers(deps), ...workspaceHandlers(deps), ...documentHandlers(deps) };
+  const threadPositions = {
+    'files:read': 1,
+    'files:upload': 2,
+    'files:delete': 1,
+    'files:tree': 0,
+    'files:changes': 0,
+    'files:turnChange': 0,
+    'files:search': 2,
+    'git:state': 0,
+    'git:changes': 0
+  } as const;
+  for (const [channel, position] of Object.entries(threadPositions)) {
+    const original = Reflect.get(handlers, channel) as ((event: unknown, ...args: unknown[]) => unknown) | undefined;
+    if (original) {
+      Reflect.set(handlers, channel, (event: unknown, ...args: unknown[]) => {
+        const threadId = args[position];
+
+        return typeof threadId === 'string' && threadId ? runInChat(threadId, () => original(event, ...args)) : original(event, ...args);
+      });
+    }
+  }
+
+  return handlers satisfies Partial<Handlers>;
+};

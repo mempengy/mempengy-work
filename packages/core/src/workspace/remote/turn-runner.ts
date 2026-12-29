@@ -24,6 +24,8 @@ import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../../sandbox';
 import { TurnModel } from './turn-model';
 import type { stageSkills } from './turn-skills';
 import type { Turn, TurnChannel, TurnRunner } from './turns';
+import type { UnsavedRepository } from '../../unsaved-work';
+import type { OutputsPublisher } from '../../outputs-sync';
 
 class TurnSaver extends InMemoryCheckpointer {
   constructor(
@@ -134,6 +136,15 @@ export function createTurnRunner(dataDir: string, skills: Awaited<ReturnType<typ
       orchestrator: () => turn.orchestrator,
       allowedCommands: () => turn.allowedCommands,
       isPlanning: () => turn.isPlanning,
+      unsavedWork: turn.unsavedBranch
+        ? () => ({ branch: turn.unsavedBranch!, find: () => channel.request({ kind: 'unsaved-work' }) as Promise<UnsavedRepository[]> })
+        : undefined,
+      outputs: turn.publishesOutputs
+        ? () => ({
+            publish: () => channel.request({ kind: 'publish-outputs' }) as ReturnType<OutputsPublisher['publish']>,
+            isFreshComputer: () => channel.request({ kind: 'fresh-computer' }) as Promise<boolean>
+          })
+        : undefined,
       spillDir,
       personal: {
         instructions: () => turn.instructions,
