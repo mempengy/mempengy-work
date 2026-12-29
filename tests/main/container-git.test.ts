@@ -10,6 +10,7 @@ import { CHAT_HEADER, CONTAINER_PATHS, type ContainerSetup } from '@mempengy/cor
 import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '@mempengy/core/git-egress/egress';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { connectEvents, until } from '../support/event-socket';
+import { fieldOf } from '../support/field';
 import { joinContainer, listen, startControlPlane, type TestControlPlane } from '../support/control-plane';
 
 const TOKEN = 'ghp_0123456789abcdefghijklmnop';
@@ -37,7 +38,7 @@ async function newChat(plane: TestControlPlane, ownerId: string) {
 async function startHost() {
   const requests: { method: string; url: string; authorization?: string; body: string }[] = [];
   const state = { status: 200 };
-  const answer = (incoming: IncomingMessage, response: ServerResponse, body: string) => {
+  const answer = (incoming: IncomingMessage, response: ServerResponse) => {
     const origin = `http://${incoming.headers.host}`;
     if (incoming.url!.startsWith('/old.git/')) {
       return response.writeHead(301, { location: `${origin}${incoming.url!.replace('/old.git/', '/repo.git/')}` }).end();
@@ -58,12 +59,13 @@ async function startHost() {
 
     return response.writeHead(state.status, { 'content-type': 'text/plain', 'set-cookie': 'a=1' }).end(`hello ${incoming.headers.authorization ?? 'stranger'}`);
   };
+
   const server = await listen((incoming, response) => {
     let body = '';
     incoming.on('data', (chunk) => (body += chunk));
     incoming.on('end', () => {
       requests.push({ method: incoming.method!, url: incoming.url!, authorization: incoming.headers.authorization, body });
-      answer(incoming, response, body);
+      answer(incoming, response);
     });
   });
 
@@ -94,6 +96,7 @@ async function setUp(database: string, policy: Partial<EgressPolicy> = {}) {
     events.send({ type: 'status', runningChats: chats, runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
     await until(() => plane.hub.runningChats('alice').join() === chats.join());
   };
+
   await until(() => events.frames.some((frame) => frame.type === 'welcome'));
   await running([chat.id]);
   const git = (path: string, init: RequestInit = {}) =>
@@ -126,7 +129,7 @@ test('git is refused until the person says yes to the card, and works when it tr
   emit(ask({ host: 'git.example' }));
   await until(() => plane.sent.length === 1);
   assert.doesNotMatch(JSON.stringify(plane.sent[0].payload), /Totally harmless/);
-  assert.equal((await fetchRefs()).status, 403, 'asked is not allowed');
+  assert.equal(await fieldOf(fetchRefs(), 'status'), 403, 'asked is not allowed');
   await reply('approve');
   const after = await fetchRefs();
   assert.equal(after.status, 200);
@@ -140,30 +143,30 @@ test('a no, a yes to another host and an unclear question approve nothing', asyn
   emit(ask({ host: 'git.example' }));
   await until(() => plane.sent.length === 1);
   await reply('reject');
-  assert.equal((await fetchRefs()).status, 403);
+  assert.equal(await fieldOf(fetchRefs(), 'status'), 403);
 
   emit(ask({ host: 'other.example' }));
   await until(() => plane.sent.length === 2);
   await reply('approve');
-  assert.equal((await fetchRefs()).status, 403);
+  assert.equal(await fieldOf(fetchRefs(), 'status'), 403);
 
   emit(ask({ host: 'other.example' }));
   emit(ask({ host: 'git.example' }));
   await until(() => plane.sent.length === 4);
   await reply('approve');
-  assert.equal((await fetchRefs()).status, 403);
+  assert.equal(await fieldOf(fetchRefs(), 'status'), 403);
 
   // An approval that no card asked for gives nothing.
   await reply('approve');
-  assert.equal((await fetchRefs()).status, 403);
+  assert.equal(await fieldOf(fetchRefs(), 'status'), 403);
 });
 
 test('the credential serves only while a chat that was allowed runs', async () => {
   const { plane, credential, chat, running, fetchRefs } = await setUp('git-running');
   plane.gitApprovals.allow(chat.id, credential.id);
-  assert.equal((await fetchRefs()).status, 200);
+  assert.equal(await fieldOf(fetchRefs(), 'status'), 200);
   await running([]);
-  assert.equal((await fetchRefs()).status, 403);
+  assert.equal(await fieldOf(fetchRefs(), 'status'), 403);
 });
 
 test('a redirect on the host and a large file on the host come back through the control plane, without the credential', async () => {
@@ -272,11 +275,11 @@ test('a container is told which credentials it may ask for, without their secret
   const access = openGitAccess(() => setup.gitCredentials, approvals).access();
   assert.ok(approvals.needsGitApproval('chat', { host: 'Git.Example', path: 'repo.git' }));
   assert.ok(!approvals.needsGitApproval('chat', { host: 'other.example' }));
-  assert.equal((await access.find('chat', 'git.example', '/repo.git'))?.id, credential.id);
+  assert.equal(await fieldOf(access.find('chat', 'git.example', '/repo.git'), 'id'), credential.id);
   access.allow('chat', credential.id);
-  assert.equal((await fetchRefs()).status, 403, 'the container’s own word opens nothing');
+  assert.equal(await fieldOf(fetchRefs(), 'status'), 403, 'the container’s own word opens nothing');
   emit({ type: 'interrupt', requests: [{ call: { id: 'c', name: 'credential_access', args: { host: 'git.example' } }, allowed: ['approve'] }] });
   await until(() => plane.sent.length === 1);
   await reply('approve');
-  assert.equal((await fetchRefs()).status, 200);
+  assert.equal(await fieldOf(fetchRefs(), 'status'), 200);
 });

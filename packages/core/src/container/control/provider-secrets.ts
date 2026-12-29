@@ -2,7 +2,8 @@
 // turn, or what the operator provides.
 import type { OutgoingHttpHeaders } from 'node:http';
 import { LENT_PROVIDER_ORIGINS } from '../../agent/providers/lent';
-import { canRenewSignIn, createBuiltinProviders, requestNewSignIn } from '../../agent/providers/registry';
+import { createBuiltinProviders } from '../../agent/providers/registry';
+import { canRenewSignIn, requestNewSignIn } from '../../agent/providers/renew';
 import { DeviceAuthError } from '../../agent/providers/auth/device-code';
 import type { ModelProvider } from '../../agent/providers/types';
 import type { ProviderCredential, Settings } from '../../settings';
