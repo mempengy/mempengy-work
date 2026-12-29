@@ -39,8 +39,22 @@ The credential is an opaque random value, kept as a hash with the user, the cont
 - **Control plane work stays out:** the lists over all users, recovery of runs that were cut off (done by the control plane when it raises the epoch), clearing, export and import.
 
 `ContainerData` is declared in `packages/core/src/container/operations.ts`, which both sides import. Its `setup.read` also names the
-hosts that git is pointed at. An archive is a zip of the folder's files; a plugin's also holds `pengy-record.json`. A `chat` notice
-carries the chat or null; other notices carry nothing.
+hosts that git is pointed at, and the built-in marketplaces that were added once. A `chat` notice carries the chat or null; other
+notices carry nothing.
+
+### Skills and plugins
+
+Kept in the control plane as archives, one for each skill, installed plugin and marketplace, counted against the user's storage.
+
+- **An archive** is a zip of the folder's files (`ARCHIVE_LIMITS` in `protocol.ts`). A plugin's and a marketplace's also hold
+  `pengy-record.json`: the `InstalledRecord` or `MarketplaceRecord` of `plugins/records.ts`. A plugin is named by its folder,
+  `<marketplace>__<plugin>`; a marketplace by its name. A marketplace's archive holds `marketplace.json` and may hold `repo/`; where it
+  does not, the container fetches the repository again from the record's source before it installs from it.
+- **The container sends** what it made: `setup.putSkill`, `putPlugin`, `putMarketplace`, the matching removals, and
+  `setBuiltinMarketplaces`. The control plane refuses a link, a path that leaves the folder, a name that is not the record's, or too much.
+- **Switched on or off** is the user's: a new plugin starts as its record says, and a later `putPlugin` changes nothing of it. The window
+  switches and uninstalls in the control plane, which tells the container with an `extensions` notice.
+- **A new container** unpacks what `setup.read` lists, and builds the plugin manager's `state.json` from the records.
 
 ## Events and window calls
 

@@ -124,8 +124,12 @@ export type ContainerConnector =
   | { id: string; name: string; isEnabled: boolean; kind: 'http'; url: string }
   | { id: string; name: string; isEnabled: boolean; kind: 'command'; command: string; args: string[]; env: Record<string, string> };
 
+/** What an archive may be at most. A skill is smaller: what a window may upload. */
+export const ARCHIVE_LIMITS = { bytes: 20_000_000, unpackedBytes: 100_000_000, files: 8000 };
+
 export interface ContainerArchive {
-  kind: 'skill' | 'plugin';
+  /** A marketplace's name is its own, a plugin's is its folder (`<marketplace>__<plugin>`). */
+  kind: 'skill' | 'plugin' | 'marketplace';
   name: string;
   /** sha256 of the packed content, and the name it is fetched by. */
   hash: string;
@@ -140,6 +144,8 @@ export interface ContainerSetup {
   archives: ContainerArchive[];
   /** The hosts served at `<git>/<host>/`, such as `github.com`: git in the container is pointed at the control plane for these. */
   gitHosts: string[];
+  /** The built-in marketplaces that were added once, so one that the user removed does not come back. */
+  addedBuiltins: string[];
 }
 
 /** What a `chat` notice carries: the chat as it is now, or null when it is gone. The other notices carry nothing: what they name is read again. */
@@ -149,8 +155,10 @@ export interface ChatNotice {
 }
 
 /**
- * An archive is a zip of the folder's files, without the folder itself. A plugin's also holds this file at its root: its record as
- * `plugins/records.ts` writes it.
+ * An archive is a zip of the folder's files, without the folder itself. A plugin's and a marketplace's also hold this file at their
+ * root: its record as `plugins/records.ts` writes it (`InstalledRecord`, `MarketplaceRecord`). A marketplace's holds its catalog,
+ * `marketplace.json`, and may hold its repository, `repo/`; without it the container fetches it again from the record's source. A link,
+ * or a path that leaves the folder, refuses the whole archive.
  */
 export const PLUGIN_RECORD_FILE = 'pengy-record.json';
 
@@ -165,6 +173,13 @@ export interface ContainerData {
     /** Skills the agent made or changed, packed. The user's own changes come from the window. */
     putSkill(name: string, archive: Uint8Array): Promise<{ hash: string }>;
     removeSkill(name: string): Promise<void>;
+    /** A plugin the container installed or updated. Whether it is switched on stays what the user last chose. */
+    putPlugin(folder: string, archive: Uint8Array): Promise<{ hash: string }>;
+    removePlugin(folder: string): Promise<void>;
+    /** A marketplace the container added or refreshed. */
+    putMarketplace(name: string, archive: Uint8Array): Promise<{ hash: string }>;
+    removeMarketplace(name: string): Promise<void>;
+    setBuiltinMarketplaces(repos: string[]): Promise<void>;
   };
   savedWork: {
     /** What is saved of a project, newest first. The parts are fetched over HTTP. */

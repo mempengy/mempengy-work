@@ -16,7 +16,7 @@ export function watchActivity(host: AgentHost) {
     saving = saving.then(async () => {
       try {
         const failures = await host.keeper.saveAll(signal);
-        await host.archives.sendSkillChanges();
+        await host.archives.sendChanges();
 
         return failures;
       } catch (error) {

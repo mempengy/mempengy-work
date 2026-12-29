@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import yazl from 'yazl';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { StateFile } from '@mempengy/core/plugins/records';
 import { McpManager } from '@mempengy/core/agent/mcp';
 import { connectorServers } from '@mempengy/core/container/runtime/extensions';
 import { ArchiveSync, packFolder, unpackArchive } from '@mempengy/core/container/runtime/archives';
@@ -151,12 +152,12 @@ test('skills are fetched by hash, those the agent makes or removes are sent back
   assert.equal(readFileSync(join(folders.skills, 'listed', 'SKILL.md'), 'utf8'), '# Listed\n');
   assert.ok(!existsSync(join(folders.skills, 'forged')), 'its content is not what the hash names');
 
-  await sync.sendSkillChanges();
+  await sync.sendChanges();
   assert.equal(listed()[0].hash, hash, 'nothing changed, so nothing is sent');
   mkdirSync(join(folders.skills, 'made'));
   writeFileSync(join(folders.skills, 'made', 'SKILL.md'), '# Made by the agent\n');
   rmSync(join(folders.skills, 'listed'), { recursive: true });
-  await sync.sendSkillChanges();
+  await sync.sendChanges();
   assert.deepEqual(
     listed().map(({ name }) => name),
     ['made']
@@ -222,4 +223,50 @@ test('a command connector runs here with its values, and an HTTP one is reached 
   assert.match(await answerOf('whoami'), /Bearer the-connector-key/);
   assert.equal(control.log.gateway.at(-1)!.kind, 'connector');
   assert.equal(control.log.gateway.at(-1)!.headers.authorization, `Bearer ${session.credential}`);
+});
+
+test('plugins and marketplaces installed here are kept, come back in the next container and are removed with their folders', async (context) => {
+  const { control, session, dir } = await setUp(context);
+  const { container } = createClients(session);
+  const open = (disk: string) => {
+    const folders = { skills: join(dir, disk, 'skills'), plugins: join(dir, disk, 'plugins') };
+
+    return { folders, sync: new ArchiveSync(session, container, folders) };
+  };
+
+  const stateOf = (plugins: string) => JSON.parse(readFileSync(join(plugins, 'state.json'), 'utf8')) as StateFile;
+  const here = open('one');
+  const marketplace = { name: 'shop', source: { type: 'github' as const, repo: 'team/shop' }, addedAt: 1, updatedAt: 1 };
+  const installed = { key: 'tool@shop', name: 'tool', marketplace: 'shop', folder: 'shop__tool', enabled: true, installedAt: 1, skills: [] };
+  await here.sync.apply([]);
+  const { plugins } = here.folders;
+  mkdirSync(join(plugins, 'marketplaces', 'shop', 'repo'), { recursive: true });
+  writeFileSync(join(plugins, 'marketplaces', 'shop', 'marketplace.json'), '{"name":"shop","plugins":[]}');
+  writeFileSync(join(plugins, 'marketplaces', 'shop', 'repo', 'file'), 'of the repository');
+  mkdirSync(join(plugins, 'installed', 'shop__tool'), { recursive: true });
+  writeFileSync(join(plugins, 'installed', 'shop__tool', 'tool.txt'), 'the plugin');
+  writeFileSync(join(plugins, 'state.json'), JSON.stringify({ marketplaces: [marketplace], installed: [installed], addedBuiltins: ['team/shop'] }));
+  await here.sync.sendChanges();
+  assert.deepEqual(
+    control
+      .setup('ada')
+      .archives.map(({ kind, name }) => `${kind}/${name}`)
+      .sort(),
+    ['marketplace/shop', 'plugin/shop__tool']
+  );
+  assert.deepEqual(control.setup('ada').addedBuiltins, ['team/shop']);
+
+  const next = open('two');
+  const setup = control.setup('ada');
+  await next.sync.apply(setup.archives, setup.addedBuiltins);
+  assert.deepEqual(stateOf(next.folders.plugins), { marketplaces: [marketplace], installed: [installed], addedBuiltins: ['team/shop'] });
+  assert.equal(readFileSync(join(next.folders.plugins, 'installed', 'shop__tool', 'tool.txt'), 'utf8'), 'the plugin');
+  assert.equal(readFileSync(join(next.folders.plugins, 'marketplaces', 'shop', 'repo', 'file'), 'utf8'), 'of the repository');
+  const sent = control.log.operations.length;
+  await next.sync.sendChanges();
+  assert.equal(control.log.operations.length, sent, 'nothing changed, so nothing is sent');
+
+  writeFileSync(join(next.folders.plugins, 'state.json'), JSON.stringify({ marketplaces: [], installed: [], addedBuiltins: ['team/shop'] }));
+  await next.sync.sendChanges();
+  assert.deepEqual(control.setup('ada').archives, []);
 });

@@ -7,13 +7,14 @@ import { WebSocket } from 'ws';
 import { DOCUMENTS_DIR } from '@mempengy/core/container/control/documents';
 import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
 import { openSettings } from '@mempengy/core/container/control/user-settings';
-import { CONTAINER_PATHS, type ControlFrame, type SavedWork } from '@mempengy/core/container/protocol';
+import { CONTAINER_PATHS, PLUGIN_RECORD_FILE, type ControlFrame, type SavedWork } from '@mempengy/core/container/protocol';
 import { placementOf } from '@mempengy/core/container/placement';
 import { CORE_OPERATIONS } from '@mempengy/core/data/operations';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { mainFeatures } from '@mempengy/features/main';
 import { manifests } from '@mempengy/shared/features/registry';
 import { channelOf } from '@mempengy/shared/contrib';
+import { escaping, zipOf } from '../support/zip';
 import { joinContainer, startControlPlane, testCipher, containerWith } from '../support/control-plane';
 
 const archivesOf = <Value>(value: Promise<{ archives: Value }>) => value.then(({ archives }) => archives);
@@ -61,16 +62,68 @@ test('a skill is kept as an archive that only its owner can fetch', async () => 
   const plane = await startControlPlane('hostile');
   const alice = await joinContainer(plane, 'alice');
   const bob = await joinContainer(plane, 'bob');
-  const bytes = new TextEncoder().encode('packed skill');
+  const bytes = await zipOf({ 'SKILL.md': 'packed skill' });
   const { hash } = await alice.value<{ hash: string }>('setup.putSkill', ['notes', bytes], randomUUID());
 
   const mine = await alice.request(`${CONTAINER_PATHS.archives}/${hash}`);
-  assert.equal(await mine.text(), 'packed skill');
+  assert.deepEqual(new Uint8Array(await mine.arrayBuffer()), bytes);
   assert.equal(await statusOf(bob.request(`${CONTAINER_PATHS.archives}/${hash}`)), 404);
   assert.deepEqual(await archivesOf(bob.value<{ archives: unknown[] }>('setup.read', [])), []);
 
   await alice.value('setup.removeSkill', ['notes'], randomUUID());
   assert.equal(await statusOf(alice.request(`${CONTAINER_PATHS.archives}/${hash}`)), 404);
+});
+
+const pluginRecord = (name: string, marketplace: string, more: object = {}) =>
+  JSON.stringify({ key: `${name}@${marketplace}`, name, marketplace, folder: `${marketplace}__${name}`, enabled: true, skills: ['skills/a'], ...more });
+
+test('a plugin and a marketplace a container installed are kept and listed to its next one', async () => {
+  const plane = await startControlPlane('hostile');
+  const alice = await joinContainer(plane, 'alice');
+  const plugin = await zipOf({ [PLUGIN_RECORD_FILE]: pluginRecord('tool', 'shop'), 'skills/a/SKILL.md': 'skill' });
+  const record = JSON.stringify({ name: 'shop', source: { type: 'github', repo: 'a/b' }, addedAt: 1, updatedAt: 1 });
+  const shop = await zipOf({ [PLUGIN_RECORD_FILE]: record, 'marketplace.json': '{"name":"shop","plugins":[]}' });
+
+  await alice.value('setup.putMarketplace', ['shop', shop], randomUUID());
+  await alice.value('setup.putPlugin', ['shop__tool', plugin], randomUUID());
+  await alice.value('setup.setBuiltinMarketplaces', [['a/b']], randomUUID());
+  // The user switches it off in a window; an update from the container leaves it off.
+  await runAsOwner('alice', () => plane.archives.setEnabled('alice', 'plugin', 'shop__tool', false));
+  await alice.value('setup.putPlugin', ['shop__tool', plugin], randomUUID());
+
+  const setup = await alice.value<{ archives: { kind: string; name: string; isEnabled: boolean }[]; addedBuiltins: string[] }>('setup.read', []);
+  assert.deepEqual(
+    setup.archives.map(({ kind, name, isEnabled }) => [kind, name, isEnabled]),
+    [
+      ['marketplace', 'shop', true],
+      ['plugin', 'shop__tool', false]
+    ]
+  );
+  assert.deepEqual(setup.addedBuiltins, ['a/b']);
+
+  await alice.value('setup.removePlugin', ['shop__tool'], randomUUID());
+  await alice.value('setup.removeMarketplace', ['shop'], randomUUID());
+  assert.deepEqual(await archivesOf(alice.value<{ archives: unknown[] }>('setup.read', [])), []);
+});
+
+test('an archive with a link, a path that leaves it, or a record of something else is refused', async () => {
+  const plane = await startControlPlane('hostile');
+  const alice = await joinContainer(plane, 'alice');
+  const good = { [PLUGIN_RECORD_FILE]: pluginRecord('tool', 'shop') };
+  const refused: [string, string, Uint8Array][] = [
+    ['setup.putSkill', 'notes', new TextEncoder().encode('not a zip')],
+    ['setup.putSkill', 'notes', await zipOf({ 'SKILL.md': 'x' }, { link: '/etc/passwd' })],
+    ['setup.putSkill', 'notes', escaping(await zipOf({ 'aa/x': 'x' }), 'aa/x', '../x')],
+    ['setup.putPlugin', 'shop__other', await zipOf(good)],
+    ['setup.putPlugin', 'shop__tool', await zipOf({ 'skills/a/SKILL.md': 'no record' })],
+    ['setup.putPlugin', 'shop__tool', await zipOf({ [PLUGIN_RECORD_FILE]: pluginRecord('tool', 'shop', { skills: ['../../x'] }) })],
+    ['setup.putMarketplace', 'shop', await zipOf(good)]
+  ];
+  for (const [operation, name, bytes] of refused) {
+    await assert.rejects(alice.value(operation, [name, bytes], randomUUID()), Error, `${operation} ${name}`);
+  }
+
+  assert.deepEqual(await archivesOf(alice.value<{ archives: unknown[] }>('setup.read', [])), []);
 });
 
 test('saved work is replaced in one step, and another user reaches none of it', async () => {

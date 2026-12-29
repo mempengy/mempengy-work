@@ -22,11 +22,13 @@ import type { CoreData } from '@mempengy/core/data/types';
 import { decodeMessage, encodeMessage } from '@mempengy/core/data/wire';
 import { createFeatureDatabases } from '@mempengy/core/contrib-host/feature-databases';
 import { CONTAINER_OPERATIONS } from '@mempengy/core/container/operations';
+import { checkArchive } from '@mempengy/core/container/control/archive-check';
 import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
 import {
   CONTAINER_PATHS,
   CONTAINER_PROTOCOL_VERSION,
   containerFrame,
+  type ContainerArchive,
   type ContainerData,
   type ContainerFrame,
   type ContainerSetup,
@@ -106,30 +108,41 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
   const setupOf = (ownerId: string): ContainerSetup => {
     let setup = setups.get(ownerId);
     if (!setup) {
-      setup = { settings: {}, providers: [], connectors: [], archives: [], gitHosts: [] };
+      setup = { settings: {}, providers: [], connectors: [], archives: [], gitHosts: [], addedBuiltins: [] };
       setups.set(ownerId, setup);
     }
 
     return setup;
   };
 
+  /** Keeps an archive as the control plane does: checked, listed by its hash, and switched as it was before. */
+  const keep = async (ownerId: string, kind: ContainerArchive['kind'], name: string, archive: Uint8Array) => {
+    const { isEnabled } = await checkArchive(kind, name, archive);
+    const hash = createHash('sha256').update(archive).digest('hex');
+    archives.set(hash, archive);
+    const setup = setupOf(ownerId);
+    const before = setup.archives.find((entry) => entry.kind === kind && entry.name === name);
+    setup.archives = [...setup.archives.filter((entry) => entry !== before), { kind, name, hash, isEnabled: before?.isEnabled ?? isEnabled }];
+
+    return { hash };
+  };
+
+  const drop = async (ownerId: string, kind: ContainerArchive['kind'], name: string) => {
+    const setup = setupOf(ownerId);
+    setup.archives = setup.archives.filter((entry) => !(entry.kind === kind && entry.name === name));
+  };
+
   const containerData = (ownerId: string): ContainerData => ({
     setup: {
       read: async () => setupOf(ownerId),
-      putSkill: async (name, archive) => {
-        const hash = createHash('sha256').update(archive).digest('hex');
-        archives.set(hash, archive);
-        const setup = setupOf(ownerId);
-        setup.archives = [
-          ...setup.archives.filter((entry) => !(entry.kind === 'skill' && entry.name === name)),
-          { kind: 'skill', name, hash, isEnabled: true }
-        ];
-
-        return { hash };
-      },
-      removeSkill: async (name) => {
-        const setup = setupOf(ownerId);
-        setup.archives = setup.archives.filter((entry) => !(entry.kind === 'skill' && entry.name === name));
+      putSkill: (name, archive) => keep(ownerId, 'skill', name, archive),
+      removeSkill: (name) => drop(ownerId, 'skill', name),
+      putPlugin: (folder, archive) => keep(ownerId, 'plugin', folder, archive),
+      removePlugin: (folder) => drop(ownerId, 'plugin', folder),
+      putMarketplace: (name, archive) => keep(ownerId, 'marketplace', name, archive),
+      removeMarketplace: (name) => drop(ownerId, 'marketplace', name),
+      setBuiltinMarketplaces: async (repos) => {
+        setupOf(ownerId).addedBuiltins = repos;
       }
     },
     savedWork: {

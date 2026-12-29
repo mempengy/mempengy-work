@@ -68,8 +68,15 @@ export async function runContainer({ env = process.env, ...options }: ContainerO
   return runAsOwner(session.ownerId, () => serve(session, { ...options, env }));
 }
 
-/** Calls that put a skill in place here, which is kept only once the control plane has it. */
-const INSTALLS_SKILLS = new Set(['skills:installGithub']);
+/** Calls that change skills, plugins or marketplaces here, which are kept only once the control plane has them. */
+const CHANGES_EXTENSIONS = new Set([
+  'skills:installGithub',
+  'plugins:install',
+  'plugins:inspect',
+  'plugins:addMarketplace',
+  'plugins:refreshMarketplace',
+  'plugins:removeMarketplace'
+]);
 
 /** The windows' calls the container answers, the features' among them. */
 function answerWindows(host: AgentHost, connection: ControlConnection): Record<string, Call> {
@@ -90,10 +97,10 @@ function answerWindows(host: AgentHost, connection: ControlConnection): Record<s
   return Object.fromEntries(
     Object.entries(calls).map(([channel, call]): [string, Call] => [
       channel,
-      INSTALLS_SKILLS.has(channel)
+      CHANGES_EXTENSIONS.has(channel)
         ? async (senderId, ...args) => {
             const answer = await call(senderId, ...args);
-            await host.archives.sendSkillChanges();
+            await host.archives.sendChanges();
 
             return answer;
           }

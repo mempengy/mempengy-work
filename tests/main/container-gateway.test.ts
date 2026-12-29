@@ -155,7 +155,8 @@ for (const vendor of VENDORS) {
         providers: [{ id: vendor.provider, isConnected: true, origins: [vendor.origin] }],
         connectors: [],
         archives: [],
-        gitHosts: []
+        gitHosts: [],
+        addedBuiltins: []
       },
       () => providers
     );

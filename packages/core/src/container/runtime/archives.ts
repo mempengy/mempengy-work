@@ -1,15 +1,14 @@
-// The user's skills and plugins in the container: fetched by hash, unpacked with nothing leaving their folder, and the skills the agent
-// made or changed packed and sent back.
+// The user's skills, plugins and marketplaces in the container: fetched by hash, unpacked with nothing leaving their folder, and what
+// was made, installed or removed here packed and sent back.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, lstatSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
-import { CONTAINER_PATHS, PLUGIN_RECORD_FILE, type ContainerArchive, type ContainerData } from '../protocol';
-import type { InstalledRecord } from '../../plugins/records';
+import { ARCHIVE_LIMITS, CONTAINER_PATHS, PLUGIN_RECORD_FILE, type ContainerArchive, type ContainerData } from '../protocol';
+import { readOptionalJson } from '../../plugins/files';
+import type { InstalledRecord, MarketplaceRecord, StateFile } from '../../plugins/records';
 import type { ControlSession } from './session';
-
-export const ARCHIVE_LIMITS = { bytes: 20_000_000, unpackedBytes: 100_000_000, files: 5000 };
 
 const isSafeName = (name: string) => /^[A-Za-z0-9@][A-Za-z0-9@._-]{0,150}$/.test(name);
 
@@ -81,18 +80,37 @@ export function fingerprintOf(dir: string): string {
   return hash.digest('hex');
 }
 
-export async function packFolder(dir: string): Promise<Uint8Array> {
+interface PackOptions {
+  /** Files put in beside the folder's own, in place of any of the same name. */
+  added?: Record<string, string>;
+  /** A top-level folder that is left out. */
+  without?: string;
+}
+
+export async function packFolder(dir: string, { added = {}, without }: PackOptions = {}): Promise<Uint8Array> {
   const zip = new yazl.ZipFile();
   let bytes = 0;
-  for (const path of filesOf(dir)) {
-    const content = readFileSync(join(dir, path));
+  const paths = filesOf(dir).filter((path) => !(path in added) && !(without && path.startsWith(`${without}/`)));
+  if (paths.length + Object.keys(added).length > ARCHIVE_LIMITS.files) {
+    throw new Error('The folder has too many files to keep.');
+  }
+
+  // The same content packs to the same bytes, so its hash says whether it changed.
+  const add = (content: Buffer, path: string, mode: number) => {
     bytes += content.length;
     if (bytes > ARCHIVE_LIMITS.unpackedBytes) {
       throw new Error('The folder is too large to keep.');
     }
 
-    // The same content packs to the same bytes, so its hash says whether it changed.
-    zip.addBuffer(content, path, { mtime: new Date(0), mode: lstatSync(join(dir, path)).mode & 0o111 ? 0o100755 : 0o100644, forceDosTimestamp: true });
+    zip.addBuffer(content, path, { mtime: new Date(0), mode, forceDosTimestamp: true });
+  };
+
+  for (const path of paths) {
+    add(readFileSync(join(dir, path)), path, lstatSync(join(dir, path)).mode & 0o111 ? 0o100755 : 0o100644);
+  }
+
+  for (const [path, content] of Object.entries(added)) {
+    add(Buffer.from(content), path, 0o100644);
   }
 
   zip.end();
@@ -104,19 +122,37 @@ export async function packFolder(dir: string): Promise<Uint8Array> {
   return Buffer.concat(chunks);
 }
 
+type Kind = ContainerArchive['kind'];
+
+/** A record as text that changes only when what it records does: whether a plugin is on is the person's choice, kept elsewhere. */
+function recordText(record: InstalledRecord | MarketplaceRecord): string {
+  const entries = Object.entries(record).filter(([name, value]) => name !== 'enabled' && value !== undefined);
+
+  return JSON.stringify(Object.fromEntries(entries.sort(([first], [second]) => first.localeCompare(second))));
+}
+
 export interface ArchiveFolders {
   /** `<skills>/<name>/SKILL.md` */
   skills: string;
-  /** The plugin manager's root: `installed/<folder>` and `state.json`. */
+  /** The plugin manager's root: `installed/<folder>`, `marketplaces/<name>` and `state.json`. */
   plugins: string;
 }
 
+/** A plugin or a marketplace as it is here now. */
+interface Kept {
+  kind: 'plugin' | 'marketplace';
+  name: string;
+  fingerprint: string;
+  pack: () => Promise<Uint8Array>;
+}
+
 /**
- * Keeps the folders as the control plane lists them. It remembers what it unpacked, so that it can tell what the agent changed since:
+ * Keeps the folders as the control plane lists them. It remembers what it unpacked, so that it can tell what was changed here since:
  * that is sent back, and never overwritten by the copy it replaces.
  */
 export class ArchiveSync {
   private readonly unpacked = new Map<string, { hash: string; fingerprint: string }>();
+  private sentBuiltins = '[]';
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -132,8 +168,22 @@ export class ArchiveSync {
     return next;
   }
 
-  private folderOf({ kind, name }: Pick<ContainerArchive, 'kind' | 'name'>): string {
-    return kind === 'skill' ? join(this.folders.skills, name) : join(this.folders.plugins, 'installed', name);
+  private folderOf({ kind, name }: { kind: Kind; name: string }): string {
+    const parents = { skill: this.folders.skills, plugin: join(this.folders.plugins, 'installed'), marketplace: join(this.folders.plugins, 'marketplaces') };
+
+    return join(parents[kind], name);
+  }
+
+  private get stateFile(): string {
+    return join(this.folders.plugins, 'state.json');
+  }
+
+  private readState(): StateFile {
+    return { marketplaces: [], installed: [], ...(readOptionalJson(this.stateFile) ?? {}) };
+  }
+
+  private readRecord<Record>(archive: ContainerArchive): Record {
+    return JSON.parse(readFileSync(join(this.folderOf(archive), PLUGIN_RECORD_FILE), 'utf8')) as Record;
   }
 
   private async fetch(hash: string): Promise<Uint8Array> {
@@ -146,10 +196,11 @@ export class ArchiveSync {
     return archive;
   }
 
-  /** Brings the folders up to date. One archive that cannot be taken is reported and the rest go on. */
-  apply(listed: ContainerArchive[]): Promise<void> {
+  /** Brings the folders and `state.json` up to date. One archive that cannot be taken is reported and the rest go on. */
+  apply(listed: ContainerArchive[], addedBuiltins: string[] = []): Promise<void> {
     return this.inTurn(async () => {
-      const records: InstalledRecord[] = [];
+      const installed: InstalledRecord[] = [];
+      const marketplaces: MarketplaceRecord[] = [];
       for (const archive of listed) {
         if (!isSafeName(archive.name) || !/^[a-f0-9]{64}$/.test(archive.hash)) {
           console.warn(`[container] An archive with an unusable name is left out.`);
@@ -159,26 +210,47 @@ export class ArchiveSync {
         try {
           await this.take(archive);
           if (archive.kind === 'plugin') {
-            const record = JSON.parse(readFileSync(join(this.folderOf(archive), PLUGIN_RECORD_FILE), 'utf8')) as InstalledRecord;
-            records.push({ ...record, folder: archive.name, enabled: archive.isEnabled });
+            installed.push({ ...this.readRecord<InstalledRecord>(archive), folder: archive.name, enabled: archive.isEnabled });
+          } else if (archive.kind === 'marketplace') {
+            marketplaces.push(this.readRecord<MarketplaceRecord>(archive));
           }
         } catch (error) {
           console.warn(`[container] Could not take ${archive.kind} ${archive.name}: ${(error as Error).message}`);
         }
       }
 
-      const keys = new Set(listed.map(({ kind, name }) => `${kind}/${name}`));
-      for (const key of this.unpacked.keys()) {
-        if (!keys.has(key)) {
-          const [kind, name] = key.split('/') as ['skill' | 'plugin', string];
-          rmSync(this.folderOf({ kind, name }), { recursive: true, force: true });
-          this.unpacked.delete(key);
-        }
-      }
-
-      mkdirSync(this.folders.plugins, { recursive: true });
-      writeFileSync(join(this.folders.plugins, 'state.json'), JSON.stringify({ marketplaces: [], installed: records }));
+      this.removeUnlisted(listed);
+      this.writeState(listed, { installed, marketplaces, addedBuiltins });
     });
+  }
+
+  private removeUnlisted(listed: ContainerArchive[]): void {
+    const keys = new Set(listed.map(({ kind, name }) => `${kind}/${name}`));
+    for (const key of this.unpacked.keys()) {
+      if (!keys.has(key)) {
+        const [kind, name] = key.split('/') as [Kind, string];
+        rmSync(this.folderOf({ kind, name }), { recursive: true, force: true });
+        this.unpacked.delete(key);
+      }
+    }
+  }
+
+  /** What was installed or added here and is not yet with the control plane stays in the state. */
+  private writeState(listed: ContainerArchive[], from: Required<Pick<StateFile, 'installed' | 'marketplaces' | 'addedBuiltins'>>): void {
+    const before = this.readState();
+    const isOnlyHere = (kind: Kind, name: string) =>
+      !listed.some((archive) => archive.kind === kind && archive.name === name) && existsSync(this.folderOf({ kind, name }));
+    const addedBuiltins = [...new Set([...from.addedBuiltins, ...(before.addedBuiltins ?? [])])];
+    this.sentBuiltins = JSON.stringify(from.addedBuiltins);
+    mkdirSync(this.folders.plugins, { recursive: true });
+    writeFileSync(
+      this.stateFile,
+      JSON.stringify({
+        marketplaces: [...from.marketplaces, ...before.marketplaces.filter(({ name }) => isOnlyHere('marketplace', name))],
+        installed: [...from.installed, ...before.installed.filter(({ folder }) => isOnlyHere('plugin', folder))],
+        addedBuiltins
+      })
+    );
   }
 
   private async take(archive: ContainerArchive): Promise<void> {
@@ -200,32 +272,115 @@ export class ArchiveSync {
 
     rmSync(folder, { recursive: true, force: true });
     renameSync(staging, folder);
-    this.unpacked.set(key, { hash: archive.hash, fingerprint: fingerprintOf(folder) });
+    const fingerprint = archive.kind === 'skill' ? fingerprintOf(folder) : recordText(this.readRecord(archive));
+    this.unpacked.set(key, { hash: archive.hash, fingerprint });
   }
 
-  /** Sends the skills the agent made, changed or removed. */
-  sendSkillChanges(): Promise<void> {
+  /** Sends what was made, installed, refreshed or removed here. What cannot be sent is said after the rest has gone. */
+  sendChanges(): Promise<void> {
     return this.inTurn(async () => {
-      const present = existsSync(this.folders.skills)
-        ? readdirSync(this.folders.skills, { withFileTypes: true }).filter(
-            (entry) => entry.isDirectory() && isSafeName(entry.name) && existsSync(join(this.folders.skills, entry.name, 'SKILL.md'))
-          )
-        : [];
-      for (const { name } of present) {
-        const fingerprint = fingerprintOf(join(this.folders.skills, name));
-        if (this.unpacked.get(`skill/${name}`)?.fingerprint !== fingerprint) {
-          const { hash } = await this.controlData.setup.putSkill(name, await packFolder(join(this.folders.skills, name)));
-          this.unpacked.set(`skill/${name}`, { hash, fingerprint });
+      const failures: string[] = [];
+      const attempt = async (what: string, send: () => Promise<void>) => {
+        try {
+          await send();
+        } catch (error) {
+          failures.push(`Could not keep ${what}: ${(error as Error).message}`);
         }
-      }
+      };
 
-      for (const key of this.unpacked.keys()) {
-        const [kind, name] = key.split('/');
-        if (kind === 'skill' && !present.some((entry) => entry.name === name)) {
-          await this.controlData.setup.removeSkill(name);
-          this.unpacked.delete(key);
-        }
+      await this.sendSkills(attempt);
+      await this.sendPlugins(attempt);
+      if (failures.length) {
+        throw new Error(failures.join(' '));
       }
     });
   }
+
+  private async sendSkills(attempt: Attempt): Promise<void> {
+    const present = existsSync(this.folders.skills)
+      ? readdirSync(this.folders.skills, { withFileTypes: true }).filter(
+          (entry) => entry.isDirectory() && isSafeName(entry.name) && existsSync(join(this.folders.skills, entry.name, 'SKILL.md'))
+        )
+      : [];
+    for (const { name } of present) {
+      const fingerprint = fingerprintOf(join(this.folders.skills, name));
+      if (this.unpacked.get(`skill/${name}`)?.fingerprint !== fingerprint) {
+        await attempt(`the skill ${name}`, async () => {
+          const { hash } = await this.controlData.setup.putSkill(name, await packFolder(join(this.folders.skills, name)));
+          this.unpacked.set(`skill/${name}`, { hash, fingerprint });
+        });
+      }
+    }
+
+    await this.sendRemovals('skill', new Set(present.map(({ name }) => name)), (name) => this.controlData.setup.removeSkill(name), attempt);
+  }
+
+  private async sendRemovals(kind: Kind, present: Set<string>, remove: (name: string) => Promise<void>, attempt: Attempt): Promise<void> {
+    for (const key of this.unpacked.keys()) {
+      const [keptKind, name] = key.split('/');
+      if (keptKind === kind && !present.has(name)) {
+        await attempt(`the removal of ${name}`, async () => {
+          await remove(name);
+          this.unpacked.delete(key);
+        });
+      }
+    }
+  }
+
+  private keptHere(state: StateFile): Kept[] {
+    const marketplaces = state.marketplaces.map((record): Kept => {
+      const folder = this.folderOf({ kind: 'marketplace', name: record.name });
+      const added = { [PLUGIN_RECORD_FILE]: JSON.stringify(record) };
+
+      return {
+        kind: 'marketplace',
+        name: record.name,
+        fingerprint: recordText(record),
+        // A repository too large to keep is fetched again from its source by whoever needs it.
+        pack: async () => {
+          const whole = await packFolder(folder, { added }).catch(() => undefined);
+
+          return whole && whole.length <= ARCHIVE_LIMITS.bytes ? whole : packFolder(folder, { added, without: 'repo' });
+        }
+      };
+    });
+    const plugins = state.installed.map((record): Kept => ({
+      kind: 'plugin',
+      name: record.folder,
+      fingerprint: recordText(record),
+      pack: () => packFolder(this.folderOf({ kind: 'plugin', name: record.folder }), { added: { [PLUGIN_RECORD_FILE]: JSON.stringify(record) } })
+    }));
+
+    return [...marketplaces, ...plugins];
+  }
+
+  private async sendPlugins(attempt: Attempt): Promise<void> {
+    const state = this.readState();
+    const { setup } = this.controlData;
+    const kept = this.keptHere(state).filter((item) => existsSync(this.folderOf(item)));
+    for (const item of kept) {
+      const key = `${item.kind}/${item.name}`;
+      if (this.unpacked.get(key)?.fingerprint !== item.fingerprint) {
+        await attempt(`the ${item.kind} ${item.name}`, async () => {
+          const put = item.kind === 'plugin' ? setup.putPlugin : setup.putMarketplace;
+          const { hash } = await put(item.name, await item.pack());
+          this.unpacked.set(key, { hash, fingerprint: item.fingerprint });
+        });
+      }
+    }
+
+    const namesOf = (kind: Kept['kind']) => new Set(kept.filter((item) => item.kind === kind).map((item) => item.name));
+    await this.sendRemovals('plugin', namesOf('plugin'), (name) => setup.removePlugin(name), attempt);
+    await this.sendRemovals('marketplace', namesOf('marketplace'), (name) => setup.removeMarketplace(name), attempt);
+
+    const builtins = JSON.stringify(state.addedBuiltins ?? []);
+    if (builtins !== this.sentBuiltins) {
+      await attempt('which built-in marketplaces were added', async () => {
+        await setup.setBuiltinMarketplaces(state.addedBuiltins ?? []);
+        this.sentBuiltins = builtins;
+      });
+    }
+  }
 }
+
+type Attempt = (what: string, send: () => Promise<void>) => Promise<void>;

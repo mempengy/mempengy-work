@@ -43,9 +43,14 @@ export async function openExtensions(
   const pluginsDir = join(paths.user, 'plugins');
   const skillsDir = join(paths.user, 'skills');
   const archives = new ArchiveSync(session, containerData, { skills: skillsDir, plugins: pluginsDir });
-  await archives.apply(setup().archives);
+  await archives.apply(setup().archives, setup().addedBuiltins);
   const plugins = new PluginManager(pluginsDir);
   cleanup.add('plugins', () => plugins.dispose());
+  // The built-in marketplaces are added in the background, after the call that started it was answered.
+  cleanup.add(
+    'marketplaces added',
+    plugins.marketplacesAdded.on(() => void archives.sendChanges().catch((error: unknown) => console.warn(`[container] ${(error as Error).message}`)))
+  );
   const sharedSkills = new SkillStore(skillsDir, {
     builtinDir: builtinSkillsDir,
     getWorkspace: () => null,
@@ -89,7 +94,7 @@ export async function openExtensions(
     extensions: { skills, plugins, mcp, skillSources },
     /** Takes up what the setup now lists. */
     async refresh(): Promise<void> {
-      await archives.apply(setup().archives);
+      await archives.apply(setup().archives, setup().addedBuiltins);
       plugins.reload();
       sharedSkills.changed.emit();
       await mcp.reload();

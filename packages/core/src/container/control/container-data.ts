@@ -1,44 +1,22 @@
-// `ContainerData`: what only containers ask, beside the core's and the features' data operations and in the same kind of table.
-import { z } from 'zod';
-import { read, write, type OperationTable } from '../../data/operation-table';
-import { MAX_BYTES } from '../../skills-library';
+// `ContainerData`: what only containers ask, carried out for the user whose container asks. Its table is `../operations.ts`.
+import { isRecord } from '@mempengy/shared/guards';
+import { readJson } from '../../json-file';
 import { currentOwnerId } from '../../ownership';
 import type { Cipher } from '../../settings';
 import type { ContainerData } from '../protocol';
 import type { UserArchives } from './archives';
-import type { UserDocuments } from './documents';
+import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import type { SavedWorkStore } from './saved-work';
 import { containerConnectors, containerProviders, containerSettings, openSettings } from './user-settings';
 
-const id = z.string().min(1).max(200);
-const part = z.strictObject({ part: z.string().min(1).max(191), bytes: z.number().int().nonnegative() });
-const archive = z.custom<Uint8Array>((value) => value instanceof Uint8Array && value.byteLength <= MAX_BYTES);
-const folder = z.string().min(1).max(191);
-const savedWork = z.strictObject({
-  folder,
-  remoteUrl: z.string().max(10_000),
-  branch: z.string().max(191),
-  head: z.string().max(191),
-  bundle: part,
-  files: part
-});
-
-export const CONTAINER_OPERATIONS: OperationTable<ContainerData> = {
-  'setup.read': read(z.tuple([])),
-  // Base64 makes the archive a third longer on the wire.
-  'setup.putSkill': write(z.tuple([id, archive]), 2 * MAX_BYTES),
-  'setup.removeSkill': write(z.tuple([id])),
-  'savedWork.list': read(z.tuple([id])),
-  'savedWork.commit': write(z.tuple([id, savedWork])),
-  'savedWork.clear': write(z.tuple([id, folder]))
-};
+const PLUGINS_DOCUMENT = `${DOCUMENTS_DIR}/plugins.json`;
 
 export interface ContainerDataParts {
   documents: UserDocuments;
   archives: UserArchives;
   savedWork: SavedWorkStore;
   cipher: Cipher;
-  /** The hosts served at the git address for this user. */
+  /** The hosts git in the user's container is pointed at. */
   gitHosts: (ownerId: string) => Promise<string[]>;
 }
 
@@ -49,16 +27,27 @@ export function createContainerData({ documents, archives, savedWork, cipher, gi
         const files = await documents.read(currentOwnerId());
         const settings = openSettings(files, cipher);
 
+        const kept = readJson<unknown>(PLUGINS_DOCUMENT, {}, files.read);
+        const addedBuiltins = isRecord(kept) && Array.isArray(kept.addedBuiltins) ? kept.addedBuiltins : [];
+
         return {
+          gitHosts: await gitHosts(currentOwnerId()),
+          addedBuiltins: addedBuiltins.filter((repo): repo is string => typeof repo === 'string'),
           settings: containerSettings(files),
           providers: containerProviders(settings),
           connectors: containerConnectors(files),
-          archives: await archives.list(),
-          gitHosts: await gitHosts(currentOwnerId())
+          archives: await archives.list()
         };
       },
       putSkill: (name, bytes) => archives.put(currentOwnerId(), 'skill', name, bytes),
-      removeSkill: (name) => archives.remove(currentOwnerId(), 'skill', name)
+      removeSkill: (name) => archives.remove(currentOwnerId(), 'skill', name),
+      putPlugin: (folder, bytes) => archives.put(currentOwnerId(), 'plugin', folder, bytes),
+      removePlugin: (folder) => archives.remove(currentOwnerId(), 'plugin', folder),
+      putMarketplace: (name, bytes) => archives.put(currentOwnerId(), 'marketplace', name, bytes),
+      removeMarketplace: (name) => archives.remove(currentOwnerId(), 'marketplace', name),
+      setBuiltinMarketplaces: async (repos) => {
+        await documents.update(currentOwnerId(), (files) => files.write(PLUGINS_DOCUMENT, JSON.stringify({ addedBuiltins: repos })));
+      }
     },
     savedWork: {
       list: (projectId) => savedWork.list(projectId),
