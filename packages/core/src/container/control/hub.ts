@@ -87,6 +87,7 @@ export class ContainerHub {
   /** Answers a window's call from the user's container, starting one if there is none. */
   async call(request: WindowCall): Promise<unknown> {
     const reached = await this.reach(request.ownerId);
+    request.signal?.throwIfAborted();
     if ('container' in reached) {
       await this.parts.onCall?.(request);
       const { readyTimeoutMs = READY_TIMEOUT_MS, callTimeoutMs = CALL_TIMEOUT_MS } = this.parts;
@@ -288,15 +289,15 @@ export class ContainerHub {
     }
 
     const container = this.heldFor(ownerId, start.epoch);
-    await this.provision(ownerId, container, start.joinToken);
+    await this.provision(ownerId, container, start.joinToken, start.containerId);
 
     return { container };
   }
 
-  private async provision(ownerId: string, container: Held, joinToken: string): Promise<void> {
+  private async provision(ownerId: string, container: Held, joinToken: string, containerId: string): Promise<void> {
     const { leases, server, provisioner } = this.parts;
     try {
-      await provisioner.start({ role: 'agent', ownerId, workspaceId: ownerId, label: 'Container', hubUrl: server.serverUrl, joinToken });
+      await provisioner.start({ role: 'agent', containerId, ownerId, workspaceId: ownerId, label: 'Container', hubUrl: server.serverUrl, joinToken });
     } catch (error) {
       await leases.end(ownerId, container.epoch);
       this.held.delete(ownerId);

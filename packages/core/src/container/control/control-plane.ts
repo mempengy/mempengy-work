@@ -34,6 +34,7 @@ import type { AddressPolicy } from './network';
 import { containerOperationSet, readerOf } from './operation-set';
 import { createSignInFetch } from './outbound';
 import { recoverCutOffRuns } from './recovery';
+import { prepareSubmissions } from './prepare-submissions';
 import { Renewals } from './renewals';
 import { SavedWorkStore } from './saved-work';
 import { createStoredSecrets } from './stored-secrets';
@@ -172,7 +173,7 @@ function openWindowSide(
     return control;
   };
 
-  const answer = answerHoldingKeys(controlFor, hub, lentKeys);
+  const answer = prepareSubmissions(answerHoldingKeys(controlFor, hub, lentKeys), hub, records.threads, parts.sendToWindows);
 
   const frame = async (ownerId: string, pathname: string, search?: string) => {
     const control = await controlFor(ownerId);
@@ -291,6 +292,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     });
   const lentKeys = new LentKeys(starterOf, parts.unstartedLendMs);
   const leases = new ContainerLeases(appDb, {
+    release: (containerId) => parts.provisioner.release?.(containerId),
     orphanExitMs: ORPHAN_EXIT_MS,
     recover: async (ownerId) => void (await runAsOwner(ownerId, () => recoverCutOffRuns(appDb, stores, ownerId)))
   });

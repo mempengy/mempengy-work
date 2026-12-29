@@ -25,6 +25,7 @@ export interface KubernetesProvisionerOptions {
   imagePullSecrets?: string[];
   /** Where pods run, such as `{ pool: 'compute' }`. */
   nodeSelector?: Record<string, string>;
+  runtimeClassName?: string;
   /** Where each location's files are, by location id; `workspace` is where the person's projects go instead of the pod's scratch space. */
   backing?: Record<string, BackingSource>;
   /** The location that is the person's home: `HOME` is set to it. */
@@ -166,7 +167,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
   async start(request: ProvisionStart): Promise<void> {
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
-    const name = resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
+    const name = request.containerId ? `pengy-agent-${request.containerId}` : resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
     const plan = planStart(request, this.options);
     const storage = this.storageFor(request, plan.root);
     const isAgent = request.role === 'agent';
@@ -175,10 +176,12 @@ export class KubernetesProvisioner implements ComputeProvisioner {
     await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/pods`, {
       apiVersion: 'v1',
       kind: 'Pod',
-      metadata: { name, labels: { ...this.options.labels, 'app.kubernetes.io/name': 'mempengy-compute', 'mempengy/owner': digest.slice(0, 24) } },
+      metadata: { name, labels: { ...this.options.labels, 'app.kubernetes.io/name': 'mempengy-compute', 'mempengy/owner': digest.slice(0, 24), ...(isAgent ? { 'mempengy/role': 'agent' } : {}) } },
       spec: {
         restartPolicy: 'Never',
         automountServiceAccountToken: false,
+        enableServiceLinks: false,
+        ...(isAgent && this.options.runtimeClassName ? { runtimeClassName: this.options.runtimeClassName } : {}),
         securityContext: { ...securityContextOf(plan.runAs), ...(isAgent ? { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } } : {}) },
         ...this.placement(),
         containers: [
@@ -199,7 +202,17 @@ export class KubernetesProvisioner implements ComputeProvisioner {
         volumes: [{ name: 'data', emptyDir: {} }, ...storage.volumes]
       }
     });
-    this.started.add(name);
+    if (!request.containerId) {
+      this.started.add(name);
+    }
+  }
+
+  async release(containerId: string): Promise<void> {
+    await callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/pengy-agent-${containerId}`).catch((failure) => {
+      if (failure.status !== 404) {
+        throw failure;
+      }
+    });
   }
 
   private placement() {

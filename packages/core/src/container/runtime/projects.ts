@@ -11,7 +11,8 @@ import type { SavedWorkKeeper } from './saved-work';
 export const remoteUrlOf = (project: ProjectInfo): string => project.remoteUrl ?? '';
 
 export interface ProjectProgress {
-  starting(chatId: string): void;
+  starting(chatId: string, name: string): void;
+  restoring?(chatId: string): void;
   ready(chatId: string, notes: string[]): void;
   failed(chatId: string, message: string): void;
 }
@@ -54,10 +55,12 @@ export class ContainerProjects extends ProjectStore {
     try {
       const remoteUrl = remoteUrlOf(project);
       const recordRemoteUrl = remoteUrl ? undefined : (pushedTo: string) => this.kept.recordRemoteUrl(project.id, pushedTo);
-      const notes = await this.keeper.open({ projectId: project.id, folder, remoteUrl, recordRemoteUrl }, () => {
+      const notes = await this.keeper.open({ projectId: project.id, folder, remoteUrl, recordRemoteUrl }, (phase) => {
         isStarting = true;
-        if (chatId) {
-          this.progress.starting(chatId);
+        if (chatId && phase === 'project') {
+          this.progress.starting(chatId, project.name);
+        } else if (chatId) {
+          this.progress.restoring?.(chatId);
         }
       });
       if (chatId && isStarting) {

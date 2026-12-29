@@ -60,6 +60,7 @@ export interface ComputeStartConfig {
   /** Kubernetes: the namespace (default: the server's own), and where pods may run. */
   namespace?: string;
   nodeSelector?: Record<string, string>;
+  runtimeClassName?: string;
   imagePullSecrets?: string[];
   /** Kubernetes: when a node pulls the compute image (`Always`, `IfNotPresent`, `Never`). Left out, Kubernetes decides from the tag. */
   imagePullPolicy?: 'Always' | 'IfNotPresent' | 'Never';
@@ -275,6 +276,7 @@ function parseCompute(value: unknown): ComputeStartConfig {
     dockerUrl: text('dockerUrl'),
     namespace: text('namespace'),
     nodeSelector: labels('nodeSelector'),
+    runtimeClassName: text('runtimeClassName'),
     imagePullSecrets: strings('imagePullSecrets'),
     imagePullPolicy: parsePullPolicy(text('imagePullPolicy')),
     workspaceRoot: text('workspaceRoot'),

@@ -36,6 +36,7 @@ export function lentModelOf({ lend, lentModel }: WindowCall): LentModel | undefi
 /** Puts the call on the user's container, which may still be on its way. */
 export function queueCall(container: CallTarget, request: WindowCall, { readyTimeoutMs, callTimeoutMs, now }: CallLimits): Promise<unknown> {
   const { senderId, channel, args, signal } = request;
+  signal?.throwIfAborted();
   const id = randomUUID();
   const lentModel = lentModelOf(request);
   const frame = { type: 'call' as const, id, channel, senderId, args: args.map((arg) => encodeValue(arg)), ...(lentModel ? { lentModel } : {}) };

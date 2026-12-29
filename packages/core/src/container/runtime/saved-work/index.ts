@@ -42,7 +42,11 @@ const versionOf = (work: SavedWork) => work.files.part;
 const hasFiles = (folder: string) => existsSync(folder) && readdirSync(folder).length > 0;
 
 /** A project's folder being made ready, and the callers that still want it. */
+type Progress = (phase: 'project' | 'restoring') => void;
+
 interface Opening {
+  listeners: Set<Progress>;
+  phase?: 'project' | 'restoring';
   done: Promise<string[]>;
   controller: AbortController;
   waiting: number;
@@ -112,23 +116,34 @@ export class SavedWorkKeeper {
    * Makes a project's folder ready: cloned, with the saved work put back. Calls that arrive together share the work, which is given up
    * only when every one of them is. Returns what the person has to be told.
    */
-  open(copy: ProjectCopy, onStart: () => void = () => undefined): Promise<string[]> {
+  open(copy: ProjectCopy, onProgress: Progress = () => undefined): Promise<string[]> {
     let opening = this.opening.get(copy.projectId);
     if (!opening) {
       const controller = new AbortController();
-      const done = runWithCallSignal(controller.signal, () => this.prepare(copy, onStart));
-      opening = { done, controller, waiting: 0 };
+      const listeners = new Set<Progress>();
+      const done = runWithCallSignal(controller.signal, () => this.prepare(copy, (phase) => {
+        opening!.phase = phase;
+        listeners.forEach((listener) => listener(phase));
+      }));
+      opening = { done, controller, waiting: 0, listeners };
       this.opening.set(copy.projectId, opening);
       // A failed opening is not kept, so the next use tries again.
       done.catch(() => this.opening.delete(copy.projectId));
     }
 
+    opening.listeners.add(onProgress);
+    if (opening.phase) {
+      onProgress(opening.phase);
+    }
     waitFor(opening, currentCallSignal());
 
-    return opening.done;
+    return opening.done.finally(() => {
+      opening!.listeners.delete(onProgress);
+      opening!.phase = undefined;
+    });
   }
 
-  private async prepare(copy: ProjectCopy, onStart: () => void): Promise<string[]> {
+  private async prepare(copy: ProjectCopy, onProgress: Progress): Promise<string[]> {
     const { projectId, folder, remoteUrl } = copy;
     const saved = await this.controlData.savedWork.list(projectId);
     const versions = this.versionsOf(projectId);
@@ -137,8 +152,8 @@ export class SavedWorkKeeper {
     let told: string[] = [];
     // A project with no remote and nothing saved is a plain folder, and stays one.
     if (saved.length ? !isRestored : !isCloned && !!remoteUrl) {
-      onStart();
-      told = await this.build(copy, saved);
+      onProgress('project');
+      told = await this.build(copy, saved, onProgress);
     }
 
     this.projects.set(projectId, { folder, saved: new Map(), recordRemoteUrl: copy.recordRemoteUrl });
@@ -150,7 +165,7 @@ export class SavedWorkKeeper {
    * Builds the folder beside its place, clone and saved work in one, and moves it there only when it is whole. What stood there and
    * is not what was saved is moved aside, never removed.
    */
-  private async build({ projectId, folder, remoteUrl }: ProjectCopy, saved: SavedWork[]): Promise<string[]> {
+  private async build({ projectId, folder, remoteUrl }: ProjectCopy, saved: SavedWork[], onProgress: Progress): Promise<string[]> {
     const isKept = saved.length > 0;
     if (!isKept && hasFiles(folder)) {
       throw new Error('The project folder holds files and is not a repository, so nothing was cloned into it.');
@@ -169,6 +184,9 @@ export class SavedWorkKeeper {
       }
 
       // Outer repositories first, so an inner one is not inside a folder that is still to be cloned into.
+      if (saved.length) {
+        onProgress('restoring');
+      }
       for (const work of [...saved].sort((left, right) => left.folder.length - right.folder.length)) {
         restored.push({ work, result: await this.restore(projectId, staging, work) });
       }

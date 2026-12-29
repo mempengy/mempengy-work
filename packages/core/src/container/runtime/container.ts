@@ -11,7 +11,7 @@ import { appPaths } from '../../paths';
 import { setEventHub } from '../../push';
 import type { Sink } from '../../sessions';
 import { ISOLATION_VARIABLE } from '../../sandbox/container';
-import { FILE_PART_CHANNEL, type ChatNotice, type ControlFrame } from '../protocol';
+import { FILE_PART_CHANNEL, PREPARE_CHAT_CHANNEL, type ChatNotice, type ControlFrame } from '../protocol';
 import { watchActivity } from './activity';
 import type { Call } from '../../ipc/call';
 import { createWorkingHandlers } from '../../ipc/working';
@@ -106,6 +106,10 @@ function answerWindows(host: AgentHost, connection: ControlConnection): Record<s
   const calls = createWorkingHandlers({ ...host.callDeps, sinkFor }, (handle) => host.features.registerIpc(handle, host.privilegedIpc));
 
   calls[FILE_PART_CHANNEL] = filePartCall(host.callDeps.files);
+  calls[PREPARE_CHAT_CHANNEL] = async (_senderId, threadId) => {
+    await host.sessions.assertOwned(threadId as string);
+    await host.projects.rootOf(threadId as string);
+  };
 
   return Object.fromEntries(
     Object.entries(calls).map(([channel, call]): [string, Call] => [

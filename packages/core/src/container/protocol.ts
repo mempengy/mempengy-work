@@ -117,6 +117,8 @@ export type { Placement } from '@mempengy/shared/contrib';
  * are the path, the chat or null, and where the part starts.
  */
 export const FILE_PART_CHANNEL = 'files:part';
+/** Internal call before a message is accepted. It can be cancelled without starting a turn. */
+export const PREPARE_CHAT_CHANNEL = 'chat:prepare';
 export const FILE_PART_BYTES = 4 * 1024 * 1024;
 
 export interface FilePart {

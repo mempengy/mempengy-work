@@ -62,7 +62,7 @@ export type AgentEvent =
   | { type: 'thought_end'; ns: string[]; task?: string } // the reasoning is over: the model has started to write a tool call
   | { type: 'summary_token'; text: string; ns?: string[]; task?: string } // the summary of older messages, as it is written (not saved)
   | { type: 'model_status'; phase: 'sent' | 'streaming' | 'retry' | 'failed' | 'done'; detail?: string; at: number } // where the current model call is (not saved)
-  | { type: 'workspace_status'; phase: 'starting' | 'ready' | 'failed'; detail?: string; at: number } // a computer is being started for the chat's call, and how it ended (not saved)
+  | { type: 'workspace_status'; phase: 'starting' | 'session' | 'project' | 'restoring' | 'ready' | 'failed'; detail?: string; at: number }
   | { type: 'compacting' } // a summary is being written (not saved)
   | { type: 'compacted'; summary?: string; checkpointId?: string | null; ns?: string[]; task?: string } // older messages were summarized to make room (manual compacts record the pre-compaction checkpoint)
   | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }

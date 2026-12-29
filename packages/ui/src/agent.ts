@@ -18,7 +18,7 @@ import { categoryOf } from '@mempengy/shared/policy';
 import { emptyQueue, type Queue } from '@mempengy/shared/queue';
 import { api, invokeAtPlace } from './api';
 import { announceSend } from './chat-sends';
-import { clearToolDrafts, setWorkspaceStarting, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
+import { clearToolDrafts, setWorkspaceStarting, showPreparation, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '@mempengy/themes/active';
 
@@ -114,7 +114,11 @@ function showTransient(delta: ChatDelta) {
   }
 
   if (ev.type === 'workspace_status') {
-    setWorkspaceStarting(delta.threadId, ev.phase === 'starting' ? ev.at : null);
+    if (ev.phase === 'starting' || ev.phase === 'ready') {
+      setWorkspaceStarting(delta.threadId, ev.phase === 'starting' ? ev.at : null);
+    } else {
+      showPreparation(delta.threadId, ev.phase, ev.at, ev.detail);
+    }
   }
 
   if (ev.type === 'run_end' || ev.type === 'error') {

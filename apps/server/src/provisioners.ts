@@ -70,6 +70,7 @@ export function createProvisioner(
         namespace: settings.namespace,
         profiles: settings.profiles,
         nodeSelector: settings.nodeSelector,
+        runtimeClassName: settings.runtimeClassName,
         imagePullSecrets: settings.imagePullSecrets,
         backing: settings.backing,
         homeLocation: settings.homeLocation,

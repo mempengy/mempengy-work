@@ -3,6 +3,7 @@ import { useRef } from 'preact/hooks';
 import { settings } from '@/state';
 import { addFiles, pendingOf } from '@/attachments';
 import { stopRun } from '@/agent';
+import { workspaceStarting } from '@/tool-drafts';
 import { chatSlots } from '@/chat-slots';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
@@ -52,7 +53,8 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelP
   const FeatureToggle = chatSlots.mode?.Toggle;
   const hasContent = !!(draft.trim() || pendingOf(composerKey).length);
   // With nothing to send, the button stops whoever the user waits for.
-  const stop = stopButtonOf(threadId, isBusy, hasContent);
+  const phase = threadId ? workspaceStarting.value[threadId]?.phase : undefined;
+  const stop = stopButtonOf(threadId, isBusy || (!!phase && phase !== 'failed'), hasContent);
 
   return (
     <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
@@ -81,6 +83,12 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelP
       <PermissionPicker />
       {FeatureToggle && <FeatureToggle />}
       <PlanToggle />
+      {phase === 'failed' && hasContent && (
+        <div role="status" class="enter flex items-center gap-2 text-xs text-muted-foreground">
+          {copy.chat.status.sessionFailed}
+          <Button variant="outline" size="xs" onClick={onSubmit}>{copy.chat.status.retrySession}</Button>
+        </div>
+      )}
       <div class="ml-auto flex shrink-0 items-center gap-1.5">
         <ProviderUsageMeter />
         {isBusy && hasContent && (

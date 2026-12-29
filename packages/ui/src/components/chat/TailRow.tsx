@@ -26,12 +26,18 @@ function StatusRow({ id, st }: { id: string | null; st: TState }) {
 /** The last line of the conversation. A feature that runs in the chat shows who is working itself. */
 export function TailRow({ tail, id, st }: { tail: Tail; id: string | null; st: TState }) {
   const starting = id ? workspaceStarting.value[id] : undefined;
+  if (starting?.phase && starting.phase !== 'failed') {
+    const words = copy.chat.status;
+    const labels = { session: words.startingSession, project: words.preparingProject(starting.name ?? ''), restoring: words.restoringWork };
+
+    return <WorkingRow label={labels[starting.phase]} startedAt={starting.at} from={10} />;
+  }
 
   // A call that waits for its computer is said to, under whatever else is on screen: its own block is a running call and says nothing of why it is slow.
   return (
     <>
       <TailContent tail={tail} id={id} st={st} />
-      {starting && <WorkingRow label={copy.chat.status.startingComputer} startedAt={starting.at} />}
+      {starting && !starting.phase && <WorkingRow label={copy.chat.status.startingComputer} startedAt={starting.at} />}
     </>
   );
 }

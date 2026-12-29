@@ -62,7 +62,13 @@ export function setModelStatus(threadId: string, st: ModelStatus | null) {
 }
 
 /** A computer being started for a chat's call, so the person sees a wait that would otherwise look like a hang. Gone once it has started or failed. */
-export const workspaceStarting = signal<Record<string, { at: number }>>({});
+export const workspaceStarting = signal<Record<string, { at: number; phase?: 'session' | 'project' | 'restoring' | 'failed'; name?: string }>>({});
+
+export function showPreparation(threadId: string, phase: 'session' | 'project' | 'restoring' | 'failed', at: number, name?: string) {
+  const previous = workspaceStarting.value[threadId];
+  const startedAt = previous && previous.phase !== 'failed' ? previous.at : at;
+  workspaceStarting.value = { ...workspaceStarting.value, [threadId]: { at: startedAt, phase, name } };
+}
 
 export function setWorkspaceStarting(threadId: string, at: number | null) {
   const isStarting = threadId in workspaceStarting.value;

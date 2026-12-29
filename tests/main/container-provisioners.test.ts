@@ -185,7 +185,7 @@ describe('the Kubernetes provisioner', () => {
 });
 
 describe('a user’s container', () => {
-  const agent: ProvisionStart = { ...request, role: 'agent', profile: undefined };
+  const agent: ProvisionStart = { ...request, role: 'agent', containerId: 'trial', profile: undefined };
   const environment = [
     'PENGY_AGENT_IN_CONTAINER=1',
     'PENGY_CONTAINER_HUB_URL=http://hub:47800',
@@ -199,11 +199,17 @@ describe('a user’s container', () => {
     const engine = await fakeApi(socketPath, () => ({ status: 201, body: { Id: 'agent1' } }));
     await new DockerProvisioner({ image: 'work:1', socketPath, outgoingProxy: 'http://proxy:3128' }).start(agent);
 
-    const body = engine.calls[0].body as { Cmd: string[]; Env: string[]; Healthcheck: unknown; HostConfig: Record<string, unknown> };
+    assert.deepEqual(engine.calls[0].body, {
+      Name: 'pengy-agent-trial', Driver: 'bridge', Internal: true, EnableIPv6: false,
+      Options: { 'com.docker.network.bridge.gateway_mode_ipv4': 'isolated' }, Labels: { 'mempengy.agent': 'true' }
+    });
+    assert.deepEqual(engine.calls.slice(1, 3).map((call) => (call.body as {Container:string}).Container), ['hub', 'proxy']);
+    const body = engine.calls[3].body as { Cmd: string[]; Env: string[]; Healthcheck: unknown; HostConfig: Record<string, unknown> };
     assert.deepEqual(body.Cmd, AGENT_COMMAND);
     assert.deepEqual(body.Env.sort(), environment);
     assert.deepEqual(body.Healthcheck, { Test: ['NONE'] });
     assert.deepEqual(body.HostConfig, {
+      NetworkMode: 'pengy-agent-trial',
       AutoRemove: true,
       Memory: 4096 * 1024 * 1024,
       NanoCpus: 2e9,

@@ -124,6 +124,11 @@ export default {
   status: {
     working: 'Working on it',
     startingComputer: 'Starting a computer for this project',
+    startingSession: 'Starting your session…',
+    preparingProject: (name: string) => `Getting ${name} ready…`,
+    restoringWork: 'Restoring your unsaved work…',
+    sessionFailed: 'Couldn’t start your session.',
+    retrySession: 'Try again',
     writing: 'Writing',
     summarizing: 'Summarizing our conversation',
     stopped: ' Stopped. Send a message to continue.',

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { callApi, type ApiTarget } from './api-client';
+import { AgentNetwork } from './docker-network';
 import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
 import type { LocationConfig, LocationService } from './locations';
 import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSource, type ResolvedSource, type StartPlan } from './mounts';
@@ -70,9 +71,11 @@ export class DockerProvisioner implements ComputeProvisioner {
   readonly id = 'docker';
   private readonly started = new Set<string>();
   private readonly target: ApiTarget;
+  private readonly networks: AgentNetwork;
 
   constructor(private readonly options: DockerProvisionerOptions) {
     this.target = options.baseUrl ? { baseUrl: options.baseUrl } : { socketPath: options.socketPath ?? '/var/run/docker.sock' };
+    this.networks = new AgentNetwork(this.target, options.outgoingProxy);
   }
 
   profiles(): { id: string; label: string }[] {
@@ -121,10 +124,27 @@ export class DockerProvisioner implements ComputeProvisioner {
     const environment = computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
     const mounts = this.mountsFor(request, plan.root);
     const projects = this.projectsStorage(plan);
+    const name = request.containerId ? `pengy-agent-${request.containerId}` : resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
+    const network = isAgent ? name : this.options.network;
+    if (isAgent) {
+      await this.networks.create(name, request.hubUrl);
+    }
+
+    try {
+      await this.launch(name, network, isAgent, plan, environment, digest, projects, mounts, profile);
+    } catch (error) {
+      if (isAgent) {
+        await this.networks.remove(name);
+      }
+      throw error;
+    }
+  }
+
+  private async launch(name: string, network: string | undefined, isAgent: boolean, plan: StartPlan, environment: Record<string,string>, digest: string, projects: object, mounts: object[], profile?: ComputeProfile) {
     const created = await callApi<{ Id: string }>(
       this.target,
       'POST',
-      `/containers/create?name=${resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'))}`,
+      `/containers/create?name=${name}`,
       {
         Image: this.options.image,
         // The image's health check asks a server; a user's container listens on no port.
@@ -136,7 +156,7 @@ export class DockerProvisioner implements ComputeProvisioner {
           AutoRemove: true,
           ...projects,
           ...(mounts.length > 0 ? { Mounts: mounts } : {}),
-          ...(this.options.network ? { NetworkMode: this.options.network } : {}),
+          ...(network ? { NetworkMode: network } : {}),
           ...limitsOf(profile, isAgent)
         }
       }
@@ -152,7 +172,19 @@ export class DockerProvisioner implements ComputeProvisioner {
       throw failure;
     }
 
-    this.started.add(created.Id);
+    if (!isAgent) {
+      this.started.add(created.Id);
+    }
+  }
+
+  async release(containerId: string): Promise<void> {
+    const name = `pengy-agent-${containerId}`;
+    await callApi(this.target, 'DELETE', `/containers/${name}?force=true`).catch((error) => {
+      if (!isGone(error)) {
+        throw error;
+      }
+    });
+    await this.networks.remove(name);
   }
 
   stopAll(): void {

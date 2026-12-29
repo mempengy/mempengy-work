@@ -18,10 +18,11 @@ export function openStores(
   { core, container }: ContainerClients,
   { paths, workspaceRoot, sessions }: { paths: AppPaths; workspaceRoot: string; sessions: SessionStore }
 ) {
-  const progressOf = (chatId: string, phase: 'starting' | 'ready' | 'failed', detail?: string) =>
+  const progressOf = (chatId: string, phase: 'project' | 'restoring' | 'ready' | 'failed', detail?: string) =>
     sessions.emit(chatId, { type: 'workspace_status', phase, ...(detail ? { detail } : {}), at: Date.now() });
   const progress: ProjectProgress = {
-    starting: (chatId) => progressOf(chatId, 'starting'),
+    starting: (chatId, name) => progressOf(chatId, 'project', name),
+    restoring: (chatId) => progressOf(chatId, 'restoring'),
     ready: (chatId, notes) => {
       progressOf(chatId, 'ready');
       for (const message of notes) {

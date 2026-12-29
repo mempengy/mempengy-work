@@ -30,6 +30,7 @@ export type LeaseStart =
   { isStarted: true; epoch: number; containerId: string; joinToken: string } | { isStarted: false; epoch: number; serverId: string; isReady: boolean };
 
 export interface ContainerLeaseOptions {
+  release?: (containerId: string) => Promise<void> | undefined;
   orphanExitMs: number;
   now?: () => number;
   /** Ends the user's runs that were cut off. Called when no container can still be writing them. */
@@ -51,6 +52,7 @@ export class ContainerLeases {
 
   /** Takes the user's lease for a new container, unless one that is alive holds it. */
   async start(ownerId: string, server: ServerAddress): Promise<LeaseStart> {
+    let previous: string | undefined;
     const start = await runUnscoped(async (): Promise<LeaseStart> => {
       await this.db
         .insertInto('container_leases')
@@ -65,6 +67,7 @@ export class ContainerLeases {
           return { isStarted: false, epoch: Number(row.epoch), serverId: row.server_id, isReady: row.state === 'ready' };
         }
 
+        previous = row.container_id || undefined;
         const epoch = Number(row.epoch) + 1;
         const containerId = randomUUID();
         const joinToken = makeSecret();
@@ -89,6 +92,9 @@ export class ContainerLeases {
       });
     });
     if (start.isStarted) {
+      if (previous) {
+        await this.release(previous);
+      }
       await this.options.recover(ownerId);
     }
 
@@ -97,6 +103,7 @@ export class ContainerLeases {
 
   /** `POST join`: trades a join token, once, for a credential. */
   async join({ joinToken, protocolVersion }: JoinRequest): Promise<JoinAnswer> {
+    let rejected: string | undefined;
     const answer = await runUnscoped(() =>
       joined(this.db, async (): Promise<JoinAnswer | ContainerRefusal> => {
         const token = await this.db.selectFrom('container_join_tokens').selectAll().where('token_hash', '=', hashOf(joinToken)).executeTakeFirst();
@@ -115,6 +122,7 @@ export class ContainerLeases {
         }
 
         if (protocolVersion !== CONTAINER_PROTOCOL_VERSION) {
+          rejected = lease.container_id;
           // Kept, not thrown: the token is spent and the lease is free for a container with another image.
           await this.db.updateTable('container_leases').set({ state: 'ended' }).where('owner_id', '=', token.owner_id).execute();
 
@@ -140,6 +148,9 @@ export class ContainerLeases {
       })
     );
     if (answer instanceof ContainerRefusal) {
+      if (rejected) {
+        await this.release(rejected);
+      }
       throw answer;
     }
 
@@ -221,10 +232,20 @@ export class ContainerLeases {
         .where('owner_id', '=', ownerId)
         .where('epoch', '=', epoch)
         .where('state', '!=', 'ended')
+        .returning('container_id')
         .executeTakeFirst()
     );
-    if (Number(ended.numUpdatedRows) > 0) {
+    if (ended) {
+      await this.release(ended.container_id);
       await this.options.recover(ownerId);
+    }
+  }
+
+  private async release(containerId: string): Promise<void> {
+    try {
+      await this.options.release?.(containerId);
+    } catch (error) {
+      console.warn('[containers] Could not release the ended container:', error);
     }
   }
 

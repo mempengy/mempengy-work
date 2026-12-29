@@ -7,6 +7,8 @@ export interface ComputeProvisioner {
   profiles(): { id: string; label: string }[];
   /** Starts a computer that joins `hubUrl` with `joinToken`. Returns once it is started, not once it has joined. */
   start(request: ProvisionStart): Promise<void>;
+  /** Releases only the resources of the ended lease, including after a server restart. */
+  release?(containerId: string): Promise<void>;
   /** Stops every computer this provisioner started, as the server shuts down. */
   stopAll(): void;
   /** Whether and how it can deliver a location. Without it, none can be delivered. */
@@ -26,6 +28,7 @@ export class ProvisionRefused extends Error {
 export interface ProvisionStart {
   /** Given when what is started is a user's container, where their agent runs, not a computer that runs commands for the server. */
   role?: 'agent';
+  containerId?: string;
   ownerId: string;
   workspaceId: string;
   profile?: string;

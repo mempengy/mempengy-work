@@ -18,10 +18,10 @@ The new design is off unless `PENGY_AGENT_IN_CONTAINER=1` is set. It then needs 
 | 1. Data interface  | All saved data goes through one typed interface                                                 | Done                        |
 | 2. Control plane   | Data, secrets, sign-ins, gateway, git address                                                   | Done                        |
 | 3. Container       | The agent running in the user's own container                                                   | Done                        |
-| 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | Not started, not authorised |
+| 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | In progress |
 | 5. Switch over     | The new design becomes the default, the old one is removed, Helm chart and guides are rewritten | Not started, not authorised |
 
-Phases 4 and 5 need the user's go-ahead.
+The user asked to execute the next steps. Phase 4 is underway. Phase 5 needs separate approval.
 
 ### Agreed for Phase 4: progress in the window
 
@@ -46,6 +46,12 @@ The user asked for this because projects on the new server have no folder path t
 
 It was tried in a real browser on the new server, with containers as processes: creating a project, reopening its settings, and listing a repository's branches in Code Review all work.
 
+## Phase 4 log
+
+- Started Rancher Desktop with its existing Moby and Kubernetes settings. The deployment needs isolated networks, a restricted outgoing proxy, and a test that kills a container and a server during a turn. The process tests are the baseline.
+
+- Added a cancellable preparation call before `chat:submit`, transient session, project and restore progress, and a retry button. The composer retains the draft until the message is accepted. Typecheck passed. PostgreSQL 16 is running in a disposable Docker container with the CI roles.
+
 ## Known limits
 
 - A key lent from Desktop, and git approvals, are held in the memory of the control plane copy that received them. Another copy does not have them.
@@ -59,7 +65,7 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 ## Not proven yet
 
-- The image has not been built, and nothing has run in real Docker or Kubernetes.
+- The baseline image built on Docker 29.9.2. The local Rancher Desktop cluster is ready. Real agent runs and isolation checks are pending.
 - `gh` itself and the operator's outgoing proxy have not been tried.
 - Installing a skill from GitHub with a real download, and the new CI job on GitHub, have not been seen working.
 
