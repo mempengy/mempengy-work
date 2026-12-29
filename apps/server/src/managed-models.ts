@@ -293,6 +293,41 @@ export class ManagedModelProvider implements ModelProvider {
     });
   }
 
+  get baseUrl(): string {
+    return this.config.baseUrl;
+  }
+
+  /**
+   * What a request to the model of that upstream name carries, asked of the authorizer for each one, and refused when the person may
+   * not use it or it asks for what the model cannot do. The server's own calls and those it sends for a container are held to this.
+   */
+  async admit(upstreamModel: string, hasTools: boolean): Promise<{ modelId: string; headers: Record<string, string> }> {
+    let refusal = new Error('Unknown managed model');
+    for (const model of this.config.models.filter((each) => each.model === upstreamModel)) {
+      try {
+        return { modelId: model.id, headers: await this.headersFor(model, hasTools) };
+      } catch (error) {
+        refusal = error as Error;
+      }
+    }
+
+    throw refusal;
+  }
+
+  /** The one check of a request, whoever sends it. */
+  private async headersFor(model: ManagedModel, hasTools: boolean): Promise<Record<string, string>> {
+    const decision = await this.authorization(model);
+    if (!decision.allowed) {
+      throw new Error('Model access denied');
+    }
+
+    if (hasTools && model.capabilities?.tools === false) {
+      throw new Error('This model does not support tools');
+    }
+
+    return { ...this.config.headers, ...decision.headers };
+  }
+
   async listModels(): Promise<ProviderModelEntry[]> {
     const allowed = await Promise.all(this.config.models.map(async (model) => ({ model, decision: await this.authorization(model) })));
 
@@ -319,18 +354,11 @@ export class ManagedModelProvider implements ModelProvider {
         throw new Error('Invalid provider request destination');
       }
 
-      const decision = await this.authorization(model);
-      if (!decision.allowed) {
-        throw new Error('Model access denied');
-      }
-
-      if (model.capabilities?.tools === false && ((await request.clone().json()) as { tools?: unknown[] }).tools?.length) {
-        throw new Error('This model does not support tools');
-      }
-
+      const hasTools = model.capabilities?.tools === false && !!((await request.clone().json()) as { tools?: unknown[] }).tools?.length;
+      const headers = await this.headersFor(model, hasTools);
       const merged = new Headers(request.headers);
       merged.delete('authorization');
-      for (const [name, value] of Object.entries({ ...this.config.headers, ...decision.headers })) {
+      for (const [name, value] of Object.entries(headers)) {
         merged.set(name, value);
       }
 

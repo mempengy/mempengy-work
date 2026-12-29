@@ -1,5 +1,6 @@
 // The user's settings and connectors as the control plane reads them: from their documents, never with a secret for a container.
 import { isRecord } from '@mempengy/shared/guards';
+import type { ModelProvider } from '../../agent/providers/types';
 import { CHATGPT_RESOURCE } from '../../agent/providers/auth/chatgpt';
 import { LENT_PROVIDER_ORIGINS } from '../../agent/providers/lent';
 import { readJson, type TextFiles } from '../../json-file';
@@ -34,12 +35,14 @@ export function providerOrigins(settings: Settings, id: string): string[] {
   return origin ? [origin] : [];
 }
 
-export function containerProviders(settings: Settings): ContainerProvider[] {
-  const ids = [...new Set([...Object.keys(PROVIDER_ORIGINS), 'ollama', ...settings.customProviders.map((provider) => provider.id)])];
+/** `contributed` are the providers that features add, which say themselves where their requests go. */
+export function containerProviders(settings: Settings, contributed: readonly ModelProvider[] = []): ContainerProvider[] {
+  const theirs = new Map(contributed.map((provider) => [provider.meta.id, [...(provider.origins ?? [])]]));
+  const ids = [...new Set([...Object.keys(PROVIDER_ORIGINS), 'ollama', ...theirs.keys(), ...settings.customProviders.map((provider) => provider.id)])];
   // A provider that takes no key counts as connected once models of it were picked.
   const isConnected = (id: string) => !!settings.getCredential(id) || (id === 'ollama' && settings.connectedProviders().includes(id));
 
-  return ids.map((id) => ({ id, isConnected: isConnected(id), origins: providerOrigins(settings, id) }));
+  return ids.map((id) => ({ id, isConnected: isConnected(id), origins: theirs.get(id) ?? providerOrigins(settings, id) }));
 }
 
 /** The settings as saved. Nothing in that document is a secret: keys and sign-ins are in another. */

@@ -1,5 +1,6 @@
 // `ContainerData`: what only containers ask, carried out for the user whose container asks. Its table is `../operations.ts`.
 import { isRecord } from '@mempengy/shared/guards';
+import type { ModelProvider } from '../../agent/providers/types';
 import type { ProjectData } from '../../data/types';
 import { isRemoteGitUrl, withoutRemoteSignIn } from '../../git-remote';
 import { readJson } from '../../json-file';
@@ -19,11 +20,13 @@ export interface ContainerDataParts {
   savedWork: SavedWorkStore;
   projects: ProjectData;
   cipher: Cipher;
+  /** The providers that features contribute. */
+  providers: readonly ModelProvider[];
   /** The hosts git in the user's container is pointed at. */
   gitHosts: (ownerId: string) => Promise<string[]>;
 }
 
-export function createContainerData({ documents, archives, savedWork, projects, cipher, gitHosts }: ContainerDataParts): ContainerData {
+export function createContainerData({ documents, archives, savedWork, projects, cipher, providers, gitHosts }: ContainerDataParts): ContainerData {
   return {
     setup: {
       async read() {
@@ -37,7 +40,7 @@ export function createContainerData({ documents, archives, savedWork, projects, 
           gitHosts: await gitHosts(currentOwnerId()),
           addedBuiltins: addedBuiltins.filter((repo): repo is string => typeof repo === 'string'),
           settings: containerSettings(files),
-          providers: containerProviders(settings),
+          providers: containerProviders(settings, providers),
           connectors: containerConnectors(files),
           archives: await archives.list()
         };

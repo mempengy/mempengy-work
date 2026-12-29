@@ -1,5 +1,6 @@
 // The secrets the gateway adds, read for each request: model providers (keys, sign-ins, lent and managed models), connectors,
 // features' keys and git host accounts.
+import { lentProviderOf } from '@mempengy/shared/model-lend';
 import type { ModelProvider } from '../../agent/providers/types';
 import type { MainFeature } from '../../contrib-host/types';
 import type { UsageCall } from '../../data/types';
@@ -8,17 +9,12 @@ import type { Cipher, Settings } from '../../settings';
 import { ConnectorSecrets } from './connector-secrets';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import type { GatewayRequest, GatewaySecret, SecretSource } from './gateway';
+import { managedSecret, type ManagedRules } from './managed-secrets';
 import { lentSecret, ProviderSecrets, type ProviderKey } from './provider-secrets';
 import { ContainerRefusal } from './refusal';
 import type { Renewals } from './renewals';
 import type { StoredSecrets } from './stored-secrets';
 import { openSettings } from './user-settings';
-
-/** A model the operator provides: its address and headers, and whether this person may use it, asked for each request. */
-export interface ManagedSecret {
-  origins: readonly string[];
-  headers: Record<string, string>;
-}
 
 export interface GatewaySecretParts {
   documents: UserDocuments;
@@ -34,9 +30,9 @@ export interface GatewaySecretParts {
   /** Whether a chat is the owner's: usage is filed under it only then. */
   ownsChat: (ownerId: string, chatId: string) => Promise<boolean>;
   /** A key a Desktop lent for the turn a chat is running, held by this server. */
-  lentKey?: (ownerId: string, chatId: string, providerId: string) => ProviderKey | undefined;
-  /** The managed provider of that name, if there is one. Throws `ContainerRefusal` when the person may not use it. */
-  managed?: (ownerId: string, providerId: string, target: URL) => Promise<ManagedSecret | undefined>;
+  lentKey: (ownerId: string, chatId: string, providerId: string) => Promise<ProviderKey | undefined>;
+  /** The provider of that ID that the operator configured, if there is one. */
+  managed?: (providerId: string) => ManagedRules | undefined;
 }
 
 class GatewaySecrets {
@@ -87,23 +83,19 @@ class GatewaySecrets {
     const {
       identity: { ownerId },
       id,
-      chatId,
-      target
+      chatId
     } = request;
     const record = this.usageRecord(request);
-    const lent = chatId && (await this.parts.ownsChat(ownerId, chatId)) ? this.parts.lentKey?.(ownerId, chatId, id) : undefined;
-    if (lent) {
-      const secret = lentSecret(id, lent);
+    const source = lentProviderOf(`${id}:`);
+    if (source) {
+      const isOwn = !!chatId && (await this.parts.ownsChat(ownerId, chatId));
+      const secret = lentSecret(source, isOwn ? await this.parts.lentKey(ownerId, chatId, source) : undefined);
 
       return secret && { ...secret, record };
     }
 
-    const operators = await this.parts.managed?.(ownerId, id, target);
-    if (operators) {
-      return { origins: operators.origins, apply: (headers) => void Object.assign(headers, operators.headers), record };
-    }
-
-    const found = await this.providers.storedSecret(request, settings);
+    const rules = this.parts.managed?.(id);
+    const found = rules ? managedSecret(rules) : await this.providers.storedSecret(request, settings);
 
     return found && withRecord(found, record);
   }

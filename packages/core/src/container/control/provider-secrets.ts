@@ -126,8 +126,18 @@ export class ProviderSecrets {
   }
 }
 
-/** A lent key goes to its provider's own host and nowhere the person configured. */
-export function lentSecret(source: string, key: ProviderKey): GatewaySecret | undefined {
+const NO_LENT_KEY =
+  'This chat uses your own model key, which the cloud only holds while it handles a message you send. Send a message from your desktop app to continue.';
+
+/**
+ * The secret of a lent provider (`desktop-…`): only a key lent for the turn, never a stored one. It goes to its provider's own host and
+ * nowhere the person configured.
+ */
+export function lentSecret(source: string, key: ProviderKey | undefined): GatewaySecret | undefined {
+  if (!key) {
+    throw new ContainerRefusal('not_allowed', NO_LENT_KEY);
+  }
+
   const origin = Object.hasOwn(LENT_PROVIDER_ORIGINS, source) ? LENT_PROVIDER_ORIGINS[source] : undefined;
 
   return origin ? { origins: [origin], apply: (headers) => putProviderKey(source, key, headers) } : undefined;

@@ -38,6 +38,8 @@ export interface Relay {
   tap?: (chunk: Buffer) => void;
   /** For a secret that was put on: the service's words about it are not passed on. */
   isRefusalRewritten?: boolean;
+  /** No word of the service's error is passed on. */
+  isErrorHidden?: boolean;
   /** Where the answer came from, to name it. */
   host: string;
   /** Changes a header before it is passed on. */
@@ -124,11 +126,15 @@ export async function relayAnswer(answer: IncomingMessage, response: ServerRespo
     const source = decoders.length ? (pipeline([answer, ...decoders], () => undefined) as unknown as NodeJS.ReadableStream) : answer;
     const read = await readSome(source);
     const isRewritten = relay.isRefusalRewritten && (status === 401 || status === 403);
-    const body = isRewritten ? Buffer.from(refusalBody(status, read, host, redactor)) : redactor.parts(read);
+    let body = isRewritten ? Buffer.from(refusalBody(status, read, host, redactor)) : redactor.parts(read);
+    if (relay.isErrorHidden) {
+      body = Buffer.from(JSON.stringify({ error: { message: `Managed provider request failed (${status})`, type: 'upstream_error' } }));
+    }
+
     delete headers['content-encoding'];
     response.writeHead(status, {
       ...headers,
-      ...(isRewritten ? { 'content-type': 'application/json' } : {}),
+      ...(isRewritten || relay.isErrorHidden ? { 'content-type': 'application/json' } : {}),
       'content-length': body.length
     });
     response.end(body);

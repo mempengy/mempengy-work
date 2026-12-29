@@ -44,6 +44,10 @@ export interface GatewaySecret {
   admit?: (request: AskedRequest) => Promise<GatewaySecret>;
   /** When set, the only headers of the request that are passed on. */
   passedHeaders?: ReadonlySet<string>;
+  /** The name a call is recorded under, when it is not the one the request gives. */
+  modelName?: string;
+  /** For a service whose errors are the operator's business: only the status is passed on. */
+  isErrorHidden?: boolean;
 }
 
 /** Finds the secret for a request, having checked that the user may use it now. Throws `ContainerRefusal` when not. */
@@ -251,7 +255,8 @@ export function createGateway(parts: GatewayParts) {
         throw new ContainerRefusal('over_limit', 'The request is too large.');
       }
 
-      secret = checked(await secret.admit({ method, target, body: parsed }));
+      const { record } = secret;
+      secret = { ...checked(await secret.admit({ method, target, body: parsed })), record };
       body.read = parsed ? Buffer.from(JSON.stringify(parsed)) : body.read;
     }
 
@@ -280,13 +285,14 @@ export function createGateway(parts: GatewayParts) {
         redactor: new Redactor(applied),
         tap: meter && ((chunk) => meter.take(chunk)),
         isRefusalRewritten: true,
+        isErrorHidden: secret.isErrorHidden,
         host: target.host
       });
       if (meter) {
         // Also when the answer was cut off: what was used until then was used.
         const { model, ...counts } = meter.finish();
         if (counts.reported || isGeneration(method, target)) {
-          await secret.record!(counts, requestedModel(target, parsed) ?? model ?? 'unknown');
+          await secret.record!(counts, secret.modelName ?? requestedModel(target, parsed) ?? model ?? 'unknown');
         }
       }
     } catch (error) {

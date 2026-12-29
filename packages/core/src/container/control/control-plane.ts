@@ -1,5 +1,6 @@
 // The control plane's side of containers, put together: leases, the event connections, data operations, the gateway and the git
 // address. A server mounts `routes` and runs `sweep` every few seconds.
+import { routingOf } from '@mempengy/shared/place-rpc';
 import type { Cluster } from '../../cluster';
 import type { FeatureDatabases } from '../../contrib-host/feature-databases';
 import type { MainFeature } from '../../contrib-host/types';
@@ -25,9 +26,10 @@ import { createGitAddress, type GitAddressParts } from './git';
 import { ContainerRoutes } from './http';
 import { ContainerHub, type ContainerHubParts, type WindowCall } from './hub';
 import { ContainerLeases, type ServerAddress } from './leases';
+import { LentKeys } from './lent-keys';
 import type { AddressPolicy } from './network';
 import { containerOperationSet, readerOf } from './operation-set';
-import { createGuardedFetch } from './outbound';
+import { createSignInFetch } from './outbound';
 import { recoverCutOffRuns } from './recovery';
 import { Renewals } from './renewals';
 import { SavedWorkStore } from './saved-work';
@@ -58,13 +60,13 @@ export interface ControlPlaneParts {
   gitApprovals: GitApprovals;
   gitPolicy?: EgressPolicy;
   gitUpstreamOf?: GitAddressParts['upstreamOf'];
-  /** Lent Desktop keys and managed models, where the server has them. */
-  secrets?: Pick<GatewaySecretParts, 'lentKey' | 'managed'>;
-  /** For the requests that renew sign-ins. Left out, one under the same address rules as the gateway. */
-  signInFetch?: typeof fetch;
+  /** The models the operator configured, where the server has some. */
+  managedModels?: GatewaySecretParts['managed'];
+  /** How long a lent key waits for its chat to start. Has a default. */
+  unstartedLendMs?: number;
   /** How long a container may be idle, take to start or stop, or take over a call. Each has a default. */
   timing?: Pick<ContainerHubParts, 'idleStopMs' | 'readyTimeoutMs' | 'callTimeoutMs' | 'stopGraceMs' | 'now'>;
-  /** How the control side asks vendors and connectors, when not by the `fetch` that checks the address. */
+  /** How the control side and the sign-ins ask vendors and connectors, when not by the `fetch` that checks the address. */
   fetch?: typeof fetch;
   oauthCallback?: UserControlParts['oauthCallback'];
 }
@@ -80,7 +82,7 @@ async function gitHostsOf({ gitCredentials, gitPolicy }: Pick<ControlPlaneParts,
 /** Who answers windows: each user's control side, opened when first asked, and the containers. */
 function openWindowSide(
   parts: ControlPlaneParts,
-  { records, core, documents, hub }: { records: DatabaseData; core: CoreData; documents: UserDocuments; hub: ContainerHub }
+  { records, core, documents, hub, lentKeys }: { records: DatabaseData; core: CoreData; documents: UserDocuments; hub: ContainerHub; lentKeys: LentKeys }
 ) {
   const { appDb, features, featureDatabases, rootBlobs, cipher } = parts;
   const controls = new Map<string, Promise<UserControl>>();
@@ -120,9 +122,20 @@ function openWindowSide(
     return control;
   };
 
-  /** A window's call, answered by whoever the contract says. */
-  const answer = async (request: WindowCall) => answerWindowCall(await controlFor(request.ownerId), hub, request);
+  /** A window's call, answered by whoever the contract says. A key it brings is held for the chat it is about. */
+  const answer = async (request: WindowCall) => {
+    const { lend, ownerId, channel, args } = request;
+    const routing = routingOf(channel);
+    const chatId = routing?.ids?.length ? args[routing.ids[0]] : undefined;
+    if (lend && routing?.usesModel && typeof chatId === 'string') {
+      lentKeys.grant(ownerId, chatId, lend);
+    }
+
+    return answerWindowCall(await controlFor(ownerId), hub, request);
+  };
+
   const close = async () => {
+    lentKeys.clear();
     hub.close();
     for (const control of controls.values()) {
       const opened = await control;
@@ -153,6 +166,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   };
   const ownsChat = (ownerId: string, chatId: string) => runAsOwner(ownerId, async () => !!(await stores.threads.get(chatId)));
 
+  const starterOf = (ownerId: string, chatId: string) => runAsOwner(ownerId, async () => (await stores.threads.get(chatId))?.parentId ?? undefined);
+  const lentKeys = new LentKeys(starterOf, parts.unstartedLendMs);
   const leases = new ContainerLeases(appDb, {
     orphanExitMs: ORPHAN_EXIT_MS,
     recover: async (ownerId) => void (await runAsOwner(ownerId, () => recoverCutOffRuns(appDb, stores, ownerId)))
@@ -163,6 +178,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     provisioner: parts.provisioner,
     cluster: parts.cluster,
     sendToWindows: parts.sendToWindows,
+    onRunningChats: (ownerId, runningChats) => lentKeys.takeRunning(ownerId, runningChats),
     ...parts.timing
   });
 
@@ -172,6 +188,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   const own = {
     table: CONTAINER_OPERATIONS,
     implementation: createContainerData({
+      providers: features.flatMap((feature) => feature.providers?.() ?? []),
       documents,
       archives,
       savedWork,
@@ -202,12 +219,13 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
       documents,
       stored: createStoredSecrets(documents, cipher),
       renewals: new Renewals(appDb),
-      signInFetch: parts.signInFetch ?? createGuardedFetch(addresses),
+      signInFetch: parts.fetch ?? createSignInFetch(addresses),
+      lentKey: (ownerId, chatId, providerId) => lentKeys.keyOf(ownerId, chatId, providerId),
+      managed: parts.managedModels,
       cipher,
       features,
       ownsChat,
-      recordUsage: (ownerId, call) => runAsOwner(ownerId, () => stores.usage.record(call)),
-      ...parts.secrets
+      recordUsage: (ownerId, call) => runAsOwner(ownerId, () => stores.usage.record(call))
     })
   });
   const git = createGitAddress({
@@ -229,7 +247,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     hub
   });
 
-  return { leases, hub, routes, documents, archives, savedWork, stores, core, ...openWindowSide(parts, { records: stores, core, documents, hub }) };
+  return { leases, hub, routes, documents, archives, savedWork, stores, core, ...openWindowSide(parts, { records: stores, core, documents, hub, lentKeys }) };
 }
 
 export type ContainerControlPlane = ReturnType<typeof createContainerControlPlane>;

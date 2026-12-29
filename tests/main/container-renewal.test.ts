@@ -11,7 +11,7 @@ import { mainFeatures } from '@mempengy/features/main';
 import { Renewals } from '@mempengy/core/container/control/renewals';
 import { createStoredSecrets } from '@mempengy/core/container/control/stored-secrets';
 import { openSettings } from '@mempengy/core/container/control/user-settings';
-import { gatewayUrl } from '@mempengy/core/container/protocol';
+import { gatewayUrl, type ContainerSetup } from '@mempengy/core/container/protocol';
 import { runAsOwner } from '@mempengy/core/ownership';
 import type { ProviderCredential } from '@mempengy/core/settings';
 import { joinContainer, listen, startControlPlane, testCipher } from '../support/control-plane';
@@ -68,7 +68,7 @@ async function setUp(database: string, credential: Partial<OAuth> = {}, maxBuffe
   const provider = new PlanProvider([api.url]);
   const feature = { manifest: { ...mainFeatures[0].manifest, id: 'plan-feature' }, providers: () => [provider] };
   const plane = await startControlPlane(database, {
-    signInFetch: vendor.signInFetch,
+    fetch: vendor.signInFetch,
     features: [...mainFeatures, feature],
     gatewayLimits: { maxBufferedBytes }
   });
@@ -173,6 +173,15 @@ test('requests refused at the same time renew once', async () => {
     [200, 200, 200]
   );
   assert.deepEqual(vendor.refreshes, ['refresh-1']);
+});
+
+test('a provider that a feature contributes is offered to the container with its own origin', async () => {
+  const { alice, api } = await setUp('renewal-offered');
+  const setup = await alice.value<ContainerSetup>('setup.read', []);
+  assert.deepEqual(
+    setup.providers.find((provider) => provider.id === 'plan'),
+    { id: 'plan', isConnected: true, origins: [api.url] }
+  );
 });
 
 test('a request whose body cannot be sent again is not, though the sign-in is renewed', async () => {

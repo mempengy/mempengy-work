@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readAddressPolicy } from '@mempengy/core/container/control/environment';
 import { checkTarget, isInternalAddress } from '@mempengy/core/container/control/network';
-import { createGuardedFetch } from '@mempengy/core/container/control/outbound';
+import { createSignInFetch } from '@mempengy/core/container/control/outbound';
 import { listen } from '../support/control-plane';
 
 const INTERNAL: Record<string, string[]> = {
@@ -71,7 +71,7 @@ test('the connection goes to the address that was checked, though the name answe
   const port = new URL(server.url).port;
   let lookups = 0;
   // The name does not exist: only the checked address can reach the server.
-  const send = createGuardedFetch({
+  const send = createSignInFetch({
     allowedInternalHosts: ['rebound.invalid'],
     resolve: async () => (lookups++ ? ['10.255.255.1'] : ['127.0.0.1'])
   });
@@ -87,7 +87,7 @@ test('a redirect of a sign-in’s read is checked like the first address, and on
     seen.push(`${incoming.method} ${incoming.url}`);
     response.writeHead(302, { location: 'http://169.254.169.254/latest' }).end();
   });
-  const send = createGuardedFetch({ allowedInternalHosts: [new URL(server.url).host] });
+  const send = createSignInFetch({ allowedInternalHosts: [new URL(server.url).host] });
   await assert.rejects(send(`${server.url}/read`), /internal address/);
   const answer = await send(`${server.url}/token`, { method: 'POST', body: 'grant_type=x' });
   assert.equal(answer.status, 302);
