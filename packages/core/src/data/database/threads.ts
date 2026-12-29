@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
 import type { PermissionMode, ThreadMode } from '@mempengy/shared/events';
 import type { SideChatSource } from '@mempengy/shared/ipc';
+import { afterCommit } from '../../storage/transactions';
 import type { Queue } from '@mempengy/shared/queue';
 import { kindsWith } from '@mempengy/shared/thread-kinds';
 import { copy } from '@mempengy/themes/active';
@@ -56,16 +57,19 @@ export class DatabaseThreads implements ThreadData, ChatNotices {
   /** A chat changed: everyone who keeps a copy of it is told what it is now. Returns that. */
   async changed(id: string): Promise<ChatRecord | null> {
     const chat = await this.notify(id);
-    this.synced?.announce(id);
+    // Another server reads the chat when it hears of it, so it hears once the change can be read.
+    afterCommit(() => this.synced?.announce(id));
 
     return chat;
   }
 
   private async notify(id: string): Promise<ChatRecord | null> {
     const chat = await this.get(id);
-    for (const listener of this.listeners) {
-      listener({ id, chat });
-    }
+    afterCommit(() => {
+      for (const listener of this.listeners) {
+        listener({ id, chat });
+      }
+    });
 
     return chat;
   }
