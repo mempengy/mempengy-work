@@ -1,18 +1,18 @@
 // The secrets the gateway adds, read for each request: model providers (keys, sign-ins, lent and managed models), connectors,
 // features' keys and git host accounts.
-import { isRecord } from '@mempengy/shared/guards';
 import type { ModelProvider } from '../../agent/providers/types';
 import type { MainFeature } from '../../contrib-host/types';
 import type { UsageCall } from '../../data/types';
-import { readJson, type TextFiles } from '../../json-file';
+import type { TextFiles } from '../../json-file';
 import type { Cipher, Settings } from '../../settings';
+import { ConnectorSecrets } from './connector-secrets';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import type { GatewayRequest, GatewaySecret, SecretSource } from './gateway';
 import { lentSecret, ProviderSecrets, type ProviderKey } from './provider-secrets';
 import { ContainerRefusal } from './refusal';
 import type { Renewals } from './renewals';
 import type { StoredSecrets } from './stored-secrets';
-import { openSettings, originOf } from './user-settings';
+import { openSettings } from './user-settings';
 
 /** A model the operator provides: its address and headers, and whether this person may use it, asked for each request. */
 export interface ManagedSecret {
@@ -41,10 +41,12 @@ export interface GatewaySecretParts {
 
 class GatewaySecrets {
   private readonly providers: ProviderSecrets;
+  private readonly connectors: ConnectorSecrets;
 
   constructor(private readonly parts: GatewaySecretParts) {
     const { stored, renewals, features, signInFetch } = parts;
     this.providers = new ProviderSecrets({ stored, renewals, signInFetch, providers: contributedProviders(features) });
+    this.connectors = new ConnectorSecrets({ stored, renewals, signInFetch });
   }
 
   async secretOf(request: GatewayRequest): Promise<GatewaySecret | undefined> {
@@ -55,7 +57,7 @@ class GatewaySecrets {
       case 'provider':
         return this.providerSecret(request, settings);
       case 'connector':
-        return connectorSecret(files, cipher, request.id);
+        return this.connectors.secretOf(request, files);
       case 'feature':
       case 'git-account':
         return this.featureSecret(request, files, settings);
@@ -137,47 +139,4 @@ export function createSecretSource(parts: GatewaySecretParts): SecretSource {
   const secrets = new GatewaySecrets(parts);
 
   return (request) => secrets.secretOf(request);
-}
-
-/** A connector's address and what it is signed in with. */
-function connectorSecret(files: TextFiles, cipher: Cipher, name: string): GatewaySecret | undefined {
-  const document = readJson<{ mcpServers?: Record<string, unknown> }>(`${DOCUMENTS_DIR}/mcp.json`, {}, files.read);
-  const server = document.mcpServers && Object.hasOwn(document.mcpServers, name) ? document.mcpServers[name] : undefined;
-  const origin = isRecord(server) && typeof server.url === 'string' ? originOf(server.url) : undefined;
-  if (!isRecord(server) || !origin) {
-    return undefined;
-  }
-
-  return {
-    origins: [origin],
-    apply: (headers) => {
-      for (const [header, value] of Object.entries(isRecord(server.headers) ? server.headers : {})) {
-        if (typeof value === 'string') {
-          headers[header.toLowerCase()] = value;
-        }
-      }
-
-      const token = connectorToken(files, cipher, name);
-      if (token) {
-        headers.authorization = `Bearer ${token}`;
-      }
-    }
-  };
-}
-
-/** The access token a connector was signed in with, from the encrypted record of the sign-ins. */
-function connectorToken(files: TextFiles, cipher: Cipher, name: string): string | undefined {
-  const sealed = files.read(`${DOCUMENTS_DIR}/mcp-oauth.json`);
-  if (!sealed) {
-    return undefined;
-  }
-
-  try {
-    const records = JSON.parse(cipher.decrypt(sealed)) as Record<string, { tokens?: { access_token?: unknown } }>;
-    const token = Object.hasOwn(records, name) ? records[name].tokens?.access_token : undefined;
-
-    return typeof token === 'string' ? token : undefined;
-  } catch {
-    return undefined;
-  }
 }
