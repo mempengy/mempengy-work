@@ -1,0 +1,42 @@
+export type ContainerLeaseState = 'starting' | 'joined' | 'ready' | 'ended';
+
+export interface ContainerLeasesTable {
+  owner_id: string;
+  epoch: number;
+  state: ContainerLeaseState;
+  server_id: string;
+  server_url: string;
+  container_id: string;
+  last_seen_at: number;
+}
+
+export interface ContainerJoinTokensTable {
+  token_hash: string;
+  owner_id: string;
+  epoch: number;
+  expires_at: number;
+}
+
+export interface ContainerCredentialsTable {
+  credential_hash: string;
+  owner_id: string;
+  epoch: number;
+  container_id: string;
+  created_at: number;
+}
+
+export interface ContainerWritesTable {
+  owner_id: string;
+  write_id: string;
+  epoch: number;
+  request_hash: string;
+  answer: string;
+  created_at: number;
+}
+
+export interface ContainersTables {
+  container_leases: ContainerLeasesTable;
+  container_join_tokens: ContainerJoinTokensTable;
+  container_credentials: ContainerCredentialsTable;
+  container_writes: ContainerWritesTable;
+}

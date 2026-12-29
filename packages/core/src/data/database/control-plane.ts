@@ -20,7 +20,7 @@ export function readEveryChat(db: AppDb): Promise<ChatRecord[]> {
  * Chats whose log says a run started and never ended: the app quit or crashed mid-run. A run that stopped to ask the user
  * ends with `run_end` too (reason "interrupted"), so those are not listed.
  */
-export function findOrphanedRuns(db: AppDb): Promise<OrphanedRun[]> {
+export function findOrphanedRuns(db: AppDb, ownerId?: string): Promise<OrphanedRun[]> {
   return runUnscoped(async () => {
     const eventType = db.primitives.jsonExtract(sql`i.json`, 'type');
     const result = await sql<{ thread_id: string; owner_id: string }>`
@@ -30,7 +30,7 @@ export function findOrphanedRuns(db: AppDb): Promise<OrphanedRun[]> {
         WHERE i.thread_id = t.id AND i.kind = 'event'
           AND ${eventType} IN ('run_start', 'run_end')
         ORDER BY i.id DESC LIMIT 1
-      ) = 'run_start'`.execute(db);
+      ) = 'run_start' ${ownerId === undefined ? sql`` : sql`AND t.owner_id = ${ownerId}`}`.execute(db);
 
     return result.rows.map((row) => ({ threadId: row.thread_id, ownerId: row.owner_id }));
   });

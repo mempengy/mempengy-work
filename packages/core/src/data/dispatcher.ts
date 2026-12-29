@@ -4,12 +4,14 @@ import { z } from 'zod';
 import { runAsOwner } from '../ownership';
 import { runWithLease, runWithoutLease } from '../run-lease-context';
 import { DataRequestError, describeError } from './errors';
-import type { DataOperation, OperationTable } from './operation-table';
+import type { DataOperation, DataOperationKind, OperationTable } from './operation-table';
 import { DATA_INTERFACE_VERSION, decodeMessage, encodeMessage } from './wire';
 
 /** Who a request is from, as the connection it arrived on says. */
 export interface DataContext {
   ownerId: string;
+  /** Set where another fence stands in for the run lease a request names (a container's epoch). */
+  isLeaseIgnored?: boolean;
 }
 
 export type DataDispatcher = (request: string, context: DataContext) => Promise<string>;
@@ -22,11 +24,23 @@ const envelope = z.strictObject({
   lease: z.strictObject({ threadId: z.string().min(1).max(200), epoch: z.number().int().nonnegative() }).optional()
 });
 
-export function createDispatcher<Families>(table: OperationTable<Families>, implementation: Families): DataDispatcher {
+/** A request that was checked against the table and can be run. */
+export interface PreparedOperation {
+  name: string;
+  kind: DataOperationKind;
+  writeId?: string;
+  /** Runs it for whoever the context names, throwing what it throws. */
+  run(context: DataContext): Promise<unknown>;
+}
+
+/** Checks an encoded request against the table. Throws `DataRequestError` for one that will not be run. */
+export type OperationReader = (request: string) => PreparedOperation;
+
+export function createOperationReader<Families>(table: OperationTable<Families>, implementation: Families): OperationReader {
   const operations = table as unknown as Record<string, DataOperation>;
   const longest = Math.max(0, ...Object.values(operations).map((operation) => operation.maxLength));
 
-  async function run(request: string, context: DataContext): Promise<unknown> {
+  return (request) => {
     if (request.length > longest) {
       throw new DataRequestError('The request is too large');
     }
@@ -66,17 +80,28 @@ export function createDispatcher<Families>(table: OperationTable<Families>, impl
     const target = (implementation as Record<string, Record<string, (...values: unknown[]) => Promise<unknown>>>)[family];
     const call = () => target[method](...(checked.data as unknown[]));
 
-    // The lease is the request's alone: what the dispatcher itself happens to run under says nothing about the caller.
-    return runAsOwner(context.ownerId, () => (lease ? runWithLease(lease, call) : runWithoutLease(call)));
-  }
+    return {
+      name,
+      kind: operation.kind,
+      writeId,
+      // The lease is the request's alone: what the dispatcher itself happens to run under says nothing about the caller.
+      run: (context) => runAsOwner(context.ownerId, () => (lease && !context.isLeaseIgnored ? runWithLease(lease, call) : runWithoutLease(call)))
+    };
+  };
+}
+
+export const encodeAnswer = (value: unknown): string => encodeMessage(value === undefined ? { isOk: true } : { isOk: true, value });
+
+export const encodeFailure = (error: unknown): string => encodeMessage({ isOk: false, error: describeError(error) });
+
+export function createDispatcher<Families>(table: OperationTable<Families>, implementation: Families): DataDispatcher {
+  const readRequest = createOperationReader(table, implementation);
 
   return async (request, context) => {
     try {
-      const value = await run(request, context);
-
-      return encodeMessage(value === undefined ? { isOk: true } : { isOk: true, value });
+      return encodeAnswer(await readRequest(request).run(context));
     } catch (error) {
-      return encodeMessage({ isOk: false, error: describeError(error) });
+      return encodeFailure(error);
     }
   };
 }

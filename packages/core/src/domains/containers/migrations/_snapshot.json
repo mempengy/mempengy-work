@@ -1,0 +1,133 @@
+{
+  "tables": {
+    "container_leases": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "epoch": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "state": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "server_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "server_url": {
+          "type": "text",
+          "notNull": true
+        },
+        "container_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "last_seen_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "container_leases_seen",
+          "columns": ["state", "last_seen_at"]
+        }
+      ]
+    },
+    "container_join_tokens": {
+      "columns": {
+        "token_hash": {
+          "type": "string",
+          "length": 64,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "epoch": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      }
+    },
+    "container_credentials": {
+      "columns": {
+        "credential_hash": {
+          "type": "string",
+          "length": 64,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "epoch": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "container_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      }
+    },
+    "container_writes": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "write_id": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "epoch": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "request_hash": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "answer": {
+          "type": "text",
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "primaryKey": ["owner_id", "write_id"],
+      "indexes": [
+        {
+          "name": "container_writes_created",
+          "columns": ["created_at"]
+        }
+      ]
+    }
+  }
+}
