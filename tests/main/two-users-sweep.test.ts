@@ -362,7 +362,7 @@ function withoutIds(outcome: Outcome, ids: AliceIds): string {
 
 /** Refused as a thing that is not there, which is what the brief allows besides answering as for an id that names nothing. */
 const isRefusal = (outcome: Outcome) =>
-  !outcome.isOk && /^(Chat not found$|No such chat\.$|No such job\.$|Comment thread not found\.$|There is no artifact \d+ in this chat)/.test(outcome.error);
+  !outcome.isOk && /^(Chat not found$|No such chat\.$|No such job\.$|Comment thread not found\.$|There is no artifact #\d+ in this chat)/.test(outcome.error);
 
 const isAboutIds = (channel: Channel, ids: AliceIds) => textOf(channel.args(ids)) !== textOf(channel.args(NOBODY));
 
