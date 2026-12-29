@@ -1,5 +1,5 @@
-// What the control-plane servers on one database tell each other through `Cluster`, so that it does not matter which of them a window or
-// a container is connected to. A server's `serverId` in its leases is its cluster node ID. With no cluster there is one server.
+// What the control-plane servers on one database ask of each other through `Cluster`, so that it does not matter which of them a window or
+// a container is connected to. (Events reach windows of other servers through the server's own event bus.) A server's `serverId` in its leases is its cluster node ID. With no cluster there is one server.
 import { randomUUID } from 'node:crypto';
 import type { OAuthCallbackHub } from '../../agent/mcp-auth';
 import type { Cluster } from '../../cluster';
@@ -11,29 +11,9 @@ import type { WindowCall } from './hub';
 const CALL = 'container:call';
 const CANCEL = 'container:cancel';
 const SIGN_IN = 'container:signIn';
-const EVENT_NOTICE = 'container:event';
 const SIGN_IN_NOTICE = 'container:signInStarted';
 /** Longer than a connector waits for the person to come back from signing in. */
 const SIGN_IN_KEEP_MS = 10 * 60_000;
-
-export type SendToWindows = (ownerId: string, senderId: string | null, channel: string, payload: unknown) => void;
-
-/** `sendToWindows` of every server: each sends to the windows connected to it. */
-export function windowsEverywhere(sendHere: SendToWindows, cluster: Cluster | undefined): SendToWindows {
-  if (!cluster) {
-    return sendHere;
-  }
-
-  cluster.onNotice(EVENT_NOTICE, (body) => {
-    const { ownerId, senderId, channel, payload } = body as { ownerId: string; senderId: string | null; channel: string; payload: unknown };
-    sendHere(ownerId, senderId, channel, decodeValue(payload));
-  });
-
-  return (ownerId, senderId, channel, payload) => {
-    sendHere(ownerId, senderId, channel, payload);
-    cluster.publishNotice(EVENT_NOTICE, { ownerId, senderId, channel, payload: encodeValue(payload) });
-  };
-}
 
 /** Takes the window calls other servers pass here, where the user's container is, and the cancelling of them. */
 export function serveForwardedCalls(cluster: Cluster, call: (request: WindowCall) => Promise<unknown>): void {
@@ -132,7 +112,13 @@ export class SignInReturns {
       return this.here(address);
     }
 
-    return (await this.cluster.call(holder.serverId, SIGN_IN, [address.href], holder.ownerId)) as { status: number; html: string };
+    try {
+      return (await this.cluster.call(holder.serverId, SIGN_IN, [address.href], holder.ownerId)) as { status: number; html: string };
+    } catch (error) {
+      console.warn('[containers] Could not finish a sign-in:', error);
+
+      return { status: 502, html: 'The server that began this sign-in did not answer. Sign in again.' };
+    }
   }
 
   private here(address: URL): { status: number; html: string } {

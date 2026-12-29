@@ -5,6 +5,7 @@ import { openDataHalf } from '../../contrib-host/data-half';
 import type { FeatureDatabases } from '../../contrib-host/feature-databases';
 import { blobsOfOwner, boundTo, type RunAsHostOwner } from '../../contrib-host/owner-binding';
 import type { ControlContext, ControlHalf, FeatureSkills, MainFeature } from '../../contrib-host/types';
+import type { FrameServer } from '../../frame-scheme';
 import type { TextFiles } from '../../json-file';
 import { runAsOwner } from '../../ownership';
 import { createSettingsFile } from '../../settings-file';
@@ -17,6 +18,8 @@ export interface ControlFeatureParts {
   databases: FeatureDatabases;
   /** Where every user's files are, counted against their limit. */
   rootBlobs: BlobStore;
+  /** The sandboxed pages of the user's features. */
+  frames: FrameServer;
   /** The user's documents, read again for each call. */
   files: TextFiles;
   core: NonNullable<ControlContext['core']>;
@@ -64,6 +67,7 @@ function contextFor(parts: ControlFeatureParts, id: string, connected: { operati
     settings: settingsFile,
     files: parts.files,
     fetch: parts.fetch,
+    frames: parts.frames,
     secrets: parts.secretsOf(id),
     dataClient: <Families>(operations: unknown): Families => {
       if (connected?.operations !== operations) {
@@ -97,9 +101,10 @@ export async function createControlFeatureHost(parts: ControlFeatureParts) {
   for (const {
     manifest: { id, capabilities = [] },
     dataHalf,
-    controlSetup
+    controlSetup,
+    controlPages
   } of features) {
-    if (!controlSetup) {
+    if (!controlSetup && !controlPages) {
       continue;
     }
 
@@ -113,7 +118,10 @@ export async function createControlFeatureHost(parts: ControlFeatureParts) {
           })
         : undefined;
 
-      return controlSetup(contextFor(parts, id, connected, hasCoreStores));
+      const context = contextFor(parts, id, connected, hasCoreStores);
+      controlPages?.(context);
+
+      return controlSetup?.(context) ?? {};
     });
     opened.push({ id, half, hasCoreStores });
   }

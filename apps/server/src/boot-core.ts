@@ -31,6 +31,7 @@ import { setEventHub } from '@mempengy/core/push';
 import { Shutdown } from '@mempengy/core/shutdown';
 import { theme } from '@mempengy/themes/active';
 import { openServerUser, type ManagedProviders, type ServerUserContainer, type ServerUserParts } from './boot-user';
+import { headlessFeaturesOf } from './features';
 import { loadManagedModels } from './managed-models';
 
 export interface CoreRuntime {
@@ -100,18 +101,6 @@ interface ServerKeys {
   turnKeys: TurnKeys;
   desktopKeys?: DesktopKeys;
   oauthCallbackHub: OAuthCallbackHub;
-}
-
-/** The features that work with no window of their own. */
-function headlessFeaturesOf(features: typeof mainFeatures): typeof mainFeatures {
-  return features.filter((feature) => {
-    const environments = feature.manifest.environments;
-    if (environments && !environments.includes('headless')) {
-      return false;
-    }
-
-    return !feature.manifest.requiresWindow;
-  });
 }
 
 /** Everything the server makes once, for all of its users. */

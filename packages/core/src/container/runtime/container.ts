@@ -10,7 +10,7 @@ import { appPaths } from '../../paths';
 import { setEventHub } from '../../push';
 import type { Sink } from '../../sessions';
 import { ISOLATION_VARIABLE } from '../../sandbox/container';
-import type { ChatNotice, ControlFrame } from '../protocol';
+import { FILE_PART_CHANNEL, type ChatNotice, type ControlFrame } from '../protocol';
 import { watchActivity } from './activity';
 import type { Call } from '../../ipc/call';
 import { createWorkingHandlers } from '../../ipc/working';
@@ -19,6 +19,7 @@ import { ChatNoticeFeed, createClients } from './data';
 import { ContainerHub } from './events';
 import { EXIT, type ExitCode } from './exit';
 import { openAgentHost, type AgentHost, type HostOptions } from './host';
+import { filePartCall } from './downloads';
 import { openCommandEnvironment } from './environment';
 import { createLeaving } from './leaving';
 import { ControlSession, Refused } from './session';
@@ -108,6 +109,8 @@ function answerWindows(host: AgentHost, connection: ControlConnection): Record<s
   };
 
   const calls = createWorkingHandlers({ ...host.callDeps, sinkFor }, (handle) => host.features.registerIpc(handle, host.privilegedIpc));
+
+  calls[FILE_PART_CHANNEL] = filePartCall(host.callDeps.files);
 
   return Object.fromEntries(
     Object.entries(calls).map(([channel, call]): [string, Call] => [

@@ -8,6 +8,11 @@ import { showTools } from './server/tools';
 export const visualsMain: MainFeature = {
   manifest: visuals,
   dataHalf: visualsData,
+  // Where the loop is in a user's container, what was shown is served from what is kept.
+  controlPages(context) {
+    const store = new ShownStore(context.dataClient(visualsData.operations));
+    context.frames.serve((url) => store.respond(url));
+  },
   async setup(context) {
     const core = context.core!;
     const store = new ShownStore(context.dataClient(visualsData.operations));

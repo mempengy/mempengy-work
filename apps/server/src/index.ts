@@ -132,8 +132,15 @@ async function main() {
   }
 
   // Everything the control role needs is loaded here and not before, so a compute process carries none of it.
+  const options = { deployment, hubConfig: await loadOptionalHubConfig(), argValue };
+  if (process.env.PENGY_AGENT_IN_CONTAINER === '1') {
+    const { runContainerControl } = await import('./container-control');
+
+    return runContainerControl(options);
+  }
+
   const { runControl } = await import('./control');
-  await runControl({ deployment, hubConfig: await loadOptionalHubConfig(), argValue });
+  await runControl(options);
 }
 
 main().catch((error) => {

@@ -111,6 +111,21 @@ export type ContainerFrame = z.infer<typeof containerFrame>;
 
 export type { Placement } from '@mempengy/shared/contrib';
 
+/**
+ * A file of a chat's folders, read in parts for a download. The server makes this call itself: it is no window's channel. The arguments
+ * are the path, the chat or null, and where the part starts.
+ */
+export const FILE_PART_CHANNEL = 'files:part';
+export const FILE_PART_BYTES = 4 * 1024 * 1024;
+
+export interface FilePart {
+  name: string;
+  /** Of the whole file, and when it was changed: parts that disagree are not of one file. */
+  size: number;
+  modifiedMs: number;
+  bytes: Uint8Array;
+}
+
 /** A model provider as a container knows it: whether it can be used, never with what. */
 export interface ContainerProvider {
   id: string;
@@ -136,6 +151,16 @@ export interface ContainerArchive {
   isEnabled: boolean;
 }
 
+/** A git credential as a container knows it, so the agent can ask for one. Never its secret. */
+export interface ContainerGitCredential {
+  id: string;
+  label: string;
+  host: string;
+  pathPrefix: string;
+  /** Whether the person is asked before a chat uses it. The control plane takes the yes from their answer itself. */
+  isAsked: boolean;
+}
+
 export interface ContainerSetup {
   /** The settings as `settings.json` holds them. No secret is among them. */
   settings: Record<string, unknown>;
@@ -144,6 +169,7 @@ export interface ContainerSetup {
   archives: ContainerArchive[];
   /** The hosts served at `<git>/<host>/`, such as `github.com`: git in the container is pointed at the control plane for these. */
   gitHosts: string[];
+  gitCredentials: ContainerGitCredential[];
   /** The built-in marketplaces that were added once, so one that the user removed does not come back. */
   addedBuiltins: string[];
   /** Features' own small files by name: each one's settings (`<feature>.json`) and what a feature keeps beside them. */
@@ -183,23 +209,7 @@ export const PLUGIN_RECORD_FILE = 'pengy-record.json';
 export const SAVED_PART_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 /** What only containers ask, beside the core's and the features' data operations and in the same kind of table. */
-/** A git credential as a container knows it: which hosts and paths it is for, never the secret. */
-export interface ContainerGitCredential {
-  id: string;
-  label: string;
-  host: string;
-  pathPrefix: string;
-  needsSignIn: boolean;
-  /** The person is not asked before a chat uses it, by their choice or the server's rules. */
-  isAutoApproved: boolean;
-}
-
 export interface ContainerData {
-  git: {
-    credentials(): Promise<ContainerGitCredential[]>;
-    /** Whether the chat may use the credential: the person said yes in a window, or is not to be asked. */
-    isAllowed(chatId: string, credentialId: string): Promise<boolean>;
-  };
   setup: {
     /** Everything the loop starts from: the settings as saved, with no secret in them. */
     read(): Promise<ContainerSetup>;

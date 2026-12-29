@@ -7,20 +7,15 @@ import { storageRegistry } from '@mempengy/core/storage';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from './boot-core';
 import { createProvisioner, provisionerSettings } from './provisioners';
-import type { PersonIdentities } from '@mempengy/core/provisioning/identities';
 import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
 import { DEFAULT_WORKSPACE_ROOT } from '@mempengy/core/provisioning/types';
-import { startHttpServer, type HttpServerOptions } from './http-server';
+import { startHttpServer } from './http-server';
+import { hubFactory, printAccess } from './sign-in';
 import type { HubConfig } from './hub/config';
-import { createHubAuth } from './hub/registry';
 import { theme } from '@mempengy/themes/active';
 import type { Deployment } from './roles';
 
 // The control role: the stores, the sign-in, the HTTP and WebSocket API, and the loop. Loaded only by a process that runs it.
-
-function hubFactory(config: HubConfig | undefined, identities: PersonIdentities | undefined): HttpServerOptions['createHub'] {
-  return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'], identities }) : undefined;
-}
 
 /** The folders every user may work in: absolute paths, with commas between them. */
 function readSharedFolders(value: string | undefined): string[] {
@@ -90,17 +85,6 @@ function startProvisioning(
 /** Every attribute name some authenticator maps, which is what a template may name. */
 function attributeNamesOf(config: HubConfig | undefined): Set<string> {
   return new Set(config?.authenticators.flatMap((authenticator) => Object.keys(authenticator.attributes)));
-}
-
-function printAccess(url: string, token: string, hubConfig: HubConfig | undefined) {
-  if (hubConfig) {
-    console.log(`[mempengy-server] Hub sign-in at ${hubConfig.publicUrl ?? url}/auth/login`);
-
-    return;
-  }
-
-  console.log(`[mempengy-server] Open in browser: ${url}/?token=${token}`);
-  console.log(`[mempengy-server] Dev token: ${token}`);
 }
 
 export interface ControlOptions {

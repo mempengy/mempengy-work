@@ -2,14 +2,11 @@
 import { isRecord } from '@mempengy/shared/guards';
 import type { ModelProvider } from '../../agent/providers/types';
 import type { ProjectData } from '../../data/types';
-import type { GitCredentials } from '../../git-credentials';
-import type { GitApprovals } from '../../git-egress/approvals';
-import type { EgressPolicy } from '../../git-egress/egress';
 import { isRemoteGitUrl, withoutRemoteSignIn } from '../../git-remote';
 import { readJson, type TextFiles } from '../../json-file';
 import { currentOwnerId } from '../../ownership';
 import type { Cipher } from '../../settings';
-import type { ContainerData, NewConnector } from '../protocol';
+import type { ContainerData, ContainerGitCredential, NewConnector } from '../protocol';
 import type { UserArchives } from './archives';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import { applyDocumentChanges } from './document-changes';
@@ -68,9 +65,9 @@ export interface ContainerDataParts {
   cipher: Cipher;
   /** The providers that features contribute. */
   providers: readonly ModelProvider[];
-  git: { credentials: Pick<GitCredentials, 'list'>; approvals: GitApprovals; policy: EgressPolicy };
   /** The hosts git in the user's container is pointed at. */
   gitHosts: (ownerId: string) => Promise<string[]>;
+  gitCredentials: (ownerId: string) => Promise<ContainerGitCredential[]>;
 }
 
 type AgentChanges = 'changeDocument' | 'setSkillEnabled' | 'setPluginEnabled' | 'addConnector' | 'removeConnector';
@@ -104,27 +101,6 @@ function agentChanges({
   };
 }
 
-/** What a container may ask about git credentials: which there are, and whether a chat may use one. */
-function containerGit(git: ContainerDataParts['git']): ContainerData['git'] {
-  return {
-    async credentials() {
-      const list = await git.credentials.list(currentOwnerId());
-
-      return list.map(({ id, label, host, pathPrefix, needsSignIn, isAutoApproved }) => {
-        const isAsked = git.policy.requireApproval && !isAutoApproved;
-
-        return { id, label, host, pathPrefix, needsSignIn, isAutoApproved: !isAsked };
-      });
-    },
-    async isAllowed(chatId, credentialId) {
-      const list = await git.credentials.list(currentOwnerId());
-      const credential = list.find((entry) => entry.id === credentialId);
-
-      return !!credential && (!git.policy.requireApproval || credential.isAutoApproved || git.approvals.isAllowed(chatId, credentialId));
-    }
-  };
-}
-
 export function createContainerData({
   documents,
   isAgentDocument,
@@ -133,8 +109,8 @@ export function createContainerData({
   projects,
   cipher,
   providers,
-  git,
-  gitHosts
+  gitHosts,
+  gitCredentials
 }: ContainerDataParts): ContainerData {
   return {
     setup: {
@@ -147,6 +123,7 @@ export function createContainerData({
 
         return {
           gitHosts: await gitHosts(currentOwnerId()),
+          gitCredentials: await gitCredentials(currentOwnerId()),
           addedBuiltins: addedBuiltins.filter((repo): repo is string => typeof repo === 'string'),
           settings: containerSettings(files),
           providers: containerProviders(settings, providers),
@@ -166,7 +143,6 @@ export function createContainerData({
       },
       ...agentChanges({ documents, isAgentDocument, archives, cipher })
     },
-    git: containerGit(git),
     savedWork: {
       list: (projectId) => savedWork.list(projectId),
       async commit(projectId, work, replaces) {

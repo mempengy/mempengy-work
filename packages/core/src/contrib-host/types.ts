@@ -263,6 +263,8 @@ export interface ControlContext extends Pick<
   /** How anything outside is asked: an address a person typed must not reach the server's own network. */
   fetch: typeof fetch;
   /** The app's stored data, for a feature with the `core-stores` capability. */
+  /** The sandboxed pages this feature serves from what is kept. */
+  frames: FrameServer;
   core?: Pick<CoreAccess, 'appData' | 'threads' | 'settings' | 'artifacts'>;
 }
 
@@ -279,6 +281,8 @@ export interface MainFeature {
   manifest: FeatureManifest;
   /** The feature's side in the control plane. Set up once for each user, apart from `setup`, which runs where the agent is. */
   controlSetup?: (context: ControlContext) => ControlHalf | Promise<ControlHalf>;
+  /** Serves the feature's sandboxed pages in the control plane, from what is kept, for each user. */
+  controlPages?: (context: ControlContext) => void;
   /** Asked before anything else is made, because settings need to know every provider. */
   providers?: () => ModelProvider[];
   profiles?: readonly ModelProfile[];

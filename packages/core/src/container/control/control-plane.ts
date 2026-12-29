@@ -10,8 +10,7 @@ import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
 import type { GitCredentials } from '../../git-credentials';
 import type { GitApprovals } from '../../git-egress/approvals';
-import { DEFAULT_EGRESS_POLICY } from '../../git-egress/egress';
-import type { EgressPolicy } from '../../git-egress/egress';
+import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '../../git-egress/egress';
 import { runAsOwner } from '../../ownership';
 import type { ComputeProvisioner } from '../../provisioning/types';
 import type { Cipher } from '../../settings';
@@ -39,7 +38,7 @@ import { createStoredSecrets } from './stored-secrets';
 import { readBuiltinSkills } from './skills';
 import { openUserControl, type UserControl, type UserControlParts } from './user-control';
 import { openFeatureData } from './user-data';
-import { SignInReturns, windowsEverywhere } from './peers';
+import { SignInReturns } from './peers';
 import { answerWindowCall } from './window-calls';
 import { createWindowRecords } from './window-records';
 import { createContainerOperations } from './writes';
@@ -59,7 +58,7 @@ export interface ControlPlaneParts {
   server: ServerAddress;
   /** Where there are several servers: what one is asked reaches the one that can do it. */
   cluster?: Cluster;
-  /** To the windows connected to this server. */
+  /** To the user's windows, on whichever server each is connected. */
   sendToWindows: ContainerHubParts['sendToWindows'];
   addresses: AddressPolicy;
   /** How long a service may take to begin its answer, and how large a request is read whole. Each has a default. */
@@ -87,6 +86,15 @@ async function gitHostsOf({ gitCredentials, gitPolicy }: Pick<ControlPlaneParts,
   const allowed = gitPolicy?.allowedHosts ?? [];
 
   return [...hosts].filter((host) => !allowed.length || allowed.includes(host));
+}
+
+/** The credentials a chat may be asked to use, without their secrets: none where the server takes no personal ones. */
+async function gitCredentialsOf({ gitCredentials, gitPolicy = DEFAULT_EGRESS_POLICY }: ControlPlaneParts, ownerId: string) {
+  const all = gitPolicy.allowUserCredentials ? await gitCredentials.list(ownerId) : [];
+
+  return all
+    .filter((credential) => !credential.needsSignIn)
+    .map(({ id, label, host, pathPrefix, isAutoApproved }) => ({ id, label, host, pathPrefix, isAsked: gitPolicy.requireApproval && !isAutoApproved }));
 }
 
 /** Who answers windows: each user's control side, opened when first asked, and the containers. */
@@ -157,6 +165,8 @@ function openWindowSide(
     return answerWindowCall(await controlFor(ownerId), hub, request);
   };
 
+  const frame = async (ownerId: string, pathname: string, search?: string) => (await controlFor(ownerId)).frame(pathname, search);
+
   const close = async () => {
     lentKeys.clear();
     hub.close();
@@ -169,7 +179,7 @@ function openWindowSide(
   /** The page a browser is shown when it comes back from a connector's sign-in. */
   const finishSignIn = (address: URL) => signIns.finish(address);
 
-  return { answer, close, finishSignIn };
+  return { answer, frame, close, finishSignIn };
 }
 
 /** The rows a user's documents and archives are in. Their container is told of each change. */
@@ -213,8 +223,6 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
 
   const starterOf = (ownerId: string, chatId: string) => runAsOwner(ownerId, async () => (await stores.threads.get(chatId))?.parentId ?? undefined);
   const lentKeys = new LentKeys(starterOf, parts.unstartedLendMs);
-  // Events and sign-in states reach the windows of every server.
-  const sendToWindows = windowsEverywhere(parts.sendToWindows, parts.cluster);
   const leases = new ContainerLeases(appDb, {
     orphanExitMs: ORPHAN_EXIT_MS,
     recover: async (ownerId) => void (await runAsOwner(ownerId, () => recoverCutOffRuns(appDb, stores, ownerId)))
@@ -227,7 +235,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     server,
     provisioner: parts.provisioner,
     cluster: parts.cluster,
-    sendToWindows,
+    sendToWindows: parts.sendToWindows,
     onRunningChats: (ownerId, runningChats) => lentKeys.takeRunning(ownerId, runningChats),
     ...parts.timing
   });
@@ -245,8 +253,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
       savedWork,
       projects: stores.projects,
       cipher,
-      git: { credentials: parts.gitCredentials, approvals: parts.gitApprovals, policy: parts.gitPolicy ?? DEFAULT_EGRESS_POLICY },
-      gitHosts: (ownerId) => gitHostsOf(parts, ownerId)
+      gitHosts: (ownerId) => gitHostsOf(parts, ownerId),
+      gitCredentials: (ownerId) => gitCredentialsOf(parts, ownerId)
     })
   };
   const readerFor = readersOf(parts, core, own);
@@ -297,7 +305,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     savedWork,
     stores,
     core,
-    ...openWindowSide({ ...parts, sendToWindows }, { documents, archives, hub, lentKeys })
+    ...openWindowSide(parts, { documents, archives, hub, lentKeys })
   };
 }
 

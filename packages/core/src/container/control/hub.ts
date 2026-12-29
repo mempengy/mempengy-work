@@ -256,11 +256,17 @@ export class ContainerHub {
     }
   }
 
+  /**
+   * Lets the containers go without stopping them: a server that restarts finds its containers again, with what they were doing. One
+   * that is not found again exits by itself.
+   */
   close(): void {
-    for (const [ownerId, container] of this.held) {
-      this.stop(ownerId, 'shutdown');
+    for (const container of this.held.values()) {
       failCalls(container, new ContainerRefusal('unavailable', 'This server is shutting down.'));
+      container.socket?.close();
     }
+
+    this.held.clear();
   }
 
   private heldFor(ownerId: string, epoch: number): Held {

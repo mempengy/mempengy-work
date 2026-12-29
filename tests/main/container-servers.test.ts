@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
+import { BusEventHub, InMemoryEventBus } from '../../apps/server/src/state/event-bus';
 import { OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { containerWith, startTwoServers, type TestControlPlane } from '../support/control-plane';
@@ -60,20 +61,35 @@ test('a cancel crosses servers to the container', async () => {
 });
 
 test('what the container sends, and whether a chat runs, reach the windows of the other server', async () => {
-  const { one, two } = await startTwoServers('servers');
+  // As a server delivers events: its own hub, joined to the others by a bus.
+  const bus = new InMemoryEventBus();
+  const hubs = { one: new BusEventHub(bus), two: new BusEventHub(bus) };
+  const heard: [string, string][] = [];
+  const window = (server: 'one' | 'two', ownerId: string) =>
+    hubs[server].register({ id: `${ownerId}-on-${server}`, ownerId, send: (channel) => heard.push([`${ownerId}-on-${server}`, channel]) > 0 });
+  window('two', 'alice');
+  window('two', 'bob');
+  const { one, two } = await startTwoServers('servers', (serverId) => ({
+    sendToWindows: (ownerId, senderId, channel, payload) =>
+      runAsOwner(ownerId, () => {
+        if (senderId) {
+          hubs[serverId].push(senderId, channel as 'library:changed', payload as never);
+        } else {
+          hubs[serverId].broadcast(channel as 'library:changed', payload as never);
+        }
+      })
+  }));
   const events = await containerOnOne(one);
 
   events.send({ type: 'event', sequence: 1, senderId: null, channel: 'library:changed', payload: null });
-  events.send({ type: 'event', sequence: 2, senderId: 'window-on-two', channel: 'chat:delta', payload: { threadId: 'chat', seq: 1 } });
-  await until(() => two.sent.length === 2);
-  assert.deepEqual(two.sent, one.sent);
-  assert.deepEqual(
-    two.sent.map((event) => [event.ownerId, event.senderId, event.channel]),
-    [
-      ['alice', null, 'library:changed'],
-      ['alice', 'window-on-two', 'chat:delta']
-    ]
-  );
+  events.send({ type: 'event', sequence: 2, senderId: 'alice-on-two', channel: 'chat:delta', payload: { threadId: 'chat', seq: 1 } });
+  // A container naming another user's window reaches nobody.
+  events.send({ type: 'event', sequence: 3, senderId: 'bob-on-two', channel: 'chat:delta', payload: { threadId: 'chat', seq: 2 } });
+  await until(() => events.frames.some((frame) => frame.type === 'received' && frame.sequence === 3));
+  assert.deepEqual(heard, [
+    ['alice-on-two', 'library:changed'],
+    ['alice-on-two', 'chat:delta']
+  ]);
 
   events.send({ type: 'status', runningChats: ['chat'], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
   await until(() => two.hub.runningChats('alice').length === 1);
@@ -91,7 +107,6 @@ test('a change made on one server is told to the container on the other', async 
   await until(() => topics().includes('settings'));
   await ask(two, 'alice', 'workspaces:create', 'Elsewhere');
   await until(() => topics().includes('projects'));
-  assert.ok(two.sent.every((event) => event.ownerId === 'alice'));
   events.socket.close();
 });
 
@@ -148,11 +163,12 @@ test('a connector sign-in that comes back to another server is finished by the o
   const opened = () => one.sent.find((event) => event.channel === 'app:openExternal');
   await until(() => !!opened());
   const page = new URL(String(opened()!.payload));
-  // Every server's windows are told to open the page; the other one is where the browser comes back to.
-  await until(() => two.sent.some((event) => event.channel === 'app:openExternal'));
+  // The browser comes back to the other server.
   const returned = new URL('https://pengy.example/oauth/connectors/callback');
   returned.searchParams.set('state', page.searchParams.get('state')!);
   returned.searchParams.set('code', 'the-code');
+  // The other server hears which one began it a moment after the page opened; a person takes longer than that.
+  await new Promise((resolve) => setTimeout(resolve, 200));
   const shown = await two.finishSignIn(returned);
 
   assert.equal(shown.status, 200);

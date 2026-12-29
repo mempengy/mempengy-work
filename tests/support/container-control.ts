@@ -109,7 +109,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
   const setupOf = (ownerId: string): ContainerSetup => {
     let setup = setups.get(ownerId);
     if (!setup) {
-      setup = { settings: {}, providers: [], connectors: [], archives: [], gitHosts: [], addedBuiltins: [], documents: {} };
+      setup = { settings: {}, providers: [], connectors: [], archives: [], gitHosts: [], gitCredentials: [], addedBuiltins: [], documents: {} };
       setups.set(ownerId, setup);
     }
 
@@ -134,7 +134,6 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
   };
 
   const containerData = (ownerId: string): ContainerData => ({
-    git: { credentials: async () => [], isAllowed: async () => false },
     setup: {
       changeDocument: async (name, changes) => {
         const { documents } = setupOf(ownerId);

@@ -49,7 +49,8 @@ export async function listen(handle: (incoming: IncomingMessage, response: Serve
 
 type Sent = { ownerId: string; senderId: string | null; channel: string; payload: unknown };
 
-type ServerParts = Omit<ControlPlaneParts, 'server' | 'sendToWindows' | 'cluster' | 'provisioner'> & Partial<Pick<ControlPlaneParts, 'provisioner'>>;
+type ServerParts = Omit<ControlPlaneParts, 'server' | 'sendToWindows' | 'cluster' | 'provisioner'> &
+  Partial<Pick<ControlPlaneParts, 'provisioner' | 'sendToWindows'>>;
 
 /** A control-plane server on a port of its own. `cluster` joins it to the others on the same database. */
 async function mountServer(shared: ServerParts, serverId: string, cluster?: Cluster) {
@@ -73,7 +74,7 @@ async function mountServer(shared: ServerParts, serverId: string, cluster?: Clus
     provisioner: shared.provisioner ?? { id: 'stand-in', profiles: () => [], start: async (request) => void started.push(request), stopAll: () => undefined },
     server: { serverId, serverUrl: url },
     cluster,
-    sendToWindows: (ownerId, senderId, channel, payload) => void sent.push({ ownerId, senderId, channel, payload })
+    sendToWindows: shared.sendToWindows ?? ((ownerId, senderId, channel, payload) => void sent.push({ ownerId, senderId, channel, payload }))
   });
   cleanups.push(async () => {
     await plane.close();

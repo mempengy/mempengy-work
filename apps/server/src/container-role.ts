@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import { runContainer } from '@mempengy/core/container/runtime/container';
 import { mainFeatures } from '@mempengy/features/main';
+import { headlessFeaturesOf } from './features';
 
 export async function runContainerRole(): Promise<void> {
   if (process.env.PENGY_AGENT_IN_CONTAINER !== '1') {
@@ -10,5 +11,5 @@ export async function runContainerRole(): Promise<void> {
   }
 
   // The built-in skills are read relative to the working directory, as the server reads them.
-  process.exit(await runContainer({ mainFeatures, builtinSkillsDir: join(process.cwd(), 'skills') }));
+  process.exit(await runContainer({ mainFeatures: headlessFeaturesOf(mainFeatures), builtinSkillsDir: join(process.cwd(), 'skills') }));
 }
