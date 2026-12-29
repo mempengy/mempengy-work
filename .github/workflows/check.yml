@@ -101,6 +101,11 @@ jobs:
       - run: node --import tsx --test tests/main/two-users-*.test.ts
         env:
           PENGY_TEST_POSTGRES_CREATE: postgres://pengy_maker:app@127.0.0.1:5432/postgres
+      # The server with a container for each person, as it is built. Its stand-ins for a git host and a vendor listen on port 443.
+      - run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+      - run: node --import tsx --test tests/main/container-server.test.ts
+        env:
+          PENGY_TEST_POSTGRES_CREATE: postgres://pengy_maker:app@127.0.0.1:5432/postgres
 
   # Typecheck, tests and the headless server build on Linux: cheap, and it proves the server needs neither Electron nor a display.
   linux:
