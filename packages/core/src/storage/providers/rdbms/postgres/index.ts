@@ -1,10 +1,10 @@
-import { Kysely, PostgresDialect, sql } from 'kysely';
+import { CompiledQuery, Kysely, PostgresDialect, sql } from 'kysely';
 import type { Pool, PoolClient } from 'pg';
 import { createFeatureDb, type LibraryBackend, type RdbmsProvider } from '../../../contracts/rdbms';
 import type { NamedMigrations } from '../../../contracts/migration';
 import { runNamedMigrations } from '../../../migrator';
 import { runUnscoped, scopeSettings } from '../../../../ownership';
-import { joiningDialect, runJoined } from '../../../transactions';
+import { joiningDialect, runJoined, type SessionScope } from '../../../transactions';
 import { postgresCompiler, postgresPrimitives } from './capabilities';
 import { PostgresNotifications } from './notifications';
 import { enforcePostgresRowSecurity } from './row-security';
@@ -17,6 +17,17 @@ function featureSchemaName(featureId: string): string {
   return `contrib_${featureId.replaceAll('-', '_')}`;
 }
 
+/** What the database's row security goes by: who is asking where the query was made. */
+function readScope(isLocal: boolean): SessionScope {
+  const { ownerId, isUnscoped } = scopeSettings();
+  const unscoped = isUnscoped ? 'on' : 'off';
+
+  return {
+    key: JSON.stringify([ownerId, unscoped]),
+    statement: CompiledQuery.raw(`SELECT set_config($1, $2, ${isLocal}), set_config($3, $4, ${isLocal})`, ['app.owner_id', ownerId, 'app.unscoped', unscoped])
+  };
+}
+
 /**
  * Tells each connection who is asking as it leaves the pool, so the database's row security can narrow its queries to that user.
  * The scope is read where the query was made, which is why this works for transactions too: they take one connection and keep it.
@@ -25,9 +36,9 @@ function withRequestScope(pool: Pool): Pool {
   const connect = pool.connect.bind(pool) as () => Promise<PoolClient>;
   pool.connect = (async () => {
     const client = await connect();
-    const { ownerId, isUnscoped } = scopeSettings();
+    const { statement } = readScope(false);
     try {
-      await client.query('SELECT set_config($1, $2, false), set_config($3, $4, false)', ['app.owner_id', ownerId, 'app.unscoped', isUnscoped ? 'on' : 'off']);
+      await client.query(statement.sql, [...statement.parameters]);
     } catch (error) {
       client.release(error as Error);
       throw error;
@@ -52,7 +63,7 @@ export class PostgresProvider implements RdbmsProvider {
     const { Pool, types } = await import('pg');
     // Every dialect of this database joins the others' transactions, the features' among them, which only look in another schema.
     const key = {};
-    const makeDialect = (schema?: string) => joiningDialect(makeOwnDialect(schema), { key, schema: schema ?? null });
+    const makeDialect = (schema?: string) => joiningDialect(makeOwnDialect(schema), { key, schema: schema ?? null, readScope: () => readScope(true) });
     /** A dialect whose connections are never anyone else's. */
     const makeOwnDialect = (schema?: string) =>
       new PostgresDialect({

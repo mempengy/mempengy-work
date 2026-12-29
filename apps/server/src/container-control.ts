@@ -239,7 +239,7 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
       storageLimits: hubConfig?.storage,
       handleFrameRequest: (pathname, search) => plane.frame(currentOwnerId(), pathname, search),
       openDownload: containerDownloads(plane),
-      handleOAuthCallback: (url) => oauthCallbackHub.handleCallback(url),
+      handleOAuthCallback: (url) => plane.finishSignIn(url),
       containers: plane.routes,
       isReady: () => isDatabaseReady(storage.appDb),
       roles: [...deployment.roles],

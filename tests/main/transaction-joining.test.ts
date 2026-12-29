@@ -1,7 +1,7 @@
 // A transaction started inside another joins it, on the one connection, and undoes only its own changes when it fails.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runAsOwner } from '@mempengy/core/ownership';
+import { runAsOwner, runUnscoped } from '@mempengy/core/ownership';
 import { afterCommit } from '@mempengy/core/storage/transactions';
 import type { AppDb } from '@mempengy/core/domains';
 import { openControlDatabase } from '../support/control-database';
@@ -100,6 +100,30 @@ test(
     release();
     await Promise.all([outer, outside]);
     assert.deepEqual(await chatIds(appDb), ['inside', 'outside']);
+  })
+);
+
+test(
+  'a query inside asks as whoever makes it, not as whoever began the transaction',
+  asAlice(async () => {
+    const { appDb } = await openControlDatabase('joining');
+    await appDb.insertInto('threads').values(chat('hers')).execute();
+    await runAsOwner('bob', () =>
+      appDb.runJoined!(async () => {
+        assert.deepEqual(await chatIds(appDb), []);
+        assert.deepEqual(await runUnscoped(() => chatIds(appDb)), ['hers']);
+        assert.deepEqual(await runAsOwner('alice', () => chatIds(appDb)), ['hers']);
+        assert.deepEqual(await chatIds(appDb), []);
+        // What the database was told inside a transaction of its own that failed is forgotten with it.
+        await assert.rejects(
+          appDb.transaction().execute(async (tx) => {
+            await runUnscoped(() => tx.selectFrom('threads').select('id').execute());
+            throw new Error('undo');
+          })
+        );
+        assert.deepEqual(await runUnscoped(() => chatIds(appDb)), ['hers']);
+      })
+    );
   })
 );
 

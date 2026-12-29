@@ -5,7 +5,7 @@ import { CHAT_HEADER, CONTAINER_PATHS, type GatewayKind } from '../protocol';
 import type { ContainerIdentity } from './leases';
 import { askForUsage, isGeneration, parseBody, requestedModel } from './model-request';
 import type { AddressPolicy } from './network';
-import { openOutbound } from './outbound';
+import { openOutbound, type Outbound } from './outbound';
 import { Redactor } from './redact';
 import { ContainerRefusal } from './refusal';
 import { HOP_BY_HOP, relayAnswer, without } from './relay';
@@ -96,6 +96,7 @@ const OPEN_HEADERS: ReadonlySet<string> = new Set([
   'openai-beta',
   'mcp-protocol-version'
 ]);
+
 /** A JSON request up to this size is read whole: for the model it names, and to be sent again after a new sign-in. */
 export const MAX_BUFFERED_BYTES = 32 * 1024 * 1024;
 
@@ -147,6 +148,7 @@ function readUpTo(incoming: IncomingMessage, limit: number): Promise<{ read: Buf
         finish(false);
       }
     };
+
     const end = () => finish(true);
     const abort = () => reject(new ContainerRefusal('unavailable', 'The request was cut off.'));
     incoming.on('data', take);
@@ -177,8 +179,8 @@ export interface GatewayParts {
   maxBufferedBytes?: number;
 }
 
-/** Sends the request with `secret` on it. Also returns what was put on, which the answer must not hold. */
-async function send(parts: GatewayParts, { incoming, response, kind, target, body }: Sending, secret: GatewaySecret) {
+/** The request's own headers, less what may not go out, with the secret put on. Also returns what was put on. */
+function headersFor(incoming: IncomingMessage, body: Body, secret: GatewaySecret) {
   let headers = without(incoming.headers, DROPPED_FROM_REQUEST);
   if (secret.passedHeaders) {
     headers = Object.fromEntries(Object.entries(headers).filter(([name]) => secret.passedHeaders!.has(name)));
@@ -195,6 +197,31 @@ async function send(parts: GatewayParts, { incoming, response, kind, target, bod
     headers['content-length'] = body.read.length;
   }
 
+  return { headers, applied };
+}
+
+/** Sends what is held of the body, and streams the rest. */
+function sendBody({ incoming, body }: Sending, { upstream, keepWaiting }: Pick<Outbound, 'upstream' | 'keepWaiting'>): void {
+  const stop = () => upstream.destroy();
+  if (body.isWhole) {
+    upstream.end(body.read);
+
+    return;
+  }
+
+  if (body.read.length) {
+    upstream.write(body.read);
+  }
+
+  incoming.once('aborted', stop);
+  incoming.on('data', keepWaiting);
+  incoming.pipe(upstream);
+}
+
+/** Sends the request with `secret` on it. Also returns what was put on, which the answer must not hold. */
+async function send(parts: GatewayParts, sending: Sending, secret: GatewaySecret) {
+  const { incoming, response, kind, target, body } = sending;
+  const { headers, applied } = headersFor(incoming, body, secret);
   const address = new URL(target);
   if (kind === 'provider' && address.searchParams.has('key')) {
     // Google takes a key in the address too.
@@ -207,19 +234,90 @@ async function send(parts: GatewayParts, { incoming, response, kind, target, bod
   response.once('close', stop);
   if (response.destroyed) {
     stop();
-  } else if (body.isWhole) {
-    upstream.end(body.read);
   } else {
-    if (body.read.length) {
-      upstream.write(body.read);
-    }
-
-    incoming.once('aborted', stop);
-    incoming.on('data', keepWaiting);
-    incoming.pipe(upstream);
+    sendBody(sending, { upstream, keepWaiting });
   }
 
   return { answer: await answer, applied, stop };
+}
+
+/** The secret, when it may be sent to the target. */
+function allowedFor(target: URL, found: GatewaySecret | undefined): GatewaySecret {
+  if (!found || !found.origins.includes(target.origin)) {
+    throw new ContainerRefusal('not_allowed', 'No secret of yours may be sent to that address.');
+  }
+
+  return found;
+}
+
+/** Takes in the request, whole where its JSON has to be read, and lets the secret decide whether this one may go. */
+async function prepare({ incoming, target }: Omit<Sending, 'body'>, found: GatewaySecret, maxBufferedBytes: number) {
+  const isModelRequest = !!found.record || !!found.admit;
+  const isRead = isModelRequest || /[/+]json\b/.test(incoming.headers['content-type'] ?? '');
+  const body = isRead ? await readUpTo(incoming, maxBufferedBytes) : { read: Buffer.alloc(0), isWhole: !hasBody(incoming.headers) };
+  const parsed = body.isWhole ? parseBody(body.read) : undefined;
+  if (isModelRequest && incoming.headers['content-encoding']) {
+    throw new ContainerRefusal('not_allowed', 'A request to a model is sent as it is, not compressed.');
+  }
+
+  let secret = found;
+  if (found.admit) {
+    if (!body.isWhole) {
+      throw new ContainerRefusal('over_limit', 'The request is too large.');
+    }
+
+    const admitted = await found.admit({ method: incoming.method ?? 'GET', target, body: parsed });
+    secret = { ...allowedFor(target, admitted), record: found.record };
+    body.read = parsed ? Buffer.from(JSON.stringify(parsed)) : body.read;
+  }
+
+  if (secret.record) {
+    body.read = askForUsage(target, parsed) ?? body.read;
+  }
+
+  return { secret, body, parsed };
+}
+
+/** Sends, and after a 401 has the sign-in renewed: once, and sends again only when the whole request is at hand. */
+async function sendRenewing(parts: GatewayParts, sending: Sending, secret: GatewaySecret) {
+  const first = await send(parts, sending, secret);
+  const renewed = first.answer.statusCode === 401 ? await secret.renew?.(first.answer.headers) : undefined;
+  if (!renewed || !sending.body.isWhole) {
+    return { answer: first.answer, applied: first.applied, secret };
+  }
+
+  sending.response.off('close', first.stop);
+  first.answer.destroy();
+  const next = allowedFor(sending.target, renewed);
+  const second = await send(parts, sending, next);
+
+  return { answer: second.answer, applied: [...first.applied, ...second.applied], secret: next };
+}
+
+/** Passes the answer on and counts what a model used. */
+async function answerWith(
+  { incoming, response, target }: Sending,
+  { answer, applied, secret }: Awaited<ReturnType<typeof sendRenewing>>,
+  parsed: ReturnType<typeof parseBody>
+): Promise<void> {
+  const isMetered = !!secret.record && (answer.statusCode ?? 500) < 300;
+  const meter = isMetered ? createUsageMeter(answer.headers['content-type']) : undefined;
+  await relayAnswer(answer, response, {
+    redactor: new Redactor(applied),
+    tap: meter && ((chunk) => meter.take(chunk)),
+    isRefusalRewritten: true,
+    isErrorHidden: secret.isErrorHidden,
+    host: target.host
+  });
+  if (!meter) {
+    return;
+  }
+
+  // Also when the answer was cut off: what was used until then was used.
+  const { model, ...counts } = meter.finish();
+  if (counts.reported || isGeneration(incoming.method ?? 'GET', target)) {
+    await secret.record!(counts, secret.modelName ?? requestedModel(target, parsed) ?? model ?? 'unknown');
+  }
 }
 
 export function createGateway(parts: GatewayParts) {
@@ -227,74 +325,18 @@ export function createGateway(parts: GatewayParts) {
 
   return async (incoming: IncomingMessage, response: ServerResponse, identity: ContainerIdentity): Promise<void> => {
     const { kind, id, target } = readGatewayPath(incoming.url ?? '');
-    const method = incoming.method ?? 'GET';
-    if (!METHODS.has(method)) {
+    if (!METHODS.has(incoming.method ?? 'GET')) {
       throw new ContainerRefusal('not_allowed', 'This kind of request is not passed on.');
     }
 
     const chatHeader = incoming.headers[CHAT_HEADER];
     const chatId = typeof chatHeader === 'string' && chatHeader.length <= 200 ? chatHeader : null;
-    const checked = (found: GatewaySecret | undefined) => {
-      if (!found || !found.origins.includes(target.origin)) {
-        throw new ContainerRefusal('not_allowed', 'No secret of yours may be sent to that address.');
-      }
-
-      return found;
-    };
-    let secret = checked(await secretOf({ identity, kind, id, target, chatId }));
-
-    const isRead = !!secret.record || !!secret.admit || /[/+]json\b/.test(incoming.headers['content-type'] ?? '');
-    const body = isRead ? await readUpTo(incoming, maxBufferedBytes) : { read: Buffer.alloc(0), isWhole: !hasBody(incoming.headers) };
-    const parsed = body.isWhole ? parseBody(body.read) : undefined;
-    if ((secret.record || secret.admit) && incoming.headers['content-encoding']) {
-      throw new ContainerRefusal('not_allowed', 'A request to a model is sent as it is, not compressed.');
-    }
-
-    if (secret.admit) {
-      if (!body.isWhole) {
-        throw new ContainerRefusal('over_limit', 'The request is too large.');
-      }
-
-      const { record } = secret;
-      secret = { ...checked(await secret.admit({ method, target, body: parsed })), record };
-      body.read = parsed ? Buffer.from(JSON.stringify(parsed)) : body.read;
-    }
-
-    if (secret.record) {
-      body.read = askForUsage(target, parsed) ?? body.read;
-    }
-
-    const sending: Sending = { incoming, response, kind, target, body };
+    const found = allowedFor(target, await secretOf({ identity, kind, id, target, chatId }));
+    const asked = { incoming, response, kind, target };
+    const { secret, body, parsed } = await prepare(asked, found, maxBufferedBytes);
+    const sending: Sending = { ...asked, body };
     try {
-      let sent = await send(parts, sending, secret);
-      let applied = sent.applied;
-      // Renewed once, and sent again only when the whole request is at hand.
-      const renewed = sent.answer.statusCode === 401 ? await secret.renew?.(sent.answer.headers) : undefined;
-      if (renewed && body.isWhole) {
-        response.off('close', sent.stop);
-        sent.answer.destroy();
-        secret = checked(renewed);
-        sent = await send(parts, sending, secret);
-        applied = [...applied, ...sent.applied];
-      }
-
-      const { answer } = sent;
-      const isMetered = !!secret.record && (answer.statusCode ?? 500) < 300;
-      const meter = isMetered ? createUsageMeter(answer.headers['content-type']) : undefined;
-      await relayAnswer(answer, response, {
-        redactor: new Redactor(applied),
-        tap: meter && ((chunk) => meter.take(chunk)),
-        isRefusalRewritten: true,
-        isErrorHidden: secret.isErrorHidden,
-        host: target.host
-      });
-      if (meter) {
-        // Also when the answer was cut off: what was used until then was used.
-        const { model, ...counts } = meter.finish();
-        if (counts.reported || isGeneration(method, target)) {
-          await secret.record!(counts, secret.modelName ?? requestedModel(target, parsed) ?? model ?? 'unknown');
-        }
-      }
+      await answerWith(sending, await sendRenewing(parts, sending, secret), parsed);
     } catch (error) {
       // A container that went away is told nothing.
       if (!response.destroyed) {

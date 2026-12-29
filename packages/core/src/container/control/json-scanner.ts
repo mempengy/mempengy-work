@@ -74,26 +74,39 @@ export class JsonScanner {
       this.isInString = true;
       this.key = '';
     } else if (character === '{' || character === '[') {
-      if (this.stack.length >= MAX_DEPTH) {
-        this.reset();
-      } else {
-        this.stack.push({ isObject: character === '{', isKeyNext: character === '{', key: '' });
-      }
+      this.open(character === '{');
     } else if (character === '}' || character === ']') {
-      this.stack.pop();
-      if (this.held && this.stack.length === this.held.depth) {
-        this.finishHeld();
-      }
+      this.close();
     } else if (character === ':' && frame?.isObject) {
-      const path = this.stack
-        .filter((each) => each.isObject)
-        .map((each) => each.key)
-        .join('.');
-      if (!this.held && this.wanted.has(path)) {
-        this.next = path;
-      }
+      this.expectValue();
     } else if (character === ',' && frame?.isObject) {
       frame.isKeyNext = true;
+    }
+  }
+
+  private open(isObject: boolean): void {
+    if (this.stack.length >= MAX_DEPTH) {
+      this.reset();
+    } else {
+      this.stack.push({ isObject, isKeyNext: isObject, key: '' });
+    }
+  }
+
+  private close(): void {
+    this.stack.pop();
+    if (this.held && this.stack.length === this.held.depth) {
+      this.finishHeld();
+    }
+  }
+
+  /** After a key's colon: whether what follows is one of those asked for. */
+  private expectValue(): void {
+    const path = this.stack
+      .filter((each) => each.isObject)
+      .map((each) => each.key)
+      .join('.');
+    if (!this.held && this.wanted.has(path)) {
+      this.next = path;
     }
   }
 

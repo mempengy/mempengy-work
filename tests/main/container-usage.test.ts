@@ -6,7 +6,6 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { AnthropicProvider } from '@mempengy/core/agent/providers/anthropic';
 import { GoogleProvider } from '@mempengy/core/agent/providers/google';
 import { OllamaProvider } from '@mempengy/core/agent/providers/ollama';
-import { OpenAIProvider } from '@mempengy/core/agent/providers/openai';
 import { OpenAIChatGptProvider } from '@mempengy/core/agent/providers/openai-chatgpt';
 import { OpenRouterProvider } from '@mempengy/core/agent/providers/openrouter';
 import type { ModelProvider } from '@mempengy/core/agent/providers/types';
@@ -21,8 +20,17 @@ afterEach(() => {
 const events = (...all: object[]) => all.map((each) => `event: ${(each as { type?: string }).type ?? 'message'}\ndata: ${JSON.stringify(each)}\n\n`).join('');
 const lines = (...all: object[]) => all.map((each) => `${JSON.stringify(each)}\n`).join('');
 
+/** An answer of a provider, as its library is given it. */
+interface Answered {
+  provider: ModelProvider;
+  model: string;
+  body: string;
+  contentType: string;
+  isStreamed: boolean;
+}
+
 /** What today's code records when the model's library reads this answer. */
-async function recordedByLibrary(provider: ModelProvider, model: string, body: string, contentType: string, isStreamed: boolean) {
+async function recordedByLibrary({ provider, model, body, contentType, isStreamed }: Answered) {
   globalThis.fetch = async () => new Response(body, { headers: { 'content-type': contentType } });
   const calls: UsageCall[] = [];
   const chat = (await provider.createChatModel(model, '', {
@@ -226,7 +234,7 @@ const CASES: Case[] = [
 
 for (const { name, provider, model, body, contentType, isStreamed } of CASES) {
   test(`${name}: the gateway counts what today's code records, however the answer is cut`, async () => {
-    const expected = await recordedByLibrary(provider, model, body, contentType, isStreamed);
+    const expected = await recordedByLibrary({ provider, model, body, contentType, isStreamed });
     assert.equal(expected.reported, expected.input + expected.output > 0);
     for (const size of [1, 2, 3, 7, 64, body.length * 4]) {
       assert.deepEqual(counted(body, contentType, size), expected, `pieces of ${size}`);
@@ -243,7 +251,7 @@ test('Google’s cached tokens in a streamed answer are counted once', async () 
       usageMetadata: { promptTokenCount: 50, candidatesTokenCount: output, cachedContentTokenCount: 20, totalTokenCount: 50 + output }
     })}\r\n\r\n`;
   const body = piece(3) + piece(5) + piece(8);
-  const today = await recordedByLibrary(new GoogleProvider(), 'gemini-x', body, SSE, true);
+  const today = await recordedByLibrary({ provider: new GoogleProvider(), model: 'gemini-x', body, contentType: SSE, isStreamed: true });
   assert.deepEqual(counted(body, SSE, 3), { ...today, cacheRead: 20 });
   assert.equal(today.cacheRead, 60);
 });

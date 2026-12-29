@@ -20,6 +20,13 @@ const WANTED = new Set([...USAGE_PATHS, ...COUNT_PATHS, ...MODEL_PATHS]);
 const countIn = (record: Record<string, unknown>, key: string): number | undefined =>
   typeof record[key] === 'number' && Number.isFinite(record[key]) && (record[key] as number) >= 0 ? (record[key] as number) : undefined;
 
+/** The count under the first of the names that holds one, or none. */
+function firstCount(usage: Record<string, unknown>, keys: string[]): number {
+  const key = keys.find((each) => countIn(usage, each) !== undefined);
+
+  return key ? countIn(usage, key)! : 0;
+}
+
 /** Google counts cached tokens beside the prompt's, and they are part of it. */
 function googleCounts(usage: Record<string, unknown>) {
   const input = countIn(usage, 'promptTokenCount') ?? 0;
@@ -34,8 +41,8 @@ function countsOf(usage: Record<string, unknown>) {
     return googleCounts(usage);
   }
 
-  const input = countIn(usage, 'input_tokens') ?? countIn(usage, 'prompt_tokens') ?? countIn(usage, 'prompt_eval_count') ?? 0;
-  const output = countIn(usage, 'output_tokens') ?? countIn(usage, 'completion_tokens') ?? countIn(usage, 'eval_count') ?? 0;
+  const input = firstCount(usage, ['input_tokens', 'prompt_tokens', 'prompt_eval_count']);
+  const output = firstCount(usage, ['output_tokens', 'completion_tokens', 'eval_count']);
   const read = countIn(usage, 'cache_read_input_tokens');
   const written = countIn(usage, 'cache_creation_input_tokens');
   if (read !== undefined || written !== undefined) {
@@ -46,6 +53,56 @@ function countsOf(usage: Record<string, unknown>) {
   const details = isRecord(found) ? found : {};
 
   return { input, output, cacheRead: countIn(details, 'cached_tokens') ?? 0, cacheWrite: countIn(details, 'cache_write_tokens') ?? 0 };
+}
+
+/** Feeds the scanner the JSON of the `data:` lines of server-sent events, however the text is cut. */
+function createEventReader(scanner: JsonScanner): (text: string) => void {
+  /** Where in a line the text is. */
+  let line: 'start' | 'data' | 'other' = 'start';
+  let start = '';
+
+  const takeStart = (character: string) => {
+    start += character;
+    if (character === '\n') {
+      // A blank line ends an event.
+      if (!start.trim()) {
+        scanner.reset();
+      }
+
+      start = '';
+    } else if (!'data:'.startsWith(start)) {
+      line = 'other';
+    } else if (start === 'data:') {
+      line = 'data';
+    }
+  };
+
+  /** The rest of a line, from `from`. Returns where it was read to. */
+  const takeRest = (text: string, from: number) => {
+    const end = text.indexOf('\n', from);
+    const piece = text.slice(from, end < 0 ? text.length : end + 1);
+    if (line === 'data') {
+      scanner.push(piece);
+    }
+
+    if (end >= 0) {
+      line = 'start';
+      start = '';
+    }
+
+    return from + piece.length;
+  };
+
+  return (text) => {
+    let at = 0;
+    while (at < text.length) {
+      if (line === 'start') {
+        takeStart(text[at++]);
+      } else {
+        at = takeRest(text, at);
+      }
+    }
+  };
 }
 
 /** `contentType` says how the answer is framed: server-sent events carry their JSON in `data:` lines. */
@@ -67,45 +124,7 @@ export function createUsageMeter(contentType = '') {
     }
   });
   const decoder = new TextDecoder();
-  const isEventStream = contentType.includes('text/event-stream');
-  /** Where in a line of an event stream the text is. */
-  let line: 'start' | 'data' | 'other' = 'start';
-  let start = '';
-
-  const takeEvents = (text: string) => {
-    let at = 0;
-    while (at < text.length) {
-      if (line === 'start') {
-        const character = text[at++];
-        start += character;
-        if (character === '\n') {
-          // A blank line ends an event.
-          if (!start.trim()) {
-            scanner.reset();
-          }
-
-          start = '';
-        } else if (!'data:'.startsWith(start)) {
-          line = 'other';
-        } else if (start === 'data:') {
-          line = 'data';
-        }
-      } else {
-        const end = text.indexOf('\n', at);
-        const piece = text.slice(at, end < 0 ? text.length : end + 1);
-        if (line === 'data') {
-          scanner.push(piece);
-        }
-
-        at += piece.length;
-        if (end >= 0) {
-          line = 'start';
-          start = '';
-        }
-      }
-    }
-  };
-  const takeText = (text: string) => (isEventStream ? takeEvents(text) : scanner.push(text));
+  const takeText = contentType.includes('text/event-stream') ? createEventReader(scanner) : (text: string) => scanner.push(text);
 
   return {
     take(chunk: Uint8Array): void {

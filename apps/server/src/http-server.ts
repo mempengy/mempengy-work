@@ -66,7 +66,7 @@ export interface HttpServerOptions {
     upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): boolean;
   };
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
-  handleOAuthCallback?: (url: URL) => { status: number; html: string };
+  handleOAuthCallback?: (url: URL) => { status: number; html: string } | Promise<{ status: number; html: string }>;
   desktopKeys?: DesktopKeys;
   /** Where compute runtimes dial in with their own credential, on `/api/compute`. Without it the path does not exist. */
   compute?: ComputeEndpoint;
@@ -556,7 +556,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Public HTTPS OAuth connector callback: GET /oauth/connectors/callback
     if (request.method === 'GET' && pathname === '/oauth/connectors/callback' && options.handleOAuthCallback) {
-      const outcome = options.handleOAuthCallback(url);
+      const outcome = await options.handleOAuthCallback(url);
       const body = Buffer.from(outcome.html, 'utf8');
       response.writeHead(outcome.status, {
         'content-type': 'text/html; charset=utf-8',

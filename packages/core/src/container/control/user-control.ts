@@ -62,6 +62,8 @@ export interface UserControlParts {
   sendToWindows: (ownerId: string, senderId: string | null, channel: string, payload: unknown) => void;
   /** Where a connector's sign-in comes back to, on a server that has a public address. */
   oauthCallback?: { url: string; hub: OAuthCallbackHub };
+  /** A connector's sign-in page is about to open: this server waits for what it comes back with. */
+  onSignInBegun?: (ownerId: string, page: string) => void;
 }
 
 /** What goes on between calls: settings as read, sign-ins under way, connectors. */
@@ -99,14 +101,17 @@ function openServices(parts: UserControlParts, ownerId: string, copy: DocumentCo
     files: copy.files,
     oauth: new RowOAuthStore(copy.files, cipher),
     atRest: { fetch: fetchFn, needsSignIn: (url) => needsSignIn(url, fetchFn) },
-    open: openExternal,
+    open: (url) => {
+      parts.onSignInBegun?.(ownerId, url);
+      openExternal(url);
+    },
     callbackUrl: parts.oauthCallback?.url,
     callbackHub: parts.oauthCallback?.hub,
     canRunCommands: true,
     extra: () => plugins.connectors()
   });
 
-  return { settings, providers, providerAuth, connections, mcp, openExternal, reader, skills, plugins };
+  return { settings, providers, providerAuth, connections, mcp, openExternal, reader, skills, plugins, fetchFn };
 }
 
 type Services = ReturnType<typeof openServices>;
@@ -119,7 +124,11 @@ interface FeatureSide {
   frames: FrameServer;
 }
 
-async function openFeatures(parts: UserControlParts, ownerId: string, { copy, services: { settings, openExternal, skills }, stores, frames }: FeatureSide) {
+async function openFeatures(
+  parts: UserControlParts,
+  ownerId: string,
+  { copy, services: { settings, openExternal, skills, fetchFn }, stores, frames }: FeatureSide
+) {
   return createControlFeatureHost({
     ownerId,
     features: parts.features,
@@ -138,6 +147,7 @@ async function openFeatures(parts: UserControlParts, ownerId: string, { copy, se
       }
     },
     skills,
+    fetch: fetchFn,
     secretsOf: (feature) => settings.featureSecrets(feature),
     send: (event: ContribEvent) => {
       parts.sendToWindows(ownerId, null, 'contrib:event', event);
@@ -151,21 +161,13 @@ async function openFeatures(parts: UserControlParts, ownerId: string, { copy, se
 /** The stores a call reads and writes, made new so that they hold nothing a container has changed since. */
 function storesOpener(parts: UserControlParts) {
   const { records, rootBlobs } = parts;
-  let isSeeded = false;
-  const openProjects = () => {
-    const projects = new ControlProjectStore(records.projects, NO_PROJECT_FOLDERS, { isSeeding: !isSeeded });
-    isSeeded = true;
-
-    return projects;
-  };
-
   return () => {
     const threads = new ThreadStore(records.threads, records.threads);
     const transcripts = new TranscriptStore(records.transcripts, threads);
     const stores = createUserStores(
       { rootBlobs, blobs: rootBlobs.scope('blobs') },
       { appDb: parts.appDb, appData: records },
-      { projects: openProjects(), frames: { serve: () => undefined } }
+      { projects: new ControlProjectStore(records.projects, NO_PROJECT_FOLDERS), frames: { serve: () => undefined } }
     );
     const sessions = new SessionStore(threads, transcripts);
 
@@ -227,6 +229,8 @@ function controlDeps(parts: UserControlParts, ownerId: string, { services, opene
 export async function openUserControl(parts: UserControlParts, ownerId: string) {
   const copy = new DocumentCopy(parts.documents, ownerId, parts.cipher);
   await runAsOwner(ownerId, () => copy.load());
+  // Before the first call, and waited for: what is left running when a call has been answered writes to a database that may be gone.
+  await runAsOwner(ownerId, () => parts.records.projects.seed());
   const services = openServices(parts, ownerId, copy);
   const callStores = new CallStores();
   const frames = createHeadlessFrameServer();
@@ -263,10 +267,10 @@ export async function openUserControl(parts: UserControlParts, ownerId: string) 
         });
       });
     },
-    close(): void {
+    async close(): Promise<void> {
       providerAuth.dispose();
       providers.dispose();
-      void mcp.close();
+      await Promise.all([features.dispose(), mcp.close()]);
     }
   };
 }

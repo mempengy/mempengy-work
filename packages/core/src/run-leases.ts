@@ -68,14 +68,18 @@ export class RunLeases {
     const expiresAt = now + this.ttlMs;
     const row = await this.db.selectFrom('run_leases').selectAll().where('thread_id', '=', threadId).executeTakeFirst();
     if (!row) {
-      try {
-        await this.db.insertInto('run_leases').values({ thread_id: threadId, holder_id: this.holderId, epoch: 1, expires_at: expiresAt }).execute();
-
-        return 1;
-      } catch {
+      // Not by catching the failed insert: on PostgreSQL that would end a transaction this may be part of.
+      const inserted = await this.db
+        .insertInto('run_leases')
+        .values({ thread_id: threadId, holder_id: this.holderId, epoch: 1, expires_at: expiresAt })
+        .onConflict((conflict) => conflict.column('thread_id').doNothing())
+        .executeTakeFirst();
+      if (Number(inserted.numInsertedOrUpdatedRows) === 0) {
         const winner = await this.db.selectFrom('run_leases').select('expires_at').where('thread_id', '=', threadId).executeTakeFirst();
         throw new LeaseHeldError(threadId, Number(winner?.expires_at ?? expiresAt));
       }
+
+      return 1;
     }
 
     const isFree = row.holder_id === '' || row.holder_id === this.holderId || Number(row.expires_at) <= now;

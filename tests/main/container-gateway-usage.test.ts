@@ -8,7 +8,7 @@ const JSON_BODY = { 'content-type': 'application/json' };
 
 test('the model is read from the request itself, and a name in the answer or a user’s words change nothing', async () => {
   const received: string[] = [];
-  const { open, usageRows } = await startVendorPlane('gateway-usage', (incoming, response) => {
+  const { open, usageRows } = await startVendorPlane('gateway_usage', (incoming, response) => {
     let body = '';
     incoming.on('data', (chunk) => (body += chunk));
     incoming.on('end', () => {
@@ -35,7 +35,7 @@ test('the model is read from the request itself, and a name in the answer or a u
 
 test('a streamed completion is asked to say what it used', async () => {
   const received: Record<string, unknown>[] = [];
-  const { open, usageRows } = await startVendorPlane('gateway-usage', (incoming, response) => {
+  const { open, usageRows } = await startVendorPlane('gateway_usage', (incoming, response) => {
     let body = '';
     incoming.on('data', (chunk) => (body += chunk));
     incoming.on('end', () => {
@@ -54,7 +54,7 @@ test('a streamed completion is asked to say what it used', async () => {
 
 test('a call whose reader goes away is recorded with what had arrived', async () => {
   let isClosed = false;
-  const { open, usageRows } = await startVendorPlane('gateway-usage', (_incoming, response) => {
+  const { open, usageRows } = await startVendorPlane('gateway_usage', (_incoming, response) => {
     response.on('close', () => (isClosed = true));
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.write('event: message_start\ndata: {"type":"message_start","message":{"model":"c","usage":{"input_tokens":9,"output_tokens":1}}}\n\n');
@@ -69,7 +69,7 @@ test('a call whose reader goes away is recorded with what had arrived', async ()
 });
 
 test('a compressed request to a model is refused', async () => {
-  const { open } = await startVendorPlane('gateway-usage', (_incoming, response) => response.end('{}'));
+  const { open } = await startVendorPlane('gateway_usage', (_incoming, response) => response.end('{}'));
   const answer = await open('/v1/chat/completions', { method: 'POST', headers: { ...JSON_BODY, 'content-encoding': 'gzip' }, body: 'x' }).answer;
   assert.equal(answer.statusCode, 403);
 });

@@ -53,12 +53,13 @@ export const recordHandlers = (skills: FeatureContext['skills'], kept: CodeRevie
 
 export function codeReviewControl(context: ControlContext): ControlHalf {
   const kept = context.dataClient(codeReviewData.operations);
-  const auth = new ReviewAuthManager(context);
+  const auth = new ReviewAuthManager(context, context.fetch);
 
   return {
     ipc: implementPart(codeReviewContract, {
-      ...accountHandlers(auth, new GitHubProvider(auth), new GitLabProvider(auth)),
+      ...accountHandlers(auth, new GitHubProvider(auth, context.fetch), new GitLabProvider(auth, context.fetch)),
       ...recordHandlers(context.skills, kept)
-    })
+    }),
+    dispose: () => auth.dispose()
   };
 }

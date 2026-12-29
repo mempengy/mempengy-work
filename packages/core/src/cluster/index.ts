@@ -111,13 +111,13 @@ export class Cluster {
   }
 
   /** Asks the process `nodeId` to do `method` as `ownerId` and returns what it answers. Rejects when it fails or does not answer in time. */
-  call(nodeId: string, method: string, args: unknown[], ownerId: string): Promise<unknown> {
+  call(nodeId: string, method: string, args: unknown[], ownerId: string, timeoutMs = this.callTimeoutMs): Promise<unknown> {
     const id = randomUUID();
     const result = new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error('The server running this chat did not answer in time.'));
-      }, this.callTimeoutMs);
+      }, timeoutMs);
       timer.unref();
       this.pending.set(id, { resolve, reject, timer });
     });

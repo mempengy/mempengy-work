@@ -42,6 +42,7 @@ export async function openOutbound({ target, method, headers, addresses, headerT
       upstream.destroy(new Error('timeout'));
     }, headerTimeoutMs);
   };
+
   keepWaiting();
 
   const answer = new Promise<IncomingMessage>((resolve, reject) => {

@@ -4,6 +4,7 @@
 import { isRecord } from '@mempengy/shared/guards';
 
 const OID = '[0-9a-f]{64}';
+
 /** Where hosts keep large files on their own address. */
 export const LFS_ROUTES: readonly { method: string; path: RegExp }[] = [
   { method: 'GET', path: new RegExp(`/(info/lfs|gitlab-lfs)/objects/${OID}(/\\d+)?$`) },
