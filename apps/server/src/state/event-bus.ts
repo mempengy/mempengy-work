@@ -70,6 +70,7 @@ export class BusEventHub extends EventHub {
           super.broadcastExcept(message.excludedId, message.channel, message.payload as IpcEvents[typeof message.channel]);
         }
       };
+
       // It arrives from the bus with nobody acting.
       if (ownerId === undefined) {
         deliver();

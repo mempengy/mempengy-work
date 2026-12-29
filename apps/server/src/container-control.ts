@@ -10,6 +10,8 @@ import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp
 import { createContainerControlPlane, type ContainerControlPlane } from '@mempengy/core/container/control/control-plane';
 import { openServerStorage, type ServerStorage } from '@mempengy/core/container/control/server-storage';
 import { readAddressPolicy } from '@mempengy/core/container/control/environment';
+import { withWindowNotices } from '@mempengy/core/ipc/notices';
+import { setEventHub } from '@mempengy/core/push';
 import { PLACED_CHANNELS } from '@mempengy/core/container/placement';
 import { FILE_PART_CHANNEL, type FilePart } from '@mempengy/core/container/protocol';
 import { GitCredentials } from '@mempengy/core/git-credentials';
@@ -18,7 +20,8 @@ import { createNodePlatform } from '@mempengy/core/platform';
 import { currentOwnerId, runAsOwner, setMissingOwnerPolicy } from '@mempengy/core/ownership';
 import { isDatabaseReady } from '@mempengy/core/storage';
 import { mainFeatures } from '@mempengy/features/main';
-import type { PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
+import type { Channel, PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
+import { coreRouting } from '@mempengy/shared/ipc/routing';
 import type { HostCapability } from '@mempengy/shared/places';
 import { theme } from '@mempengy/themes/active';
 import { DesktopKeys } from './byok';
@@ -128,7 +131,14 @@ function keepLentChoicesInTheApp(handlers: Record<string, RpcHandler>, desktopKe
 function windowHandlers(plane: ContainerControlPlane, capabilities: HostCapability[], appVersion: string): Record<string, RpcHandler> {
   const ask = (senderId: string, channel: string, args: unknown[]) =>
     plane.answer({ ownerId: currentOwnerId(), senderId, channel, args, lend: currentKeyLend() });
-  const handlers = Object.fromEntries(PLACED_CHANNELS.map((channel): [string, RpcHandler] => [channel, (senderId, ...args) => ask(senderId, channel, args)]));
+  const handlers = Object.fromEntries(
+    PLACED_CHANNELS.map((channel): [string, RpcHandler] => {
+      const call: RpcHandler = (senderId, ...args) => ask(senderId, channel, args);
+
+      // The person's other windows are told of what a call changed, wherever it was answered. A feature says so itself.
+      return [channel, channel in coreRouting ? withWindowNotices(channel as Channel, call) : call];
+    })
+  );
   handlers['server:ping'] = () => ({ ok: true, surface: 'web', version: appVersion });
   handlers['app:ready'] = () => undefined;
   handlers['app:environment'] = () => ({ surface: 'web', platform: 'server', capabilities, appVersion });
@@ -190,6 +200,7 @@ async function openPlane(
     features: storage.features,
     featureDatabases: storage.featureDatabases,
     rootBlobs: storage.stores.rootBlobs,
+    storageUsage: storage.stores.storageUsage,
     cipher: platform.cipher,
     provisioner,
     server: { serverId: storage.nodeId, serverUrl: hubUrl },
@@ -232,6 +243,7 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
   });
   const { state, close: closeState } = await createDatabaseState(databaseUrl, (failure) => console.error(`[mempengy-server] Shared state: ${failure.message}`));
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
+  setEventHub(events);
 
   const { plane, where, desktopKeys } = await openPlane({ storage, platform, events }, { kind, addresses, port, dataDir, publicUrl, hubConfig, argValue });
 

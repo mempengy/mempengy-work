@@ -47,7 +47,7 @@ export function writeHubConfig(folder: string, publicUrl: string, names: readonl
   const authenticators = names
     .map((name) => `  ${name}:\n    module: '@mempengy/authenticator-token'\n    options: { token: { env: TEST_TOKEN_${name.toUpperCase()} } }`)
     .join('\n');
-  writeFileSync(file, `version: 1\npublicUrl: ${publicUrl}\nauthenticators:\n${authenticators}\n`);
+  writeFileSync(file, `version: 1\npublicUrl: ${publicUrl}\nstorage:\n  quota: 200MB\nauthenticators:\n${authenticators}\n`);
   const environment = Object.fromEntries(names.map((name) => [`TEST_TOKEN_${name.toUpperCase()}`, tokens[name]]));
 
   return { file, tokens, environment };
@@ -130,10 +130,10 @@ export async function signIn(serverUrl: string, name: string, token: string) {
   /** The server the window talks to. */
   let current = serverUrl;
 
-  const attempt = async (channel: string, args: unknown[], lend?: ModelLend) => {
+  const attempt = async (channel: string, args: unknown[], { lend, windowId = clientId }: { lend?: ModelLend; windowId?: string } = {}) => {
     const answer = await fetch(`${current}/api/rpc`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization, 'x-pengy-client-id': clientId },
+      headers: { 'content-type': 'application/json', authorization, 'x-pengy-client-id': windowId },
       body: JSON.stringify({ channel, args, ...(lend ? { lend } : {}) })
     });
 
@@ -156,7 +156,7 @@ export async function signIn(serverUrl: string, name: string, token: string) {
     attempt: (channel: string, ...args: unknown[]) => attempt(channel, args),
     /** A call that lends a key for its turn, as a person's desktop sends it. */
     async lending(lend: ModelLend, channel: string, ...args: unknown[]) {
-      const answer = await attempt(channel, args, lend);
+      const answer = await attempt(channel, args, { lend });
       assert.ok(answer.ok, `${name} ${channel}: ${answer.error}`);
     },
     async call<Result = unknown>(channel: string, ...args: unknown[]): Promise<Result> {
@@ -164,6 +164,11 @@ export async function signIn(serverUrl: string, name: string, token: string) {
       assert.ok(answer.ok, `${name} ${channel}: ${answer.error}`);
 
       return answer.result as Result;
+    },
+    /** A call made in another of the person's windows, which this one hears of. */
+    async callElsewhere(channel: string, ...args: unknown[]) {
+      const answer = await attempt(channel, args, { windowId: `${name}-other-window` });
+      assert.ok(answer.ok, `${name} ${channel}: ${answer.error}`);
     },
     get: (path: string) => fetch(`${current}${path}`, { headers: { authorization } }),
     /** What this window was told of a chat, as text. */

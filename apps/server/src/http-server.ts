@@ -300,6 +300,16 @@ function discoveryCapabilities(options: HttpServerOptions, allowByokHttp: boolea
   return [...capabilities];
 }
 
+/** What this server says of itself to who asks before signing in. */
+function describeHost(options: HttpServerOptions, gate: Pick<SessionGate, 'describe'>, allowByokHttp: boolean): HostDiscovery {
+  return {
+    name: options.host?.name ?? `${theme.brand.shortName} Server`,
+    ...gate.describe({ mode: options.host?.mode ?? 'server', auth: options.host?.auth ?? 'token' }),
+    version: options.host?.version ?? '0.1.0',
+    capabilities: discoveryCapabilities(options, allowByokHttp)
+  };
+}
+
 /**
  * The key a call carries for its turn. Only a call that can use a model takes one, and only over a connection that keeps it private
  * (the same rule as lending a key to list models). A call that takes none says so, so the chat knows nobody is lending now.
@@ -385,12 +395,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
   };
 
   const allowByokHttp = !!options.desktopKeys && options.allowByokHttp === true;
-  const discovery: HostDiscovery = {
-    name: options.host?.name ?? `${theme.brand.shortName} Server`,
-    ...gate.describe({ mode: options.host?.mode ?? 'server', auth: options.host?.auth ?? 'token' }),
-    version: options.host?.version ?? '0.1.0',
-    capabilities: discoveryCapabilities(options, allowByokHttp)
-  };
+  const discovery = describeHost(options, gate, allowByokHttp);
   const hostInfo = { name: discovery.name, mode: discovery.mode, auth: discovery.auth };
   const openDownload = options.openDownload ?? localDownloads(options.locateWorkspaceFile);
 

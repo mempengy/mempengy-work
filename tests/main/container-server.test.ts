@@ -168,6 +168,15 @@ providers:
     }
   });
 
+  it('tells the other windows of a change, and each person what they have stored', async () => {
+    const told = () => people.alice.received.filter((event) => event.channel === 'library:changed').length;
+    const before = told();
+    await people.alice.callElsewhere('workspaces:create', 'From the other window');
+    await server.eventually(() => told() > before, 'the first window to hear of it', log);
+    const usage = await people.alice.call<{ storage?: { quotaBytes: number } }>('data:usage');
+    assert.equal(usage.storage?.quotaBytes, 200 * 1024 * 1024);
+  });
+
   it('shows one person nothing of the other', async () => {
     assert.ok(!JSON.stringify(people.bob.received).includes('alice'), 'bob was told nothing of alice');
     for (const call of [

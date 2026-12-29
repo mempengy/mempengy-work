@@ -11,9 +11,6 @@ import { nodeIdIn } from '../../run-leases';
 import { storageRegistry } from '../../storage';
 import type { StorageLimits } from '../../blob-quota';
 
-/** A window's call passed to another server may wait for a container to start. */
-const CLUSTER_CALL_TIMEOUT_MS = 10 * 60_000;
-
 export interface ServerStorageOptions {
   dataDir: string;
   databaseUrl: string;
@@ -45,7 +42,6 @@ export async function openServerStorage({ dataDir, databaseUrl, features, blobUr
   const notifications = backend.notifications!;
   const cluster = new Cluster(appDb, notifications, {
     nodeId,
-    callTimeoutMs: CLUSTER_CALL_TIMEOUT_MS,
     onFailure: (failure) => console.warn(`[cluster] ${failure.message}`)
   });
   registerFeatureStatics(features);

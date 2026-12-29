@@ -5,7 +5,7 @@ import type { ContribEvent } from '@mempengy/shared/contrib';
 import { createBuiltinProviders, ProviderAuthManager, ProviderRegistry } from '../../agent/providers';
 import { McpManager } from '../../agent/mcp';
 import type { OAuthCallbackHub } from '../../agent/mcp-auth';
-import { createUserStores } from '../../boot/stores';
+import { createUserStores, type ProcessStores } from '../../boot/stores';
 import type { FeatureDatabases } from '../../contrib-host/feature-databases';
 import type { MainFeature } from '../../contrib-host/types';
 import type { DatabaseData } from '../../data/database';
@@ -56,6 +56,8 @@ export interface UserControlParts {
   archives: UserArchives;
   builtinSkills: readonly BuiltinSkill[];
   managedProviders?: readonly ManagedProvider[];
+  /** What the current user has stored and may store, on a server that sets a limit. */
+  storageUsage?: ProcessStores['storageUsage'];
   cipher: Cipher;
   addresses: AddressPolicy;
   /** How vendors and connectors are asked, when not by the checked `fetch`. */
@@ -220,7 +222,9 @@ function controlDeps(parts: UserControlParts, ownerId: string, { services, opene
       usage: async () => {
         const chats = await threads.list();
 
-        return { history: await rootBlobs.size(), workspaces: 0, chats: chats.length };
+        const storage = await parts.storageUsage?.();
+
+        return { history: await rootBlobs.size(), workspaces: 0, chats: chats.length, ...(storage ? { storage } : {}) };
       },
       status: () => null
     },

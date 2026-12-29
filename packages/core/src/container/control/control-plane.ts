@@ -1,6 +1,7 @@
 // The control plane's side of containers, put together: leases, the event connections, data operations, the gateway and the git
 // address. A server mounts `routes` and runs `sweep` every few seconds.
 import { routingOf } from '@mempengy/shared/place-rpc';
+import type { ProcessStores } from '../../boot/stores';
 import type { Cluster } from '../../cluster';
 import type { FeatureDatabases } from '../../contrib-host/feature-databases';
 import type { MainFeature } from '../../contrib-host/types';
@@ -70,6 +71,7 @@ export interface ControlPlaneParts {
   gitUpstreamOf?: GitAddressParts['upstreamOf'];
   /** The models the operator configured, where the server has some. */
   managedProviders?: readonly ManagedProvider[];
+  storageUsage?: ProcessStores['storageUsage'];
   /** How long a lent key waits for its chat to start. Has a default. */
   unstartedLendMs?: number;
   /** How long a container may be idle, take to start or stop, or take over a call. Each has a default. */
@@ -141,6 +143,7 @@ function openWindowSide(
           archives,
           builtinSkills,
           managedProviders: parts.managedProviders,
+          storageUsage: parts.storageUsage,
           cipher,
           addresses: parts.addresses,
           fetch: parts.fetch,
