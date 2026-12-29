@@ -8,7 +8,13 @@ import { openControlDatabase } from '../support/control-database';
 
 const chat = (id: string) => ({ id, title: 'T', model: 'm', mode: 'work' as const, created_at: 1, updated_at: 1 });
 
-const chatIds = async (appDb: AppDb) => (await appDb.selectFrom('threads').select('id').orderBy('id').execute()).map((row) => row.id);
+const countOf = (rows: Promise<unknown[]>) => rows.then(({ length }) => length);
+
+const chatIds = async (appDb: AppDb) => {
+  const rows = await appDb.selectFrom('threads').select('id').orderBy('id').execute();
+
+  return rows.map((row) => row.id);
+};
 
 const asAlice = (work: () => Promise<void>) => () => runAsOwner('alice', work);
 
@@ -109,13 +115,13 @@ test('a feature database of the same PostgreSQL joins too, in its own schema', {
           await probe.kysely.insertInto('notes').values({ id: 'n' }).execute();
           await appDb.insertInto('threads').values(chat('with-note')).execute();
           await probe.transaction((tx) => tx.insertInto('notes').values({ id: 'm' }).execute());
-          assert.equal((await probe.kysely.selectFrom('notes').selectAll().execute()).length, 2);
+          assert.equal(await countOf(probe.kysely.selectFrom('notes').selectAll().execute()), 2);
           assert.deepEqual(await chatIds(appDb), ['with-note']);
           throw new Error('undo');
         }),
         /undo/
       );
-      assert.equal((await probe.kysely.selectFrom('notes').selectAll().execute()).length, 0);
+      assert.equal(await countOf(probe.kysely.selectFrom('notes').selectAll().execute()), 0);
       assert.deepEqual(await chatIds(appDb), []);
     });
   } finally {

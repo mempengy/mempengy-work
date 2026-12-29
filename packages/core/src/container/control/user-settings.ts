@@ -7,7 +7,7 @@ import { readStored } from '../../settings/stored';
 import type { ContainerConnector, ContainerProvider } from '../protocol';
 import { DOCUMENTS_DIR } from './documents';
 
-export const openSettings = (files: TextFiles, cipher: Cipher): Settings => new Settings(DOCUMENTS_DIR, cipher, undefined, undefined, files);
+export const openSettings = (files: TextFiles, cipher: Cipher): Settings => new Settings({ dir: DOCUMENTS_DIR, files }, cipher);
 
 /** The origin of an address a person gave, or nothing when it is not a web address. */
 export function originOf(address: string): string | undefined {

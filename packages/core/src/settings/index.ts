@@ -30,13 +30,17 @@ export class Settings {
   private catalog: ProviderCatalog;
   private preferences: Preferences;
 
+  private files: TextFiles;
+
   constructor(
-    dir: string,
+    /** The settings folder, or one with where its files are read and written when that is not the disk. */
+    location: string | { dir: string; files: TextFiles },
     cipher: Cipher,
     private sandboxInfo: () => { available: boolean; label: string | null } = () => ({ available: false, label: null }),
-    providersMeta: () => ProviderMeta[] = () => [],
-    private files: TextFiles = DISK_FILES
+    providersMeta: () => ProviderMeta[] = () => []
   ) {
+    const { dir, files } = typeof location === 'string' ? { dir: location, files: DISK_FILES } : location;
+    this.files = files;
     if (files === DISK_FILES) {
       mkdirSync(dir, { recursive: true });
     }

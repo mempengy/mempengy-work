@@ -146,6 +146,7 @@ class JoiningDriver implements Driver {
   }
 }
 
+// oxlint-disable-next-line user-scopes/no-module-state -- keyed by a transaction's own connection object and gone with it: nobody's.
 const savepointOf = new WeakMap<JoinedConnection, { name: string; isReleased: boolean }>();
 
 export interface JoinOptions {
