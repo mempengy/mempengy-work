@@ -122,6 +122,7 @@ export function createUserModels(
     'sign-in notices',
     providerAuth.onStateChange((state) => runAsOwner(ownerId, () => broadcast('providers:authState', state)))
   );
+
   return { settings, providers, providerAuth };
 }
 

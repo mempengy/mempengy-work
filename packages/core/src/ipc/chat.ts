@@ -33,6 +33,40 @@ function jobHandlers({ jobs, sessions }: Deps) {
   } satisfies Partial<Handlers>;
 }
 
+/** What steers a chat's waiting messages and sub-agents. The queue is kept in memory, so the owner is asked for before it is touched. */
+function queueHandlers({ sessions, runs }: Deps) {
+  return {
+    'queue:remove': async (_e, threadId, id) => {
+      await sessions.assertOwned(threadId);
+      sessions.unqueue(threadId, id);
+    },
+    'queue:sendNow': async (_e, threadId, id) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.sendNow(threadId, id);
+    },
+    'queue:clear': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+      sessions.clearQueue(threadId);
+    },
+    'queue:release': async (_e, threadId, id) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.releaseToChat(threadId, id);
+    },
+    'subagent:steer': async (_e, threadId, task, text) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.messageSubagent(threadId, task, text);
+    },
+    'queue:resume': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+      sessions.resumeQueue(threadId);
+      runs.resumeQueue(threadId);
+    }
+  } satisfies Partial<Handlers>;
+}
+
 /** The `chat` channels. */
 export const chatHandlers = (deps: Deps) => {
   const { sessions, runs, submission, sinkFor } = deps;
@@ -66,34 +100,7 @@ export const chatHandlers = (deps: Deps) => {
 
       return runs.stop(threadId);
     },
-    'queue:remove': async (_e, threadId, id) => {
-      await sessions.assertOwned(threadId);
-      sessions.unqueue(threadId, id);
-    },
-    'queue:sendNow': async (_e, threadId, id) => {
-      await sessions.assertOwned(threadId);
-
-      return runs.sendNow(threadId, id);
-    },
-    'queue:clear': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
-      sessions.clearQueue(threadId);
-    },
-    'queue:release': async (_e, threadId, id) => {
-      await sessions.assertOwned(threadId);
-
-      return runs.releaseToChat(threadId, id);
-    },
-    'subagent:steer': async (_e, threadId, task, text) => {
-      await sessions.assertOwned(threadId);
-
-      return runs.messageSubagent(threadId, task, text);
-    },
-    'queue:resume': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
-      sessions.resumeQueue(threadId);
-      runs.resumeQueue(threadId);
-    },
+    ...queueHandlers(deps),
     'agent:resumeLost': async (_e, threadId) => {
       await sessions.assertOwned(threadId);
 
