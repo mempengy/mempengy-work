@@ -62,7 +62,7 @@ export class ExtensionReader {
   private readonly files = new Map<string, ArchivedFiles>();
 
   constructor(
-    private readonly archives: UserArchives,
+    private readonly archives: Pick<UserArchives, 'list' | 'read'>,
     private readonly ownerId: string
   ) {}
 
@@ -74,8 +74,10 @@ export class ExtensionReader {
     const listing = await this.archives.list();
     const listed = JSON.stringify(listing);
     if (listed !== this.listed) {
-      this.index = await this.indexOf(listing);
-      this.listed = listed;
+      const { index, isComplete } = await this.indexOf(listing);
+      this.index = index;
+      // What could not be read now is tried again the next time.
+      this.listed = isComplete ? listed : '[]';
     }
 
     return this.index;
@@ -98,11 +100,13 @@ export class ExtensionReader {
     return files;
   }
 
-  private async indexOf(listing: ContainerArchive[]): Promise<ExtensionIndex> {
+  private async indexOf(listing: ContainerArchive[]): Promise<{ index: ExtensionIndex; isComplete: boolean }> {
     const index: ExtensionIndex = { skills: [], githubSkills: [], plugins: [], marketplaces: [] };
+    let isComplete = true;
     for (const archive of listing) {
       const files = await this.filesOf(archive.hash).catch((error: unknown) => {
         console.warn(`[control] Could not read ${archive.kind} ${archive.name}:`, error);
+        isComplete = false;
 
         return undefined;
       });
@@ -120,7 +124,7 @@ export class ExtensionReader {
       }
     }
 
-    return index;
+    return { index, isComplete };
   }
 }
 

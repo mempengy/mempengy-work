@@ -262,9 +262,9 @@ export interface ControlContext extends Pick<
   files: TextFiles;
   /** How anything outside is asked: an address a person typed must not reach the server's own network. */
   fetch: typeof fetch;
-  /** The app's stored data, for a feature with the `core-stores` capability. */
   /** The sandboxed pages this feature serves from what is kept. */
   frames: FrameServer;
+  /** The app's stored data, for a feature with the `core-stores` capability. */
   core?: Pick<CoreAccess, 'appData' | 'threads' | 'settings' | 'artifacts'>;
 }
 

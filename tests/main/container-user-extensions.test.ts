@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { writeArchive } from '@mempengy/core/archive-files';
+import { ExtensionReader } from '@mempengy/core/container/control/extension-index';
 import { ARCHIVE_LIMITS, PLUGIN_RECORD_FILE } from '@mempengy/core/container/protocol';
 import type { PluginsState, SkillInfo } from '@mempengy/shared/ipc';
 import { joinContainer, startControlPlane, type TestControlPlane } from '../support/control-plane';
@@ -162,4 +163,29 @@ test('a skill a container installed from GitHub is listed, read, switched and re
     ['githubSkill deploy', 'skill deploy']
   );
   assert.deepEqual(summary(await ask(plane, 'alice', 'skills:remove', 'github:deploy')), ['user:deploy on']);
+});
+
+test('a skill that could not be read once is listed again when storage answers', async () => {
+  const archive = await zipOf({ 'SKILL.md': skillText('notes') });
+  let isStorageDown = true;
+  const reader = new ExtensionReader(
+    {
+      list: async () => [{ kind: 'skill', name: 'notes', hash: 'a'.repeat(64), isEnabled: true }],
+      read: async () => {
+        if (isStorageDown) {
+          throw new Error('Storage is down');
+        }
+
+        return archive;
+      }
+    },
+    'alice'
+  );
+
+  assert.deepEqual((await reader.load()).skills, []);
+  isStorageDown = false;
+  assert.deepEqual(
+    (await reader.load()).skills.map(({ name }) => name),
+    ['notes']
+  );
 });
