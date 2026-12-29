@@ -17,6 +17,7 @@ import { createNodePlatform, requestClient } from '@mempengy/core/platform/node-
 import type { EventHub } from '@mempengy/core/platform/types';
 import { createComputeRuntime, createLinkPair, type RuntimeRegistry } from '@mempengy/core/workspace/remote';
 import { storageRegistry } from '@mempengy/core/storage';
+import { createOwnDatabase, type OwnDatabase } from './postgres';
 import { UNSANDBOXED } from './workspace-suite';
 
 export const ALICE_MARK = 'alicemark';
@@ -299,12 +300,15 @@ export class TwoUsers {
   readonly received: Record<User, ReceivedEvent[]> = { alice: [], bob: [], local: [] };
   core!: CoreRuntime;
   private events!: EventHub;
+  /** SQLite in the data folder without one. */
+  private database?: OwnDatabase;
   private readonly chats: { user: User; threadId: string }[] = [];
   private readonly computers: (() => void)[] = [];
 
   static async start(): Promise<TwoUsers> {
     const server = new TwoUsers();
     server.outside.install();
+    server.database = await createOwnDatabase();
     await server.boot();
 
     return server;
@@ -318,6 +322,7 @@ export class TwoUsers {
       platform,
       events,
       allowByok: true,
+      databaseUrl: this.database?.url,
       blobs: storageRegistry.createLazyBlobStore(`file:${join(this.folder, 'blobs')}`)
     });
     for (const user of USERS) {
@@ -487,6 +492,7 @@ export class TwoUsers {
   async close(): Promise<void> {
     await this.settle();
     await this.core.shutdown();
+    await this.database?.drop();
     mock.restoreAll();
     rmSync(this.folder, { recursive: true, force: true });
   }

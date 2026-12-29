@@ -51,6 +51,7 @@ jobs:
       - name: Create the application role and databases
         run: |
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE pengy_app LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE pengy_maker LOGIN PASSWORD 'app' NOSUPERUSER NOBYPASSRLS CREATEDB"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_test OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_super OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_shared OWNER pengy_app"
@@ -60,6 +61,10 @@ jobs:
         env:
           PENGY_TEST_POSTGRES: postgres://pengy_app:app@127.0.0.1:5432/rls_test
           PENGY_TEST_POSTGRES_SUPER: postgres://postgres:admin@127.0.0.1:5432/rls_super
+      # The whole server used by two people: what one does never reaches the other.
+      - run: node --import tsx --test tests/main/two-users-*.test.ts
+        env:
+          PENGY_TEST_POSTGRES_CREATE: postgres://pengy_maker:app@127.0.0.1:5432/postgres
 
   # Typecheck, tests and the headless server build on Linux: cheap, and it proves the server needs neither Electron nor a display.
   linux:

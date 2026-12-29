@@ -58,7 +58,12 @@ describe('a chat id or job id of Alice’s, named by another user while the chat
         try {
           server.trackChat('alice', threadId);
           assert.equal(await server.call('alice', 'chat:submit', threadId, `${ALICE_MARK}-message`, []), 'sent');
-          await waitUntil(() => hold.held.length === 1, 'the model is asked');
+          // The request held may still be one for the chat before, so her message is waited for too.
+          await waitUntil(async () => {
+            const chat = await server.call('alice', 'chat:snapshot', threadId);
+
+            return hold.held.length > 0 && JSON.stringify(chat).includes(`${ALICE_MARK}-message`);
+          }, 'the model is asked');
           assert.equal(await server.call('alice', 'chat:submit', threadId, `${ALICE_MARK}-waiting`, []), 'queued');
           const { queue } = await assertOpensAndHolds(server, threadId);
           const queued = queue?.items ?? [];
