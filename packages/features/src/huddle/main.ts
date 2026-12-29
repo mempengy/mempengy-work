@@ -1,20 +1,20 @@
 import type { MainFeature } from '@mempengy/feature-api/main';
-import { countNumberedRows, exportHuddleData, importHuddleData, sweepHuddleData } from './server/data';
-import type { HuddleDatabase } from './server/db-types';
+import { huddleData } from './data';
 import { HuddleRecords } from './server/records';
 import { createHuddle } from './server/feature';
 import { huddlesRunningElsewhere } from './server/elsewhere';
+import { shiftExported } from './server/import-shift';
 import { HuddleSettingsStore } from './server/settings';
-import { migrations } from './data/migrations';
 import { huddle } from '@mempengy/shared/features/huddle/shared';
 
-/** The huddle joins like any feature, with the capabilities its manifest declares and a database of its own. */
+/** The huddle joins like any feature, with the capabilities its manifest declares and data of its own. */
 export const huddleMain: MainFeature = {
   manifest: huddle,
+  dataHalf: huddleData,
   async setup(context) {
     const { appData, threads, transcripts, settings } = context.core!;
-    const database = await context.database<HuddleDatabase>(migrations);
-    const records = await HuddleRecords.open(database);
+    const kept = context.dataClient(huddleData.operations);
+    const records = await HuddleRecords.open(kept);
     const elsewhere = await huddlesRunningElsewhere(records, context.isRunningElsewhere);
     const {
       id: _id,
@@ -36,17 +36,17 @@ export const huddleMain: MainFeature = {
       flush: () => records.flush(),
       exportData: async () => {
         await records.flush();
-        return exportHuddleData(database);
+
+        return kept.rows.load();
       },
       importData: async (exported, importedChatIds, shift) => {
         await records.flush();
-        await records.reserveIds(countNumberedRows(exported));
-        await importHuddleData(database, exported, importedChatIds, { ...shift, nextId: () => records.nextId('messages') });
+        await kept.rows.import(shiftExported(exported, shift), [...importedChatIds]);
         await records.reload();
       },
       sweepOrphans: async (liveChatIds) => {
         await records.flush();
-        await sweepHuddleData(database, liveChatIds);
+        await kept.rows.sweep([...liveChatIds]);
         await records.reload();
       }
     };

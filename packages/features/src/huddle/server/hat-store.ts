@@ -4,7 +4,7 @@ import { type AvatarLook, DEFAULT_PERSONA, guessField, type HatInput, pickLook }
 import { PRESET_HATS, SHORT_LIMIT, type Hat } from '@mempengy/shared/features/huddle/common/hats';
 import type { HuddleTeam } from '@mempengy/shared/features/huddle/common/types';
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
-import type { ChatHatsTable, HatsTable, HuddleTeamsTable } from './db-types';
+import type { ChatHatsTable, HatsTable, HuddleTeamsTable } from '../data/rows';
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -53,10 +53,10 @@ export class HatStore {
     const saved = { ...row, id: previous?.id ?? newId('custom'), model, created_at: previous?.created_at ?? Date.now() };
     if (previous) {
       Object.assign(previous, saved);
-      this.records.write((tx) => tx.updateTable('hats').set(saved).where('id', '=', saved.id).execute());
+      this.records.write((kept) => kept.hats.change(saved));
     } else {
       this.records.rows.hats.push(saved);
-      this.records.write((tx) => tx.insertInto('hats').values(saved).execute());
+      this.records.write((kept) => kept.hats.add(saved));
     }
 
     return toHat(saved);
@@ -68,7 +68,7 @@ export class HatStore {
     }
 
     this.records.rows.hats = this.records.rows.hats.filter((row) => row.id !== id);
-    this.records.write((tx) => tx.deleteFrom('hats').where('id', '=', id).execute());
+    this.records.write((kept) => kept.hats.remove(id));
   }
 }
 
@@ -187,7 +187,7 @@ export class ChatHatStore {
     });
     if (copies.length) {
       this.records.rows.chatHats.push(...copies);
-      this.records.write((tx) => tx.insertInto('chat_hats').values(copies).execute());
+      this.records.write((kept) => kept.chatHats.add(copies));
     }
 
     return map;
@@ -209,7 +209,7 @@ export class ChatHatStore {
     const id = newId('hatched');
     const saved = { ...row, id, thread_id: threadId, created_at: Date.now() };
     this.records.rows.chatHats.push(saved);
-    this.records.write((tx) => tx.insertInto('chat_hats').values(saved).execute());
+    this.records.write((kept) => kept.chatHats.add([saved]));
 
     return toChatHat(saved);
   }
@@ -247,13 +247,7 @@ export class ChatHatStore {
     }
 
     this.records.rows.chatHats = this.records.rows.chatHats.filter((row) => row.id !== id);
-    this.records.write(async (tx) => {
-      if (huddleIds.length > 0) {
-        await tx.updateTable('huddle_members').set({ hat_id: saved.id }).where('hat_id', '=', id).where('huddle_id', 'in', huddleIds).execute();
-      }
-
-      await tx.deleteFrom('chat_hats').where('id', '=', id).execute();
-    });
+    this.records.write((kept) => kept.chatHats.replace(id, saved.id, huddleIds));
 
     return saved;
   }
@@ -303,7 +297,7 @@ export class TeamStore {
       const found = this.records.rows.teams.find((item) => item.id === input.id);
       if (found) {
         Object.assign(found, { name, hat_ids: hatIds });
-        this.records.write((tx) => tx.updateTable('huddle_teams').set({ name, hat_ids: hatIds }).where('id', '=', found.id).execute());
+        this.records.write((kept) => kept.teams.change(found.id, name, hatIds));
 
         return toTeam({ ...found, name, hat_ids: hatIds });
       }
@@ -313,14 +307,14 @@ export class TeamStore {
     const now = Date.now();
     const saved = { id, name, hat_ids: hatIds, created_at: now };
     this.records.rows.teams.push(saved);
-    this.records.write((tx) => tx.insertInto('huddle_teams').values(saved).execute());
+    this.records.write((kept) => kept.teams.add(saved));
 
     return toTeam({ id, name, hat_ids: hatIds, created_at: now });
   }
 
   remove(id: string): void {
     this.records.rows.teams = this.records.rows.teams.filter((row) => row.id !== id);
-    this.records.write((tx) => tx.deleteFrom('huddle_teams').where('id', '=', id).execute());
+    this.records.write((kept) => kept.teams.remove(id));
   }
 }
 

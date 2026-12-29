@@ -1,8 +1,8 @@
 import type { HuddleRecords } from './records';
 import type { Actor } from '@mempengy/shared/feature-api/shared';
-import type { HuddleQuestionsTable } from './db-types';
+import type { HuddleQuestionsTable, QuestionStatus } from '../data/rows';
 
-export type QuestionStatus = 'open' | 'answered' | 'skipped' | 'unanswered' | 'withdrawn';
+export type { QuestionStatus };
 
 export interface QuestionRow {
   id: number;
@@ -67,7 +67,7 @@ export class QuestionStore {
       created_at: Date.now()
     };
     this.records.rows.questions.push(row);
-    this.records.write((tx) => tx.insertInto('huddle_questions').values(row).execute());
+    this.records.write((kept) => kept.questions.add(row));
 
     return toQuestion(row);
   }
@@ -91,7 +91,7 @@ export class QuestionStore {
     const row = this.records.rows.questions.find((item) => item.id === id);
     if (row) {
       Object.assign(row, { status, answer });
-      this.records.write((tx) => tx.updateTable('huddle_questions').set({ status, answer }).where('id', '=', id).execute());
+      this.records.write((kept) => kept.questions.settle([id], status, answer));
     }
   }
 
@@ -102,17 +102,8 @@ export class QuestionStore {
         row.status = status;
       }
 
-      this.records.write((tx) =>
-        tx
-          .updateTable('huddle_questions')
-          .set({ status })
-          .where(
-            'id',
-            'in',
-            rows.map((row) => row.id)
-          )
-          .execute()
-      );
+      const ids = rows.map((row) => row.id);
+      this.records.write((kept) => kept.questions.settle(ids, status));
     }
   }
 }

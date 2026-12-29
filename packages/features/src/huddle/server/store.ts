@@ -2,11 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { HuddleRecords } from './records';
 import { agentActor, agentIdOf, type Actor } from '@mempengy/shared/feature-api/shared';
 import { DEFAULT_BUDGET_TOKENS, type Hat } from '@mempengy/shared/features/huddle/common/hats';
-import type { HuddleMembersTable, HuddleMessagesTable, HuddlesTable } from './db-types';
+import type { HuddleMembersTable, HuddleMessagesTable, HuddlesTable, HuddleStatus, MemberStatus } from '../data/rows';
 import { QuestionStore } from './question-store';
 
-export type HuddleStatus = 'running' | 'paused' | 'ending' | 'ended';
-export type MemberStatus = 'idle' | 'running' | 'queued' | 'done' | 'blocked' | 'removed';
+export type { HuddleStatus, MemberStatus };
 
 export interface HuddleRow {
   id: string;
@@ -155,7 +154,7 @@ function copyMessages(records: HuddleRecords, huddleId: string, newHuddleId: str
   return { messages, questions, inbox };
 }
 
-/** The database side of a huddle: its rows via Kysely (`HuddleDatabase`) and nothing else. */
+/** What is kept of a huddle: its rows as the records hold them, and the changes to them. */
 export class HuddleStore {
   readonly questions: QuestionStore;
   private lastTimestamp = 0;
@@ -187,7 +186,7 @@ export class HuddleStore {
       summary: ''
     };
     this.records.rows.huddles.push(row);
-    this.records.write((tx) => tx.insertInto('huddles').values(row).execute());
+    this.records.write((kept) => kept.huddles.add(row));
 
     return toHuddle(row);
   }
@@ -208,15 +207,7 @@ export class HuddleStore {
       focus.push({ ...row, hat_id: hatId });
     }
 
-    this.records.write(async (tx) => {
-      await tx.deleteFrom('huddle_focus').where('thread_id', '=', threadId).execute();
-      if (hatId !== null) {
-        await tx
-          .insertInto('huddle_focus')
-          .values({ ...row, hat_id: hatId })
-          .execute();
-      }
-    });
+    this.records.write((kept) => kept.focus.set(threadId, hatId));
   }
 
   active(threadId: string): HuddleRow | undefined {
@@ -261,21 +252,7 @@ export class HuddleStore {
     this.records.rows.messages.push(...messages);
     this.records.rows.questions.push(...questions);
     this.records.rows.inbox.push(...inbox);
-    this.records.write(async (tx) => {
-      await tx.insertInto('huddles').values(row).execute();
-      if (members.length) {
-        await tx.insertInto('huddle_members').values(members).execute();
-      }
-      if (messages.length) {
-        await tx.insertInto('huddle_messages').values(messages).execute();
-      }
-      if (questions.length) {
-        await tx.insertInto('huddle_questions').values(questions).execute();
-      }
-      if (inbox.length) {
-        await tx.insertInto('huddle_inbox').values(inbox).execute();
-      }
-    });
+    this.records.write((kept) => kept.huddles.copy({ huddle: row, members, messages, questions, inbox }));
     for (const member of members) {
       this.markAsAgent(member.thread_id);
     }
@@ -293,7 +270,7 @@ export class HuddleStore {
     const row = this.records.rows.huddles.find((item) => item.id === id);
     if (row) {
       Object.assign(row, patch);
-      this.records.write((tx) => tx.updateTable('huddles').set(patch).where('id', '=', id).execute());
+      this.records.write((kept) => kept.huddles.change(id, patch));
     }
   }
 
@@ -327,7 +304,7 @@ export class HuddleStore {
       created_at: this.nextTimestamp()
     };
     this.records.rows.members.push(row);
-    this.records.write((tx) => tx.insertInto('huddle_members').values(row).execute());
+    this.records.write((kept) => kept.members.add(row));
 
     return toMember(row);
   }
@@ -336,7 +313,7 @@ export class HuddleStore {
     const row = this.records.rows.members.find((item) => item.thread_id === threadId);
     if (row) {
       Object.assign(row, patch);
-      this.records.write((tx) => tx.updateTable('huddle_members').set(patch).where('thread_id', '=', threadId).execute());
+      this.records.write((kept) => kept.members.change(threadId, patch));
     }
   }
 
@@ -432,7 +409,7 @@ export class HuddleStore {
       created_at: Date.now()
     };
     this.records.rows.messages.push(row);
-    this.records.write((tx) => tx.insertInto('huddle_messages').values(row).execute());
+    this.records.write((kept) => kept.messages.add(row));
 
     return toMessage(row);
   }
@@ -444,7 +421,7 @@ export class HuddleStore {
   queue(recipient: string, messageId: number): void {
     const row = { id: this.records.nextId('inbox'), recipient, message_id: messageId, delivered: 0 };
     this.records.rows.inbox.push(row);
-    this.records.write((tx) => tx.insertInto('huddle_inbox').values(row).execute());
+    this.records.write((kept) => kept.inbox.add(row));
   }
 
   takeInbox(recipient: string): MessageRow[] {
@@ -458,7 +435,7 @@ export class HuddleStore {
     }
 
     const ids = entries.map((entry) => entry.id);
-    this.records.write((tx) => tx.updateTable('huddle_inbox').set({ delivered: 1 }).where('id', 'in', ids).execute());
+    this.records.write((kept) => kept.inbox.markDelivered(ids));
 
     return entries.map((row) => this.message(row.message_id)).filter((row): row is MessageRow => !!row);
   }

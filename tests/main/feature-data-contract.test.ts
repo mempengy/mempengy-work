@@ -7,6 +7,8 @@ import type { HostDeps } from '@mempengy/core/contrib-host/host';
 import type { MainFeature } from '@mempengy/core/contrib-host/types';
 import { computerData } from '@mempengy/features/computer/data';
 import { workerData } from '@mempengy/features/worker/data';
+import { huddleData } from '@mempengy/features/huddle/data';
+import { huddleMain } from '@mempengy/features/huddle/main';
 import { visualsData } from '@mempengy/features/visuals/data';
 import { computerMain } from '@mempengy/features/computer/main';
 import { workerMain } from '@mempengy/features/worker/main';
@@ -92,8 +94,39 @@ test('worker: one user’s workers are nobody else’s to see, change or drop', 
 
   assert.deepEqual(await alice.run(() => hers.workers.list()), [kept]);
   await alice.run(() => hers.workers.interrupt(['child']));
-  assert.equal((await alice.run(() => hers.workers.list()))[0].status, 'interrupted');
+  const [after] = await alice.run(() => hers.workers.list());
+  assert.equal(after.status, 'interrupted');
   await alice.run(() => hers.workers.forget('parent'));
   assert.deepEqual(await alice.run(() => hers.workers.list()), []);
+  await close();
+});
+
+test('huddle: another user’s IDs give nothing and change nothing', async () => {
+  const feature: MainFeature = { manifest: huddleMain.manifest, dataHalf: huddleData, setup: () => ({}) };
+  const { alice, bob, close } = await setUpBoth(feature);
+  const hers = alice.context.dataClient(huddleData.operations);
+  const his = bob.context.dataClient(huddleData.operations);
+  const huddle = { id: 'h', thread_id: 'chat', status: 'running' as const, goal: 'g', budget_tokens: 1, started_at: 1, ended_at: null, summary: '' };
+  await alice.run(async () => {
+    await hers.huddles.add(huddle);
+    await hers.focus.set('chat', 'critic');
+    await hers.hats.add({ id: 'mine', name: 'n', initials: 'n', color: 1, short: '', prompt: 'p', avatar: null, model: null, created_at: 1 });
+    await hers.teams.add({ id: 'team', name: 'n', hat_ids: '[]', created_at: 1 });
+  });
+  const before = await alice.run(() => hers.rows.load());
+
+  const seen = await bob.run(() => his.rows.load());
+  assert.deepEqual(Object.values(seen).flat(), []);
+  await bob.run(async () => {
+    await his.huddles.change('h', { status: 'ended', summary: 'taken' });
+    await his.focus.set('chat', null);
+    await his.hats.remove('mine');
+    await his.teams.change('team', 'taken', '[]');
+    await his.teams.remove('team');
+    await his.rows.dropChat('chat');
+    await his.rows.sweep([]);
+  });
+
+  assert.deepEqual(await alice.run(() => hers.rows.load()), before);
   await close();
 });

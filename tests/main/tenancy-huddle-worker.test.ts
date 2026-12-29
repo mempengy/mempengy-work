@@ -12,10 +12,10 @@ import { EventBus } from '@mempengy/core/event-bus';
 import type { FirstPartyStartDeps } from '@mempengy/core/first-party';
 import { currentOwnerId, runAsOwner } from '@mempengy/core/ownership';
 import { huddleMain } from '@mempengy/features/huddle/main';
-import type { HuddleDatabase } from '@mempengy/features/huddle/server/db-types';
+import { createHuddleData, type HuddleDatabase } from '@mempengy/features/huddle/data/database';
 import { migrations as huddleMigrations } from '@mempengy/features/huddle/data/migrations';
 import { HuddleRecords } from '@mempengy/features/huddle/server/records';
-import { ID_BLOCK_SIZE, ID_FLOOR } from '@mempengy/features/huddle/server/row-ids';
+import { ID_BLOCK_SIZE, ID_FLOOR } from '@mempengy/features/huddle/data/row-ids';
 import { HuddleStore } from '@mempengy/features/huddle/server/store';
 import { meetingMain } from '@mempengy/features/meeting/main';
 import { workerMain } from '@mempengy/features/worker/main';
@@ -48,8 +48,7 @@ async function startProcess() {
     const bus = new EventBus();
     const context = {
       settings: { read: <Value>(defaults: Value) => defaults, write: () => undefined },
-      database: async () => database,
-      dataClient: () => createWorkerData(dataSideOf(database as FeatureDb<WorkerDatabase>)),
+      dataClient: () => feature.dataHalf!.implement(dataSideOf(database as FeatureDb) as never),
       rootOf: () => null,
       isRunningElsewhere: async (threadId: string) => runsElsewhere.has(threadId),
       core: {
@@ -161,7 +160,7 @@ test('experts, teams and huddles stay with their user, and are there again after
 
 test('two users and two processes writing messages never take the same number', async () => {
   const process = await startProcess();
-  const openAs = (ownerId: string) => runAsOwner(ownerId, () => HuddleRecords.open(process.huddleDatabase));
+  const openAs = (ownerId: string) => runAsOwner(ownerId, () => HuddleRecords.open(createHuddleData(dataSideOf(process.huddleDatabase))));
   // Bob has rows from before numbers came in blocks.
   await runAsOwner(BOB, async () => {
     const { kysely } = process.huddleDatabase;

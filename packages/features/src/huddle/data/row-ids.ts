@@ -1,8 +1,6 @@
 // Numbers for the huddle's messages, questions and inbox entries. Every user's rows share one table per kind, and several processes
 // may write at once, so a number counted from "my own highest row" would be taken twice. The database hands out whole blocks
 // instead (one auto-numbered row each), and ids are then taken from a block without waiting, as the synchronous run hooks need.
-import { insertReturningId, type FeatureDb } from '@mempengy/feature-api/main';
-import type { HuddleDatabase } from './db-types';
 
 /** How many ids one block holds. */
 export const ID_BLOCK_SIZE = 256;
@@ -22,15 +20,15 @@ export class IdBlocks {
   private refill: Promise<void> | undefined;
   private isClosed = false;
 
-  constructor(private readonly db: FeatureDb<HuddleDatabase>) {}
+  /** `reserve` gives the number of a block that nobody else has been given. */
+  constructor(private readonly reserve: () => Promise<number>) {}
 
   private available(): number {
     return this.ranges.reduce((total, { next, end }) => total + end - next, 0);
   }
 
   private async reserveBlock(): Promise<void> {
-    const insert = this.db.kysely.insertInto('huddle_id_blocks').values({ reserved_at: Date.now() } as never);
-    const block = await insertReturningId(this.db.kysely, insert);
+    const block = await this.reserve();
     const next = ID_FLOOR + (block - 1) * ID_BLOCK_SIZE;
     if (next + ID_BLOCK_SIZE > ID_CEILING) {
       throw new Error('The huddle has no numbers left for new messages.');

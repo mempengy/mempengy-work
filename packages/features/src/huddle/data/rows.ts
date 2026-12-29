@@ -1,6 +1,7 @@
-import type { Generated } from 'kysely';
-import type { QuestionStatus } from './question-store';
-import type { HuddleStatus, MemberStatus } from './store';
+// The huddle's rows as plain values: what the operations take and give, and what the working half holds in memory.
+export type QuestionStatus = 'open' | 'answered' | 'skipped' | 'unanswered' | 'withdrawn';
+export type HuddleStatus = 'running' | 'paused' | 'ending' | 'ended';
+export type MemberStatus = 'idle' | 'running' | 'queued' | 'done' | 'blocked' | 'removed';
 
 export interface HatsTable {
   id: string;
@@ -57,7 +58,7 @@ export interface HuddleMembersTable {
 }
 
 export interface HuddleMessagesTable {
-  id: Generated<number>;
+  id: number;
   huddle_id: string;
   from: string;
   to: string | null;
@@ -71,7 +72,7 @@ export interface HuddleMessagesTable {
 }
 
 export interface HuddleQuestionsTable {
-  id: Generated<number>;
+  id: number;
   huddle_id: string;
   asked_by: string;
   message_id: number;
@@ -86,7 +87,7 @@ export interface HuddleQuestionsTable {
 }
 
 export interface HuddleInboxTable {
-  id: Generated<number>;
+  id: number;
   recipient: string;
   message_id: number;
   delivered: number;
@@ -97,21 +98,15 @@ export interface HuddleFocusTable {
   hat_id: string;
 }
 
-/** One block of message, question and inbox numbers: see `row-ids.ts`. */
-export interface HuddleIdBlocksTable {
-  id: Generated<number>;
-  reserved_at: number;
-}
-
-export interface HuddleDatabase {
-  hats: HatsTable;
-  chat_hats: ChatHatsTable;
-  huddle_teams: HuddleTeamsTable;
-  huddles: HuddlesTable;
-  huddle_members: HuddleMembersTable;
-  huddle_messages: HuddleMessagesTable;
-  huddle_questions: HuddleQuestionsTable;
-  huddle_inbox: HuddleInboxTable;
-  huddle_focus: HuddleFocusTable;
-  huddle_id_blocks: HuddleIdBlocksTable;
+/** Every row the huddle keeps, by the name it has in an export. */
+export interface Exported {
+  hats: HatsTable[];
+  teams: HuddleTeamsTable[];
+  chatHats: ChatHatsTable[];
+  huddles: HuddlesTable[];
+  members: HuddleMembersTable[];
+  messages: HuddleMessagesTable[];
+  questions: HuddleQuestionsTable[];
+  inbox: HuddleInboxTable[];
+  focus: HuddleFocusTable[];
 }

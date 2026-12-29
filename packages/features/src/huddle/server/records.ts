@@ -1,12 +1,8 @@
-import type { Transaction } from 'kysely';
-import type { FeatureDb } from '@mempengy/feature-api/main';
-import { dropChatData, exportHuddleData, type Exported } from './data';
-import type { HuddleDatabase } from './db-types';
-import { IdBlocks } from './row-ids';
+import type { HuddleData } from '../data/operations';
+import { IdBlocks } from '../data/row-ids';
+import type { Exported } from '../data/rows';
 
-type Write = (tx: Transaction<HuddleDatabase>) => Promise<unknown>;
-
-/** Synchronous run hooks read the hydrated records. A single writer commits each operation in order. */
+/** Synchronous run hooks read the hydrated records. A single writer sends each change on, in order. */
 export class HuddleRecords {
   private pending: Promise<void> = Promise.resolve();
   private failure: unknown;
@@ -17,15 +13,15 @@ export class HuddleRecords {
   private isClosed = false;
 
   constructor(
-    readonly db: FeatureDb<HuddleDatabase>,
+    readonly kept: HuddleData,
     public rows: Exported
   ) {
     this.resetCounters();
   }
 
-  static async open(db: FeatureDb<HuddleDatabase>) {
-    const records = new HuddleRecords(db, await exportHuddleData(db));
-    records.blocks = new IdBlocks(db);
+  static async open(kept: HuddleData) {
+    const records = new HuddleRecords(kept, await kept.rows.load());
+    records.blocks = new IdBlocks(() => kept.ids.reserveBlock());
     await records.blocks.ensure(1);
 
     return records;
@@ -46,7 +42,7 @@ export class HuddleRecords {
     await this.blocks?.ensure(count);
   }
 
-  /** Whether a write has not reached the database yet. */
+  /** Whether a write has not reached the data yet. */
   hasPendingWrites() {
     return this.pendingWrites > 0;
   }
@@ -58,7 +54,7 @@ export class HuddleRecords {
     await this.blocks?.close();
   }
 
-  write(work: Write) {
+  write(work: (kept: HuddleData) => Promise<unknown>) {
     if (this.isClosed) {
       return;
     }
@@ -71,9 +67,7 @@ export class HuddleRecords {
     this.pending = this.pending
       .then(async () => {
         if (!this.failure) {
-          await this.db.transaction(async (tx) => {
-            await work(tx);
-          });
+          await work(this.kept);
         }
       })
       .catch((error) => {
@@ -93,13 +87,13 @@ export class HuddleRecords {
 
   async drop(threadId: string) {
     await this.flush();
-    await dropChatData(this.db, threadId);
+    await this.kept.rows.dropChat(threadId);
     await this.reload();
   }
 
   async reload() {
     await this.flush();
-    this.rows = await exportHuddleData(this.db);
+    this.rows = await this.kept.rows.load();
     this.resetCounters();
   }
 }

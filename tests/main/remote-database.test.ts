@@ -11,7 +11,8 @@ import { migrations as review } from '@mempengy/features/code-review/data/migrat
 import { migrations as huddle } from '@mempengy/features/huddle/data/migrations';
 import { HuddleRecords } from '@mempengy/features/huddle/server/records';
 import { HuddleStore } from '@mempengy/features/huddle/server/store';
-import type { HuddleDatabase } from '@mempengy/features/huddle/server/db-types';
+import { dataSideOf } from '../support/db-fixture';
+import { createHuddleData, type HuddleDatabase } from '@mempengy/features/huddle/data/database';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
@@ -76,7 +77,7 @@ for (const [name, make] of Object.entries(backends)) {
     }
 
     const feature = await backend.openFeature<HuddleDatabase>('huddle', huddle);
-    const records = await HuddleRecords.open(feature);
+    const records = await HuddleRecords.open(createHuddleData(dataSideOf(feature)));
     const store = new HuddleStore(records);
     const session = store.create(thread.id, 'Review');
     store.post({ huddleId: session.id, from: 'user', to: null, rootId: null, artifactId: null, quote: '', body: 'Live test', depth: 0 });
@@ -91,7 +92,7 @@ for (const [name, make] of Object.entries(backends)) {
     await feature.close();
     const reopened = await backend.openFeature<HuddleDatabase>('huddle', huddle);
     try {
-      const restored = new HuddleStore(await HuddleRecords.open(reopened));
+      const restored = new HuddleStore(await HuddleRecords.open(createHuddleData(dataSideOf(reopened))));
       assert.equal(restored.floor(session.id)[0].body, 'Live test');
       await reopened.kysely.deleteFrom('huddles').where('id', '=', session.id).execute();
     } finally {

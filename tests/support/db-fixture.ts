@@ -1,4 +1,3 @@
-import { storageRegistry } from '@mempengy/core/storage';
 import type { FeatureDataSide } from '@mempengy/core/data/database/feature-data';
 // Central in-memory database fixture for unit tests.
 // Tests import from here instead of a specific DB driver so the test backend stays swappable.
@@ -15,7 +14,8 @@ import {
   type FullTextColumnDef,
   type FullTextIndexDef,
   type OpenFeatureDatabase,
-  type SchemaDef
+  type SchemaDef,
+  storageRegistry
 } from '@mempengy/core/storage';
 import { sqliteCompiler, sqlitePrimitives } from '@mempengy/core/storage/providers/rdbms/sqlite/capabilities';
 import { NodeSqliteDialect } from '@mempengy/core/storage/providers/rdbms/sqlite/dialect';

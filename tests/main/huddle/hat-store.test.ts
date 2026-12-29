@@ -4,7 +4,7 @@ import { createTestDb } from '../../support/db-fixture';
 import { migrateDatabase } from '../../support/db-fixture';
 import { HatStore, TeamStore, hatLookup } from '@mempengy/features/huddle/server/hat-store';
 import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
-import { huddleDbOf } from '../../support/huddle-db';
+import { huddleDatabaseOf, huddleDbOf } from '../../support/huddle-db';
 
 function setup() {
   const db = createTestDb();
@@ -66,10 +66,11 @@ test('a description over the limit is refused, and one cut mid-word by the old l
   assert.throws(() => hats.save({ ...input, short: 'a'.repeat(161) }), /at most 160 characters/);
 
   const cutOff = 'Stress-tests access, identity, blast radius and auditability of an agentic emplo';
-  const featureDb = huddleDbOf(db);
-  await featureDb.flush();
-  await featureDb.db.run(featureDb.db.kysely.updateTable('hats').set({ short: cutOff }).where('id', '=', hat.id));
-  await featureDb.reload();
+  const records = huddleDbOf(db);
+  const featureDb = huddleDatabaseOf(db);
+  await records.flush();
+  await featureDb.run(featureDb.kysely.updateTable('hats').set({ short: cutOff }).where('id', '=', hat.id));
+  await records.reload();
   assert.equal(hats.get(hat.id)?.short, 'Stress-tests access, identity, blast radius and auditability of an agentic…');
 });
 
