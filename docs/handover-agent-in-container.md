@@ -47,7 +47,7 @@ A review on 29 December 2026 found the faults below. The user decided how to fix
 
 The token design is in the [container contract](container-contract.md), under "Decided, not built yet". One shared Docker network was considered and dropped: with `enable_icc=false`, the agent cannot reach the control plane either.
 
-Tests to add for the tokens: two control planes behind one address; a copy that restarts mid-turn; a token used by another user, chat or container; a token from a replaced container; a token whose chat has stopped; a chat that resumes after a long wait for the user. Each other fix also needs a test, using two copies for Stop.
+Tests to add for the tokens: two control planes behind one address; a copy that restarts mid-turn; a token used by another user, chat or container; a token from a replaced container; a token whose chat has stopped; a chat that resumes after a long wait for the user. If the copy restarts during that wait, the expected result is that the agent asks for the git approval again. Each other fix also needs a test, using two copies for Stop.
 
 ## Branches
 

@@ -154,9 +154,8 @@ PostgreSQL. The container keeps the tokens in memory.
   credential and the chat, and which git sends only to the control plane. The relay for `gh` adds it for `gh`.
 - **Running chats are recorded with the lease in PostgreSQL.** Today servers tell each other in notices kept in memory, which a server
   that restarts has missed. A model request can arrive just after its turn starts, so the record must be written before it is checked.
-- **To settle when building:** the question a person is asked about a credential is also in one server's memory. If that server
-  restarts before the answer, the approval is not taken and the agent asks again. Keeping the question (not the approval) in
-  PostgreSQL would solve it.
+- **An open question is not kept.** The question a person is asked about a credential stays in one server's memory. If that server
+  restarts before the answer, the approval is not taken and the agent asks again. The user chose this over keeping it in PostgreSQL.
 
 ## The gateway
 
