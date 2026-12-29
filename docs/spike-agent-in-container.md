@@ -1,6 +1,6 @@
 # Design spike: one container per user, with the agent loop inside
 
-Status: **decided, nothing built.** The decisions were taken on 2026-12-29 and are listed at the end. "Follows from this" marks what the author derived from them. "Not verified" lists what was not tried.
+Status: **decided, nothing built. Phase 0 is done** (see its results below). The decisions were taken on 2026-12-29 and are listed at the end. "Follows from this" marks what the author derived from them. "Not verified" lists what was not tried.
 
 ## The design in short
 
@@ -62,6 +62,13 @@ A step is saved before the next one starts, and always before a tool with an eff
 
 If the control plane cannot be reached, the run waits and tries again. It does not go on unsaved.
 
+Two things have to change from today for this:
+
+- **LangGraph must be told to wait.** By default, and in our code today, it starts the next step while the last one is still being saved (`durability: 'async'`). The runs need `durability: 'sync'`.
+- **A checkpoint is sent as its new messages only.** Today each one holds the whole conversation again. Messages become rows of their own, and a checkpoint lists which ones it holds.
+
+A container loads a chat's checkpoint when the chat is opened. Today the server reads every checkpoint of every user into memory when it starts (`DatabaseSaver.hydrate`); that goes.
+
 ### Features are split in two
 
 A feature that stores data has two halves, both ours and both in the same package:
@@ -71,7 +78,17 @@ A feature that stores data has two halves, both ours and both in the same packag
 
 On Desktop both run in one process. A feature that stores nothing has no data half. **Plugins never run in the control plane**: what a user installs stays in the user's container.
 
-Follows from this: each of the server's 273 window calls has to be sorted into data, secrets or container. Reading a chat, editing a document or changing a setting is answered by the control plane, with no container running. Sending a message or opening a project file needs one.
+Each of the server's 273 window calls was sorted by who answers it ([full list](./spike-agent-in-container-calls.md)):
+
+| Answered by                      | Calls | Examples                                                              |
+| -------------------------------- | ----- | --------------------------------------------------------------------- |
+| Control plane, from its data     | 109   | Reading a chat, editing a document, changing a setting                |
+| Control plane, with a secret     | 38    | Adding a key, signing in to a connector, commenting on a pull request |
+| Container                        | 59    | Sending to the agent, project files, git state, background jobs       |
+| Both, so they have to be split   | 28    | Deleting or rewinding a chat, asking the agent in a comment, Huddle   |
+| Desktop only, or no longer there | 39    | Native file dialogs, moving windows, joining a computer               |
+
+So more than half of what a window does needs no running container.
 
 ### Settings, skills and plugins
 
@@ -88,14 +105,21 @@ A container's disk is thrown away when it stops. What lasts:
 3. Storage the operator attaches (`locations`, `backing`), as today.
 4. **Saved work:** for each git project with uncommitted or unpushed work, a copy in blob storage.
 
-**How saved work works.** The container packs the unpushed commits, the uncommitted changes and the new files git does not ignore. It does this at the end of each run and before it stops, so a crash loses at most the current run's file changes. When the project is next opened, the container clones the repository again and puts the copy back. If that does not apply cleanly, it is put on a branch of its own and the person is told. It counts against the user's limit.
+**How saved work works.** The container saves at the end of each run and before it stops, so a crash loses at most the current run's file changes. The copy has two parts:
+
+- **A git bundle** with the unpushed commits of every branch, the stash, what is staged, and what is in the folder. New files are included, ignored ones are not. Making it does not touch the person's own index.
+- **The full content of each changed file**, as a fallback.
+
+When the project is next opened, the container clones the repository and puts the bundle back: same branches, same staged and unstaged changes. If the remote's history was rewritten meanwhile, the bundle cannot be applied. Then the changed files go on a branch of their own and the person is told. The copy counts against the user's limit.
+
+Two cases differ. After a stop in the middle of a merge, the files come back with their conflict marks, but git no longer knows that a merge was under way. A repository inside a project is saved as a project of its own.
 
 Follows from this:
 
 - **Ignored files are lost**, such as `.env` and `node_modules`. The person has to be told this where projects are made.
 - **Folders without git are lost** except for `outputs/`. The window should offer to make such a folder a repository.
 - **A project must remember where it is cloned from.**
-- The first message after a stop also waits for the clone. For a large repository that will take longer than starting the container.
+- The first message after a stop also waits for the clone. This project (2,116 files) took 1.1 s; a large repository can take far longer than starting the container.
 
 ## Secrets and the gateway
 
@@ -121,7 +145,9 @@ Git in the container is set to send addresses such as `https://github.com/…` a
 
 Follows from this:
 
-- **`gh` and `glab` do not work with the person's account**, since they do not follow git's setting. The agent uses the code review tools instead, which go through the gateway. Phase 0 checks whether these tools can be pointed at the gateway.
+- **`gh` works too**, without intercepting anything. It has a setting to send its requests to a local socket (`http_unix_socket`). A small relay in the container passes them on to the gateway, which adds the account's token. `glab` was not tried.
+- **Large files (LFS)** are sent straight to the storage address the host hands out, which needs no credential from us. An operator who limits the network has to allow that address.
+- **Our own code must read a remote's address from the git configuration**, not with `git remote get-url`, which shows the control-plane address. Two places do so today: `folder-actions.ts` and code review's `git-provider.ts`.
 - **Approval per chat is only a guide.** The control plane cannot tell which chat inside a container made a request, because the agent could name another one. The firm limit is: a credential works for a user's container once one of that user's running chats is allowed to use it.
 
 ## What the agent can and cannot do
@@ -145,7 +171,12 @@ So read-only code prevents accidents and makes every start clean, but it is not 
 - An agent misled by hostile text can still use what its user has: spend the model budget, call connected services, change the user's data, send files out. Limits, git rules and an operator's network list reduce this; a container does not remove it.
 - The web app always comes from the control plane.
 
-**Network.** Containers reach the internet, and an operator can limit that to a list. They never reach internal addresses, the database, blob storage, the cloud's metadata address or each other. Kubernetes needs a network policy and a plugin that enforces it. Docker needs a network per user, because containers on one network can reach each other; blocking internal addresses there needs firewall rules on the host, which Phase 0 has to settle.
+**Network.** A container has no direct way out. It reaches two things: the control plane, and a small **outgoing proxy** that is part of the deployment. The proxy passes connections on to the internet, refuses every internal address (after looking the name up, so a public name for an internal address does not help), and applies the operator's list of allowed sites.
+
+- **Docker:** each user has a network of their own, created as `--internal` and with `gateway_mode_ipv4=isolated`. Both are needed: with `--internal` alone, the container still reached services on the host. No firewall rules on the host are needed.
+- **Kubernetes:** one network policy that allows only the control plane and the proxy, with a network plugin that enforces it.
+
+The proxy address is given in the usual variables, plus `NODE_USE_ENV_PROXY=1`, which Node's own `fetch` needs. A program that ignores these has no network, and neither does SSH, other than for git, which is redirected.
 
 **Isolation strength.** Ordinary containers share the host's kernel. The Kubernetes provisioner needs a setting for a stronger runtime, such as gVisor or Kata, for operators with untrusted users.
 
@@ -153,7 +184,7 @@ So read-only code prevents accidents and makes every start clean, but it is not 
 
 **Start.** The first action that needs a container starts one: the control plane takes the user's lease, the provisioner starts the image, the container joins with a one-use token, fetches settings, skills and plugins, and is ready. The project is cloned when a chat first uses it.
 
-**Measured** with today's server build in Docker 29, image already present, new user, five starts: ready in **1.0 to 1.3 s**, with about **160 MB** of memory when idle. The new container opens no database, so this is a guide and not a promise.
+**Measured** with today's server build in Docker 29, image already present, new user, five starts: ready in **1.0 to 1.3 s**, with about **160 MB** of memory when idle. On Kubernetes (k3s, same machine) it was 1.6 to 1.8 s. The new container opens no database, so this is a guide and not a promise.
 
 **Idle.** It stops after 30 minutes (configurable) with no run, no background job, no waiting timer and no action from the person. An open window does not keep it running, and old chats can still be read.
 
@@ -167,7 +198,7 @@ So read-only code prevents accidents and makes every start clean, but it is not 
 
 Any server can answer data calls, since Postgres holds the truth. A container is connected to one server; the database records which. The others pass it messages for that container and receive its live events, through the existing `Cluster`.
 
-All traffic of a container goes to the server that holds its connection, so a key lent by Desktop is where it is needed. If that server restarts, the container connects to another and repeats what was not confirmed. A model call that was under way fails and is tried again; a lent key has to be sent again by Desktop.
+All of a container's calls go to one server: it is told that server's own address when it joins, and uses it for data, gateway and events. So there is no need to squeeze everything through one connection. That is the server that holds the container's event connection, so a key lent by Desktop is where it is needed. If that server restarts, the container connects to another and repeats what was not confirmed. A model call that was under way fails and is tried again; a lent key has to be sent again by Desktop.
 
 ## Deployments
 
@@ -205,14 +236,7 @@ The security fixes in `909a7d6` stay until the shared loop is gone. They protect
 
 The current server keeps working until Phase 5.
 
-**Phase 0: answer the open questions**, with code that is thrown away.
-
-- What does saving each step over the network add to a turn? It should not be noticeable next to the model call.
-- Does a streamed answer feel the same through the gateway, and can every provider and connector use it? Google's chat calls, for one, do not take the injected `fetch` today.
-- Does git work through the control-plane address, large files and submodules included? Can `gh` be used?
-- How long from click to first answer on Docker and on a small Kubernetes cluster, clone included?
-- Can Docker containers be kept from internal addresses without asking operators for host firewall rules?
-- The list of window calls, sorted into data, secrets and container. Any call that is two of these has to be split.
+**Phase 0: answer the open questions.** Done, see below.
 
 **Phase 1: the data interface, on Desktop.** Move the core stores, then each feature, behind typed operations. Nothing changes for people, and a test forbids database access from the loop. This is the longest phase and is useful on its own.
 
@@ -223,6 +247,38 @@ The current server keeps working until Phase 5.
 **Phase 4: running it.** Provisioners, networks, events between servers, progress in the window. End-to-end tests in CI on a real Docker engine and a kind cluster, with containers and control-plane servers killed in the middle of a turn.
 
 **Phase 5: switch.** Remove everything in the "Removed" column. Rewrite the Helm chart and the guides.
+
+## Phase 0 results
+
+All of it ran on one machine with throwaway code. Vendors and the git host were local stand-ins, so no real account was used.
+
+| Question                                                                           | Result                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What does saving each step over the network add?                                   | **5 ms a step**, 10 ms with 2 ms of added network delay, 27 ms with 10 ms. In a run of 150 steps with 2 ms delay: 14 ms a step, against 35 ms when whole checkpoints are sent                   |
+| How much is sent?                                                                  | 150 steps: 3.2 MB with new messages only, 33 MB with whole checkpoints                                                                                                                          |
+| Does a streamed answer feel the same through the gateway?                          | **Yes.** Pieces sent 15 ms apart arrived 15 ms apart (95% within 16 ms), direct and through the gateway                                                                                         |
+| Can every provider use it?                                                         | **Yes, with one change.** OpenAI, ChatGPT sign-in, Anthropic, OpenRouter, OpenCode, custom and Ollama work as they are. Google ignores our `fetch` and needs the gateway as its address instead |
+| Can connectors use it?                                                             | **Yes**, with the real client library. The token was added in the gateway                                                                                                                       |
+| Does git work through the control-plane address?                                   | **Yes:** clone, SSH addresses, submodules, partial clone, a 5 MB LFS file, push. A push to a forbidden branch was refused. The credential was nowhere in the container's files                  |
+| Can `gh` be used?                                                                  | **Yes**, over its local socket                                                                                                                                                                  |
+| Can Docker containers be kept from internal addresses without host firewall rules? | **Yes**, as described under Network. The host, database, metadata address and other networks were all unreachable                                                                               |
+| Do common programs work behind the proxy?                                          | npm, pip, curl, git and Python do. Node's `fetch` does with its setting. SSH does not                                                                                                           |
+| Does the Kubernetes network policy hold?                                           | **Yes**, on k3s: database, other users, node, Kubernetes API, metadata and direct internet were all blocked                                                                                     |
+| How long until a container is ready?                                               | Docker **1.0 to 1.3 s**, Kubernetes **1.6 to 1.8 s**, with the image present                                                                                                                    |
+| Can unfinished git work be saved and restored?                                     | **Yes**, including staged and unstaged parts of one file, several branches, a stash, renames, links and file modes. It took 0.2 to 0.7 s                                                        |
+
+**No result stands in the way of the design.** The changes it led to are worked into the sections above.
+
+**It also showed a gap in what runs today:** a container on an ordinary Docker network, as the current Docker provisioner uses, can reach services listening on the host. Until the new design is there, operators should block that with firewall rules.
+
+**Still open**, because it needs real accounts, real data or other machines:
+
+- Real vendors and a real git host through the gateway.
+- The size of real conversations. The test used tool results of 6 KB.
+- Large repositories, and pulling the image on a node that does not have it.
+- A managed Kubernetes cluster and its network plugin. The test cluster also needed a workaround for a limit of the test machine, unrelated to the design.
+- The oldest Docker version with the `isolated` setting. It was tried on version 29.
+- Whether a container keeps working when its control-plane server is replaced. This belongs to Phase 4.
 
 ## Decisions
 
@@ -247,8 +303,6 @@ The current server keeps working until Phase 5.
 
 ## Not verified
 
-- Everything listed under Phase 0.
-- Kubernetes. Only Docker was run, on one machine.
-- Saving and restoring unsaved work.
+- Everything under "Still open" in the Phase 0 results.
 - Memory in use during a run.
 - The code was read where it touches this design, not in full. The query count comes from a text search.
