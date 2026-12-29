@@ -33,6 +33,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   databases?: FeatureDatabases;
   /** Whether a folder is on this machine and the user's. Left out, every folder is (the single-user app, and tests). */
   isFolderHere?: (folder: string) => boolean;
+  /** Where projects are repositories and not folders: the clone of the user's project with this address, or undefined when none has it. */
+  openRepository?: (address: string) => Promise<string | undefined>;
   /** Whether the chat is the caller's. Left out, every chat is (the single-user app, and tests). */
   canSeeChat?: (threadId: string) => boolean;
   /** Runs work as a chat's owner. Left out, work runs as whoever is asking (the single-user app, and tests). */
@@ -125,10 +127,13 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores
       return connected!.client as Families;
     },
     blobs: blobsOfOwner(run, host.rootBlobs.scope(`contrib:${id}`)),
-    assertFolderHere: boundTo(run, (folder: string) => {
+    openFolder: boundTo(run, async (source: string) => {
+      const folder = (await deps.openRepository?.(source)) ?? source;
       if (deps.isFolderHere && !deps.isFolderHere(folder)) {
         throw new Error(copy.system.projects.notHere);
       }
+
+      return folder;
     }),
     isOwnChat: boundTo(run, canSee),
     assertChat: boundTo(run, (threadId: string) => assertSeen(canSee, threadId)),

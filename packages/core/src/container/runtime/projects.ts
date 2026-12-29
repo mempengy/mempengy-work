@@ -40,7 +40,15 @@ export class ContainerProjects extends ProjectStore {
     return this.worktreeOf(taskId) ?? folder ?? super.rootOf(threadId);
   }
 
-  private async openProject(chatId: string, project: ProjectInfo): Promise<string> {
+  override async openRepository(address: string): Promise<string | undefined> {
+    const { projects } = await this.tree();
+    const project = projects.find((candidate) => candidate.remoteUrl === address);
+
+    return project && this.openProject(null, project);
+  }
+
+  /** `chatId` is the chat that waits for it, which is told how it goes. */
+  private async openProject(chatId: string | null, project: ProjectInfo): Promise<string> {
     const folder = this.mainFolderOf(project);
     let isStarting = false;
     try {
@@ -48,13 +56,18 @@ export class ContainerProjects extends ProjectStore {
       const recordRemoteUrl = remoteUrl ? undefined : (pushedTo: string) => this.kept.recordRemoteUrl(project.id, pushedTo);
       const notes = await this.keeper.open({ projectId: project.id, folder, remoteUrl, recordRemoteUrl }, () => {
         isStarting = true;
-        this.progress.starting(chatId);
+        if (chatId) {
+          this.progress.starting(chatId);
+        }
       });
-      if (isStarting) {
+      if (chatId && isStarting) {
         this.progress.ready(chatId, notes);
       }
     } catch (error) {
-      this.progress.failed(chatId, (error as Error).message);
+      if (chatId) {
+        this.progress.failed(chatId, (error as Error).message);
+      }
+
       throw error;
     }
 

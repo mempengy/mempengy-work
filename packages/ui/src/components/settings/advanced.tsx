@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { hasRepositoryProjects } from '../../state/project-source';
 import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { renderSurface } from '@/surface';
@@ -138,7 +139,7 @@ export function Advanced() {
       <ContextSection />
       {!placeId && <GitCredentialsSection />}
       {renderSurface() !== 'web' && !placeId && <CommandLineSection />}
-      {renderSurface() === 'web' && !placeId && <ComputersSection />}
+      {renderSurface() === 'web' && !placeId && !hasRepositoryProjects(null) && <ComputersSection />}
     </div>
   );
 }

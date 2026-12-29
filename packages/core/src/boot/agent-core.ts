@@ -187,6 +187,7 @@ async function createFeatures(parts: AgentCoreParts, invalidateAgents: () => voi
     isRunningElsewhere: (id) => models.leases?.isHeldElsewhere(id) ?? Promise.resolve(false),
     rootOf: rootHere,
     isFolderHere: (folder) => stores.projects.isHere(folder),
+    openRepository: (address) => stores.projects.openRepository(address),
     // Language servers and the like run where shell commands do, with no network.
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
     astGrep: () => services.search.astGrep(),

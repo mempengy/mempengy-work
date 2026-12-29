@@ -16,6 +16,8 @@ export interface ActiveReviewContext {
   review: LoadedReview;
   lookup?: CodeLookup;
   fetchRemoteFile?: (filePath: string) => Promise<string>;
+  /** The repository's folder on this machine, if it is here. `session.repoPath` may be the address it is cloned from. */
+  folder?: string;
 }
 
 const SINGLE_TRACE_MAX_FILES = 8;
@@ -402,7 +404,7 @@ export class ReviewRunner {
     }
 
     const model = await this.context.createChatModel(input.modelRef);
-    const systemPrompt = this.buildReviewSystemPrompt(input.skillIds ?? [], input.instructions, active.review.session.repoPath);
+    const systemPrompt = this.buildReviewSystemPrompt(input.skillIds ?? [], input.instructions, active.folder ?? null);
     const totalTokens = estimateDiffTokens(reviewableFiles);
     const findings: PrivateNote[] = [];
     const perFileCount = new Map<string, number>();
@@ -642,8 +644,8 @@ export class ReviewRunner {
           return lookup.readFileRange(path, startLine, endLine);
         }
 
-        if (active.review.session.repoPath) {
-          return readLocalFileRange(active.review.session.repoPath, path, startLine, endLine, active.review.session.headRef);
+        if (active.folder) {
+          return readLocalFileRange(active.folder, path, startLine, endLine, active.review.session.headRef);
         }
 
         if (active.fetchRemoteFile) {
@@ -729,8 +731,8 @@ export class ReviewRunner {
           }
         )
       );
-    } else if (active.review.session.repoPath) {
-      const repoPath = active.review.session.repoPath;
+    } else if (active.folder) {
+      const repoPath = active.folder;
       tools.push(
         tool(
           async ({ query, glob }: { query: string; glob?: string }) => {

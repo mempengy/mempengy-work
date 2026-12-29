@@ -1,7 +1,7 @@
 import { placeOf } from '../../state/library';
 import { RefreshCw, Upload } from 'lucide-preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { baseName, notice } from '@/state';
+import { notice, sourceName, sourceOf } from '@/state';
 import { filesTick } from '@/agent';
 import type { FileChange, FileNode } from '@mempengy/shared/ipc';
 import { cn } from '@/lib/utils';
@@ -21,7 +21,7 @@ function treeHeading(project: ReturnType<typeof usePaneProject>): string {
     return copy.pane.files.chatFiles;
   }
 
-  return project.extraFolders.length ? copy.pane.files.folders : (baseName(project.folderPath) ?? project.name);
+  return project.extraFolders.length ? copy.pane.files.folders : (sourceName(project) ?? project.name);
 }
 
 /** The chat's folder tree, what this chat changed, and in a code chat what is uncommitted. Reloads on focus and after the agent writes. */
@@ -55,7 +55,7 @@ function useFiles(threadId: string | null, isCode: boolean) {
 
     return () => void (dead = true);
     // oxlint-disable-next-line react/exhaustive-deps -- the joined string keeps the effect from re-running on a new but equal folder list
-  }, [threadId, tick, reloadTick, project?.id, project?.folderPath, project?.extraFolders.join('\n'), isCode]);
+  }, [threadId, tick, reloadTick, project?.id, sourceOf(project), project?.extraFolders.join('\n'), isCode]);
 
   return { tree, changes, repo, refreshing, refresh };
 }

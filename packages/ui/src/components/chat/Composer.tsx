@@ -3,7 +3,7 @@ import { addFiles, pendingOf } from '@/attachments';
 import { queueOf } from '@/agent';
 import { runningJobs } from '@/jobs';
 import { forChat } from '@mempengy/shared/queue';
-import { changeNewChat, focusedNewChat, notice, personaName, setPlanMode, settings, settingsOpen, settingsTab } from '@/state';
+import { changeNewChat, focusedNewChat, notice, personaName, setPlanMode, settings, settingsOpen, settingsTab, sourceOf } from '@/state';
 import type { ThreadMode } from '@mempengy/shared/events';
 import type { SkillInfo, ThreadRow } from '@mempengy/shared/ipc';
 import { cn } from '@/lib/utils';
@@ -213,8 +213,8 @@ interface KeyHandlerOptions {
 /** Plan mode is for code chats. */
 const canUsePlan = (mode: ThreadMode) => mode === 'code';
 
-/** A code chat works in a project folder: until one is chosen, nothing can be sent. */
-const isMissingFolder = (mode: ThreadMode, folderPath: string | null | undefined) => mode === 'code' && !folderPath;
+/** A code chat works in a project's folder or repository: until one is chosen, nothing can be sent. */
+const isMissingFolder = (mode: ThreadMode, source: string | null | undefined) => mode === 'code' && !source;
 
 function togglePlan(thread: ThreadRow | undefined) {
   if (thread) {
@@ -376,7 +376,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
   const mentionList = useComposerMentions(draft, slashing, menuOpen);
   const mentionOpen = !menuOpen && mentionList.length > 0;
   const pickedFolder = usePaneNewChat().folderPath;
-  const needsFolder = isMissingFolder(mode, usePaneProject()?.folderPath ?? (id === null ? pickedFolder : null));
+  const needsFolder = isMissingFolder(mode, sourceOf(usePaneProject()) ?? (id === null ? pickedFolder : null));
   const { needsModel, openModelSetup, modelPrompt, modelPicker } = useModelSetup();
   const composerKey = useComposerKey();
   const pane = usePaneContext();

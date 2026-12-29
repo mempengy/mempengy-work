@@ -1,3 +1,4 @@
+import { renderSurface } from '../surface';
 import { DockviewReact, type DockviewApi, type DockviewDidDropEvent, type DockviewReadyEvent, type IDockviewPanelProps } from 'dockview-react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { createContext } from 'preact';
@@ -231,6 +232,15 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
 
 const PANEL_COMPONENTS = { conversation: ConversationPanel };
 
+/** Closes the pane that was dragged here from this window, or from another window of the desktop app. A browser cannot reach its other tabs. */
+function closeMovedPane(sourceWindowId: number, sourcePaneId: string) {
+  if (sourceWindowId === currentWindowId.value) {
+    closePaneById(sourcePaneId);
+  } else if (renderSurface() === 'electron') {
+    void api.windows.paneMovedOut(sourceWindowId, sourcePaneId);
+  }
+}
+
 export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const extras = useMemo(() => ({ dark, containerNarrow: narrow }), [dark, narrow]);
@@ -313,11 +323,7 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
 
       const isCopy = Boolean(event.nativeEvent.altKey || payload.isCopy);
       if (shouldCloseSourcePane(payload, isCopy) && payload.sourcePaneId) {
-        if (payload.sourceWindowId === currentWindowId.value) {
-          closePaneById(payload.sourcePaneId);
-        } else {
-          void api.windows.paneMovedOut(payload.sourceWindowId, payload.sourcePaneId);
-        }
+        closeMovedPane(payload.sourceWindowId, payload.sourcePaneId);
       }
 
       syncLayout(dvApi);

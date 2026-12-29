@@ -153,7 +153,7 @@ function windowHandlers(plane: ContainerControlPlane, capabilities: HostCapabili
 function capabilitiesOf(features: typeof mainFeatures, isByokAllowed: boolean): HostCapability[] {
   const offered = features.flatMap((feature) => feature.manifest.hostCapabilities ?? []);
 
-  return [...new Set<HostCapability>(['livestreamBrowser', ...(isByokAllowed ? (['byok'] as const) : []), ...offered])].filter(
+  return [...new Set<HostCapability>(['livestreamBrowser', 'repositoryProjects', ...(isByokAllowed ? (['byok'] as const) : []), ...offered])].filter(
     (capability) => capability !== 'nativeBrowser'
   );
 }

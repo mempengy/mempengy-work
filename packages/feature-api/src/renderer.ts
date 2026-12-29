@@ -68,7 +68,7 @@ export { personaName } from '@mempengy/ui/state';
 export type { RequestWords } from '@mempengy/ui/components/chat/approval-words';
 
 // What code review uses.
-export { activeProject, openPlugins, pickProjectFolder, pluginSection, workspaceTree } from '@mempengy/ui/state';
+export { activeProject, openPlugins, pickProjectFolder, pluginSection, sourceName, sourceOf, workspaceTree } from '@mempengy/ui/state';
 export { Mark, Waiting } from '@mempengy/themes/active-visuals';
 
 // What the a2ui uses.

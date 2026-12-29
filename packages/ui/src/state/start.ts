@@ -207,6 +207,11 @@ async function openInitialThread(id: string | null) {
 
 /** Opens the folders asked for from outside the window, once `started` (the start-up state) is in place. Returns an unsubscribe function. */
 export function connectOpenRequests(started: Promise<unknown>) {
+  // Only the desktop app is asked to open a folder; a server has no answer to this.
+  if (renderSurface() !== 'electron') {
+    return undefined;
+  }
+
   let queue = started;
   // One at a time: a second request must not overtake the first.
   const take = () => {

@@ -1,6 +1,6 @@
 import { placeOf } from '../../state/library';
 import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-preact';
-import { addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject } from '@/state';
+import { addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject, sourceName, sourceOf } from '@/state';
 import { draftPlace } from '../../state/drafts';
 import { cn } from '@/lib/utils';
 import { renderSurface } from '@/surface';
@@ -21,14 +21,15 @@ function useUnsavedProjectLabel(pendingFolder: string | null | undefined): strin
 /** What the picker's button shows: the project, and its folders when they say more than its name. */
 function PickedProject({ project, pendingFolder }: { project: ReturnType<typeof usePaneProject>; pendingFolder: string | null | undefined }) {
   const unsavedLabel = useUnsavedProjectLabel(pendingFolder);
+  const name = sourceName(project);
 
   return (
     <>
-      <Folder size={12} class={cn(project?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
+      <Folder size={12} class={cn(sourceOf(project) || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
       <span class="max-w-[220px] truncate font-medium">{project ? project.name : unsavedLabel}</span>
-      {project?.folderPath && (baseName(project.folderPath) !== project.name || project.extraFolders.length > 0) && (
+      {project && name && (name !== project.name || project.extraFolders.length > 0) && (
         <span class="text-muted-foreground">
-          ({baseName(project.folderPath)}
+          ({name}
           {project.extraFolders.length > 0 && ` +${project.extraFolders.length}`})
         </span>
       )}
@@ -66,7 +67,7 @@ export function ProjectPicker({ id }: { id: string | null }) {
         )}
         {wsProjects.map((proj) => (
           <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
-            <Folder size={13} class={cn(proj.folderPath ? 'text-primary' : 'text-muted-foreground')} />
+            <Folder size={13} class={cn(sourceOf(proj) ? 'text-primary' : 'text-muted-foreground')} />
             <span class="flex-1 truncate">{proj.name}</span>
             {project?.id === proj.id && <Check size={13} class="text-primary" />}
           </MenuItem>

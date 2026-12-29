@@ -122,6 +122,11 @@ export class ProjectStore {
     return !!project.folderPath;
   }
 
+  /** The clone of the user's project with this address, for work that belongs to no chat. Undefined where projects are folders. */
+  async openRepository(_address: string): Promise<string | undefined> {
+    return undefined;
+  }
+
   async tree(): Promise<WorkspaceTree> {
     await this.ready();
 

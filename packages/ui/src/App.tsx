@@ -1,3 +1,4 @@
+import { renderSurface } from './surface';
 import type { ComponentType } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -181,10 +182,13 @@ function useAppConnections() {
       setSidebarOpen(false);
     }
 
-    if (window.pengy) {
+    if (renderSurface() === 'electron') {
       void api.windows.id().then((windowId) => {
         currentWindowId.value = windowId;
       });
+    } else {
+      // Tabs only have to tell themselves apart, for a pane dragged from one to another.
+      currentWindowId.value = crypto.getRandomValues(new Uint32Array(1))[0];
     }
 
     let cancelUsage: (() => void) | undefined;

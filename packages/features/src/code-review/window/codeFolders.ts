@@ -1,24 +1,13 @@
-import { activeProject, workspaceTree } from '@mempengy/feature-api/renderer';
+import { activeProject, sourceName, sourceOf, workspaceTree } from '@mempengy/feature-api/renderer';
 
-/** The folders reviews can be read from: the open project first, then every other project that has one. */
+/** Where reviews can be read from, the open project first: each project's folder, or its repository's address on a server that has no folders. */
 export function listCodeFolders(): string[] {
-  const folders = new Set<string>();
-  const current = activeProject()?.folderPath;
-  if (current) {
-    folders.add(current);
-  }
+  const sources = [sourceOf(activeProject()), ...workspaceTree.value.projects.map(sourceOf)];
 
-  for (const project of workspaceTree.value.projects) {
-    if (project.folderPath) {
-      folders.add(project.folderPath);
-    }
-  }
-
-  return [...folders];
+  return [...new Set(sources.filter((source) => source !== null))];
 }
 
-export function folderName(path: string): string {
-  const segments = path.split('/').filter(Boolean);
+const isAddress = (source: string) => /^[a-z+]+:\/\//i.test(source) || /^[^/\\]+@[^/]+:/.test(source);
 
-  return segments[segments.length - 1] ?? path;
-}
+export const folderName = (source: string): string =>
+  sourceName(isAddress(source) ? { folderPath: null, remoteUrl: source } : { folderPath: source, remoteUrl: null }) ?? source;

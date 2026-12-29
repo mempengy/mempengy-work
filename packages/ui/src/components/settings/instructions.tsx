@@ -1,7 +1,7 @@
 import { Check } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type ProjectInstructions } from '@mempengy/shared/ipc';
-import { baseName, projectById } from '@/state';
+import { projectById, sourceName } from '@/state';
 import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
@@ -82,7 +82,7 @@ function ProjectSection({ folder, proj, draft, onDraft, onSave, children }: Proj
   return (
     <section>
       <div class="flex items-baseline justify-between">
-        <h4 class="text-[13px] font-medium">{copy.settings.instructions.forFolder(baseName(folder ?? null) ?? copy.common.thisFolder)}</h4>
+        <h4 class="text-[13px] font-medium">{copy.settings.instructions.forFolder(folder ?? copy.common.thisFolder)}</h4>
         {proj && <span class="text-xs text-muted-foreground">{proj.exists ? 'AGENTS.md' : copy.settings.instructions.noFile}</span>}
       </div>
       {proj === null && (
@@ -127,7 +127,7 @@ function useSyncedDraft(stored: string) {
 
 function useProjectInstructions() {
   const { api, projectId } = useSettingsScope();
-  const folder = projectById(projectId)?.folderPath ?? null;
+  const folder = sourceName(projectById(projectId));
   const [proj, setProj] = useState<ProjectInstructions | null | undefined>(undefined);
   const [pdraft, setPdraft] = useState('');
   const [loadError, setLoadError] = useState('');

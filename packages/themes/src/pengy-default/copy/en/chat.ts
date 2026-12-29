@@ -44,7 +44,7 @@ export default {
     attachTitle: 'Attach files or images',
     emptyTitle: 'Type a message to send',
     placeholderWork: 'What shall we get done?',
-    needFolderTitle: 'Choose a project folder to start a code chat',
+    needFolderTitle: 'Choose a project to start a code chat',
     needModelTitle: 'Choose a model to start chatting',
     chooseModelPrompt: 'Choose a model to start chatting.',
     chooseModelAction: 'Choose model',
@@ -78,7 +78,7 @@ export default {
     noProject: 'No project',
     workingIn: 'Working in',
     addFolder: 'Add project folder…',
-    chooseFolder: 'Choose a project folder',
+    chooseFolder: 'Choose a project',
     askCode: 'What shall we build today?',
     askWork: 'What shall we work on today?',
     newProject: (name: string | null) => `${name} · new project`
@@ -145,7 +145,7 @@ export default {
   errors: {
     queueFull: 'The queue is full (10 messages).',
     attachmentPlace: 'Remove and reattach files from another place before sending.',
-    needFolder: 'Choose a project folder first. A code chat works in a folder on your computer.'
+    needFolder: 'Choose a project first. A code chat works in a project’s folder or repository.'
   },
   tools: {
     extensions_list: {

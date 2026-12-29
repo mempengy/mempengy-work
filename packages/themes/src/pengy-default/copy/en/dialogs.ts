@@ -35,6 +35,10 @@ export default {
     cloudCodeFolder: 'Repository URL or folder on the computer',
     cloudCodePlaceholder: 'https://github.com/org/repo.git or /path/on/the/computer',
     cloudCodeHint: 'Paste a Git repository URL to clone it onto the computer, or choose a folder that is already there.',
+    repositoryDetail: 'A code project works in a Git repository. Chats in it read, edit and run commands in a copy of it.',
+    repository: 'Git repository URL',
+    repositoryPlaceholder: 'https://github.com/org/repo.git',
+    repositoryHint: 'The repository is cloned when a chat first needs it.',
     browseComputer: 'Browse…',
     computerFolders: {
       title: 'Choose a folder on the computer',
