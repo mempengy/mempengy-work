@@ -17,6 +17,7 @@ export class Refused extends Error {
 }
 
 const FIRST_PAUSE_MS = 200;
+
 export const MAX_PAUSE_MS = 10_000;
 
 /** Grows from `first` to the longest pause, with some spread so that many containers do not ask together. */
@@ -120,22 +121,9 @@ export class ControlSession {
         throw new Refused('replaced', 'A newer container has taken over.', 409);
       }
 
-      let refusal: Refused | undefined;
-      try {
-        const response = await fetch(this.url(path), {
-          method,
-          headers: { ...headers, authorization: this.authorization },
-          body: body as BodyInit | undefined,
-          redirect: 'error'
-        });
-        if (response.ok) {
-          // Read here, so that an answer cut off half way is asked for again like one that never came.
-          return new Response(response.status === 204 ? null : await response.arrayBuffer(), { status: response.status, headers: response.headers });
-        }
-
-        refusal = await refusalOf(response);
-      } catch (error) {
-        console.warn(`[container] ${method} ${path.split('?')[0]} got no answer: ${(error as Error).message}`);
+      const { response, refusal } = await this.attempt(path, { method, headers, body });
+      if (response) {
+        return response;
       }
 
       if (refusal?.code === 'replaced') {
@@ -153,6 +141,30 @@ export class ControlSession {
       }
 
       await sleep(pauseFor(attempt), undefined, { signal }).catch(() => undefined);
+    }
+  }
+
+  /** One try. Neither an answer nor a refusal means that nothing came back. */
+  private async attempt(path: string, { method, headers, body }: ControlRequest): Promise<{ response?: Response; refusal?: Refused }> {
+    try {
+      const response = await fetch(this.url(path), {
+        method,
+        headers: { ...headers, authorization: this.authorization },
+        body: body as BodyInit | undefined,
+        redirect: 'error'
+      });
+      if (!response.ok) {
+        return { refusal: await refusalOf(response) };
+      }
+
+      // Read here, so that an answer cut off half way is asked for again like one that never came.
+      const content = response.status === 204 ? null : await response.arrayBuffer();
+
+      return { response: new Response(content, { status: response.status, headers: response.headers }) };
+    } catch (error) {
+      console.warn(`[container] ${method} ${path.split('?')[0]} got no answer: ${(error as Error).message}`);
+
+      return {};
     }
   }
 }

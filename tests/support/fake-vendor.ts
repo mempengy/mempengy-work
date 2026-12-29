@@ -1,6 +1,6 @@
 // An OpenAI-compatible model vendor for tests of the container, reached through the stand-in's gateway. A message `RUN: <command>` makes
 // it call the shell tool; `HOLD` makes it wait until released.
-import { createServer } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 interface Message {
@@ -16,14 +16,53 @@ export interface VendorRequest {
   messages: Message[];
 }
 
-const textOf = (content: unknown) =>
-  typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => (part as { text?: string }).text ?? '').join('') : '';
+function textOf(content: unknown): string {
+  if (Array.isArray(content)) {
+    return content.map((part) => (part as { text?: string }).text ?? '').join('');
+  }
+
+  return typeof content === 'string' ? content : '';
+}
+
+/** The answer of `/chat/completions`, streamed or not: a call of the shell tool, or plain words. */
+function complete(response: ServerResponse, { isStreamed, words, command, id }: { isStreamed: boolean; words: string; command?: string; id: number }) {
+  const toolCall = command && { index: 0, id: `call-${id}`, type: 'function', function: { name: 'bash', arguments: JSON.stringify({ command }) } };
+  const finish = toolCall ? 'tool_calls' : 'stop';
+  const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+  const base = { id: `completion-${id}`, created: 1, model: 'fake-model' };
+  if (!isStreamed) {
+    const message = { role: 'assistant', content: toolCall ? null : words, ...(toolCall ? { tool_calls: [toolCall] } : {}) };
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: finish }], usage }));
+
+    return;
+  }
+
+  const delta = { role: 'assistant', ...(toolCall ? { tool_calls: [toolCall] } : { content: words }) };
+  response.writeHead(200, { 'content-type': 'text/event-stream' });
+  for (const chunk of [
+    { ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: null }] },
+    { ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: finish }], usage }
+  ]) {
+    response.write(`data: ${JSON.stringify(chunk)}\n\n`);
+  }
+
+  response.end('data: [DONE]\n\n');
+}
+
+/** What the last message of the user asks, and the command to run for it. Only a run has tools: a title or a summary gets plain words. */
+function readRequest({ messages, tools }: { messages: Message[]; tools?: unknown[] }) {
+  const asked = textOf([...messages].reverse().find((message) => message.role === 'user')?.content);
+  const isRun = !!tools?.length;
+  const command = isRun && messages.at(-1)!.role === 'user' ? /RUN: (.*)/.exec(asked)?.[1] : undefined;
+
+  return { asked, command, isHeld: isRun && asked.includes('HOLD') };
+}
 
 export async function startVendor() {
   const requests: VendorRequest[] = [];
   const held: (() => void)[] = [];
   let isHolding = true;
-  let calls = 0;
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) {
@@ -42,37 +81,12 @@ export async function startVendor() {
       chat: String(request.headers['x-pengy-chat'] ?? ''),
       messages: body.messages
     });
-    const last = body.messages.at(-1)!;
-    const asked = textOf([...body.messages].reverse().find((message) => message.role === 'user')?.content);
-    // Only the run itself has tools: a request for a title or a summary gets plain words at once.
-    const command = body.tools?.length && last.role === 'user' ? /RUN: (.*)/.exec(asked)?.[1] : undefined;
-    if (body.tools?.length && asked.includes('HOLD') && isHolding) {
+    const { asked, command, isHeld } = readRequest(body);
+    if (isHeld && isHolding) {
       await new Promise<void>((resolve) => held.push(resolve));
     }
 
-    const words = `answer to: ${asked.slice(0, 80)}`;
-    const toolCall = command && { index: 0, id: `call-${++calls}`, type: 'function', function: { name: 'bash', arguments: JSON.stringify({ command }) } };
-    const finish = toolCall ? 'tool_calls' : 'stop';
-    const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
-    const base = { id: `completion-${requests.length}`, created: 1, model: 'fake-model' };
-    if (!body.stream) {
-      const message = { role: 'assistant', content: toolCall ? null : words, ...(toolCall ? { tool_calls: [toolCall] } : {}) };
-
-      return response
-        .writeHead(200, { 'content-type': 'application/json' })
-        .end(JSON.stringify({ ...base, object: 'chat.completion', choices: [{ index: 0, message, finish_reason: finish }], usage }));
-    }
-
-    const delta = { role: 'assistant', ...(toolCall ? { tool_calls: [toolCall] } : { content: words }) };
-    response.writeHead(200, { 'content-type': 'text/event-stream' });
-    for (const chunk of [
-      { ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: null }] },
-      { ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: finish }], usage }
-    ]) {
-      response.write(`data: ${JSON.stringify(chunk)}\n\n`);
-    }
-
-    response.end('data: [DONE]\n\n');
+    complete(response, { isStreamed: !!body.stream, words: `answer to: ${asked.slice(0, 80)}`, command, id: requests.length });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 

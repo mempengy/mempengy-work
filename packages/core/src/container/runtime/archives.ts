@@ -121,7 +121,7 @@ export class ArchiveSync {
 
   constructor(
     private readonly session: ControlSession,
-    private readonly data: ContainerData,
+    private readonly controlData: ContainerData,
     private readonly folders: ArchiveFolders
   ) {}
 
@@ -214,7 +214,7 @@ export class ArchiveSync {
       for (const { name } of present) {
         const fingerprint = fingerprintOf(join(this.folders.skills, name));
         if (this.unpacked.get(`skill/${name}`)?.fingerprint !== fingerprint) {
-          const { hash } = await this.data.setup.putSkill(name, await packFolder(join(this.folders.skills, name)));
+          const { hash } = await this.controlData.setup.putSkill(name, await packFolder(join(this.folders.skills, name)));
           this.unpacked.set(`skill/${name}`, { hash, fingerprint });
         }
       }
@@ -222,7 +222,7 @@ export class ArchiveSync {
       for (const key of this.unpacked.keys()) {
         const [kind, name] = key.split('/');
         if (kind === 'skill' && !present.some((entry) => entry.name === name)) {
-          await this.data.setup.removeSkill(name);
+          await this.controlData.setup.removeSkill(name);
           this.unpacked.delete(key);
         }
       }

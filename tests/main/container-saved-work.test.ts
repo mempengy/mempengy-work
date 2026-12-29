@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { createClients } from '@mempengy/core/container/runtime/data';
-import { gitEnvironment, useCommandEnvironment } from '@mempengy/core/container/runtime/git';
+import { gitEnvironment, setCommandEnvironment } from '@mempengy/core/container/runtime/git';
 import { SavedWorkKeeper } from '@mempengy/core/container/runtime/saved-work';
 import { ControlSession } from '@mempengy/core/container/runtime/session';
 import { startControl } from '../support/container-control';
@@ -36,7 +36,7 @@ async function setUp(context: { after(hook: () => unknown): void }) {
   control.createRepository(HOST, 'team/app.git', { 'readme.md': 'hello\n', 'gone.txt': 'to be removed\n', 'moved.txt': 'a file that is renamed\n' });
   const container = async () => {
     const session = await ControlSession.join(control.url, control.startContainer('ada'), 'test');
-    useCommandEnvironment(gitEnvironment(session, [HOST]));
+    setCommandEnvironment(gitEnvironment(session, [HOST]));
     const root = mkdtempSync(join(tmpdir(), 'workspace-'));
     const keeper = new SavedWorkKeeper(session, createClients(session).container, mkdtempSync(join(tmpdir(), 'scratch-')));
     context.after(() => rmSync(root, { recursive: true, force: true }));

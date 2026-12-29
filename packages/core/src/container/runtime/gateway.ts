@@ -30,7 +30,8 @@ export function createGatewayFetch(session: ControlSession, kind: GatewayKind, i
       redirect: 'manual',
       signal: request.signal
     });
-    if (response.status === 409 && (await response.clone().text()).includes('"replaced"')) {
+    const refused = response.status === 409 ? await response.clone().text() : '';
+    if (refused.includes('"replaced"')) {
       session.replaced();
     }
 

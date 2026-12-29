@@ -62,6 +62,7 @@ async function setUp(context: { after(hook: () => unknown): void }) {
 
     return { child, disk, exited, output: () => output, workspace: join(disk, 'workspace') };
   };
+
   const ready = async (container: ReturnType<typeof start>) => {
     await Promise.race([
       control.ready('ada'),
@@ -91,16 +92,6 @@ async function createChat(control: Control, projectId: string | null = null) {
 const transcriptOf = async (control: Control, chatId: string) => JSON.stringify(await control.dataOf('ada').transcripts.load(chatId));
 
 const count = (text: string, part: string) => text.split(part).length - 1;
-
-/** Waits until the chat's run is over, told by the container's status. */
-async function finishedRun(control: Control, chatId: string, after = 0) {
-  await control.until(() => {
-    const statuses = control.log.frames.slice(after).filter((frame) => frame.type === 'status');
-    const first = statuses.findIndex((frame) => frame.type === 'status' && frame.runningChats.includes(chatId));
-
-    return statuses.slice(first + 1).some((frame) => frame.type === 'status' && first >= 0 && !frame.runningChats.includes(chatId));
-  }, 'the run to end');
-}
 
 const answered = (control: Control, chatId: string, words: string) =>
   control.until(
@@ -141,7 +132,8 @@ test('a chat with a tool call is run and continued, through the gateway, with no
   assert.ok(control.log.gateway.every((request) => !JSON.stringify(request.headers).includes('the-real-key')));
 
   control.stop('ada', 'shutdown');
-  assert.equal(await container.exited, 0, container.output());
+  const code = await container.exited;
+  assert.equal(code, 0, container.output());
 });
 
 test('a connection dropped in the middle of a run and an answer lost after a save double nothing', { timeout: 90_000 }, async (context) => {
@@ -185,10 +177,11 @@ test('a container killed in the middle of a run is followed by one that carries 
 test('unsaved git work is saved when the container stops and restored by the next one', { timeout: 120_000 }, async (context) => {
   const { control, start, ready } = await setUp(context);
   const bare = control.createRepository(HOST, 'team/app.git', { 'readme.md': 'hello\n' });
-  const data = control.dataOf('ada');
-  await data.projects.seed();
-  const [workspace] = (await data.projects.tree()).workspaces;
-  const project = await data.projects.createProject({
+  const stored = control.dataOf('ada');
+  await stored.projects.seed();
+  const tree = await stored.projects.tree();
+  const [workspace] = tree.workspaces;
+  const project = await stored.projects.createProject({
     workspaceId: workspace.id,
     name: 'App',
     instructions: '',
@@ -208,7 +201,8 @@ test('unsaved git work is saved when the container stops and restored by the nex
   );
   await control.until(() => (control.saved.get(`ada/${project.id}`)?.length ?? 0) > 0, 'the work to be saved after the run');
   control.stop('ada', 'idle');
-  assert.equal(await first.exited, 0, first.output());
+  const code = await first.exited;
+  assert.equal(code, 0, first.output());
 
   const second = start();
   await ready(second);
@@ -216,7 +210,8 @@ test('unsaved git work is saved when the container stops and restored by the nex
   await eventually(async () => (await transcriptOf(control, chat.id)).includes('A  new.txt'), 'the restored work to be seen');
   const transcript = await transcriptOf(control, chat.id);
   assert.match(transcript, /hello\\\\?n(.|\\n)*changed/);
-  assert.equal((await promisify(execFile)('git', ['log', '--format=%s', 'main'], { cwd: bare })).stdout.trim().split('\n').length, 1, 'nothing was pushed');
+  const log = await promisify(execFile)('git', ['log', '--format=%s', 'main'], { cwd: bare });
+  assert.equal(log.stdout.trim().split('\n').length, 1, 'nothing was pushed');
   assert.ok(readFileSync(join(second.workspace, 'projects', project.id, 'files', 'new.txt'), 'utf8').includes('new'));
 });
 
@@ -229,5 +224,6 @@ test('a container that is replaced stops at once and saves nothing', { timeout: 
   await eventually(async () => (await transcriptOf(control, chat.id)).includes('answer to: hello'), 'the answer');
   control.raiseEpoch('ada');
   control.stop('ada', 'replaced');
-  assert.equal(await first.exited, 10, first.output());
+  const code = await first.exited;
+  assert.equal(code, 10, first.output());
 });

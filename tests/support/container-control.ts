@@ -190,6 +190,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
 
     return createDispatcher(table as unknown as OperationTable<Record<string, unknown>>, implementation);
   };
+
   const dispatcherOf = (ownerId: string) => {
     let dispatcher = dispatchers.get(ownerId);
     if (!dispatcher) {
@@ -447,8 +448,8 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
     events.handleUpgrade(request, socket, head, (webSocket) => {
       const { ownerId } = credential;
       const container: Container = { ownerId, socket: webSocket, isReady: false };
-      webSocket.on('message', (data) => {
-        const parsed = containerFrame.safeParse(JSON.parse(String(data)));
+      webSocket.on('message', (message) => {
+        const parsed = containerFrame.safeParse(JSON.parse(String(message)));
         if (!parsed.success) {
           console.error('[control] bad frame', parsed.error.message);
 
@@ -501,6 +502,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
           resolve(found);
         }
       };
+
       const timer = setTimeout(() => {
         clearInterval(poll);
         listeners.delete(look);
@@ -536,12 +538,12 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
     setRemote: (projectId: string, url: string) => remotes.set(projectId, url),
     /** The data as one user's operations see it, for arranging a test and looking at what was kept. */
     dataOf(ownerId: string): CoreData {
-      const data = {
+      const stored = {
         ...createDatabaseData(appDb),
         ...createDatabaseFiles(appDb, { artifacts: scoped.scope('artifacts'), attachments: scoped.scope('attachments') })
       };
       const owned = Object.fromEntries(
-        Object.entries(connectData(CORE_OPERATIONS as unknown as OperationTable<typeof data>, data, () => ownerId)).map(([name, family]) => [
+        Object.entries(connectData(CORE_OPERATIONS as unknown as OperationTable<typeof stored>, stored, () => ownerId)).map(([name, family]) => [
           name,
           new Proxy(family as object, {
             get: (target, property) => {
@@ -610,6 +612,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
           throw new Error(`git ${args.join(' ')}: ${done.stderr}`);
         }
       };
+
       git(bare, 'init', '-q', '--bare', '-b', 'main');
       git(bare, 'config', 'http.receivepack', 'true');
       const seed = mkdtempSync(join(tmpdir(), 'seed-'));

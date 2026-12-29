@@ -34,7 +34,7 @@ export class SavedWorkKeeper {
 
   constructor(
     private readonly session: ControlSession,
-    private readonly data: ContainerData,
+    private readonly controlData: ContainerData,
     /** The container's own folder for what is being saved or restored. */
     private readonly scratch: string,
     private readonly limits = SAVE_LIMITS
@@ -68,7 +68,7 @@ export class SavedWorkKeeper {
   }
 
   private async prepare({ projectId, folder, remoteUrl }: ProjectCopy, onStart: () => void): Promise<string[]> {
-    const saved = await this.data.savedWork.list(projectId);
+    const saved = await this.controlData.savedWork.list(projectId);
     const isCloned = existsSync(join(folder, '.git'));
     const told: string[] = [];
     // A project with no remote and nothing saved is a plain folder, and stays one.
@@ -118,7 +118,9 @@ export class SavedWorkKeeper {
   }
 
   private async download(projectId: string, part: string): Promise<Uint8Array> {
-    return new Uint8Array(await (await this.session.request(this.path(projectId, part))).arrayBuffer());
+    const response = await this.session.request(this.path(projectId, part));
+
+    return new Uint8Array(await response.arrayBuffer());
   }
 
   private async restore(projectId: string, root: string, work: SavedWork): Promise<string | undefined> {
@@ -165,7 +167,7 @@ export class SavedWorkKeeper {
   private async save(projectId: string, signal?: AbortSignal): Promise<void> {
     const project = this.projects.get(projectId)!;
     const repositories = findRepositories(project.folder);
-    const kept = await this.data.savedWork.list(projectId);
+    const kept = await this.controlData.savedWork.list(projectId);
     const failures: Error[] = [];
     for (const path of repositories) {
       try {
@@ -177,7 +179,7 @@ export class SavedWorkKeeper {
     }
 
     for (const work of kept.filter((entry) => !repositories.includes(entry.folder))) {
-      await this.data.savedWork.clear(projectId, work.folder);
+      await this.controlData.savedWork.clear(projectId, work.folder);
     }
 
     if (failures.length) {
@@ -197,7 +199,7 @@ export class SavedWorkKeeper {
     const wasKept = kept.some((entry) => entry.folder === path);
     if (!snapshot) {
       if (wasKept) {
-        await this.data.savedWork.clear(projectId, path);
+        await this.controlData.savedWork.clear(projectId, path);
       }
 
       project.saved.delete(path);
@@ -225,7 +227,7 @@ export class SavedWorkKeeper {
       }
 
       const { branch, head } = snapshot.manifest;
-      await this.data.savedWork.commit(projectId, {
+      await this.controlData.savedWork.commit(projectId, {
         folder: path,
         remoteUrl: snapshot.remoteUrl,
         branch: branch ?? '',

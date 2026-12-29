@@ -87,8 +87,12 @@ function writeSaved(folder: string, { manifest, files }: SavedFiles): void {
 
 /** Restores into a repository just cloned (or made). Returns what the person has to be told, if anything. */
 export async function restoreInto(folder: string, bundle: string, filesPart: Uint8Array, now = new Date()): Promise<string | undefined> {
-  const git = async (args: string[], acceptExitCodes = [0], env?: NodeJS.ProcessEnv) =>
-    (await gitExec(folder, args, { timeoutMs: GIT_TIMEOUT_MS, acceptExitCodes, env })).stdout;
+  const git = async (args: string[], acceptExitCodes = [0], env?: NodeJS.ProcessEnv) => {
+    const { stdout } = await gitExec(folder, args, { timeoutMs: GIT_TIMEOUT_MS, acceptExitCodes, env });
+
+    return stdout;
+  };
+
   const saved = await readFiles(filesPart);
   const { manifest } = saved;
 
@@ -104,8 +108,8 @@ export async function restoreInto(folder: string, bundle: string, filesPart: Uin
 
   for (const [branch, sha] of Object.entries(manifest.branches)) {
     await git(['update-ref', `refs/heads/${branch}`, sha]);
-    const upstream = (await git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${branch}`], [0, 1])).trim();
-    if (upstream) {
+    const upstream = await git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${branch}`], [0, 1]);
+    if (upstream.trim()) {
       await git(['branch', '-q', `--set-upstream-to=origin/${branch}`, branch]);
     }
   }
@@ -132,7 +136,8 @@ export async function restoreInto(folder: string, bundle: string, filesPart: Uin
 type Git = (args: string[], acceptExitCodes?: number[], env?: NodeJS.ProcessEnv) => Promise<string>;
 
 async function dropRestoreRefs(git: Git): Promise<void> {
-  for (const ref of (await git(['for-each-ref', '--format=%(refname)', 'refs/restore'])).split('\n').filter(Boolean)) {
+  const refs = await git(['for-each-ref', '--format=%(refname)', 'refs/restore']);
+  for (const ref of refs.split('\n').filter(Boolean)) {
     await git(['update-ref', '-d', ref]);
   }
 }

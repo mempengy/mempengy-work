@@ -9,13 +9,15 @@ import { setEventHub } from '../../push';
 import type { Sink } from '../../sessions';
 import { ISOLATION_VARIABLE } from '../../sandbox/container';
 import type { ChatNotice, ControlFrame } from '../protocol';
+import { watchActivity } from './activity';
 import { createCalls, type Call } from './calls';
 import { ControlConnection } from './connection';
 import { ChatNoticeFeed, createClients } from './data';
 import { ContainerHub } from './events';
 import { EXIT, type ExitCode } from './exit';
-import { ghEnvironment, gitEnvironment, proxyEnvironment, startGhRelay, useCommandEnvironment } from './git';
-import { openAgentHost, type HostOptions } from './host';
+import { openAgentHost, type AgentHost, type HostOptions } from './host';
+import { openCommandEnvironment } from './environment';
+import { createLeaving } from './leaving';
 import { ControlSession, Refused } from './session';
 import type { ChatChange } from '../../data/types';
 
@@ -27,12 +29,12 @@ export interface ContainerOptions {
 }
 
 const STATUS_EVERY_MS = 500;
-/** Left of a stop's deadline for saving, when what runs has to be cut off. */
-const SAVE_MARGIN_MS = 15_000;
 const SIGNAL_DEADLINE_MS = 25_000;
 const ORPHAN_SAVE_MS = 30_000;
+const CLOSE_MS = 5000;
 
 type StopReason = Extract<ControlFrame, { type: 'stop' }>['reason'] | 'orphaned';
+type NoticeTopic = Extract<ControlFrame, { type: 'notice' }>['topic'];
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -65,25 +67,41 @@ export async function runContainer({ env = process.env, ...options }: ContainerO
   return runAsOwner(session.ownerId, () => serve(session, { ...options, env }));
 }
 
-async function serve(session: ControlSession, { env, mainFeatures, builtinSkillsDir, providers }: ContainerOptions & { env: NodeJS.ProcessEnv }) {
+/** The windows' calls the container answers, the features' among them. */
+function answerWindows(host: AgentHost, connection: ControlConnection): Record<string, Call> {
+  const sinks = new Map<string, Sink>();
+  const calls = createCalls(host.callDeps, (senderId) => {
+    let sink = sinks.get(senderId);
+    if (!sink) {
+      sink = { send: (delta) => connection.sendEvent(senderId, 'chat:delta', delta), alive: () => true };
+      sinks.set(senderId, sink);
+    }
+
+    return sink;
+  });
+  host.features.registerIpc((channel, listener) => {
+    calls[channel] = (senderId, ...args) => listener({ sender: senderId } as never, ...args);
+  }, host.privilegedIpc);
+
+  return calls;
+}
+
+/** What still waits to be saved when a newer container takes over is refused, and nobody waits for it. */
+const hearRejection = (error: unknown) => {
+  if (!(error instanceof Refused && error.code === 'replaced')) {
+    console.error('[container] A failure nobody handled:', error);
+  }
+};
+
+/** The parts of the running container, and what the control plane says to it. */
+async function open(session: ControlSession, { env, mainFeatures, builtinSkillsDir, providers }: ContainerOptions & { env: NodeJS.ProcessEnv }) {
   const dataDir = env.PENGY_CONTAINER_DATA ?? join(homedir(), '.pengy-container');
   const workspaceRoot = env.PENGY_WORKSPACE_ROOT ?? join(homedir(), 'workspace');
   const notices = new ChatNoticeFeed();
   const clients = createClients(session);
-  let exit: (code: ExitCode) => void;
-  const exited = new Promise<ExitCode>((resolve) => (exit = resolve));
-  session.onReplaced(() => exit(EXIT.replaced));
-  // What is still being saved when a newer container takes over is refused, and nobody waits for it.
-  const hearRejection = (error: unknown) => {
-    if (!(error instanceof Refused && error.code === 'replaced')) {
-      console.error('[container] A failure nobody handled:', error);
-    }
-  };
-  process.on('unhandledRejection', hearRejection);
-
   // The connection is made first so that whatever the parts below say has somewhere to go; it is opened once they are there.
   let calls: Record<string, Call> = {};
-  let isStopping = false;
+  let onStop: (reason: StopReason, deadlineAt: number) => void = () => undefined;
   const connection = new ControlConnection(session, workspaceRoot, {
     call: async (channel, senderId, args) => {
       const call = calls[channel];
@@ -94,7 +112,7 @@ async function serve(session: ControlSession, { env, mainFeatures, builtinSkills
       return runAsOwner(session.ownerId, () => call(senderId, ...args));
     },
     notice: (topic, payload) => void runAsOwner(session.ownerId, () => hearOf(topic, payload)),
-    stop: (reason, deadlineAt) => void leave(reason, deadlineAt),
+    stop: (reason, deadlineAt) => onStop(reason, deadlineAt),
     welcomed: async (isFirst) => {
       // Whatever was said while there was no connection is read again.
       if (!isFirst) {
@@ -107,22 +125,13 @@ async function serve(session: ControlSession, { env, mainFeatures, builtinSkills
 
   const paths = appPaths(dataDir, join(dataDir, 'cache'));
   const host = await openAgentHost({ session, clients, notices, paths, workspaceRoot, mainFeatures, builtinSkillsDir, providers });
-
-  const ghSocket = join(dataDir, 'gh.sock');
-  const useEnvironment = () =>
-    useCommandEnvironment({
-      ...gitEnvironment(session, host.gitHosts()),
-      ...proxyEnvironment(env.PENGY_OUTGOING_PROXY, session.serverUrl),
-      ...ghEnvironment(join(dataDir, 'gh'), ghSocket, host.gitHosts())
-    });
-  useEnvironment();
-  const relay = startGhRelay(session, ghSocket, host.gitHosts);
-
+  const environment = openCommandEnvironment(session, { dataDir, proxy: env.PENGY_OUTGOING_PROXY, hosts: host.gitHosts });
   const refresh = async () => {
     await host.refreshSetup();
-    useEnvironment();
+    environment.apply();
   };
-  const hearOf = async (topic: Extract<ControlFrame, { type: 'notice' }>['topic'], payload: unknown) => {
+
+  const hearOf = async (topic: NoticeTopic, payload: unknown) => {
     try {
       if (topic === 'chat') {
         notices.tell(payload as ChatNotice as unknown as ChatChange);
@@ -134,128 +143,48 @@ async function serve(session: ControlSession, { env, mainFeatures, builtinSkills
     }
   };
 
-  const sinks = new Map<string, Sink>();
-  const sinkFor = (senderId: string) => {
-    let sink = sinks.get(senderId);
-    if (!sink) {
-      sink = { send: (delta) => connection.sendEvent(senderId, 'chat:delta', delta), alive: () => true };
-      sinks.set(senderId, sink);
-    }
+  calls = answerWindows(host, connection);
 
-    return sink;
+  return {
+    host,
+    connection,
+    environment,
+    onStop: (handler: typeof onStop) => (onStop = handler)
   };
-  calls = createCalls(host.callDeps, sinkFor);
-  host.features.registerIpc((channel, listener) => {
-    calls[channel] = (senderId, ...args) => listener({ sender: senderId } as never, ...args);
-  }, host.privilegedIpc);
+}
 
-  const runningChats = () => host.threads.cachedIds().filter((id) => ['running', 'approval'].includes(host.sessions.statusOf(id) ?? ''));
-  const runningJobs = () =>
-    host.threads
-      .cachedIds()
-      .flatMap((id) => host.jobs.list(id))
-      .filter((job) => job.status === 'running').length;
-  const isBusy = () =>
-    host.runs.runs.hasPendingWork() ||
-    host.threads.cachedIds().some((id) => host.sessions.statusOf(id) === 'running') ||
-    runningJobs() > 0 ||
-    host.features.isBusy();
+async function serve(session: ControlSession, options: ContainerOptions & { env: NodeJS.ProcessEnv }): Promise<ExitCode> {
+  let exit: (code: ExitCode) => void;
+  const exited = new Promise<ExitCode>((resolve) => (exit = resolve));
+  session.onReplaced(() => exit(EXIT.replaced));
+  process.on('unhandledRejection', hearRejection);
 
-  /** Saves what changed. Returns what could not be saved, in words for the person. */
-  let saving: Promise<string[]> = Promise.resolve([]);
-  const save = (signal?: AbortSignal) => {
-    saving = saving.then(async () => {
-      try {
-        const failures = await host.keeper.saveAll(signal);
-        await host.archives.sendSkillChanges();
-
-        return failures;
-      } catch (error) {
-        return [(error as Error).message];
-      }
-    });
-
-    return saving;
-  };
-  const saveAfterRun = async (chatId: string) => {
-    const project = await host.projects.projectOf(chatId);
-    if (project) {
-      host.keeper.markUnsaved(project.id);
-    }
-
-    for (const failure of await save()) {
-      host.sessions.emit(chatId, { type: 'workspace_status', phase: 'failed', detail: failure, at: Date.now() });
-    }
-  };
-  host.bus.on('turnEnded', ({ threadId }) => void saveAfterRun(threadId).catch((error: unknown) => console.warn('[container] Saving failed:', error)));
-
-  const report = () =>
-    connection.sendStatus({
-      runningChats: runningChats(),
-      runningJobs: runningJobs(),
-      waitingTimers: host.features.isBusy() ? 1 : 0,
-      unsavedProjects: host.keeper.unsavedProjects
-    });
-
-  /** Lets what runs finish until the deadline, saves, and ends. A newer container's arrival saves nothing: its state is the newer. */
-  async function leave(reason: StopReason, deadlineAt: number): Promise<void> {
+  const { host, connection, environment, onStop } = await open(session, options);
+  const activity = watchActivity(host);
+  const leave = createLeaving(host, activity, connection);
+  let isLeaving = false;
+  const stop = async (reason: StopReason, deadlineAt: number) => {
+    // A newer container's arrival saves nothing: its state is the newer.
     if (reason === 'replaced') {
       session.replaced();
-
-      return;
+    } else if (!isLeaving) {
+      isLeaving = true;
+      const code = await leave(deadlineAt);
+      exit(reason === 'orphaned' && code === EXIT.stopped ? EXIT.orphaned : code);
     }
+  };
 
-    if (isStopping) {
-      return;
-    }
-
-    isStopping = true;
-    const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), Math.max(0, deadlineAt - Date.now()));
-    const margin = Math.min(SAVE_MARGIN_MS, Math.max(0, deadlineAt - Date.now()) / 2);
-    const finish = async () => {
-      while (isBusy() && Date.now() < deadlineAt - margin) {
-        await sleep(50);
-      }
-
-      for (const chatId of runningChats()) {
-        host.runs.runs.stop(chatId);
-      }
-
-      await host.jobs.killAll();
-      await host.runs.runs.close();
-      const failures = await save(deadline.signal);
-      report();
-      await connection.flush(Math.max(0, Math.min(2000, deadlineAt - Date.now())));
-      for (const failure of failures) {
-        console.error(`[container] ${failure}`);
-      }
-
-      return failures.length ? EXIT.unsaved : EXIT.stopped;
-    };
-    const overdue = new Promise<ExitCode>((resolve) => deadline.signal.addEventListener('abort', () => setTimeout(() => resolve(EXIT.unsaved), 2000)));
-    const code = await Promise.race([
-      finish().catch((error: unknown): ExitCode => {
-        console.error('[container] Stopping failed:', error);
-
-        return EXIT.failed;
-      }),
-      overdue
-    ]);
-    clearTimeout(timer);
-    exit(reason === 'orphaned' && code === EXIT.stopped ? EXIT.orphaned : code);
-  }
-
-  const onSignal = () => void leave('shutdown', Date.now() + SIGNAL_DEADLINE_MS);
+  onStop((reason, deadlineAt) => void stop(reason, deadlineAt));
+  const onSignal = () => void stop('shutdown', Date.now() + SIGNAL_DEADLINE_MS);
   process.on('SIGTERM', onSignal);
   process.on('SIGINT', onSignal);
+  const report = () => connection.sendStatus(activity.status());
   const watch = setInterval(() => {
     report();
-    if (connection.disconnectedFor > session.orphanExitMs && !isBusy()) {
-      void leave('orphaned', Date.now() + ORPHAN_SAVE_MS);
+    if (connection.disconnectedFor > session.orphanExitMs && !activity.isBusy()) {
+      void stop('orphaned', Date.now() + ORPHAN_SAVE_MS);
     }
   }, STATUS_EVERY_MS);
-
   connection.open();
   report();
   const code = await exited;
@@ -264,8 +193,8 @@ async function serve(session: ControlSession, { env, mainFeatures, builtinSkills
   process.off('SIGTERM', onSignal);
   process.off('SIGINT', onSignal);
   connection.close();
-  relay.close();
-  await Promise.race([host.close(), sleep(5000)]);
+  environment.close();
+  await Promise.race([host.close(), sleep(CLOSE_MS)]);
 
   return code;
 }

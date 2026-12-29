@@ -83,7 +83,7 @@ export class ControlConnection {
       this.keepAlive.unref();
     });
     socket.on('pong', () => (isAlive = true));
-    socket.on('message', (data) => this.receive(socket, String(data)));
+    socket.on('message', (message) => this.receive(socket, String(message)));
     socket.on('unexpected-response', (_request, response) => {
       const chunks: Buffer[] = [];
       response.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -139,6 +139,7 @@ export class ControlConnection {
         this.events = this.events.filter((event) => event.frame.sequence > sequence);
         break;
       }
+
       case 'call':
         void this.answer(frame);
         break;

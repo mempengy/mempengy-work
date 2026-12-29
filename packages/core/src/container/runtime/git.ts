@@ -115,7 +115,7 @@ export function startGhRelay(session: ControlSession, socket: string, hosts: () 
  * Sets the environment every command and every git call of this process runs with. It is set on the process, which holds these and
  * nothing secret beyond the container's own credential.
  */
-export function useCommandEnvironment(environment: Record<string, string>): void {
+export function setCommandEnvironment(environment: Record<string, string>): void {
   Object.assign(process.env, environment);
   process.env[COMMAND_ENVIRONMENT] = Object.keys(environment).join(',');
 }
