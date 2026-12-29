@@ -212,6 +212,7 @@ export async function createComputer({
     onThreadDeleted: (threadId) => chats.forget(threadId),
     sweepOrphans: (liveChatIds) => chats.sweep(liveChatIds),
     flush: () => chats.flush(),
+    // MERGE: `isBusy` is not in FeatureRuntime here yet.
     // Busy while a chat has the computer, and while an answer of the user's is not yet saved.
     isBusy: () => lock.isHeld || chats.hasPendingWrites,
     onQuit: async () => {
