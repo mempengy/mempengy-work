@@ -52,8 +52,12 @@ Kept in the control plane as archives, one for each skill, installed plugin and 
   does not, the container fetches the repository again from the record's source before it installs from it.
 - **The container sends** what it made: `setup.putSkill`, `putPlugin`, `putMarketplace`, the matching removals, and
   `setBuiltinMarketplaces`. The control plane refuses a link, a path that leaves the folder, a name that is not the record's, or too much.
-- **Switched on or off** is the user's: a new plugin starts as its record says, and a later `putPlugin` changes nothing of it. The window
-  switches and uninstalls in the control plane, which tells the container with an `extensions` notice.
+- **Switched on or off** is the user's: a new plugin starts as its record says, and a later `putPlugin` changes nothing of it.
+- **The window** works on the archives in the control plane, with no container: it lists and reads skills, makes one, edits its
+  `SKILL.md`, adds one from a zip or a `SKILL.md`, removes and switches them, switches and uninstalls plugins, and adds, refreshes
+  and removes marketplaces. A marketplace added there holds its catalog only. Nothing is unpacked to the control plane's disk. Each
+  change tells the container with an `extensions` notice (a switched skill is a setting, so `settings`). What fetches a plugin's or a
+  GitHub skill's files (`plugins:inspect` and `install`, `skills:previewGithub` and `installGithub`) runs in the container.
 - **A new container** unpacks what `setup.read` lists, and builds the plugin manager's `state.json` from the records.
 
 ## Events and window calls
