@@ -73,6 +73,58 @@ export interface ContainerDataParts {
   gitHosts: (ownerId: string) => Promise<string[]>;
 }
 
+type AgentChanges = 'changeDocument' | 'setSkillEnabled' | 'setPluginEnabled' | 'addConnector' | 'removeConnector';
+
+/** What the agent changes in its container, made here on what is kept now. */
+function agentChanges({
+  documents,
+  isAgentDocument,
+  archives,
+  cipher
+}: Pick<ContainerDataParts, 'documents' | 'isAgentDocument' | 'archives' | 'cipher'>): Pick<ContainerData['setup'], AgentChanges> {
+  return {
+    changeDocument: async (name, changes) => {
+      if (!isFeatureDocument(name) || !isAgentDocument(name)) {
+        throw new Error(`A computer may not write ${name}.`);
+      }
+
+      const file = `${DOCUMENTS_DIR}/${name}`;
+      await documents.update(currentOwnerId(), (files) => files.write(file, applyDocumentChanges(files.read(file), changes)));
+    },
+    setSkillEnabled: async (id, isEnabled) => {
+      await documents.update(currentOwnerId(), (files) => {
+        const settings = openSettings(files, cipher);
+        const others = settings.disabledSkills.filter((disabled) => disabled !== id);
+        settings.setDisabledSkills(isEnabled ? others : [...others, id]);
+      });
+    },
+    setPluginEnabled: (folder, isEnabled) => archives.setEnabled(currentOwnerId(), 'plugin', folder, isEnabled),
+    addConnector: (name, connector) => addConnector(documents, name, connector),
+    removeConnector: (name) => removeConnector(documents, name)
+  };
+}
+
+/** What a container may ask about git credentials: which there are, and whether a chat may use one. */
+function containerGit(git: ContainerDataParts['git']): ContainerData['git'] {
+  return {
+    async credentials() {
+      const list = await git.credentials.list(currentOwnerId());
+
+      return list.map(({ id, label, host, pathPrefix, needsSignIn, isAutoApproved }) => {
+        const isAsked = git.policy.requireApproval && !isAutoApproved;
+
+        return { id, label, host, pathPrefix, needsSignIn, isAutoApproved: !isAsked };
+      });
+    },
+    async isAllowed(chatId, credentialId) {
+      const list = await git.credentials.list(currentOwnerId());
+      const credential = list.find((entry) => entry.id === credentialId);
+
+      return !!credential && (!git.policy.requireApproval || credential.isAutoApproved || git.approvals.isAllowed(chatId, credentialId));
+    }
+  };
+}
+
 export function createContainerData({
   documents,
   isAgentDocument,
@@ -112,42 +164,9 @@ export function createContainerData({
       setBuiltinMarketplaces: async (repos) => {
         await documents.update(currentOwnerId(), (files) => files.write(PLUGINS_DOCUMENT, JSON.stringify({ addedBuiltins: repos })));
       },
-      changeDocument: async (name, changes) => {
-        if (!isFeatureDocument(name) || !isAgentDocument(name)) {
-          throw new Error(`A computer may not write ${name}.`);
-        }
-
-        const file = `${DOCUMENTS_DIR}/${name}`;
-        await documents.update(currentOwnerId(), (files) => files.write(file, applyDocumentChanges(files.read(file), changes)));
-      },
-      setSkillEnabled: async (id, isEnabled) => {
-        await documents.update(currentOwnerId(), (files) => {
-          const settings = openSettings(files, cipher);
-          const others = settings.disabledSkills.filter((disabled) => disabled !== id);
-          settings.setDisabledSkills(isEnabled ? others : [...others, id]);
-        });
-      },
-      setPluginEnabled: (folder, isEnabled) => archives.setEnabled(currentOwnerId(), 'plugin', folder, isEnabled),
-      addConnector: (name, connector) => addConnector(documents, name, connector),
-      removeConnector: (name) => removeConnector(documents, name)
+      ...agentChanges({ documents, isAgentDocument, archives, cipher })
     },
-    git: {
-      async credentials() {
-        const list = await git.credentials.list(currentOwnerId());
-
-        return list.map(({ id, label, host, pathPrefix, needsSignIn, isAutoApproved }) => {
-          const isAsked = git.policy.requireApproval && !isAutoApproved;
-
-          return { id, label, host, pathPrefix, needsSignIn, isAutoApproved: !isAsked };
-        });
-      },
-      async isAllowed(chatId, credentialId) {
-        const list = await git.credentials.list(currentOwnerId());
-        const credential = list.find((entry) => entry.id === credentialId);
-
-        return !!credential && (!git.policy.requireApproval || credential.isAutoApproved || git.approvals.isAllowed(chatId, credentialId));
-      }
-    },
+    git: containerGit(git),
     savedWork: {
       list: (projectId) => savedWork.list(projectId),
       async commit(projectId, work, replaces) {
