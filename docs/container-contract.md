@@ -30,7 +30,7 @@ The credential is an opaque random value, kept as a hash with the user, the cont
 
 `POST /api/container/operations` carries one request as `data/wire.ts` writes it and answers one response. The table is the core's, every feature's (`<feature>/<family>.<method>`) and `ContainerData`. An operation that a window may use and a container may not is not in it.
 
-- **In one transaction, for every write:** the user's lease row is read with a lock and its epoch compared; the write's ID is recorded; the operation runs; its answer is kept with the ID. A lower epoch is refused with `replaced`. An ID seen before gives the kept answer and does nothing. The same ID with a different request is refused.
+- **In one transaction, for every write:** the user's lease row is read with a lock and its epoch compared; the write's ID is recorded; the operation runs; its answer is kept with the ID. A lower epoch is refused with `replaced`. An ID seen before gives the kept answer and does nothing. The same ID with a different request is refused. A write that fails is undone whole and its ID is not kept, so the client, which got an answer, may make it again as a new write.
 - To make that possible, a transaction started inside another joins it. That is a property of the storage layer and does not change the operations.
 - Answers are kept until the container's lease ends, and at least an hour.
 - A read may be repeated freely.
