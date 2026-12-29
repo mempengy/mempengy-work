@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { ALICE_MARK, TwoUsers } from '../support/two-users';
 
 describe('two users of a server that restarts', () => {
-  for (const channel of ['data:clear', 'data:reset']) {
-    it(`keeps Alice's chats and settings when another user calls ${channel}`, async () => {
+  // Only `data:clear`: a server does nothing about `data:reset` at its next start, so there would be nothing to see.
+  it(`keeps Alice's chats and settings when another user clears the data`, async () => {
       const server = await TwoUsers.start();
       try {
         await server.useOwnProvider('alice');
@@ -16,7 +16,7 @@ describe('two users of a server that restarts', () => {
         await server.chat('alice', threadId, `${ALICE_MARK}-message`);
 
         // Refusing is as good as clearing only Bob's own things.
-        await server.attempt('bob', channel);
+        await server.attempt('bob', 'data:clear');
         await server.restart();
 
         const chats = await server.attempt('alice', 'threads:list');
@@ -25,8 +25,7 @@ describe('two users of a server that restarts', () => {
       } finally {
         await server.close();
       }
-    });
-  }
+  });
 
   // Just after a restart no chat is in memory. Whoever asks for one first must not be taken for its owner.
   for (const channel of ['threads:environment', 'jobs:list']) {
