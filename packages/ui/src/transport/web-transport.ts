@@ -20,6 +20,8 @@ export interface WebTransportOptions {
   reconnectDelayMs?: number;
   maxReconnectDelayMs?: number;
   onReconnect?: () => void;
+  /** The connection for events was open and was lost. */
+  onDisconnect?: () => void;
   onUnauthorized?: () => void;
 }
 
@@ -124,6 +126,10 @@ export function createWebTransport(
     ws.onclose = () => {
       if (closed) {
         return;
+      }
+
+      if (openedThisAttempt) {
+        options.onDisconnect?.();
       }
 
       readyPromise = new Promise((resolve) => {

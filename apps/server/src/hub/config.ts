@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
 import { parseLocations, type LocationConfig } from '@mempengy/core/provisioning/locations';
-import { parseBacking } from './backing';
+import { parseBacking, type BackingConfig } from './backing';
 import { parseAttributeSpecs, type AttributeSpec } from './attributes';
 
 export interface AuthenticatorConfig {
@@ -37,15 +37,6 @@ export interface HubConfig {
   locations: LocationConfig[];
 }
 
-/** Where a location's files really are. Exactly one of `nfs`, `pvc` and `hostPath`. */
-export interface BackingConfig {
-  nfs?: { server: string; path: string };
-  pvc?: string;
-  hostPath?: string;
-  /** A directory inside the source. */
-  subPath?: string;
-}
-
 /** The Hub config's `compute` section. */
 export interface ComputeStartConfig {
   /** What starts a computer. `none` (the default): people join their own. `process`: a child of this server, for one person or a trusted group. `docker`, `kubernetes`: a container or a pod each. */
@@ -55,6 +46,8 @@ export interface ComputeStartConfig {
   hubUrl?: string;
   /** Docker: the network, and the engine's socket or its http address (a socket proxy). */
   network?: string;
+  /** Docker: the addresses users' own containers get their networks from, 16 each (default `10.213.0.0/16`). */
+  networkRange?: string;
   socketPath?: string;
   dockerUrl?: string;
   /** Kubernetes: the namespace (default: the server's own), and where pods may run. */
@@ -280,6 +273,7 @@ function parseCompute(value: unknown): ComputeStartConfig {
     image: text('image'),
     hubUrl: text('hubUrl'),
     network: text('network'),
+    networkRange: text('networkRange'),
     socketPath: text('socketPath'),
     dockerUrl: text('dockerUrl'),
     namespace: text('namespace'),

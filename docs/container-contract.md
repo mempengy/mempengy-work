@@ -171,6 +171,8 @@ memory.
 - **`chat:submit`** first asks the container to make the project ready, and the windows are told ("Starting your session…"). Until then
   a stop at any server cancels the row of that message. The server that prepares it looks every second, and once more in the step
   that ends the preparing, just before the message is sent. A row whose server fell silent for 5 seconds is taken over.
+- **A window** whose request fails, or whose connection is lost, shows "Couldn't start your session" with a button. The message stays in
+  the box, and nothing is sent again without a click.
 
 ## The gateway
 

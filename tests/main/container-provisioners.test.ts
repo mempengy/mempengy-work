@@ -199,7 +199,9 @@ describe('a user’s container', () => {
     const engine = await fakeApi(socketPath, () => ({ status: 201, body: { Id: 'agent1' } }));
     await new DockerProvisioner({ image: 'work:1', socketPath, outgoingProxy: 'http://proxy:3128' }).start(agent);
 
-    assert.deepEqual(engine.calls[0].body, {
+    const { IPAM: addresses, ...network } = engine.calls[0].body as { IPAM: { Config: { Subnet: string }[] } };
+    assert.match(addresses.Config[0].Subnet, /^10\.213\.\d+\.\d+\/28$/);
+    assert.deepEqual(network, {
       Name: 'pengy-agent-trial',
       Driver: 'bridge',
       Internal: true,
@@ -226,6 +228,40 @@ describe('a user’s container', () => {
       Init: true
     });
     await engine.close();
+  });
+
+  it('gets a network of 16 addresses that no other has, from the range the operator set, and is refused when none is free', async () => {
+    const socketPath = join(folder, 'ranges.sock');
+    const taken = new Set<string>();
+    const engine = await fakeApi(socketPath, ({ method, path, body }) => {
+      if (method === 'POST' && path === '/networks/create') {
+        const [{ Subnet: subnet }] = (body as { IPAM: { Config: { Subnet: string }[] } }).IPAM.Config;
+        if (taken.has(subnet)) {
+          return { status: 403, body: { message: 'invalid pool request: Pool overlaps with other one on this address space' } };
+        }
+
+        taken.add(subnet);
+      }
+
+      return { status: 201, body: { Id: 'agent1' } };
+    });
+    const provisioner = new DockerProvisioner({ image: 'work:1', socketPath, networkRange: '10.9.8.0/26' });
+    for (const containerId of ['one', 'two', 'three', 'four']) {
+      await provisioner.start({ ...agent, containerId });
+    }
+
+    assert.deepEqual([...taken].sort(), ['10.9.8.0/28', '10.9.8.16/28', '10.9.8.32/28', '10.9.8.48/28']);
+    await assert.rejects(
+      provisioner.start({ ...agent, containerId: 'five' }),
+      /All 4 networks of 10\.9\.8\.0\/26 are in use\. Set a larger compute\.networkRange/
+    );
+    await engine.close();
+  });
+
+  it('does not start with a range that is none', () => {
+    for (const networkRange of ['10.9.8.0', '10.9.8.0/29', '10.0.0.0/7', '10.9.8.1/24', '10.9.8.256/24', 'fd00::/8', '10.9.8.0/24/1']) {
+      assert.throws(() => new DockerProvisioner({ image: 'work:1', networkRange }), /is not a range|does not begin/, networkRange);
+    }
   });
 
   it('is started by Kubernetes as an ordinary user with no privileges and limits', async () => {

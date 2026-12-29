@@ -17,6 +17,7 @@ export function provisionerSettings(
     image: settings?.image ?? environment['PENGY_COMPUTE_IMAGE'],
     hubUrl: settings?.hubUrl ?? environment['PENGY_COMPUTE_HUB_URL'],
     network: settings?.network ?? environment['PENGY_COMPUTE_NETWORK'],
+    networkRange: settings?.networkRange ?? environment['PENGY_COMPUTE_NETWORK_RANGE'],
     namespace: settings?.namespace ?? environment['PENGY_COMPUTE_NAMESPACE'],
     workspaceRoot: settings?.workspaceRoot ?? environment['PENGY_COMPUTE_WORKSPACE_ROOT']
   };
@@ -49,6 +50,7 @@ export function createProvisioner(
       provisioner: new DockerProvisioner({
         image: settings.image,
         network: settings.network,
+        networkRange: settings.networkRange,
         socketPath: settings.socketPath,
         baseUrl: settings.dockerUrl,
         profiles: settings.profiles,

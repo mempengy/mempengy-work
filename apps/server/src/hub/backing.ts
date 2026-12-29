@@ -1,5 +1,13 @@
 import { templateNames } from '@mempengy/core/provisioning/locations';
-import type { BackingConfig } from './config';
+
+/** Where a location's files really are. Exactly one of `nfs`, `pvc` and `hostPath`. */
+export interface BackingConfig {
+  nfs?: { server: string; path: string };
+  pvc?: string;
+  hostPath?: string;
+  /** A directory inside the source. */
+  subPath?: string;
+}
 
 const HOST = /^[A-Za-z0-9]([A-Za-z0-9._:-]{0,251}[A-Za-z0-9])?$/;
 const CLAIM = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;

@@ -7,6 +7,7 @@ import { startFeatures } from '@mempengy/ui/contrib-host/registry';
 import { rendererFeatures } from '@mempengy/features/renderer';
 import type { WebBootstrap } from '@mempengy/shared/transport';
 import { loginWithToken, setWebSession } from '@mempengy/ui/transport/web-session';
+import { announceLostConnection, announceRestoredConnection } from '@mempengy/ui/transport/connection-changes';
 import { createWebTransport } from '@mempengy/ui/transport/web-transport';
 
 function stripQueryToken() {
@@ -23,9 +24,8 @@ function mountApp(boot?: WebBootstrap) {
   if (boot && !window.pengy) {
     const transport = createWebTransport({
       bootstrap: boot,
-      onReconnect: () => {
-        window.dispatchEvent(new CustomEvent('pengy:reconnected'));
-      },
+      onReconnect: announceRestoredConnection,
+      onDisconnect: announceLostConnection,
       onUnauthorized: () => {
         setWebSession(null);
         window.location.reload();

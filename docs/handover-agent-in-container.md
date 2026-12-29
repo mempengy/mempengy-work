@@ -42,14 +42,16 @@ A review on 29 December 2026 found six faults. The user decided how to fix each 
 | Git approvals had the same fault.                                                                          | Signed JWT, carried by the container                                                                                                                 | Built |
 | Stop, pressed while a session starts, could reach another copy, and the message was still sent.            | The message being prepared is a row in Postgres (`submissions.ts`, `prepare-submissions.ts`)                                                         | Built |
 | When a container or its copy died, requests it never received failed.                                      | They wait up to 2 minutes and are sent once (`delivery.ts`, `pending-calls.ts`, `peers.ts`). A delivered request is never sent again                 | Built |
-| "Starting your session…" stays on screen if the control plane dies at that moment.                         | When the request fails or the connection is lost, show "Couldn't start your session" with Try again. The message stays in the box, nothing is resent | To do |
-| On Docker, about 29 users can have a session at once: each gets a network, and the address ranges run out. | Keep one isolated network per user, with 16 addresses each, from a range the operator can set (`docker-network.ts`)                                  | To do |
+| "Starting your session…" stays on screen if the control plane dies at that moment.                         | When the request fails or the connection is lost, show "Couldn't start your session" with Try again. The message stays in the box, nothing is resent | Built |
+| On Docker, about 29 users can have a session at once: each gets a network, and the address ranges run out. | Keep one isolated network per user, with 16 addresses each, from a range the operator can set (`docker-network.ts`)                                  | Built |
 
 How the first four work is in the [container contract](container-contract.md), under "More than one control-plane server". Their tests are `container-tokens.test.ts` (two copies behind one address: `startBehindOneAddress`) and `container-servers.test.ts`.
 
-One shared Docker network was considered and dropped: with `enable_icc=false`, the agent cannot reach the control plane either.
+The window's line is followed by `packages/ui/src/session-progress.ts`: while the window's own request is open its answer decides; when the event connection is lost and another window sent the message, the line turns into the failure at once. Tests: `workspace-starting.test.ts`.
 
-After the two that are left: one full check (`npm test`, types, format, lint) and one run on PostgreSQL.
+The Docker range is `compute.networkRange` (default `10.213.0.0/16`, `packages/core/src/provisioning/subnets.ts`). The server asks for one /28 after another until Docker has it free, because the socket proxy does not let it list networks. On Docker 29.10.2, 60 users had a container at once, and a full range was refused with a message that names the setting. One shared Docker network was considered and dropped: with `enable_icc=false`, the agent cannot reach the control plane either.
+
+Still to do: one full check (`npm test`, types, format, lint) and one run on PostgreSQL. Results go here.
 
 ## Branches
 

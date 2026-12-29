@@ -4,6 +4,7 @@ import { AgentNetwork } from './docker-network';
 import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
 import type { LocationConfig, LocationService } from './locations';
 import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSource, type ResolvedSource, type StartPlan } from './mounts';
+import { DEFAULT_NETWORK_RANGE, SubnetRange } from './subnets';
 import { ProvisionRefused, type ComputeProvisioner, type ProvisionStart } from './types';
 
 export interface DockerProvisionerOptions {
@@ -14,6 +15,8 @@ export interface DockerProvisionerOptions {
   baseUrl?: string;
   /** The network the container joins, so it can reach the server by name. */
   network?: string;
+  /** The addresses users' containers get their own small networks from, such as `10.213.0.0/16`. */
+  networkRange?: string;
   profiles?: ComputeProfile[];
   /** Added to every container, such as `{ team: 'research' }`, so the administrator can find them. */
   labels?: Record<string, string>;
@@ -75,7 +78,7 @@ export class DockerProvisioner implements ComputeProvisioner {
 
   constructor(private readonly options: DockerProvisionerOptions) {
     this.target = options.baseUrl ? { baseUrl: options.baseUrl } : { socketPath: options.socketPath ?? '/var/run/docker.sock' };
-    this.networks = new AgentNetwork(this.target, options.outgoingProxy);
+    this.networks = new AgentNetwork(this.target, new SubnetRange(options.networkRange ?? DEFAULT_NETWORK_RANGE), options.outgoingProxy);
   }
 
   profiles(): { id: string; label: string }[] {

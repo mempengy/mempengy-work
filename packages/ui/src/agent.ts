@@ -18,6 +18,8 @@ import { categoryOf } from '@mempengy/shared/policy';
 import { emptyQueue, type Queue } from '@mempengy/shared/queue';
 import { api, invokeAtPlace } from './api';
 import { announceSend } from './chat-sends';
+import { onConnectionChange } from './transport/connection-changes';
+import { followSubmission, losePreparations } from './session-progress';
 import { clearToolDrafts, setWorkspaceStarting, updateWorkspaceProgress, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '@mempengy/themes/active';
@@ -237,6 +239,8 @@ export function connectAgent() {
   const offPlaces = window.pengy?.on('places:status', ({ placeId, status }) => {
     if (status === 'connected') {
       attachCloud(placeId);
+    } else {
+      losePreparations((threadId) => placeOf(threadId) === placeId);
     }
   });
   if (window.pengy?.surface === 'electron') {
@@ -255,16 +259,10 @@ export function connectAgent() {
 
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
   void api.chat.attach().then((live) => live.forEach((chat) => void ensureLoaded(chat.threadId)));
-  const onReconnected = () => reattach();
-  if (typeof window !== 'undefined') {
-    window.addEventListener('pengy:reconnected', onReconnected);
-  }
+  const offConnection = onConnectionChange({ onLost: () => losePreparations(), onRestored: reattach });
 
   return () => {
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('pengy:reconnected', onReconnected);
-    }
-
+    offConnection();
     offAgent?.();
     offPlaces?.();
 
@@ -296,7 +294,7 @@ export async function sendMessage(text: string) {
 export async function submitMessage(id: string, text: string, attachments: Attachment[] = []): Promise<SubmitResult> {
   announceSend(id);
   await flushEditors(); // whoever reads it must see what the user just typed in a document
-  const outcome = await api.chat.submit(id, text, attachments);
+  const outcome = await followSubmission(id, () => api.chat.submit(id, text, attachments));
   void refreshThreads(placeOf(id)); // first message renames the thread
 
   return outcome;
