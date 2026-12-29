@@ -89,8 +89,10 @@ export type NoticeTopic = 'settings' | 'connectors' | 'extensions' | 'projects' 
 export const containerFrame = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('hello'), protocolVersion: z.number().int(), workspaceRoot: z.string().max(10_000) }),
   z.strictObject({ type: z.literal('ready') }),
-  z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(true), value: z.unknown().optional() }),
-  z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(false), error: failure }),
+  z.discriminatedUnion('isOk', [
+    z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(true), value: z.unknown().optional() }),
+    z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(false), error: failure })
+  ]),
   // To one window, or to all of the user's. Numbered from 1; kept and sent again until received.
   z.strictObject({ type: z.literal('event'), sequence: z.number().int().positive(), senderId: id.nullable(), channel: id, payload: z.unknown() }),
   z.strictObject({
@@ -106,20 +108,7 @@ export const containerFrame = z.discriminatedUnion('type', [
 /** Container to control plane. Checked with `containerFrame` on arrival. */
 export type ContainerFrame = z.infer<typeof containerFrame>;
 
-/** Who answers a window's call. */
-export type Placement =
-  /** The control plane, from its data. */
-  | 'data'
-  /** The control plane, with a stored secret. */
-  | 'secret'
-  /** The container if one is running, else the control plane from its data. Never starts one. */
-  | 'live'
-  /** The container. Starts one. */
-  | 'container'
-  /** First a data part in the control plane, then a working part in the container with what the first gives it. */
-  | 'split'
-  /** Nobody on a server: Desktop's own. */
-  | 'desktop';
+export type { Placement } from '@mempengy/shared/contrib';
 
 /** A model provider as a container knows it: whether it can be used, never with what. */
 export interface ContainerProvider {

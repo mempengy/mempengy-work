@@ -126,10 +126,27 @@ export function mergeUnique<Entry>(what: string, ...tables: Record<string, Entry
   return out;
 }
 
+/** Who answers a window's call on a server whose users have containers (docs/container-contract.md, "Events and window calls"). */
+export type Placement =
+  /** The control plane, from its data. */
+  | 'data'
+  /** The control plane, with a stored secret. */
+  | 'secret'
+  /** The container if one is running, else the control plane from its data. Never starts one. */
+  | 'live'
+  /** The container. Starts one. */
+  | 'container'
+  /** First a data part in the control plane, then a working part in the container with what the first gives it. */
+  | 'split'
+  /** Nobody on a server: Desktop's own. */
+  | 'desktop';
+
 type ScopeId = (id: string) => string;
 type ScopeValue<Value> = (value: Value, scope: ScopeId) => Value;
 
 export interface ContractOptions<Api, Events> {
+  /** Who answers each method: every one is listed, or the contract does not build. */
+  placement: Record<keyof Api & string, Placement>;
   /** Positions of host-owned IDs in a method's arguments. */
   scoped?: Partial<Record<keyof Api & string, readonly number[]>>;
   /**
@@ -146,6 +163,7 @@ export interface ContractOptions<Api, Events> {
 /** The runtime dispatch table erases payload types only after the feature checks its own transforms. */
 export interface ContractRouting {
   id: string;
+  placement: Readonly<Partial<Record<string, Placement>>>;
   scoped?: Readonly<Partial<Record<string, readonly number[]>>>;
   chats?: Readonly<Partial<Record<string, readonly number[]>>>;
   usesModel?: readonly string[];
@@ -158,7 +176,7 @@ export interface Contract<Api, Events = Record<never, never>> extends ContractRo
   types?: [Api, Events];
 }
 
-export const defineContract = <Api, Events = Record<never, never>>(id: string, options?: ContractOptions<Api, Events>): Contract<Api, Events> =>
+export const defineContract = <Api, Events = Record<never, never>>(id: string, options: ContractOptions<Api, Events>): Contract<Api, Events> =>
   ({ id, ...options }) as Contract<Api, Events>;
 
 export type ContribChannel = `contrib:${string}`;

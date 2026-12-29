@@ -19,4 +19,11 @@ export interface WebApi {
   clearKey(provider: SearchProviderId): SearchSettingsView;
 }
 
-export const webContract = defineContract<WebApi, Record<string, never>>(web.id);
+export const webContract = defineContract<WebApi, Record<string, never>>(web.id, {
+  placement: {
+    setSearch: 'data',
+    settings: 'secret',
+    setKey: 'secret',
+    clearKey: 'secret'
+  }
+});
