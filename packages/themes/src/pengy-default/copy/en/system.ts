@@ -131,6 +131,7 @@ export default {
   openFolderFirst: 'Open a folder first.',
   plugins: {
     notInstalled: 'Not installed.',
+    fromOperator: 'The operator of this server gives this plugin to everyone. You can switch it off, but not remove it.',
     empty: 'Empty response.',
     languageServers: 'language servers',
     badName: 'Bad plugin name.',

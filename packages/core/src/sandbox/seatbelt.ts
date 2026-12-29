@@ -50,6 +50,15 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
     lines.push(`(deny file-write* (subpath "${escapeSbpl(join(dir, '.git'))}"))`, `(deny file-write* (regex #"^${escapeRegex(dir)}/(.*/)?\\.git(/|$)"))`);
   }
 
+  // Other users' parts of the shared folders. What comes later wins, so the user's own are allowed again after.
+  if (policy.others) {
+    const own = [...policy.others.own.map(canonical), workspace, ...folders, ...(policy.extraWritePaths ?? []).map(canonical)];
+    lines.push(
+      ...policy.others.dirs.map((path) => `(deny file-read* (subpath "${escapeSbpl(canonical(path))}"))`),
+      ...own.map((path) => `(allow file-read* (subpath "${escapeSbpl(path)}"))`)
+    );
+  }
+
   // Deny reads and writes to sensitive credential directories and Mempengy's own private data (last matching rule wins).
   if (denyReads.length) {
     lines.push(...denyReads.map((path) => `(deny file-read* file-write* (subpath "${escapeSbpl(path)}"))`));

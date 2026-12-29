@@ -1,17 +1,19 @@
 import { join } from 'node:path';
-import { Synced } from '../cluster';
-import { ownerDirectory } from '../owned-stores';
-import { LOCAL_OWNER_ID } from '../ownership';
+import { LOCAL_OWNER_ID, runAsOwner } from '../ownership';
 import { McpManager } from '../agent/mcp';
 import type { OAuthCallbackHub } from '../agent/mcp-auth';
 import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
-import { PluginManager } from '../plugins';
+import { placeInUserFiles, PluginManager, realNet, type OperatorPlugins } from '../plugins';
 import type { ProjectStore } from '../projects';
 import type { Shutdown } from '../shutdown';
 import { broadcast } from '../push';
+import type { Settings } from '../settings';
 import { SkillMirror } from '../skill-mirror';
 import { SkillStore } from '../skills';
+import { skillCopyDirectory } from '../tool-setup';
+import type { UserFiles } from '../user-files';
+import { SKILL_FOLDERS } from '../user-files/names';
 import type { Models } from './models';
 
 export interface ExtensionsPlatform {
@@ -35,72 +37,57 @@ function defaultExtensionsPlatform(): ExtensionsPlatform {
   };
 }
 
-/** What is installed on disk for everyone: plugins and skills, and the copy of the skills that shell commands read. */
-export function createProcessExtensions(
-  paths: AppPaths,
-  { cluster }: Pick<Models, 'cluster'>,
-  shutdown: Shutdown,
-  platform: ExtensionsPlatform = defaultExtensionsPlatform()
-) {
-  const plugins = new PluginManager(join(paths.user, 'plugins'));
-  shutdown.add('plugins', () => plugins.dispose());
-  shutdown.add(
-    'marketplaces',
-    plugins.marketplacesAdded.on(() => broadcast('plugins:marketplacesAdded', null))
-  );
+/** What extensions need of the machine, the same for every user: who opens a sign-in page, and the skills that ship with the app. */
+export function createProcessExtensions(platform: ExtensionsPlatform = defaultExtensionsPlatform()) {
   // Shipped beside app.asar when packaged (see electron-builder.yml), so that a shell and a plain copy can read them.
   const builtinDir = join(platform.isPackaged ? process.resourcesPath : platform.appPath, 'skills');
-  // Which skills are on, and the open folder, are one user's: this store is only ever read through a user's view of it.
-  const needsUser = (): never => {
-    throw new Error('Read skills through a user’s view of them.');
-  };
 
-  const sharedSkills = new SkillStore(join(paths.user, 'skills'), {
-    builtinDir,
-    getWorkspace: needsUser,
-    getDisabled: needsUser,
-    setDisabled: needsUser,
-    plugins: () => ({ items: plugins.skillItems(), enabled: (folder) => plugins.isEnabled(folder) })
-  });
-  const skillMirror = new SkillMirror(paths.skillsMirror, { builtin: builtinDir, user: sharedSkills.userDir, plugins: plugins.installedRoot });
-
-  // With several servers on shared files: what one changes, the others read again. Skills are read from disk on each use, so they need
-  // only the rebuild of what is made from them.
-  if (cluster) {
-    for (const [topic, store, refresh] of [
-      ['plugins', plugins, () => plugins.reload()],
-      ['skills', sharedSkills, () => sharedSkills.changed.emit()]
-    ] as const) {
-      const synced = new Synced(cluster, topic);
-      store.changed.on(() => synced.announce());
-      shutdown.add(`${topic} sync`, synced.listen(refresh));
-    }
-  }
-
-  return { plugins, sharedSkills, skillMirror, platform };
+  return { platform, builtinDir };
 }
 
 export type ProcessExtensions = ReturnType<typeof createProcessExtensions>;
 
-/** One user's connectors, and their view of the installed skills. */
+export interface UserExtensionsOptions {
+  ownerId: string;
+  files: UserFiles;
+  projects: ProjectStore;
+  /** What the operator of a server installed for everyone. */
+  operatorPlugins?: () => OperatorPlugins | undefined;
+  cleanup: Shutdown;
+}
+
+/** One user's plugins, skills and connectors. */
 export function createUserExtensions(
   paths: AppPaths,
-  { plugins, sharedSkills, skillMirror, platform }: ProcessExtensions,
+  { platform, builtinDir }: ProcessExtensions,
   { settings, cipher }: Pick<Models, 'settings' | 'cipher'>,
-  { ownerId, projects, cleanup }: { ownerId: string; projects: ProjectStore; cleanup: Shutdown }
+  { ownerId, files, projects, operatorPlugins, cleanup }: UserExtensionsOptions
 ) {
-  const isFolderHere = (folder: string) => projects.isHere(folder);
-  const skills = sharedSkills.forUser({
+  const plugins = new PluginManager(
+    files.isInDatabase ? placeInUserFiles(files, paths.catalogs) : join(files.folders.root, 'plugins'),
+    realNet,
+    operatorPlugins
+  );
+  cleanup.add('plugins', () => plugins.dispose());
+  cleanup.add(
+    'marketplaces',
+    plugins.marketplacesAdded.on(() => runAsOwner(ownerId, () => broadcast('plugins:marketplacesAdded', null)))
+  );
+  const skills = new SkillStore(join(files.folders.root, SKILL_FOLDERS), {
+    builtinDir,
+    files,
     getWorkspace: () => settings.workspace,
-    isFolderHere,
+    isFolderHere: (folder) => projects.isHere(folder),
     getDisabled: () => settings.disabledSkills,
-    setDisabled: (ids) => settings.setDisabledSkills(ids)
+    setDisabled: (ids) => settings.setDisabledSkills(ids),
+    plugins: () => ({ items: plugins.skillItems(), enabled: (folder) => plugins.isEnabled(folder) })
   });
+  const skillCopy = new SkillMirror(skillCopyDirectory(paths, ownerId), { builtin: builtinDir, user: skills.userDir, plugins: plugins.installedRoot });
   /** The enabled skills for work in a folder, with the shell's copy brought up to date first. A failed copy must not stop a run. */
   const skillSources = async (workspace: string | null) => {
     const sources = skills.sources(workspace);
     try {
-      await skillMirror.sync(sources);
+      await skillCopy.sync(sources);
     } catch (e) {
       console.warn('[skills] Could not update the copy the shell reads:', e);
     }
@@ -108,8 +95,14 @@ export function createUserExtensions(
     return sources;
   };
 
-  // Each user's connectors, with their own sign-in tokens, live in their own directory.
-  const mcp = new McpManager(join(ownerDirectory(paths.config, ownerId), 'mcp.json'), {
+  for (const changed of [skills.changed, plugins.changed]) {
+    cleanup.add(
+      'skills copy',
+      changed.on(() => void skillSources(null).catch((error: unknown) => console.warn('[skills]', error)))
+    );
+  }
+
+  const mcp = new McpManager(files.texts, {
     cipher,
     open: platform.openExternal,
     callbackUrl: platform.oauthCallbackUrl,
@@ -123,7 +116,36 @@ export function createUserExtensions(
     plugins.changed.on(() => void mcp.reload()) // a plugin brings connectors
   );
 
-  return { skills, skillSources, mcp };
+  return { files, plugins, skills, skillSources, mcp };
+}
+
+/** What another server changed is on this one now: whoever holds something made from it reads it again. */
+export function followUserChanges(
+  { files, plugins, skills, mcp }: Pick<Extensions, 'files' | 'plugins' | 'skills' | 'mcp'>,
+  settings: Pick<Settings, 'reload'>,
+  cleanup: Shutdown
+): void {
+  cleanup.add(
+    'user files',
+    files.onChanged((names) => {
+      const hasAny = (...prefixes: string[]) => names.some((name) => prefixes.some((prefix) => name.startsWith(prefix)));
+      if (hasAny('settings.json', 'secrets.json')) {
+        settings.reload();
+      }
+
+      if (hasAny('plugins/')) {
+        plugins.reload();
+      }
+
+      if (hasAny(`${SKILL_FOLDERS}/`)) {
+        skills.reload();
+      }
+
+      if (hasAny('mcp')) {
+        void mcp.reload();
+      }
+    })
+  );
 }
 
 export type Extensions = ProcessExtensions & ReturnType<typeof createUserExtensions>;

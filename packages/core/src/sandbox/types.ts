@@ -32,6 +32,14 @@ export interface SandboxPolicy {
   registrySocket?: string;
   denyReadPaths: string[];
   extraWritePaths?: string[];
+  /** Folders that hold a part for each user. */
+  others?: OthersFolders;
+}
+
+/** What a command must not see of other users: nothing in `dirs` but the `own` folders. */
+export interface OthersFolders {
+  dirs: string[];
+  own: string[];
 }
 
 export interface ExecRequest {

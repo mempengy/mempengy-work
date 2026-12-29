@@ -28,6 +28,7 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { SkillInfo } from '@mempengy/shared/ipc';
 import type { PrivilegedParts } from './privileged';
 import type { FeatureSecrets } from '../settings/secrets';
+import type { TextFile } from '../user-files';
 
 export type { SandboxHandle };
 
@@ -87,6 +88,8 @@ export interface FeatureContext {
    * A file may therefore come from someone else's export: validate what you read. Created when first asked for.
    */
   dataDir(): string;
+  /** A small text of this user's, by a file name. On a deployment with several servers all of them see it, which files under `dataDir` are not. */
+  textFile(name: string): TextFile;
   /**
    * A user-private OS cache folder for disposable feature data (e.g. bare git caches). Excluded from chat exports and
    * OS backups, hidden from sandboxed chat shell commands, and wiped on "Clear data". Created with 0700 on POSIX.

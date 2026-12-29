@@ -1,25 +1,26 @@
 // What one user's container is made of, for every app that has one (docs/user-scopes.md).
 import type { WebFrameMain } from 'electron';
-import type { Synced } from '../cluster';
 import type { ChatAccess } from '../chat-access';
 import type { FrameServer } from '../frame-scheme';
 import type { AppPaths } from '../paths';
 import type { ProjectStore } from '../projects';
 import type { MainFeature } from '../contrib-host/types';
 import type { RemoteAnswer } from '../ipc/remote-calls';
-import { runAsOwner } from '../ownership';
+import { LOCAL_OWNER_ID, runAsOwner } from '../ownership';
+import type { OperatorPlugins } from '../plugins';
 import type { RemoteManager } from '../remote/manager';
 import type { SessionStore } from '../sessions';
 import type { Settings } from '../settings';
 import { Shutdown } from '../shutdown';
 import { createAgent, type AgentPlatform, type AgentState } from './agent';
-import { createUserExtensions, type ProcessExtensions } from './extensions';
+import { createUserExtensions, followUserChanges, type ProcessExtensions } from './extensions';
 import type { HandlerParts } from './handlers';
 import { createUserModels, type ProcessModels } from './models';
 import { connectSessions, createRuns, type Runs } from './runs';
 import type { Services } from './services';
 import { createUserStores, type ProcessStores } from './stores';
 import { CLOSE_USERS_TIMEOUT_MS, type UserContainer } from './user-containers';
+import type { OpenUserFiles } from './user-files';
 
 /** What the process makes once. Nothing in it is one user's, except behind an owner or a chat whose owner is checked. */
 export interface ProcessScope {
@@ -31,8 +32,9 @@ export interface ProcessScope {
   services: Services;
   sessions: SessionStore;
   agentState: AgentState;
-  /** With several servers on shared files: how each tells the others that a user's settings or connectors changed. */
-  synced?: { settings: Synced; connectors: Synced };
+  openFiles: OpenUserFiles;
+  /** What the operator of a server installed for everyone. */
+  operatorPlugins?: () => OperatorPlugins | undefined;
 }
 
 export interface UserOptions {
@@ -78,28 +80,24 @@ function isUserBusy(processScope: ProcessScope, ownerId: string, { models, agent
   );
 }
 
-/** Tells the other servers, which share the files, that this user's settings or connectors changed. */
-export function announceChanges(
-  synced: NonNullable<ProcessScope['synced']>,
-  ownerId: string,
-  { settings, mcp }: { settings: Pick<Settings, 'changed' | 'persisted'>; mcp: { changed: Settings['changed'] } }
-): void {
-  // What is written to its files, changed for the agent or not, is what another server must read again.
-  const announceSettings = () => synced.settings.announce({ ownerId });
-  settings.changed.on(announceSettings);
-  settings.persisted.on(announceSettings);
-  mcp.changed.on(() => synced.connectors.announce({ ownerId }));
-}
-
 async function buildUserScope(processScope: ProcessScope, ownerId: string, options: UserOptions, cleanup: Shutdown): Promise<UserScope> {
   const { paths, mainFeatures, services, sessions, agentState } = processScope;
-  const userModels = createUserModels(paths, processScope.models, { ownerId, mainFeatures, cleanup });
+  const files = await processScope.openFiles(ownerId);
+  // Added first, so that it runs last: what is written while closing is kept too.
+  cleanup.add('saving files', () => files.settled());
+  const userModels = createUserModels(paths, processScope.models, { ownerId, files, mainFeatures, cleanup });
   const models = { ...processScope.models, ...userModels };
   await options.prepareSettings?.(models.settings);
   const stores = { ...processScope.stores, ...createUserStores(processScope.stores, models, options) };
   const extensions = {
     ...processScope.extensions,
-    ...createUserExtensions(paths, processScope.extensions, models, { ownerId, projects: options.projects, cleanup })
+    ...createUserExtensions(paths, processScope.extensions, models, {
+      ownerId,
+      files,
+      projects: options.projects,
+      operatorPlugins: ownerId === LOCAL_OWNER_ID ? undefined : processScope.operatorPlugins,
+      cleanup
+    })
   };
 
   // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
@@ -129,9 +127,7 @@ async function buildUserScope(processScope: ProcessScope, ownerId: string, optio
   cleanup.add('runs', () => coordinator.close(), CLOSE_RUNS_TIMEOUT_MS);
   const { remote, appVersion, captureMainFrame } = options;
   const parts: HandlerParts = { remote, appVersion, captureMainFrame, paths, models, stores, extensions, services, agent, sessions, runs };
-  if (processScope.synced) {
-    announceChanges(processScope.synced, ownerId, { settings: models.settings, mcp: extensions.mcp });
-  }
+  followUserChanges(extensions, models.settings, cleanup);
 
   return {
     ownerId,
@@ -159,10 +155,20 @@ export interface AppUserContainer extends UserContainer {
 }
 
 export function createUserContainer(scope: UserScope, handlers: UserContainer['handlers'], remoteAnswers: readonly RemoteAnswer[] = []): AppUserContainer {
+  const { files } = scope.parts.extensions;
+
   return {
     ownerId: scope.ownerId,
     run: (work) => runAsOwner(scope.ownerId, work),
-    handlers,
+    // A call is answered once what it changed is kept, so that the next one finds it on whichever server it reaches.
+    handlers: files.isInDatabase
+      ? Object.fromEntries(
+          Object.entries(handlers).map(([channel, handle]) => [
+            channel,
+            (senderId: string, ...args: unknown[]) => files.keepDuring(() => handle(senderId, ...args))
+          ])
+        )
+      : handlers,
     scope,
     isBusy: () => scope.isBusy(),
     close: () => scope.close(),

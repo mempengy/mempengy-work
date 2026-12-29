@@ -1,7 +1,6 @@
 import { ConnectorSignIn } from './mcp-reauth';
-import { existsSync, readFileSync } from 'node:fs';
 import { Changed } from '../changes';
-import { dirname, join } from 'node:path';
+import { basename, dirname } from 'node:path';
 import { auth, ClientCredentialsProvider } from '@modelcontextprotocol/client';
 import { MultiServerMCPClient, type Connection } from '@langchain/mcp-adapters';
 import type { StructuredToolInterface } from '@langchain/core/tools';
@@ -9,7 +8,7 @@ import type { McpServerInfo, McpServerInput } from '@mempengy/shared/ipc';
 import type { Cipher } from '../settings';
 import { listenForCallback, offersSignIn, OAUTH_PORT, OAuthStore, PengyOAuthProvider, type OAuthCallbackHub } from './mcp-auth';
 import { newServer, parseMcpConfig, type McpServerConfig } from './mcp-config';
-import { writeJson } from '../json-file';
+import { createDiskFiles, type TextFile, type UserTexts } from '../user-files';
 import { copy } from '@mempengy/themes/active';
 
 export { parseMcpConfig, splitCommand, type McpServerConfig } from './mcp-config';
@@ -92,8 +91,11 @@ export class McpManager {
   private flows = new Map<string, () => void>();
 
   /** `open` sends the user to a sign-in page (the system browser in the app). */
+  private readonly file: TextFile;
+
+  /** `texts` may be the path of `mcp.json`. */
   constructor(
-    private file: string,
+    texts: string | UserTexts,
     opts: {
       cipher?: Cipher;
       open?: (url: string) => void;
@@ -105,10 +107,9 @@ export class McpManager {
       /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, PluginConnector>;
     } = {}
   ) {
-    this.oauth = new OAuthStore(
-      join(dirname(file), 'mcp-oauth.json'),
-      opts.cipher ?? { available: () => false, encrypt: (plain) => plain, decrypt: (sealed) => sealed }
-    );
+    const files = typeof texts === 'string' ? createDiskFiles({ textsDir: dirname(texts), foldersDir: dirname(texts) }).texts : texts;
+    this.file = files.file(typeof texts === 'string' ? basename(texts) : 'mcp.json', { isPrivate: true }); // may hold tokens
+    this.oauth = new OAuthStore(files, opts.cipher ?? { available: () => false, encrypt: (plain) => plain, decrypt: (sealed) => sealed });
     this.open = opts.open ?? (() => {});
     this.port = opts.port ?? OAUTH_PORT;
     this.callbackUrl = opts.callbackUrl;
@@ -274,13 +275,14 @@ export class McpManager {
 
   /** False while mcp.json is half written, or gone after having been there: what it holds then says nothing about what is wanted. */
   private isFileWhole(): boolean {
-    if (!existsSync(this.file)) {
+    const text = this.file.read();
+    if (text === undefined) {
       return !this.hasSeenFile;
     }
 
     this.hasSeenFile = true;
     try {
-      JSON.parse(readFileSync(this.file, 'utf8'));
+      JSON.parse(text);
 
       return true;
     } catch {
@@ -290,13 +292,14 @@ export class McpManager {
 
   /** Only what the user added by hand: this is what gets written back to mcp.json. */
   private fileConfig(): Record<string, McpServerConfig> {
-    if (!existsSync(this.file)) {
+    const text = this.file.read();
+    if (text === undefined) {
       return {};
     }
 
     this.hasSeenFile = true;
 
-    return parseMcpConfig(readFileSync(this.file, 'utf8'));
+    return parseMcpConfig(text);
   }
 
   /** Everything in use: the user's own, then those from enabled plugins (a plugin never replaces one of the user's). */
@@ -309,7 +312,7 @@ export class McpManager {
   }
 
   private write(servers: Record<string, McpServerConfig>) {
-    writeJson(this.file, { mcpServers: servers }, { pretty: true, mode: 0o600 }); // may hold tokens
+    this.file.write(JSON.stringify({ mcpServers: servers }, null, 2));
   }
 
   /** What the interface may show: where each server points, and which env/header names are set, never their values. */

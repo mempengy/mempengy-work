@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { HuddleSettingsStore } from '@mempengy/features/huddle/server/settings';
 import { createSettingsFile } from '@mempengy/core/settings-file';
+import { diskFile } from '@mempengy/core/user-files';
 import { DEFAULT_HUDDLE_SETTINGS } from '@mempengy/shared/features/huddle/common/settings';
 
 function openStore(stored?: object) {
@@ -14,7 +15,7 @@ function openStore(stored?: object) {
     writeFileSync(join(dir, 'huddle.json'), JSON.stringify(stored));
   }
 
-  return { store: new HuddleSettingsStore(createSettingsFile(dir, 'huddle')), file: join(dir, 'huddle.json') };
+  return { store: new HuddleSettingsStore(createSettingsFile(diskFile(join(dir, 'huddle.json')))), file: join(dir, 'huddle.json') };
 }
 
 test('without a file, huddles are off and every limit is its default', () => {

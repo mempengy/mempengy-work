@@ -11,7 +11,8 @@ import { openAgentState } from '@mempengy/core/boot/agent';
 import { createProcessExtensions } from '@mempengy/core/boot/extensions';
 import { openLibrary, type LibraryBackend } from '@mempengy/core/boot/library';
 import { createProcessModels } from '@mempengy/core/boot/models';
-import { createUserSync, routeToUsers } from '@mempengy/core/boot/routing';
+import { userFilesInDatabase } from '@mempengy/core/boot/user-files';
+import { routeToUsers } from '@mempengy/core/boot/routing';
 import { createSessions } from '@mempengy/core/boot/runs';
 import { CLOSE_USERS_TIMEOUT_MS, UserContainers } from '@mempengy/core/boot/user-containers';
 import type { ProcessScope } from '@mempengy/core/boot/user';
@@ -151,7 +152,7 @@ async function bootProcess(
   }
 
   const stores = createProcessStores(paths, models, { blobs: options.blobs, blobUrl: options.blobUrl, limits: () => options.storageLimits ?? {} });
-  const extensions = createProcessExtensions(paths, models, shutdown, {
+  const extensions = createProcessExtensions({
     isPackaged: platform.isPackaged,
     appPath: options.appPath ?? process.cwd(),
     openExternal: (url) => void platform.openExternal(url),
@@ -173,7 +174,7 @@ async function bootProcess(
     services,
     sessions: createSessions(models),
     agentState,
-    synced: createUserSync(models)
+    openFiles: userFilesInDatabase(paths, models, stores)
   };
 }
 

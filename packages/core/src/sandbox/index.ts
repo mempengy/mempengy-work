@@ -7,7 +7,7 @@ import { ContainerIsolatedProvider } from './container';
 import { LocalUnsandboxedProvider } from './local';
 import { proxyEnv, RegistryProxy } from './registry-proxy';
 import { SeatbeltProvider } from './seatbelt';
-import type { ExecRequest, ExecResult, SandboxEngineId, SandboxHandle, SandboxPolicy, SandboxProvider, SandboxSettings } from './types';
+import type { ExecRequest, ExecResult, SandboxEngineId, SandboxHandle, SandboxPolicy, SandboxProvider, SandboxSettings, OthersFolders } from './types';
 
 export * from './types';
 export { buildSeatbeltProfile, SeatbeltProvider } from './seatbelt';
@@ -75,7 +75,7 @@ export interface SandboxCallOptions {
 export interface ToolSetup {
   env: Record<string, string>;
   /** Only for sandboxed commands: caches kept in folders of the app's own, which the sandbox lets them write. */
-  sandboxed?: { env: Record<string, string>; writePaths: string[] };
+  sandboxed?: { env: Record<string, string>; writePaths: string[]; others?: OthersFolders };
 }
 
 /**
@@ -244,7 +244,13 @@ export class SandboxManager {
     const confined = provider === this.unsandboxed ? undefined : setup?.sandboxed;
     let run = {
       request: setup ? { ...request, env: { ...request.env, ...setup.env, ...confined?.env } } : request,
-      policy: confined ? { ...policy, extraWritePaths: [...(policy.extraWritePaths ?? []), ...confined.writePaths] } : policy,
+      policy: confined
+        ? {
+            ...policy,
+            extraWritePaths: [...(policy.extraWritePaths ?? []), ...confined.writePaths],
+            ...(confined.others ? { others: confined.others } : {})
+          }
+        : policy,
       release: () => {}
     };
     const chatId = currentChatId();

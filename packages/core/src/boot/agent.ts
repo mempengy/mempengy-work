@@ -118,6 +118,7 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     ownerId: parts.ownerId,
     databases: parts.state.databases,
     settingsDir: join(paths.config, 'contrib'),
+    ...(extensions.files.isInDatabase ? { texts: extensions.files.texts } : {}),
     secretsOf: (feature) => settings.featureSecrets(feature),
     core: {
       db: models.appDb,

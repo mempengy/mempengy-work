@@ -4,6 +4,7 @@ import { openAppDatabase } from '../domains';
 import { storageRegistry, type LibraryBackend } from '../storage';
 import type { AppPaths } from '../paths';
 import { ProjectStore } from '../projects';
+import { readText } from '../json-file';
 import { readStored } from '../settings/stored';
 import type { Shutdown } from '../shutdown';
 import { applyPendingClearAsync } from '../stored-data';
@@ -33,7 +34,7 @@ export async function openLibrary(paths: AppPaths, shutdown: Shutdown, backend?:
   shutdown.add('database', () => appDb.destroy());
   const threads = new ThreadStore(appDb);
   const projects = new ProjectStore(appDb, paths.workspaces, [paths.root, paths.cache]);
-  const onboarded = readStored(join(paths.config, 'settings.json')).onboarded;
+  const onboarded = readStored(readText(join(paths.config, 'settings.json'))).onboarded;
 
   return {
     appDb,

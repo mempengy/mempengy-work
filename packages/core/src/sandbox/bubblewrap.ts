@@ -100,6 +100,13 @@ export function buildBubblewrapPlan(policy: SandboxPolicy, command: string, temp
   args.push('--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc');
   const env: Record<string, string> = { TMPDIR: resolve(temporaryDir) };
 
+  // Before the writable folders, which are put back on top of the emptied ones.
+  const hidden = (policy.others?.dirs ?? []).map((dir) => resolve(dir)).filter((dir) => existsSync(dir));
+  args.push(...hidden.flatMap((dir) => ['--tmpfs', dir]));
+  if (hidden.length) {
+    args.push(...policy.others!.own.map((path) => resolve(path)).flatMap((path) => (existsSync(path) ? ['--ro-bind', path, path] : [])));
+  }
+
   for (const path of writable) {
     // Tool caches may not exist yet; the workspace must, and bubblewrap says so if not.
     if (!existsSync(path) && path !== workspace) {
@@ -120,7 +127,7 @@ export function buildBubblewrapPlan(policy: SandboxPolicy, command: string, temp
     }
   }
 
-  args.push(...hideArguments(policy.denyReadPaths));
+  args.push(...hidden.flatMap((dir) => ['--remount-ro', dir]), ...hideArguments(policy.denyReadPaths));
 
   const shell = ['/bin/sh', '-c', command];
   if (policy.network) {

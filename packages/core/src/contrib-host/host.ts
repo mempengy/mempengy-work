@@ -10,6 +10,8 @@ import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '@mempengy/shared/contrib';
 import type { ContentHit } from '@mempengy/shared/ipc/chats';
 import { createSettingsFile } from '../settings-file';
+import { diskFile, type UserTexts } from '../user-files';
+import { FEATURE_TEXTS } from '../user-files/names';
 import type { RunHooks, RunOverrides } from '../run-hooks';
 import { joinFirstParty } from '../first-party';
 import { copy, theme } from '@mempengy/themes/active';
@@ -38,6 +40,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   /** The feature's encrypted keys, by feature id. Left out (in tests), keys are kept in memory only. */
   secretsOf?: (feature: string) => FeatureContext['secrets'];
   dataDir: string;
+  /** Where a server keeps the user's small files. Left out, the features' settings and texts are files in the two folders above. */
+  texts?: UserTexts;
   /** User-private OS cache root for disposable feature data, outside exports and OS backups. Defaults next to `dataDir` in tests. */
   cacheDir?: string;
   /** Needed only when `databases` is left out. */
@@ -81,7 +85,7 @@ interface OwnerHost {
 
 function contextFor(id: string, deps: HostDeps, host: OwnerHost, hasCoreStores: boolean): FeatureContext {
   const { ownerId, run, canSee } = host;
-  const settingsFile = createSettingsFile(ownerDirectory(deps.settingsDir, ownerId), id);
+  const settingsFile = createSettingsFile(deps.texts?.file(`contrib/${id}.json`) ?? diskFile(join(ownerDirectory(deps.settingsDir, ownerId), `${id}.json`)));
   let database: Promise<FeatureDb<unknown>> | undefined;
   const ownDirectory = (parent: string, mode?: number) => {
     const dir = ownerDirectory(join(parent, id), ownerId);
@@ -96,6 +100,7 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, hasCoreStores: 
     settings: { read: (defaults) => settingsFile.read(defaults), write: (value) => settingsFile.write(value) },
     secrets: deps.secretsOf ? secretsOfOwner(run, id, deps.secretsOf) : secretsInMemory(),
     dataDir: () => ownDirectory(deps.dataDir),
+    textFile: (name) => deps.texts?.file(`${FEATURE_TEXTS}${id}/${name}`) ?? diskFile(join(ownDirectory(deps.dataDir), name)),
     cacheDir: () => ownDirectory(deps.cacheDir ?? join(deps.dataDir, '.cache'), 0o700),
     database: <Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>> => {
       if (!database) {

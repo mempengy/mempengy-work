@@ -1,11 +1,9 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { CustomProvider, HelperRole, ModelEntry, Profile, ProviderId, ProviderMeta, PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { findModel } from '@mempengy/shared/model-ref';
 import { seesImages } from '@mempengy/shared/vision';
 import { Changed } from '../changes';
-import { writeAtomic } from '../json-file';
+import { createDiskFiles, type TextFile, type UserTexts } from '../user-files';
 import { Preferences } from './preferences';
 import { ProviderCatalog } from './provider-catalog';
 import { publicSettings } from './public';
@@ -24,22 +22,23 @@ export class Settings {
   /** Anything was written to the settings or secrets files, whether or not what the agent is built from changed. */
   readonly persisted = new Changed();
 
-  private file: string;
+  private file: TextFile;
   private stored: Stored;
   private secrets: SecretStore;
   private catalog: ProviderCatalog;
   private preferences: Preferences;
 
+  /** `texts` may be the folder the files are in. */
   constructor(
-    dir: string,
+    texts: string | UserTexts,
     cipher: Cipher,
     private sandboxInfo: () => { available: boolean; label: string | null } = () => ({ available: false, label: null }),
     providersMeta: () => ProviderMeta[] = () => []
   ) {
-    mkdirSync(dir, { recursive: true });
-    this.file = join(dir, 'settings.json');
-    this.stored = readStored(this.file);
-    this.secrets = new SecretStore(join(dir, 'secrets.json'), cipher);
+    const files = typeof texts === 'string' ? createDiskFiles({ textsDir: texts, foldersDir: texts }).texts : texts;
+    this.file = files.file('settings.json');
+    this.stored = readStored(this.file.read());
+    this.secrets = new SecretStore(files.file('secrets.json', { isPrivate: true }), cipher);
     this.secrets.onSaved = () => this.persisted.emit();
     this.catalog = new ProviderCatalog(this.stored, this.secrets, providersMeta);
     this.preferences = new Preferences(this.stored);
@@ -55,7 +54,7 @@ export class Settings {
   reload(): void {
     const before = structuredClone(this.stored);
     const haveSecretsChanged = this.secrets.reload();
-    const stored = readStoredIfWhole(this.file);
+    const stored = readStoredIfWhole(this.file.read());
     if (stored) {
       // The catalog and the preferences hold this same object, so its fields are replaced and not the object.
       for (const field of Object.keys(this.stored)) {
@@ -76,7 +75,7 @@ export class Settings {
   }
 
   private save(): PublicSettings {
-    writeAtomic(this.file, JSON.stringify(this.stored, null, 2));
+    this.file.write(JSON.stringify(this.stored, null, 2));
     this.persisted.emit();
 
     return this.public();

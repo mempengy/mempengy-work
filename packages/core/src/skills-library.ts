@@ -7,7 +7,9 @@ import { promisify } from 'node:util';
 import { parseSkillMetadata } from 'deepagents';
 import type { GithubSkillPreview, SkillInfo } from '@mempengy/shared/ipc';
 import { PLUGIN_SKILLS_ROUTE, realNet, type Net, type PluginSkill } from './plugins';
-import { readJson } from './json-file';
+import { parseJson } from './json-file';
+import { diskFile, type TextFile, type UserFiles, type UserFolders } from './user-files';
+import { SKILL_FOLDERS } from './user-files/names';
 import { copy } from '@mempengy/themes/active';
 import { isRecord } from '@mempengy/shared/guards';
 
@@ -123,6 +125,8 @@ export interface SkillHost {
   plugins?: () => { items: PluginSkill[]; enabled: (folder: string) => boolean };
   /** The folder of skills that ship with the app. */
   builtinDir?: string;
+  /** Where the user's own skills are kept. Left out, the folder is all there is. */
+  files?: UserFiles;
 }
 
 export class SkillLibrary {
@@ -131,7 +135,9 @@ export class SkillLibrary {
 
   protected githubDir: string;
 
-  protected githubFile: string;
+  protected githubFile: TextFile;
+
+  private readonly folders: UserFolders | undefined;
 
   protected githubSources: Record<string, GithubSource>;
 
@@ -151,7 +157,7 @@ export class SkillLibrary {
 
   constructor(
     readonly userDir: string,
-    { getWorkspace, isFolderHere = () => true, getDisabled, setDisabled, plugins = () => ({ items: [], enabled: () => false }), builtinDir }: SkillHost,
+    { getWorkspace, isFolderHere = () => true, getDisabled, setDisabled, plugins = () => ({ items: [], enabled: () => false }), builtinDir, files }: SkillHost,
     protected net: Net = realNet
   ) {
     this.getWorkspace = getWorkspace;
@@ -162,10 +168,40 @@ export class SkillLibrary {
     this.builtinDir = builtinDir;
     mkdirSync(userDir, { recursive: true });
     this.githubDir = join(userDir, 'github');
-    this.githubFile = join(userDir, 'github-sources.json');
+    this.githubFile = files?.texts.file('skills/github-sources.json') ?? diskFile(join(userDir, 'github-sources.json'));
+    this.folders = files?.folders;
     mkdirSync(this.githubDir, { recursive: true });
-    const record = readJson<unknown>(this.githubFile, {});
-    this.githubSources = isRecord(record) ? (record as typeof this.githubSources) : {};
+    this.githubSources = this.readGithubSources();
+  }
+
+  private readGithubSources(): Record<string, GithubSource> {
+    const sources = parseJson<unknown>(this.githubFile.read(), {});
+
+    return isRecord(sources) ? (sources as Record<string, GithubSource>) : {};
+  }
+
+  /** Another server changed the user's skills: their folders are up to date already. */
+  reload(): void {
+    this.githubSources = this.readGithubSources();
+    this.changed.emit();
+  }
+
+  protected saveGithubSources(): void {
+    this.githubFile.write(JSON.stringify(this.githubSources, null, 2));
+  }
+
+  /** What the user files call a skill's folder: `skills/github/review-notes`. */
+  private nameOf(dir: string): string {
+    return `${SKILL_FOLDERS}/${relative(this.userDir, dir).split(sep).join('/')}`;
+  }
+
+  /** Call after a skill's folder was put there. A failure undoes it, and the call it is part of hears of it. */
+  protected keep(dir: string): Promise<void> {
+    return this.folders?.saved(this.nameOf(dir)) ?? Promise.resolve();
+  }
+
+  protected forget(dir: string): void {
+    void this.folders?.removed(this.nameOf(dir)).catch(() => undefined);
   }
 
   /** Where a GitHub skill came from, as `repo@ref/path`, if we recorded it. */

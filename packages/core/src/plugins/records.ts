@@ -1,3 +1,5 @@
+import type { CatalogEntry } from './catalog';
+
 /** What is kept about marketplaces and installed plugins in `state.json`, and a skill found in a plugin. */
 export interface MarketplaceRecord {
   name: string;
@@ -20,8 +22,12 @@ export interface InstalledRecord {
   author?: string;
   displayName?: string;
   skills: string[]; // skill folders, relative to the plugin
+  /** What the marketplace said of it when it was installed. Older installs have none, and the marketplace is asked. */
+  entry?: CatalogEntry;
 }
 export interface StateFile {
+  /** Plugins the operator gives everyone that this user switched off, by key. */
+  disabledOperatorPlugins?: string[];
   marketplaces: MarketplaceRecord[];
   installed: InstalledRecord[];
   /** Built-in marketplaces that have been added once, so a user who removes one does not get it back. */

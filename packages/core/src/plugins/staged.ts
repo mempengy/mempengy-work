@@ -14,8 +14,7 @@ export interface StagedPlugin {
 }
 
 /**
- * What each user has looked at and not yet installed. Installs are the whole server's, but a preview is the looker's: nobody else can
- * read, replace, confirm or discard it.
+ * What each user has looked at and not yet installed. A preview is the looker's: nobody else can read, replace, confirm or discard it.
  */
 export class StagedPlugins {
   private readonly held = new Map<string, StagedPlugin>();

@@ -39,7 +39,8 @@ export { FILE_SCHEME } from '@mempengy/core/file-scheme';
 export { printHtmlToPdf } from '@mempengy/core/export/print-html';
 
 // Keeping files, and running git.
-export { readJson, readText, writeAtomic, writeJson } from '@mempengy/core/json-file';
+export { readJson, readText, writeAtomic, writeJson, parseJson } from '@mempengy/core/json-file';
+export type { TextFile } from '@mempengy/core/user-files';
 export { gitExec, gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '@mempengy/core/git';
 export type { GitExecOptions, GitExecResult } from '@mempengy/core/git';
 

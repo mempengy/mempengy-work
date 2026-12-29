@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parseSkillMetadata } from 'deepagents';
 import type { GithubSkillPreview } from '@mempengy/shared/ipc';
-import { writeJson } from './json-file';
 import { copy } from '@mempengy/themes/active';
 import { SkillLibrary, MAX_BYTES, MAX_FILES, MAX_REPOSITORY, run, REPO, inside, removeLinks, fingerprint, isSkillName, measure } from './skills-library';
 
@@ -191,7 +190,7 @@ export class GithubSkills extends SkillLibrary {
     return staged ? { preview: staged.preview, text: readFileSync(join(staged.skillDir, 'SKILL.md'), 'utf8').slice(0, 20_000) } : null;
   }
 
-  installGithub(key: string, expectedFingerprint: string) {
+  async installGithub(key: string, expectedFingerprint: string) {
     this.cleanStagedGithub();
     const staged = this.stagedGithub.get(key);
     if (!staged || staged.preview.fingerprint !== expectedFingerprint) {
@@ -210,10 +209,11 @@ export class GithubSkills extends SkillLibrary {
     }
 
     cpSync(staged.skillDir, dest, { recursive: true, dereference: false });
+    await this.keep(dest);
     const previous = this.githubSources[dir];
     this.githubSources[dir] = { ...staged.source, installedAt: Date.now() };
     try {
-      writeJson(this.githubFile, this.githubSources, { pretty: true });
+      this.saveGithubSources();
     } catch (e) {
       rmSync(dest, { recursive: true, force: true });
       if (previous) {
@@ -222,7 +222,6 @@ export class GithubSkills extends SkillLibrary {
         delete this.githubSources[dir];
       }
 
-      rmSync(`${this.githubFile}.tmp`, { force: true });
       throw e;
     }
 
