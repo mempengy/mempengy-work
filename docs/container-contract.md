@@ -103,7 +103,11 @@ A credential is used for a user's container when one of that user's running chat
 
 As in the design: a bundle and the changed files, per repository, without touching the person's index. The container uploads the parts, then `savedWork.commit` makes them the current ones in one step, so a container that dies while saving leaves the last good copy. It saves after each run that changed something and before it stops. When a chat first uses a project, it clones and restores; the chat's first message waits for that, and the window is told.
 
-The project's clone address is kept on the project (`remote_url`).
+The project's clone address is kept on the project (`remote_url`, `ProjectInfo.remoteUrl`), without a password in it. It is set:
+
+- **In a window**, where a folder would be named: `projects:create` and `projects:update` in the control plane take a repository's address there and keep it as the address. A folder of this server is refused, and a code project needs no folder.
+- **By saved work**: `savedWork.commit` of the folder `.` records the address of its repository when none is kept.
+- **By a container**, after the first push of a project that had none: `projects.recordRemoteUrl(projectId, remoteUrl)`, which changes nothing when an address is kept.
 
 ## Stopping
 
