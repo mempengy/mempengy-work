@@ -4,7 +4,7 @@ import { parseSkillMetadata } from 'deepagents';
 import { writeJson } from './json-file';
 import { copy, theme } from '@mempengy/themes/active';
 import { GithubSkills } from './skills-github';
-import { MAX_BYTES, MAX_FILES, isSkillName, measure } from './skills-library';
+import { MAX_BYTES, MAX_FILES, isSkillName, measure, type SkillHost } from './skills-library';
 
 export { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE, PROJECT_SKILLS_DIR, isSkillName } from './skills-library';
 
@@ -12,6 +12,19 @@ export { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE, PROJECT_SKILLS_DIR, isSkillNam
 type SkillPlace = 'user' | 'project' | { folder: string | null };
 
 export class SkillStore extends GithubSkills {
+  /**
+   * This store as one user sees it: their open folder and the skills they switched off. The folder of skills, its GitHub records and
+   * previews, and `changed` are the same objects, so nothing is read or watched twice and a change is heard by every view.
+   */
+  forUser({ getWorkspace, getDisabled, setDisabled }: Pick<SkillHost, 'getWorkspace' | 'getDisabled' | 'setDisabled'>): SkillStore {
+    const view = Object.create(this) as SkillStore;
+    view.getWorkspace = getWorkspace;
+    view.getDisabled = getDisabled;
+    view.setDisabled = setDisabled;
+
+    return view;
+  }
+
   /** Copy a folder holding a SKILL.md into the user skills. The folder name becomes the skill's id. */
   importFolder(src: string) {
     const from = resolve(src);

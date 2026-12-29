@@ -244,7 +244,7 @@ statuses = await manager.list();
 ok(statuses.find((status) => status.name === 'oauth')?.ok === true && opened === '', 'after restart: connected with saved tokens');
 // 5. Refresh when the access token is revoked
 state.tokens.clear();
-await manager.reload();
+await manager.reconnect();
 statuses = await manager.list();
 ok(statuses.find((status) => status.name === 'oauth')?.ok === true && state.issued >= 2, 'expired token is refreshed silently');
 // 5b. Concurrent tool calls on expired access token share one refresh (no refresh token reuse)
@@ -258,7 +258,7 @@ ok(state.refreshes === refreshesBefore + 1, 'concurrent 401s trigger only one re
 // 5c. Dead refresh token clears tokens, reports needsSignIn, and allows clean re-sign-in
 state.tokens.clear();
 state.refresh = 'revoked-on-server';
-await manager.reload();
+await manager.reconnect();
 statuses = await manager.list();
 oauthStatus = statuses.find((status) => status.name === 'oauth')!;
 ok(oauthStatus.ok === false && oauthStatus.needsSignIn === true && oauthStatus.signedIn === false, 'dead refresh token clears tokens and asks for sign-in');

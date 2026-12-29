@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { CustomProvider, HelperRole, ModelEntry, Profile, ProviderId, ProviderMeta, PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { findModel } from '@mempengy/shared/model-ref';
 import { seesImages } from '@mempengy/shared/vision';
@@ -9,7 +10,7 @@ import { Preferences } from './preferences';
 import { ProviderCatalog } from './provider-catalog';
 import { publicSettings } from './public';
 import { featureSecret, registrationSecret, SecretStore, type FeatureSecrets, type Cipher, type OAuthRegistration, type ProviderCredential } from './secrets';
-import { readStored, type Stored } from './stored';
+import { readStored, readStoredIfWhole, type Stored } from './stored';
 
 export type { Cipher, OAuthRegistration, ProviderCredential } from './secrets';
 
@@ -43,6 +44,31 @@ export class Settings {
     this.catalog = new ProviderCatalog(this.stored, this.secrets, providersMeta);
     this.preferences = new Preferences(this.stored);
     this.catalog.normalize();
+  }
+
+  /**
+   * Reads the files again, in place: another server on the same files changed them. Whoever holds this object sees the new values, and
+   * `sessionModel`, `sessionVariant` and the listeners stay. `changed` fires once if anything differs; `persisted` does not, which
+   * would send the change back. Every setter writes before it returns, so there is no write of this object's own waiting to be lost.
+   * A file that is missing or half written leaves what was read from it before.
+   */
+  reload(): void {
+    const before = structuredClone(this.stored);
+    const haveSecretsChanged = this.secrets.reload();
+    const stored = readStoredIfWhole(this.file);
+    if (stored) {
+      // The catalog and the preferences hold this same object, so its fields are replaced and not the object.
+      for (const field of Object.keys(this.stored)) {
+        delete (this.stored as unknown as Record<string, unknown>)[field];
+      }
+
+      Object.assign(this.stored, stored);
+    }
+
+    this.catalog.normalize();
+    if (haveSecretsChanged || !isDeepStrictEqual(before, this.stored)) {
+      this.changed.emit();
+    }
   }
 
   public(): PublicSettings {

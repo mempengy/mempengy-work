@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { getCurrentThreadId } from '@mempengy/core/agent/providers/thread-context';
 import type { ChatAccess } from '@mempengy/core/chat-access';
 import { debugKeySharing, shortId } from '@mempengy/core/debug-key-sharing';
+import { currentAudience, currentOwnerId, LOCAL_OWNER_ID } from '@mempengy/core/ownership';
 import type { ModelLend } from '@mempengy/shared/model-lend';
 
 /** Said when a turn would need a key nobody sent with it, such as work that woke itself while the person was away. */
@@ -42,15 +43,18 @@ const currentRequest = (): RequestScope | undefined => {
  * restart, a dropped connection or another replica cannot leave a chat holding a stale one.
  */
 export class TurnKeys {
-  private readonly lends = new Map<string, ModelLend>();
+  /** By chat, then by who lent: a lend serves only work done as that person, whatever chat id someone else names. */
+  private readonly lends = new Map<string, Map<string, ModelLend>>();
 
   grant(threadId: string, lend: ModelLend): void {
-    this.lends.set(threadId, lend);
+    const lenders = this.lends.get(threadId) ?? new Map<string, ModelLend>();
+    this.lends.set(threadId, lenders.set(currentOwnerId(), lend));
     debugKeySharing('key held for the chat', { chat: shortId(threadId), provider: lend.providerId, model: lend.model });
   }
 
   lendOf(threadId: string | undefined): ModelLend | undefined {
-    return threadId ? this.lends.get(threadId) : undefined;
+    // Work nobody is acting for is the local user's, never that of someone who signed in.
+    return threadId ? this.lends.get(threadId)?.get(currentAudience()?.ownerId ?? LOCAL_OWNER_ID) : undefined;
   }
 
   /** The model the chat runs on while it holds a key. */

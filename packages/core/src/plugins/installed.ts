@@ -11,12 +11,12 @@ import type { InstalledRecord, PluginSkill } from './records';
 export function namedConnectors(
   records: InstalledRecord[],
   connectorsOf: (record: InstalledRecord) => Record<string, McpServerConfig>
-): Record<string, McpServerConfig & { plugin: string }> {
-  const out: Record<string, McpServerConfig & { plugin: string }> = {};
+): Record<string, McpServerConfig & { plugin: string; revision?: number }> {
+  const out: Record<string, McpServerConfig & { plugin: string; revision?: number }> = {};
   for (const record of records) {
     for (const [server, cfg] of Object.entries(connectorsOf(record))) {
       const serverName = freeName(out, server === record.name ? record.name : `${record.name}-${server}`);
-      out[serverName] = { ...cfg, plugin: record.displayName ?? record.name };
+      out[serverName] = { ...cfg, plugin: record.displayName ?? record.name, ...(record.revision ? { revision: record.revision } : {}) };
     }
   }
 

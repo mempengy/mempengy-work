@@ -5,7 +5,7 @@
   "packages/core/src/agent/guarded-backend.ts": 2,
   "packages/core/src/agent/history-limits.ts": 3,
   "packages/core/src/agent/mcp-auth.ts": 1,
-  "packages/core/src/agent/mcp.ts": 13,
+  "packages/core/src/agent/mcp.ts": 11,
   "packages/core/src/agent/messages.ts": 1,
   "packages/core/src/agent/model-status.ts": 4,
   "packages/core/src/agent/plan-mode.ts": 4,
