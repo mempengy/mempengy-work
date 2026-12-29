@@ -2,15 +2,17 @@
 // WebSocket, a fake model vendor and a fake git host. Needs PENGY_TEST_POSTGRES_CREATE and to listen on 127.0.0.2:443.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as server from '../support/container-server';
 import { startVendor } from '../support/fake-vendor';
-import { GIT_HOST, startGitHost } from '../support/git-host';
+import { GIT_HOST, startGitHost, VENDOR_HOST } from '../support/git-host';
 import { createOwnDatabase, type OwnDatabase } from '../support/postgres';
 
 const NAMES = ['alice', 'bob'] as const;
+/** Where the vendor's real name leads in this test. */
+const VENDOR_ADDRESS = '127.0.0.3';
 type Name = (typeof NAMES)[number];
 
 interface Chat {
@@ -28,6 +30,7 @@ describe('the server with a container for each person', { skip, timeout: 600_000
   let host: NonNullable<Awaited<ReturnType<typeof startGitHost>>>;
   let running: ReturnType<typeof server.startServer>;
   let second: ReturnType<typeof server.startServer> | undefined;
+  let openai: Awaited<ReturnType<typeof startVendor>>;
   let port = 0;
   let hub: ReturnType<typeof server.writeHubConfig>;
   let environment: NodeJS.ProcessEnv;
@@ -38,6 +41,7 @@ describe('the server with a container for each person', { skip, timeout: 600_000
     running = server.startServer({ port, hubConfig: hub.file, environment });
     await running.ready();
   };
+
   const log = () => running.output().slice(-6000);
 
   /** Sends a message and waits for the window to be told the answer. */
@@ -57,6 +61,22 @@ describe('the server with a container for each person', { skip, timeout: 600_000
     const started = await startGitHost(server.temporary(folder, 'git'));
     assert.ok(started, `${GIT_HOST}:443 cannot be listened on`);
     host = started;
+    openai = await startVendor({ key: host.key, certificate: host.certificate, address: VENDOR_ADDRESS });
+    const providersFile = join(folder, 'providers.yaml');
+    writeFileSync(
+      providersFile,
+      `version: 1
+providers:
+  - id: company
+    name: Company
+    protocol: openai-compatible
+    baseUrl: ${vendor.url}/v1
+    headers:
+      Authorization: Bearer operator-key-123456
+    models:
+      - { id: allowed, model: upstream-model, name: Allowed }
+`
+    );
     port = await server.freePort();
     hub = server.writeHubConfig(folder, `http://127.0.0.1:${port}`, NAMES);
     environment = {
@@ -69,7 +89,13 @@ describe('the server with a container for each person', { skip, timeout: 600_000
       PENGY_SECRET_KEY: 'both-sides-secret-key',
       PENGY_SESSION_KEY: 'both-sides-session-key',
       PENGY_PROVISIONER: 'process',
-      PENGY_ALLOWED_INTERNAL_HOSTS: `127.0.0.1,${GIT_HOST}`,
+      PENGY_ALLOWED_INTERNAL_HOSTS: `127.0.0.1,${GIT_HOST},${VENDOR_HOST}`,
+      PENGY_PROVIDERS_FILE: providersFile,
+      PENGY_ALLOW_BYOK: 'true',
+      // The test speaks plain HTTP to its own machine.
+      PENGY_ALLOW_BYOK_HTTP: 'true',
+      NODE_OPTIONS: `--require ${join(server.ROOT, 'tests/support/resolve-hosts.cjs')}`,
+      TEST_HOSTS: `${VENDOR_HOST}=${VENDOR_ADDRESS}`,
       // A few seconds, so that the test sees an idle container stop.
       PENGY_IDLE_EXIT_MINUTES: '0.1',
       ...hub.environment
@@ -89,6 +115,7 @@ describe('the server with a container for each person', { skip, timeout: 600_000
     }
 
     vendor?.close();
+    openai?.close();
     host?.close();
     await database?.drop();
     rmSync(folder, { recursive: true, force: true });
@@ -155,8 +182,42 @@ describe('the server with a container for each person', { skip, timeout: 600_000
     }
 
     const file = await people.bob.get(`/api/files/download?path=readme.md&threadId=${chats.alice.threadId}`);
-    assert.ok(!(await file.text()).includes('alice'));
+    const told = await file.text();
+    assert.ok(!told.includes('alice'));
     assert.ok(!vendor.requests.some((request) => request.authorization === 'Bearer bob-model-key' && JSON.stringify(request.messages).includes('alice')));
+  });
+
+  it('runs a chat on a model lent for its turn and on one the operator provides', async () => {
+    const person = people.alice;
+    const settings = await person.call<{ activeModel: string; models: { id: string; provider: string }[] }>('settings:get');
+    assert.ok(
+      settings.models.some((model) => model.provider === 'company' && model.id === 'allowed'),
+      JSON.stringify(settings.models)
+    );
+
+    const runOn = async (title: string) => {
+      const thread = await person.call<{ id: string }>('threads:create', title, null);
+      await person.call('chat:attach');
+
+      return thread.id;
+    };
+
+    await person.call('settings:update', { activeModel: 'company:allowed' });
+    const managed = await runOn('Managed');
+    await say(person, managed, 'from the operator');
+    const operated = vendor.requests.find((request) => request.authorization === 'Bearer operator-key-123456');
+    assert.ok(
+      operated,
+      `the operator’s service was asked with the operator’s header: ${JSON.stringify(vendor.requests.slice(-3).map((request) => [request.path, request.authorization, JSON.stringify(request.messages).slice(-200)]))} ${await snapshotOf(person, managed)}`
+    );
+
+    const lent = await runOn('Lent');
+    const lend = { providerId: 'openai', key: 'sk-alice-lent-key-123456', kind: 'apiKey', model: 'desktop-openai:gpt-test' } as const;
+    await person.lending(lend, 'chat:submit', lent, 'on my own key', []);
+    await server.eventually(() => person.heard(lent).includes('answer to: on my own key'), 'the lent model to answer', log);
+    assert.ok(openai.requests.some((request) => request.authorization === `Bearer ${lend.key}`));
+    assert.ok(!JSON.stringify(person.received).includes(lend.key), 'the key reaches no window');
+    await person.call('settings:update', { activeModel: settings.activeModel });
   });
 
   it('stops an idle container and carries on with the work restored in the next one', async () => {
@@ -180,7 +241,8 @@ describe('the server with a container for each person', { skip, timeout: 600_000
     await people.alice.call('chat:attach');
     vendor.release();
 
-    await server.eventually(async () => (await snapshotOf(people.alice, threadId)).includes('answer to: HOLD while'), 'the run to end', log);
+    const isAnswered = () => snapshotOf(people.alice, threadId).then((snapshot) => snapshot.includes('answer to: HOLD while'));
+    await server.eventually(isAnswered, 'the run to end', log);
     assert.deepEqual(server.containerProcesses(dataDir), before, 'the same containers went on');
   });
 

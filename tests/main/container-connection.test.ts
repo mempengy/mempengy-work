@@ -89,7 +89,7 @@ test('a call is done once however often it is sent, can be cancelled, and unconf
   let done = 0;
   let isCancelled = false;
   const connection = connect(control, session, context, {
-    call: async (channel, senderId, args, signal) => {
+    call: async (channel, senderId, args, { signal }) => {
       done++;
       if (channel === 'slow') {
         await new Promise((resolve) => signal.addEventListener('abort', resolve));

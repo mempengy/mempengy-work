@@ -1,5 +1,6 @@
 // The secret of a request to a model the operator provides. What the person may use is asked for every request, as when the server
 // calls the model itself, and the request reaches the model's two chat addresses and nothing else of the operator's service.
+import type { ModelProvider, ProviderModelEntry } from '../../agent/providers/types';
 import type { AskedRequest, GatewaySecret } from './gateway';
 import { ContainerRefusal } from './refusal';
 
@@ -12,6 +13,13 @@ export interface ManagedRules {
    * running. Throws an `Error` whose message may be shown, when they may not.
    */
   admit(upstreamModel: string, hasTools: boolean): Promise<{ modelId: string; headers: Record<string, string> }>;
+}
+
+/** A provider the operator configured, with what a container is told of it. */
+export interface ManagedProvider extends ModelProvider, ManagedRules {
+  readonly upstreamModels: readonly { id: string; model: string }[];
+  /** Asked as the signed-in user, with no key of theirs. */
+  listModels(): Promise<ProviderModelEntry[]>;
 }
 
 /** What of a container's own headers reaches the operator's service: theirs may be trusted there. */

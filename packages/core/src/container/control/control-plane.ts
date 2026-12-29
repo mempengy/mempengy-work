@@ -28,6 +28,7 @@ import { ContainerRoutes } from './http';
 import { ContainerHub, type ContainerHubParts, type WindowCall } from './hub';
 import { ContainerLeases, type ServerAddress } from './leases';
 import { LentKeys } from './lent-keys';
+import type { ManagedProvider } from './managed-secrets';
 import type { AddressPolicy } from './network';
 import { containerOperationSet, readerOf } from './operation-set';
 import { createSignInFetch } from './outbound';
@@ -68,7 +69,7 @@ export interface ControlPlaneParts {
   gitPolicy?: EgressPolicy;
   gitUpstreamOf?: GitAddressParts['upstreamOf'];
   /** The models the operator configured, where the server has some. */
-  managedModels?: GatewaySecretParts['managed'];
+  managedProviders?: readonly ManagedProvider[];
   /** How long a lent key waits for its chat to start. Has a default. */
   unstartedLendMs?: number;
   /** How long a container may be idle, take to start or stop, or take over a call. Each has a default. */
@@ -95,6 +96,20 @@ async function gitCredentialsOf({ gitCredentials, gitPolicy = DEFAULT_EGRESS_POL
   return all
     .filter((credential) => !credential.needsSignIn)
     .map(({ id, label, host, pathPrefix, isAutoApproved }) => ({ id, label, host, pathPrefix, isAsked: gitPolicy.requireApproval && !isAutoApproved }));
+}
+
+/** A window's call, answered by whoever the contract says. A key it brings is held for the chat it is about. */
+function answerHoldingKeys(controlFor: (ownerId: string) => Promise<UserControl>, hub: ContainerHub, lentKeys: LentKeys) {
+  return async (request: WindowCall) => {
+    const { lend, ownerId, channel, args } = request;
+    const routing = routingOf(channel);
+    const chatId = routing?.ids?.length ? args[routing.ids[0]] : undefined;
+    if (lend && routing?.usesModel && typeof chatId === 'string') {
+      lentKeys.grant(ownerId, chatId, lend);
+    }
+
+    return answerWindowCall(await controlFor(ownerId), hub, request);
+  };
 }
 
 /** Who answers windows: each user's control side, opened when first asked, and the containers. */
@@ -125,6 +140,7 @@ function openWindowSide(
           documents,
           archives,
           builtinSkills,
+          managedProviders: parts.managedProviders,
           cipher,
           addresses: parts.addresses,
           fetch: parts.fetch,
@@ -153,19 +169,13 @@ function openWindowSide(
     return control;
   };
 
-  /** A window's call, answered by whoever the contract says. A key it brings is held for the chat it is about. */
-  const answer = async (request: WindowCall) => {
-    const { lend, ownerId, channel, args } = request;
-    const routing = routingOf(channel);
-    const chatId = routing?.ids?.length ? args[routing.ids[0]] : undefined;
-    if (lend && routing?.usesModel && typeof chatId === 'string') {
-      lentKeys.grant(ownerId, chatId, lend);
-    }
+  const answer = answerHoldingKeys(controlFor, hub, lentKeys);
 
-    return answerWindowCall(await controlFor(ownerId), hub, request);
+  const frame = async (ownerId: string, pathname: string, search?: string) => {
+    const control = await controlFor(ownerId);
+
+    return control.frame(pathname, search);
   };
-
-  const frame = async (ownerId: string, pathname: string, search?: string) => (await controlFor(ownerId)).frame(pathname, search);
 
   const close = async () => {
     lentKeys.clear();
@@ -235,11 +245,11 @@ function openOutwardAddresses(
     ...parts.gatewayLimits,
     secretOf: createSecretSource({
       documents,
-      stored: createStoredSecrets(documents, cipher),
+      stored: createStoredSecrets(documents, cipher, [...features.flatMap((feature) => feature.providers?.() ?? []), ...(parts.managedProviders ?? [])]),
       renewals: new Renewals(appDb),
       signInFetch: parts.fetch ?? createSignInFetch(addresses),
       lentKey: (ownerId, chatId, providerId) => lentKeys.keyOf(ownerId, chatId, providerId),
-      managed: parts.managedModels,
+      managed: (id) => parts.managedProviders?.find((provider) => provider.meta.id === id),
       cipher,
       features,
       ownsChat,
@@ -301,6 +311,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     table: CONTAINER_OPERATIONS,
     implementation: createContainerData({
       providers: features.flatMap((feature) => feature.providers?.() ?? []),
+      managedProviders: parts.managedProviders,
       documents,
       isAgentDocument: (name) => parts.features.some((feature) => feature.agentDocuments?.(name)),
       archives,

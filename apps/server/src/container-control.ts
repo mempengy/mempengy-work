@@ -23,16 +23,20 @@ import { currentOwnerId, runAsOwner, setMissingOwnerPolicy } from '@mempengy/cor
 import { nodeIdIn } from '@mempengy/core/run-leases';
 import { isDatabaseReady, storageRegistry } from '@mempengy/core/storage';
 import { mainFeatures } from '@mempengy/features/main';
+import type { PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import type { HostCapability } from '@mempengy/shared/places';
 import { theme } from '@mempengy/themes/active';
+import { DesktopKeys } from './byok';
 import type { ControlOptions } from './control';
 import { headlessFeaturesOf } from './features';
 import type { ComputeStartConfig, HubConfig } from './hub/config';
 import { startHttpServer, type Download, type RpcHandler, type RunningHttpServer } from './http-server';
+import { loadManagedModels } from './managed-models';
 import { createProvisioner, provisionerSettings, type ProvisionerKind } from './provisioners';
 import { DeploymentError, sharedTrustProblem, type Deployment } from './roles';
 import { hubFactory, printAccess } from './sign-in';
 import { BusEventHub, createDatabaseState } from './state';
+import { currentKeyLend, TurnKeys } from './turn-keys';
 
 const SWEEP_MS = 5000;
 /** A window's call passed to another server may wait for a container to start. */
@@ -63,10 +67,6 @@ function readSettings({ deployment, hubConfig }: { deployment: Deployment; hubCo
   const trust = kind === 'process' && hubConfig ? sharedTrustProblem({ ...deployment, hasLocalCompute: true }, true) : null;
   if (trust) {
     throw new DeploymentError(trust);
-  }
-
-  if (environment.PENGY_ALLOW_BYOK === 'true' || environment.PENGY_PROVIDERS_FILE) {
-    throw new DeploymentError('PENGY_AGENT_IN_CONTAINER=1 has no managed models or lent keys yet: unset PENGY_PROVIDERS_FILE and PENGY_ALLOW_BYOK.');
   }
 
   return { databaseUrl, kind, addresses: readAddressPolicy(environment) };
@@ -142,6 +142,7 @@ function containerDownloads(plane: ContainerControlPlane) {
     }
 
     const { name, size, modifiedMs } = first;
+
     async function* parts() {
       let part = first!;
       for (let offset = 0; offset < size; offset += part.bytes.byteLength) {
@@ -162,9 +163,27 @@ function containerDownloads(plane: ContainerControlPlane) {
   };
 }
 
+/** A choice of a lent model is the app's to keep and goes with each message, so it is not stored; the rest is stored as ever. */
+function keepLentChoicesInTheApp(handlers: Record<string, RpcHandler>, desktopKeys: DesktopKeys): void {
+  const read = handlers['settings:get'];
+  const wrap = (channel: 'settings:update' | 'settings:setVariant' | 'settings:selectModelVariant', isLent: (args: unknown[]) => boolean) => {
+    const change = handlers[channel];
+    handlers[channel] = async (senderId, ...args) => {
+      const settings = await (isLent(args) ? read(senderId) : change(senderId, ...args));
+
+      return desktopKeys.publicSettings(settings as PublicSettings);
+    };
+  };
+
+  wrap('settings:update', ([patch]) => desktopKeys.select(patch as SettingsPatch));
+  wrap('settings:setVariant', ([model, variant]) => desktopKeys.setVariant(model as string, variant as string));
+  wrap('settings:selectModelVariant', ([model, variant]) => desktopKeys.selectVariant(model as string, variant as string));
+}
+
 /** Every window call of this build, and the three that are about the server and nobody's data. */
 function windowHandlers(plane: ContainerControlPlane, capabilities: HostCapability[], appVersion: string): Record<string, RpcHandler> {
-  const ask = (senderId: string, channel: string, args: unknown[]) => plane.answer({ ownerId: currentOwnerId(), senderId, channel, args });
+  const ask = (senderId: string, channel: string, args: unknown[]) =>
+    plane.answer({ ownerId: currentOwnerId(), senderId, channel, args, lend: currentKeyLend() });
   const handlers = Object.fromEntries(PLACED_CHANNELS.map((channel): [string, RpcHandler] => [channel, (senderId, ...args) => ask(senderId, channel, args)]));
   handlers['server:ping'] = () => ({ ok: true, surface: 'web', version: appVersion });
   handlers['app:ready'] = () => undefined;
@@ -177,16 +196,16 @@ function windowHandlers(plane: ContainerControlPlane, capabilities: HostCapabili
   return handlers;
 }
 
-function capabilitiesOf(features: typeof mainFeatures): HostCapability[] {
-  return [...new Set<HostCapability>(['livestreamBrowser', ...features.flatMap((feature) => feature.manifest.hostCapabilities ?? [])])].filter(
+function capabilitiesOf(features: typeof mainFeatures, isByokAllowed: boolean): HostCapability[] {
+  const offered = features.flatMap((feature) => feature.manifest.hostCapabilities ?? []);
+
+  return [...new Set<HostCapability>(['livestreamBrowser', ...(isByokAllowed ? (['byok'] as const) : []), ...offered])].filter(
     (capability) => capability !== 'nativeBrowser'
   );
 }
 
-export async function runContainerControl({ deployment, hubConfig, argValue }: ControlOptions): Promise<void> {
-  // A server has many users: work with no user behind it fails.
-  setMissingOwnerPolicy('refuse');
-  const { databaseUrl, kind, addresses } = readSettings({ deployment, hubConfig });
+/** Where this server listens, keeps its files and is reached, from its arguments or variables. */
+function readStartOptions(argValue: ControlOptions['argValue']) {
   const port = Number(argValue('--port') ?? process.env.PORT ?? 47800);
   const host = argValue('--host') ?? process.env.HOST ?? '127.0.0.1';
   const dataDir = resolve(argValue('--data-dir') ?? process.env.PENGY_DATA_DIR ?? join(homedir(), '.mempengy-server'));
@@ -194,13 +213,33 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
   const staticDir = resolve(argValue('--static-dir') ?? join(process.cwd(), 'out/renderer'));
   const publicUrl = argValue('--public-url') ?? process.env.PENGY_PUBLIC_URL;
 
-  const storage = await openStorage({ dataDir, databaseUrl }, hubConfig);
-  const { state, close: closeState } = await createDatabaseState(databaseUrl, (failure) => console.error(`[mempengy-server] Shared state: ${failure.message}`));
-  const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
+  return { port, host, dataDir, token, staticDir, publicUrl };
+}
 
+type Node = ReturnType<typeof createNodePlatform>;
+
+interface PlaneStart {
+  kind: ProvisionerKind;
+  addresses: ReturnType<typeof readAddressPolicy>;
+  port: number;
+  dataDir: string;
+  publicUrl: string | undefined;
+  hubConfig: HubConfig | undefined;
+  argValue: ControlOptions['argValue'];
+}
+
+/** The control plane over what is stored, with what starts containers and the models this server has beside people's own. */
+async function openPlane(
+  { storage, platform, events }: { storage: Awaited<ReturnType<typeof openStorage>>; platform: Node['platform']; events: Node['events'] },
+  { kind, addresses, port, dataDir, publicUrl, hubConfig, argValue }: PlaneStart
+) {
   const settings = provisionerSettings(hubConfig?.compute);
   const { provisioner, hubUrl, where } = createProvisioner(kind, settings, { dataDir, port });
   const oauthCallbackHub = new OAuthCallbackHub();
+  const providersFile = argValue('--providers') ?? process.env.PENGY_PROVIDERS_FILE;
+  const managedProviders = providersFile ? await loadManagedModels(providersFile) : [];
+  // Its keys go on a request in the gateway; this is only what a window may lend and see.
+  const desktopKeys = process.env.PENGY_ALLOW_BYOK === 'true' ? new DesktopKeys(new TurnKeys()) : undefined;
   const gitCredentials = new GitCredentials(storage.appDb, platform.cipher);
   const plane = createContainerControlPlane({
     appDb: storage.appDb,
@@ -221,6 +260,7 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
         }
       }),
     addresses,
+    managedProviders,
     gitCredentials,
     gitApprovals: new GitApprovals(),
     gitPolicy: hubConfig?.git,
@@ -229,11 +269,33 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
     timing: { idleStopMs: idleStopMs(settings), ...(settings.readyTimeoutSec ? { readyTimeoutMs: settings.readyTimeoutSec * 1000 } : {}) }
   });
 
-  const capabilities = capabilitiesOf(storage.features);
+  return { plane, where, desktopKeys };
+}
+
+export async function runContainerControl({ deployment, hubConfig, argValue }: ControlOptions): Promise<void> {
+  // A server has many users: work with no user behind it fails.
+  setMissingOwnerPolicy('refuse');
+  const { databaseUrl, kind, addresses } = readSettings({ deployment, hubConfig });
+  const { port, host, dataDir, token, staticDir, publicUrl } = readStartOptions(argValue);
+
+  const storage = await openStorage({ dataDir, databaseUrl }, hubConfig);
+  const { state, close: closeState } = await createDatabaseState(databaseUrl, (failure) => console.error(`[mempengy-server] Shared state: ${failure.message}`));
+  const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
+
+  const { plane, where, desktopKeys } = await openPlane({ storage, platform, events }, { kind, addresses, port, dataDir, publicUrl, hubConfig, argValue });
+
+  const capabilities = capabilitiesOf(storage.features, !!desktopKeys);
+  const handlers = windowHandlers(plane, capabilities, platform.appVersion);
+  if (desktopKeys) {
+    keepLentChoicesInTheApp(handlers, desktopKeys);
+  }
+
   const running = await startHttpServer(
     {
       token,
-      handlers: windowHandlers(plane, capabilities, platform.appVersion),
+      handlers,
+      desktopKeys,
+      allowByokHttp: process.env.PENGY_ALLOW_BYOK_HTTP === 'true',
       events,
       blobs: storage.stores.blobs,
       storageLimits: hubConfig?.storage,

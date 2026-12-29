@@ -16,6 +16,7 @@ import type { GitApprovals } from '../../git-egress/approvals';
 import type { GitCredentials } from '../../git-credentials';
 import { createHeadlessFrameServer, type FrameServer } from '../../frame-scheme';
 import { createControlHandlers, type ControlDeps, type ControlHandlers } from '../../ipc/control';
+import { offerManagedModels } from '../../managed-offer';
 import { runAsOwner } from '../../ownership';
 import { ProviderConnections } from '../../provider-connections';
 import { SessionStore } from '../../sessions';
@@ -36,6 +37,7 @@ import type { AddressPolicy } from './network';
 import { ControlProjectStore } from './projects';
 import { RowOAuthStore } from './row-oauth-store';
 import { ControlPlugins } from './plugins';
+import type { ManagedProvider } from './managed-secrets';
 import { RowSettings } from './row-settings';
 import { ControlSkills, type BuiltinSkill } from './skills';
 
@@ -53,6 +55,7 @@ export interface UserControlParts {
   documents: UserDocuments;
   archives: UserArchives;
   builtinSkills: readonly BuiltinSkill[];
+  managedProviders?: readonly ManagedProvider[];
   cipher: Cipher;
   addresses: AddressPolicy;
   /** How vendors and connectors are asked, when not by the checked `fetch`. */
@@ -72,9 +75,10 @@ function openServices(parts: UserControlParts, ownerId: string, copy: DocumentCo
   const fetchFn = parts.fetch ?? checkedFetch(parts.addresses);
   const openExternal = (url: string) => parts.sendToWindows(ownerId, null, 'app:openExternal', url);
 
-  const settings = RowSettings.open(documents, copy, ownerId, cipher);
+  const contributed = [...parts.features.flatMap((feature) => feature.providers?.() ?? []), ...(parts.managedProviders ?? [])];
+  const settings = RowSettings.open(documents, { copy, ownerId, cipher, contributed });
   const providers = new ProviderRegistry(settings, {
-    providers: [...createBuiltinProviders(), ...parts.features.flatMap((feature) => feature.providers?.() ?? [])],
+    providers: [...createBuiltinProviders(), ...contributed],
     fetch: fetchFn
   });
   const providerAuth = new ProviderAuthManager(settings, providers, { openExternal, fetch: fetchFn });
@@ -161,6 +165,7 @@ async function openFeatures(
 /** The stores a call reads and writes, made new so that they hold nothing a container has changed since. */
 function storesOpener(parts: UserControlParts) {
   const { records, rootBlobs } = parts;
+
   return () => {
     const threads = new ThreadStore(records.threads, records.threads);
     const transcripts = new TranscriptStore(records.transcripts, threads);
@@ -226,6 +231,28 @@ function controlDeps(parts: UserControlParts, ownerId: string, { services, opene
   };
 }
 
+/** The operator's models are listed for whoever reads their settings, and take no key of theirs. */
+function offerManaged(handlers: ControlHandlers, settings: RowSettings, managed: readonly ManagedProvider[]): void {
+  const read = handlers.answers['settings:get'];
+  handlers.answers['settings:get'] = async (...args) => {
+    await offerManagedModels(settings, managed);
+
+    return read(...args);
+  };
+
+  const ids = new Set(managed.map((provider) => provider.meta.id));
+  for (const channel of ['settings:setKey', 'settings:clearKey', 'providers:startDeviceAuth'] as const) {
+    const change = handlers.answers[channel];
+    handlers.answers[channel] = (senderId, provider, ...args) => {
+      if (ids.has(String(provider))) {
+        throw new Error('This provider is managed by the server.');
+      }
+
+      return change(senderId, provider, ...args);
+    };
+  }
+}
+
 export async function openUserControl(parts: UserControlParts, ownerId: string) {
   const copy = new DocumentCopy(parts.documents, ownerId, parts.cipher);
   await runAsOwner(ownerId, () => copy.load());
@@ -253,6 +280,10 @@ export async function openUserControl(parts: UserControlParts, ownerId: string) 
 
         return callStores.run(stores, async () => {
           const handlers = createControlHandlers(controlDeps(parts, ownerId, { services, opened, features }));
+          if (parts.managedProviders?.length) {
+            offerManaged(handlers, settings, parts.managedProviders);
+          }
+
           features.registerIpc((name, listener) => {
             handlers.answers[name] = listener;
             handlers.atRest[name] = listener;

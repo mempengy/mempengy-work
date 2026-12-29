@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { encodeValue } from '../../data/wire';
 import type { ControlFrame } from '../protocol';
+import type { LentModel } from '../../chat-lends';
 import type { ContainerSocket, WindowCall } from './hub';
 import { ContainerRefusal } from './refusal';
 
@@ -27,14 +28,17 @@ export interface CallLimits {
 
 export const sendFrame = (container: Pick<CallTarget, 'socket'>, frame: ControlFrame) => container.socket?.send(JSON.stringify(frame));
 
+/** What of a call's lend may leave this server: the model, never the key. */
+export function lentModelOf({ lend, lentModel }: WindowCall): LentModel | undefined {
+  return lentModel ?? (lend && { providerId: lend.providerId, model: lend.model, variant: lend.variant });
+}
+
 /** Puts the call on the user's container, which may still be on its way. */
-export function queueCall(
-  container: CallTarget,
-  { senderId, channel, args, signal }: WindowCall,
-  { readyTimeoutMs, callTimeoutMs, now }: CallLimits
-): Promise<unknown> {
+export function queueCall(container: CallTarget, request: WindowCall, { readyTimeoutMs, callTimeoutMs, now }: CallLimits): Promise<unknown> {
+  const { senderId, channel, args, signal } = request;
   const id = randomUUID();
-  const frame = { type: 'call' as const, id, channel, senderId, args: args.map((arg) => encodeValue(arg)) };
+  const lentModel = lentModelOf(request);
+  const frame = { type: 'call' as const, id, channel, senderId, args: args.map((arg) => encodeValue(arg)), ...(lentModel ? { lentModel } : {}) };
   container.busyAt = now();
 
   return new Promise((resolve, reject) => {

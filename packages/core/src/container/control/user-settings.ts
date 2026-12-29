@@ -1,5 +1,7 @@
 // The user's settings and connectors as the control plane reads them: from their documents, never with a secret for a container.
 import { isRecord } from '@mempengy/shared/guards';
+import type { ProviderMeta } from '@mempengy/shared/ipc';
+import { createBuiltinProviders } from '../../agent/providers/registry';
 import type { ModelProvider } from '../../agent/providers/types';
 import { CHATGPT_RESOURCE } from '../../agent/providers/auth/chatgpt';
 import { LENT_PROVIDER_ORIGINS } from '../../agent/providers/lent';
@@ -8,8 +10,18 @@ import { Settings, type Cipher } from '../../settings';
 import { readStored } from '../../settings/stored';
 import type { ContainerConnector, ContainerProvider } from '../protocol';
 import { DOCUMENTS_DIR } from './documents';
+import type { ManagedProvider } from './managed-secrets';
 
-export const openSettings = (files: TextFiles, cipher: Cipher): Settings => new Settings({ dir: DOCUMENTS_DIR, files }, cipher);
+/**
+ * A provider's models are dropped from settings that do not know the provider, so whoever saves names every one this server has:
+ * the built-in ones are always known, `contributed` are those of features and the operator.
+ */
+export function providerMetas(contributed: readonly ModelProvider[]): () => ProviderMeta[] {
+  return () => [...createBuiltinProviders(), ...contributed].map((provider) => provider.meta);
+}
+
+export const openSettings = (files: TextFiles, cipher: Cipher, contributed: readonly ModelProvider[] = []): Settings =>
+  new Settings({ dir: DOCUMENTS_DIR, files }, cipher, undefined, providerMetas(contributed));
 
 /** The origin of an address a person gave, or nothing when it is not a web address. */
 export function originOf(address: string): string | undefined {
@@ -36,13 +48,24 @@ export function providerOrigins(settings: Settings, id: string): string[] {
 }
 
 /** `contributed` are the providers that features add, which say themselves where their requests go. */
-export function containerProviders(settings: Settings, contributed: readonly ModelProvider[] = []): ContainerProvider[] {
+export function containerProviders(
+  settings: Settings,
+  contributed: readonly ModelProvider[] = [],
+  managed: readonly ManagedProvider[] = []
+): ContainerProvider[] {
   const theirs = new Map(contributed.map((provider) => [provider.meta.id, [...(provider.origins ?? [])]]));
   const ids = [...new Set([...Object.keys(PROVIDER_ORIGINS), 'ollama', ...theirs.keys(), ...settings.customProviders.map((provider) => provider.id)])];
   // A provider that takes no key counts as connected once models of it were picked.
   const isConnected = (id: string) => !!settings.getCredential(id) || (id === 'ollama' && settings.connectedProviders().includes(id));
 
-  return ids.map((id) => ({ id, isConnected: isConnected(id), origins: theirs.get(id) ?? providerOrigins(settings, id) }));
+  const configured = managed.map(({ meta, baseUrl, upstreamModels }) => ({
+    id: meta.id,
+    isConnected: false,
+    origins: [new URL(baseUrl).origin],
+    managed: { label: meta.label, baseUrl, models: upstreamModels.map(({ id, model }) => ({ id, model })) }
+  }));
+
+  return [...ids.map((id) => ({ id, isConnected: isConnected(id), origins: theirs.get(id) ?? providerOrigins(settings, id) })), ...configured];
 }
 
 /** The settings as saved. Nothing in that document is a secret: keys and sign-ins are in another. */

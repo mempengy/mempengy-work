@@ -7,6 +7,7 @@ import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import type { ModelLend } from '@mempengy/shared/model-lend';
 import { WebSocket } from 'ws';
 
 export const ROOT = resolve(import.meta.dirname, '../..');
@@ -129,11 +130,11 @@ export async function signIn(serverUrl: string, name: string, token: string) {
   /** The server the window talks to. */
   let current = serverUrl;
 
-  const attempt = async (channel: string, args: unknown[]) => {
+  const attempt = async (channel: string, args: unknown[], lend?: ModelLend) => {
     const answer = await fetch(`${current}/api/rpc`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization, 'x-pengy-client-id': clientId },
-      body: JSON.stringify({ channel, args })
+      body: JSON.stringify({ channel, args, ...(lend ? { lend } : {}) })
     });
 
     return (await answer.json()) as { ok: boolean; result?: unknown; error?: string };
@@ -153,6 +154,11 @@ export async function signIn(serverUrl: string, name: string, token: string) {
       });
     },
     attempt: (channel: string, ...args: unknown[]) => attempt(channel, args),
+    /** A call that lends a key for its turn, as a person's desktop sends it. */
+    async lending(lend: ModelLend, channel: string, ...args: unknown[]) {
+      const answer = await attempt(channel, args, lend);
+      assert.ok(answer.ok, `${name} ${channel}: ${answer.error}`);
+    },
     async call<Result = unknown>(channel: string, ...args: unknown[]): Promise<Result> {
       const answer = await attempt(channel, args);
       assert.ok(answer.ok, `${name} ${channel}: ${answer.error}`);

@@ -1,5 +1,6 @@
 // What the server gives one user: their services, and the channels and pages that answer for them (docs/user-scopes.md).
 import { CONTRIB_EVENT } from '@mempengy/shared/contrib';
+import { offerManagedModels } from '@mempengy/core/managed-offer';
 import type { DataUsage } from '@mempengy/shared/ipc';
 import type { MainFeature } from '@mempengy/core/contrib-host/types';
 import { createHeadlessHandlers } from '@mempengy/core/boot/handlers';
@@ -44,41 +45,6 @@ export interface ServerUserParts {
   hasLocalCompute?: boolean;
   /** Folders of this machine that the operator lets every user work in. */
   sharedFolders?: readonly string[];
-}
-
-/**
- * The operator's models, as their providers list them now. Saved only when they differ from what the user's settings hold. With
- * `isOnlyFilling`, for a container opened with nobody signed in, a list the user already holds is left and a failure is not fatal.
- */
-async function offerManagedModels(settings: Settings, managedProviders: ManagedProviders, { isOnlyFilling = false } = {}): Promise<void> {
-  for (const provider of managedProviders) {
-    const isHeld = settings.public().models.some((model) => model.provider === provider.meta.id);
-    if (isOnlyFilling && isHeld) {
-      continue;
-    }
-
-    const available = await provider.listModels().catch((error: unknown) => {
-      if (!isOnlyFilling) {
-        throw error;
-      }
-
-      console.warn(`[models] Could not list ${provider.meta.id} yet:`, error);
-
-      return [];
-    });
-    if (isOnlyFilling && !available.length) {
-      continue;
-    }
-
-    const current = settings
-      .public()
-      .models.filter((model) => model.provider === provider.meta.id)
-      .map(({ id, name, contextWindow, modalities }) => ({ id, name, contextWindow, modalities }));
-    const normalized = available.map(({ id, name, contextWindow, modalities }) => ({ id, name, contextWindow, modalities }));
-    if (JSON.stringify(current) !== JSON.stringify(normalized)) {
-      settings.setProviderModels(provider.meta.id, available);
-    }
-  }
 }
 
 function wrapDesktopKeySettingsHandlers(handlers: Handlers, desktopKeys: DesktopKeys, settings: Settings) {

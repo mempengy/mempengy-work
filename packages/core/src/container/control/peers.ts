@@ -6,7 +6,9 @@ import type { Cluster } from '../../cluster';
 import { reviveError } from '../../data/errors';
 import { encodeFailure } from '../../data/dispatcher';
 import { decodeMessage, decodeValue, encodeMessage, encodeValue, type DataResponse } from '../../data/wire';
+import type { LentModel } from '../../chat-lends';
 import type { WindowCall } from './hub';
+import { lentModelOf } from './pending-calls';
 
 const CALL = 'container:call';
 const CANCEL = 'container:cancel';
@@ -28,11 +30,18 @@ export function serveForwardedCalls(cluster: Cluster, call: (request: WindowCall
         return null;
       }
 
-      const [id, senderId, channel, sent] = args as [string, string, string, unknown[]];
+      const [id, senderId, channel, sent, lentModel] = args as [string, string, string, unknown[], LentModel | null];
       const controller = new AbortController();
       running.set(keyOf(ownerId, id), controller);
       try {
-        const value = await call({ ownerId, senderId, channel, args: sent.map(decodeValue), signal: controller.signal });
+        const value = await call({
+          ownerId,
+          senderId,
+          channel,
+          args: sent.map(decodeValue),
+          signal: controller.signal,
+          ...(lentModel ? { lentModel } : {})
+        });
 
         return encodeMessage({ isOk: true, value });
       } catch (error) {
@@ -46,15 +55,11 @@ export function serveForwardedCalls(cluster: Cluster, call: (request: WindowCall
 }
 
 /** Passes a window call to the server that holds the user's container. The key lent with a call does not go along. */
-export async function forwardCall(
-  cluster: Cluster,
-  serverId: string,
-  { ownerId, senderId, channel, args, signal }: WindowCall,
-  timeoutMs: number
-): Promise<unknown> {
+export async function forwardCall(cluster: Cluster, serverId: string, request: WindowCall, timeoutMs: number): Promise<unknown> {
+  const { ownerId, senderId, channel, args, signal } = request;
   const id = randomUUID();
   const cancel = () => void cluster.call(serverId, CANCEL, [id], ownerId).catch((error: unknown) => console.warn('[containers] Could not cancel:', error));
-  const answered = cluster.call(serverId, CALL, [id, senderId, channel, args.map(encodeValue)], ownerId, timeoutMs);
+  const answered = cluster.call(serverId, CALL, [id, senderId, channel, args.map(encodeValue), lentModelOf(request) ?? null], ownerId, timeoutMs);
   // Sent after the call, on the same channel, so it cannot arrive first.
   if (signal?.aborted) {
     cancel();

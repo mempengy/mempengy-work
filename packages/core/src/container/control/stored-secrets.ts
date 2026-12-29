@@ -1,5 +1,6 @@
 // The stored keys and sign-ins, as the control plane reaches them: one is read, and replaced only if it is still the one that was
 // read. Each is a row of its own in the user's documents, so a replacement writes that row and no other.
+import type { ModelProvider } from '../../agent/providers/types';
 import { isDeepStrictEqual } from 'node:util';
 import type { Cipher, ProviderCredential } from '../../settings';
 import type { UserDocuments } from './documents';
@@ -28,7 +29,7 @@ function signInOf(files: TextFiles, cipher: Cipher, name: string): ConnectorSign
   return Object.keys(signIn).length ? signIn : undefined;
 }
 
-export function createStoredSecrets(documents: UserDocuments, cipher: Cipher): StoredSecrets {
+export function createStoredSecrets(documents: UserDocuments, cipher: Cipher, contributed: readonly ModelProvider[] = []): StoredSecrets {
   return {
     async providerCredential(ownerId, providerId) {
       return openSettings(await documents.read(ownerId), cipher).getCredential(providerId);
@@ -36,7 +37,7 @@ export function createStoredSecrets(documents: UserDocuments, cipher: Cipher): S
 
     replaceProviderCredential(ownerId, providerId, expected, next) {
       return documents.update(ownerId, (files) => {
-        const settings = openSettings(files, cipher);
+        const settings = openSettings(files, cipher, contributed);
         if (!isDeepStrictEqual(settings.getCredential(providerId), expected)) {
           return false;
         }

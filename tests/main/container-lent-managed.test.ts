@@ -151,7 +151,7 @@ providers:
   );
   const providers: ManagedModelProvider[] = await loadManagedModels(join(dir, 'providers.yaml'));
   await rm(dir, { recursive: true, force: true });
-  const plane = await startControlPlane(database, { managedModels: (id) => providers.find((provider) => provider.meta.id === id) });
+  const plane = await startControlPlane(database, { managedProviders: providers });
   const alice = await joinContainer(plane, 'alice');
   const bob = await joinContainer(plane, 'bob');
   const ask = async (body: object, { path = '/v1/chat/completions', method = 'POST', who = alice } = {}) => {
@@ -202,4 +202,19 @@ test('the errors of the operator’s service are not passed on', async () => {
   const answer = await ask({ model: 'upstream-model' });
   assert.equal(answer.status, 429);
   assert.equal(answer.text, '{"error":{"message":"Managed provider request failed (429)","type":"upstream_error"}}');
+});
+
+test('a change of the settings keeps the models of the providers that are connected', async () => {
+  const plane = await startControlPlane('lent');
+  await plane.documents.update('alice', (files) => {
+    const settings = openSettings(files, testCipher);
+    settings.setKey('openai', 'sk-stored-openai-key');
+    settings.setProviderModels('openai', [{ id: 'gpt-5' }]);
+  });
+  await plane.documents.update('alice', (files) => void openSettings(files, testCipher).setDisabledSkills(['some-skill']));
+  const settings = openSettings(await plane.documents.read('alice'), testCipher);
+  assert.deepEqual(
+    settings.public().models.map((model) => `${model.provider}:${model.id}`),
+    ['openai:gpt-5']
+  );
 });

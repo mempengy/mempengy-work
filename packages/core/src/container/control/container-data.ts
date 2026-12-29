@@ -11,6 +11,7 @@ import type { UserArchives } from './archives';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import { applyDocumentChanges } from './document-changes';
 import type { SavedWorkStore } from './saved-work';
+import type { ManagedProvider } from './managed-secrets';
 import { containerConnectors, containerProviders, containerSettings, openSettings } from './user-settings';
 
 const PLUGINS_DOCUMENT = `${DOCUMENTS_DIR}/plugins.json`;
@@ -65,6 +66,7 @@ export interface ContainerDataParts {
   cipher: Cipher;
   /** The providers that features contribute. */
   providers: readonly ModelProvider[];
+  managedProviders?: readonly ManagedProvider[];
   /** The hosts git in the user's container is pointed at. */
   gitHosts: (ownerId: string) => Promise<string[]>;
   gitCredentials: (ownerId: string) => Promise<ContainerGitCredential[]>;
@@ -77,8 +79,12 @@ function agentChanges({
   documents,
   isAgentDocument,
   archives,
-  cipher
-}: Pick<ContainerDataParts, 'documents' | 'isAgentDocument' | 'archives' | 'cipher'>): Pick<ContainerData['setup'], AgentChanges> {
+  cipher,
+  contributed
+}: Pick<ContainerDataParts, 'documents' | 'isAgentDocument' | 'archives' | 'cipher'> & { contributed: readonly ModelProvider[] }): Pick<
+  ContainerData['setup'],
+  AgentChanges
+> {
   return {
     changeDocument: async (name, changes) => {
       if (!isFeatureDocument(name) || !isAgentDocument(name)) {
@@ -90,7 +96,7 @@ function agentChanges({
     },
     setSkillEnabled: async (id, isEnabled) => {
       await documents.update(currentOwnerId(), (files) => {
-        const settings = openSettings(files, cipher);
+        const settings = openSettings(files, cipher, contributed);
         const others = settings.disabledSkills.filter((disabled) => disabled !== id);
         settings.setDisabledSkills(isEnabled ? others : [...others, id]);
       });
@@ -109,6 +115,7 @@ export function createContainerData({
   projects,
   cipher,
   providers,
+  managedProviders,
   gitHosts,
   gitCredentials
 }: ContainerDataParts): ContainerData {
@@ -126,7 +133,7 @@ export function createContainerData({
           gitCredentials: await gitCredentials(currentOwnerId()),
           addedBuiltins: addedBuiltins.filter((repo): repo is string => typeof repo === 'string'),
           settings: containerSettings(files),
-          providers: containerProviders(settings, providers),
+          providers: containerProviders(settings, providers, managedProviders),
           connectors: containerConnectors(files),
           archives: await archives.list(),
           documents: featureDocuments(await documents.rows(currentOwnerId()), files)
@@ -141,7 +148,7 @@ export function createContainerData({
       setBuiltinMarketplaces: async (repos) => {
         await documents.update(currentOwnerId(), (files) => files.write(PLUGINS_DOCUMENT, JSON.stringify({ addedBuiltins: repos })));
       },
-      ...agentChanges({ documents, isAgentDocument, archives, cipher })
+      ...agentChanges({ documents, isAgentDocument, archives, cipher, contributed: [...providers, ...(managedProviders ?? [])] })
     },
     savedWork: {
       list: (projectId) => savedWork.list(projectId),

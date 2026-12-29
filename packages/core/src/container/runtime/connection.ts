@@ -1,5 +1,6 @@
 // The container's event connection: window calls come down it, their answers and the events for windows go up. It survives drops: it
 // reconnects with growing pauses, sends unconfirmed events again and never runs a call twice.
+import type { LentModel } from '../../chat-lends';
 import { WebSocket } from 'ws';
 import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type ContainerFrame, type ControlFrame } from '../protocol';
 import { decodeMessage, encodeMessage } from '../../data/wire';
@@ -8,9 +9,15 @@ import { pauseFor, type ControlSession } from './session';
 
 export type StatusReport = Omit<Extract<ContainerFrame, { type: 'status' }>, 'type'>;
 
+/** What goes with one call: what ends it, and the model lent for the turn it may start. */
+export interface CallScope {
+  signal: AbortSignal;
+  lentModel?: LentModel;
+}
+
 export interface ConnectionHandlers {
   /** Answers a window's call. */
-  call(channel: string, senderId: string, args: unknown[], signal: AbortSignal): Promise<unknown>;
+  call(channel: string, senderId: string, args: unknown[], scope: CallScope): Promise<unknown>;
   notice(topic: Extract<ControlFrame, { type: 'notice' }>['topic'], payload: unknown): void;
   stop(reason: Extract<ControlFrame, { type: 'stop' }>['reason'], deadlineAt: number): void;
   /** Called after each welcome, before `ready` is said: copies are read (again) here. `isFirst` for the first time. */
@@ -181,7 +188,7 @@ export class ControlConnection {
     }
   }
 
-  private async answer({ id, channel, senderId, args }: Extract<ControlFrame, { type: 'call' }>): Promise<void> {
+  private async answer({ id, channel, senderId, args, lentModel }: Extract<ControlFrame, { type: 'call' }>): Promise<void> {
     const kept = this.answers.get(id);
     if (kept !== undefined) {
       this.socket?.send(kept);
@@ -197,7 +204,7 @@ export class ControlConnection {
     this.running.set(id, controller);
     let frame: ContainerFrame;
     try {
-      const value = await this.handlers.call(channel, senderId, args.map(decode), controller.signal);
+      const value = await this.handlers.call(channel, senderId, args.map(decode), { signal: controller.signal, lentModel });
       frame = { type: 'answer', id, isOk: true, ...(value === undefined ? {} : { value: encode(value) }) };
     } catch (error) {
       frame = { type: 'answer', id, isOk: false, error: describeError(error) };

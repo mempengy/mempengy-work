@@ -192,6 +192,10 @@ export class ManagedModelProvider implements ModelProvider {
     return this.config.baseUrl;
   }
 
+  get upstreamModels(): readonly { id: string; model: string }[] {
+    return this.config.models;
+  }
+
   /**
    * What a request to the model of that upstream name carries, asked of the authorizer for each one, and refused when the person may
    * not use it or it asks for what the model cannot do. The server's own calls and those it sends for a container are held to this.

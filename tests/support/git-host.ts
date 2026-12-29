@@ -7,10 +7,12 @@ import { createServer } from 'node:https';
 import { join } from 'node:path';
 
 export const GIT_HOST = '127.0.0.2';
+/** A model vendor the certificate is also good for, so that one trusted file serves both stand-ins. */
+export const VENDOR_HOST = 'api.openai.com';
 
 function makeCertificate(dir: string) {
   const [key, certificate] = [join(dir, 'key.pem'), join(dir, 'certificate.pem')];
-  const names = ['-subj', `/CN=${GIT_HOST}`, '-addext', `subjectAltName=IP:${GIT_HOST}`];
+  const names = ['-subj', `/CN=${GIT_HOST}`, '-addext', `subjectAltName=IP:${GIT_HOST},DNS:${VENDOR_HOST}`];
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', key, '-out', certificate, ...names], {
     stdio: 'ignore'
   });
@@ -79,6 +81,7 @@ export async function startGitHost(dir: string) {
 
   return {
     certificate,
+    key,
     seen,
     /** A bare repository at `name` with one commit of `files`. */
     createRepository(name: string, files: Record<string, string>) {

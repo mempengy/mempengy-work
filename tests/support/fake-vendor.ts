@@ -1,6 +1,8 @@
 // An OpenAI-compatible model vendor for tests of the container, reached through the stand-in's gateway. A message `RUN: <command>` makes
 // it call the shell tool; `TOOL: <name> <arguments as JSON>` another one; `HOLD` makes it wait until released.
-import { createServer, type ServerResponse } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 
 interface Message {
@@ -76,11 +78,12 @@ function readRequest({ messages, tools }: { messages: Message[]; tools?: unknown
   return { asked, call, isHeld: isRun && asked.includes('HOLD') };
 }
 
-export async function startVendor() {
+/** With `tls`, it stands where a vendor's real name leads, on port 443 of an address of its own. */
+export async function startVendor(tls?: { key: string; certificate: string; address: string }) {
   const requests: VendorRequest[] = [];
   const held: (() => void)[] = [];
   let isHolding = true;
-  const server = createServer(async (request, response) => {
+  const serve = async (request: IncomingMessage, response: ServerResponse) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) {
       chunks.push(chunk as Buffer);
@@ -104,8 +107,10 @@ export async function startVendor() {
     }
 
     complete(response, { isStreamed: !!body.stream, words: `answer to: ${asked.slice(0, 80)}`, call, id: requests.length });
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  };
+
+  const server = tls ? createSecureServer({ key: readFileSync(tls.key), cert: readFileSync(tls.certificate) }, serve) : createServer(serve);
+  await new Promise<void>((resolve) => server.listen(tls ? 443 : 0, tls?.address ?? '127.0.0.1', resolve));
 
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,

@@ -1,6 +1,7 @@
 // A user's container from joining to leaving: it answers the window calls passed to it, says what runs, saves unsaved work after each run
 // and before stopping, and exits with a code that says why.
 import type { Readable } from 'node:stream';
+import { carryingLend } from '../../chat-lends';
 import { runWithCallSignal } from '../../call-signal';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -138,13 +139,15 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
   let calls: Record<string, Call> = {};
   let onStop: (reason: StopReason, deadlineAt: number) => void = () => undefined;
   const connection = new ControlConnection(session, workspaceRoot, {
-    call: async (channel, senderId, args, signal) => {
+    call: async (channel, senderId, args, { signal, lentModel }) => {
       const call = calls[channel];
       if (!call) {
         throw new Error(`This container does not answer ${channel}.`);
       }
 
-      return runWithCallSignal(signal, () => runAsOwner(session.ownerId, () => call(senderId, ...args)));
+      const answer = () => runAsOwner(session.ownerId, () => call(senderId, ...args));
+
+      return runWithCallSignal(signal, () => carryingLend(lentModel, answer));
     },
     notice: (topic, payload) => void runAsOwner(session.ownerId, () => hearOf(topic, payload)),
     stop: (reason, deadlineAt) => onStop(reason, deadlineAt),

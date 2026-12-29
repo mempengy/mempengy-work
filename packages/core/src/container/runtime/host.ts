@@ -23,6 +23,7 @@ import { createLocalWorkspace } from '../../workspace/local';
 import { WorkspaceFiles } from '../../workspace-files';
 import type { ContainerSetup, NewConnector } from '../protocol';
 import { openGitAccess } from './git-access';
+import { createContainerModels, openChatLends } from './models';
 import { openExtensions } from './extensions';
 import { KeptDocuments } from './kept-documents';
 import { Outbox } from './outbox';
@@ -50,7 +51,8 @@ export interface HostOptions {
 
 /** The settings, providers and chats, as this user has them. */
 async function openModels({ session, clients, notices, paths, mainFeatures, providers: more = [] }: HostOptions, setup: ContainerSetup, cleanup: Shutdown) {
-  const providerList = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? []), ...more];
+  const contributed = mainFeatures.flatMap((feature) => feature.providers?.() ?? []);
+  const providerList = [...createBuiltinProviders(), ...contributed, ...createContainerModels(setup.providers), ...more];
   const settings = ContainerSettings.open(paths.config, setup, () => providerList);
   const providers = new ProviderRegistry(settings, { providers: providerList, transport: providerTransport(session) });
   cleanup.add('providers', () => providers.dispose());
@@ -109,7 +111,7 @@ async function openRuns({ options, workspace, models, services, stores, extensio
     shutdown: cleanup
   });
   connectSessions({ models, stores, extensions, agent, sessions }, cleanup);
-  runs = createRuns({ paths, models, stores, services, agent, sessions });
+  runs = createRuns({ paths, models, stores, services, agent, sessions, access: openChatLends(models.settings, models.threads) });
   const { runs: coordinator } = runs;
   cleanup.add('runs', () => coordinator.close(), 10_000);
 

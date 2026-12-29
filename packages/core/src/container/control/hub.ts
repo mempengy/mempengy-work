@@ -1,13 +1,11 @@
 // The event connections of the containers this server holds (docs/container-contract.md, "Events and window calls"): windows' calls go
 // down with IDs and are sent again after a reconnect, events come up to the user's own windows, and a container is started for the first
 // call that needs one and stopped when it has nothing to do.
-import type { ModelLend } from '@mempengy/shared/model-lend';
-import type { Cluster } from '../../cluster';
 import { decodeValue, encodeValue } from '../../data/wire';
-import type { ComputeProvisioner } from '../../provisioning/types';
 import { CONTAINER_PROTOCOL_VERSION, containerFrame, type ContainerFrame, type ControlFrame, type NoticeTopic } from '../protocol';
-import type { ContainerIdentity, ContainerLeases, ServerAddress } from './leases';
+import type { ContainerIdentity } from './leases';
 import { ContainerRefusal } from './refusal';
+import type { ContainerHubParts, ContainerSocket, WindowCall } from './hub-parts';
 import { forwardCall, serveForwardedCalls } from './peers';
 import { queueCall, sendFrame, type PendingCall } from './pending-calls';
 import { waitForStop, type Stopping } from './stopping';
@@ -35,44 +33,7 @@ export const CONTAINER_EVENT_CHANNELS: ReadonlySet<string> = new Set([
   'contrib:event'
 ]);
 
-/** A WebSocket, as much of it as the hub uses. */
-export interface ContainerSocket {
-  send(text: string): void;
-  close(): void;
-  on(event: 'message', listener: (message: Buffer | string) => void): unknown;
-  on(event: 'close', listener: () => void): unknown;
-}
-
-export interface WindowCall {
-  /** A key lent with this call, which the server took only over a connection that keeps it private. It stays on this server. */
-  lend?: ModelLend;
-  ownerId: string;
-  senderId: string;
-  channel: string;
-  args: unknown[];
-  signal?: AbortSignal;
-}
-
-export interface ContainerHubParts {
-  leases: ContainerLeases;
-  server: ServerAddress;
-  provisioner: ComputeProvisioner;
-  cluster?: Cluster;
-  /** To one window of the user's, or to all of them. */
-  sendToWindows: (ownerId: string, senderId: string | null, channel: string, payload: unknown) => void;
-  idleStopMs?: number;
-  readyTimeoutMs?: number;
-  /** How long a window's call may take before it is given up and cancelled. */
-  callTimeoutMs?: number;
-  stopGraceMs?: number;
-  now?: () => number;
-  /** Told which of a user's chats their container is running, and none when it is gone. */
-  onRunningChats?: (ownerId: string, runningChats: readonly string[]) => void;
-  /** Sees each event of a container on its way to the windows, and returns what they are sent. */
-  onEvent?: (ownerId: string, channel: string, payload: unknown) => unknown;
-  /** Sees each window call that goes to a container held here, before it is sent. */
-  onCall?: (request: WindowCall) => Promise<void>;
-}
+export type { ContainerHubParts, ContainerSocket, WindowCall } from './hub-parts';
 
 type Status = Extract<ContainerFrame, { type: 'status' }>;
 

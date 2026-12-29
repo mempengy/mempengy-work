@@ -1,11 +1,12 @@
 // The user's settings as the control plane's handlers hold them: read from the copy of the documents, and each change made again on what
 // the rows hold, inside their lock. Nothing is written that the change did not ask for, and what another server changed stays.
+import type { ModelProvider } from '../../agent/providers/types';
 import type { CustomProvider, ModelEntry, Profile, ProviderId, SettingsPatch } from '@mempengy/shared/ipc';
 import { Settings, type Cipher, type OAuthRegistration, type ProviderCredential } from '../../settings';
 import type { FeatureSecrets } from '../../settings/secrets';
 import type { DocumentCopy } from './document-copy';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
-import { openSettings } from './user-settings';
+import { openSettings, providerMetas } from './user-settings';
 
 export class RowSettings extends Settings {
   /** A change made of other changes is saved once, as the whole. */
@@ -14,15 +15,19 @@ export class RowSettings extends Settings {
   constructor(
     private readonly copy: DocumentCopy,
     private readonly persist: (change: (settings: Settings) => unknown) => Promise<unknown>,
-    cipher: Cipher
+    cipher: Cipher,
+    contributed: readonly ModelProvider[]
   ) {
-    super({ dir: DOCUMENTS_DIR, files: copy.scratch }, cipher);
+    super({ dir: DOCUMENTS_DIR, files: copy.scratch }, cipher, undefined, providerMetas(contributed));
   }
 
-  static open(documents: UserDocuments, copy: DocumentCopy, ownerId: string, cipher: Cipher): RowSettings {
-    const save = (change: (settings: Settings) => unknown) => documents.update(ownerId, (files) => void change(openSettings(files, cipher)));
+  static open(
+    documents: UserDocuments,
+    { copy, ownerId, cipher, contributed }: { copy: DocumentCopy; ownerId: string; cipher: Cipher; contributed: readonly ModelProvider[] }
+  ): RowSettings {
+    const save = (change: (settings: Settings) => unknown) => documents.update(ownerId, (files) => void change(openSettings(files, cipher, contributed)));
 
-    return new RowSettings(copy, save, cipher);
+    return new RowSettings(copy, save, cipher, contributed);
   }
 
   /** Does it here, and puts it on its way to the rows. What throws here is not sent. */
