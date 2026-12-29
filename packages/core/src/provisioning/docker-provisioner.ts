@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { callApi, type ApiTarget } from './api-client';
-import { computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
+import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
 import type { LocationConfig, LocationService } from './locations';
 import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSource, type ResolvedSource, type StartPlan } from './mounts';
 import { ProvisionRefused, type ComputeProvisioner, type ProvisionStart } from './types';
@@ -22,6 +22,8 @@ export interface DockerProvisionerOptions {
   homeLocation?: string;
   /** With a user and group id from the sign-in, the container runs as them; lower ids are refused (default 1000). */
   minUid?: number;
+  /** Given to users' containers, which reach other hosts through it. */
+  outgoingProxy?: string;
 }
 
 /** The engine's mount for a source. An NFS export becomes a volume the engine mounts itself. */
@@ -104,7 +106,10 @@ export class DockerProvisioner implements ComputeProvisioner {
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
     const plan = planStart(request, this.options);
-    const environment = computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home });
+    const isAgent = request.role === 'agent';
+    const environment = computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
+    const memoryMb = profile?.memoryMb ?? (isAgent ? AGENT_LIMITS.memoryMb : undefined);
+    const cpus = profile?.cpus ?? (isAgent ? AGENT_LIMITS.cpus : undefined);
     const mounts = this.mountsFor(request, plan.root);
     const projects = this.projectsStorage(plan);
     const created = await callApi<{ Id: string }>(
@@ -113,6 +118,8 @@ export class DockerProvisioner implements ComputeProvisioner {
       `/containers/create?name=${resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'))}`,
       {
         Image: this.options.image,
+        // The image's health check asks a server; a user's container listens on no port.
+        ...(isAgent ? { Cmd: AGENT_COMMAND, Healthcheck: { Test: ['NONE'] } } : {}),
         ...(plan.runAs ? { User: `${plan.runAs.uid}:${plan.runAs.gid}` } : {}),
         Env: Object.entries(environment).map(([name, value]) => `${name}=${value}`),
         Labels: { ...this.options.labels, 'mempengy.compute': 'true', 'mempengy.owner': digest.slice(0, 24) },
@@ -121,8 +128,9 @@ export class DockerProvisioner implements ComputeProvisioner {
           ...projects,
           ...(mounts.length > 0 ? { Mounts: mounts } : {}),
           ...(this.options.network ? { NetworkMode: this.options.network } : {}),
-          ...(profile?.memoryMb ? { Memory: profile.memoryMb * 1024 * 1024 } : {}),
-          ...(profile?.cpus ? { NanoCpus: Math.round(profile.cpus * 1e9) } : {})
+          ...(memoryMb ? { Memory: memoryMb * 1024 * 1024 } : {}),
+          ...(cpus ? { NanoCpus: Math.round(cpus * 1e9) } : {}),
+          ...(isAgent ? { CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: AGENT_LIMITS.processes, Init: true } : {})
         }
       }
     );

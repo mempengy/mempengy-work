@@ -54,7 +54,8 @@ export function createProvisioner(
         profiles: settings.profiles,
         backing: settings.backing,
         homeLocation: settings.homeLocation,
-        minUid: settings.minUid
+        minUid: settings.minUid,
+        outgoingProxy: process.env['PENGY_OUTGOING_PROXY']
       }),
       hubUrl: settings.hubUrl,
       where: `as a Docker container of ${settings.image}`
@@ -72,7 +73,8 @@ export function createProvisioner(
         imagePullSecrets: settings.imagePullSecrets,
         backing: settings.backing,
         homeLocation: settings.homeLocation,
-        minUid: settings.minUid
+        minUid: settings.minUid,
+        outgoingProxy: process.env['PENGY_OUTGOING_PROXY']
       })
     ),
     hubUrl: settings.hubUrl,
