@@ -39,7 +39,11 @@ test('a lent key is held while its chat runs, and not after, and not for long wh
 
 test('a key lent again while its chat runs lasts as long as the chat, though no new status comes', async () => {
   const keys = new LentKeys(async (_owner, chat) => (chat === 'worker' ? 'chat' : undefined), 50);
-  const keyOf = async (chat: string) => (await keys.keyOf('alice', chat, 'openai'))?.key;
+  const keyOf = async (chat: string) => {
+    const found = await keys.keyOf('alice', chat, 'openai');
+
+    return found?.key;
+  };
   keys.grant('alice', 'chat', LENT);
   keys.takeRunning('alice', ['chat', 'worker']);
   // A message sent during the turn, and a chat that asks for its first key when it was already reported as running.
