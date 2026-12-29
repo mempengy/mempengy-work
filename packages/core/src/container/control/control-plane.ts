@@ -22,7 +22,7 @@ import { UserArchives } from './archives';
 import { CONTAINER_OPERATIONS } from '../operations';
 import { createContainerData } from './container-data';
 import { UserDocuments } from './documents';
-import { createGateway } from './gateway';
+import { createGateway, type GatewayParts } from './gateway';
 import { createSecretSource, type GatewaySecretParts } from './gateway-secrets';
 import { createGitAddress, type GitAddressParts } from './git';
 import { ContainerRoutes } from './http';
@@ -52,6 +52,8 @@ export interface ControlPlaneParts {
   cluster?: Cluster;
   sendToWindows: ContainerHubParts['sendToWindows'];
   addresses: AddressPolicy;
+  /** How long a service may take to begin its answer, and how large a request is read whole. Each has a default. */
+  gatewayLimits?: Pick<GatewayParts, 'headerTimeoutMs' | 'maxBufferedBytes'>;
   gitCredentials: GitCredentials;
   gitApprovals: GitApprovals;
   gitPolicy?: EgressPolicy;
@@ -173,6 +175,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
 
   const gateway = createGateway({
     addresses,
+    ...parts.gatewayLimits,
     secretOf: createSecretSource({
       documents,
       cipher,

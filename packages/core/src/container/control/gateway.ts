@@ -1,11 +1,14 @@
 // The gateway (docs/container-contract.md): a container's request to a service that needs a secret. The address says which secret and
-// which target; the secret is added here, only for an origin it was saved for.
-import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+// which target; the secret is added here, only for an origin it was saved for, and nothing of it comes back.
+import type { IncomingHttpHeaders, IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
 import { CHAT_HEADER, CONTAINER_PATHS, type GatewayKind } from '../protocol';
 import type { ContainerIdentity } from './leases';
-import { checkTarget, type AddressPolicy } from './network';
+import { askForUsage, isGeneration, parseBody, requestedModel } from './model-request';
+import type { AddressPolicy } from './network';
+import { openOutbound } from './outbound';
+import { Redactor } from './redact';
 import { ContainerRefusal } from './refusal';
+import { HOP_BY_HOP, relayAnswer, without } from './relay';
 import { createUsageMeter, type TokenCounts } from './usage-meter';
 
 export interface GatewayRequest {
@@ -17,6 +20,13 @@ export interface GatewayRequest {
   chatId: string | null;
 }
 
+/** What a request says, for a secret that depends on it. */
+export interface AskedRequest {
+  method: string;
+  target: URL;
+  body: Record<string, unknown> | undefined;
+}
+
 /** A secret as one request may use it. */
 export interface GatewaySecret {
   /** The origins it was saved for. */
@@ -25,16 +35,25 @@ export interface GatewaySecret {
   apply(headers: OutgoingHttpHeaders): void;
   /** Where the answer's tokens are recorded, for a model. */
   record?: (counts: TokenCounts, model: string) => void | Promise<void>;
+  /** After the service answered 401: the secret renewed, or nothing when it cannot be. */
+  renew?: () => Promise<GatewaySecret | undefined>;
+  /**
+   * For a secret whose use depends on what is asked: refuses the request or returns the secret for it. The request is then sent as it
+   * was read here, so that the service reads in it what was checked.
+   */
+  admit?: (request: AskedRequest) => Promise<GatewaySecret>;
+  /** When set, the only headers of the request that are passed on. */
+  passedHeaders?: ReadonlySet<string>;
 }
 
 /** Finds the secret for a request, having checked that the user may use it now. Throws `ContainerRefusal` when not. */
 export type SecretSource = (request: GatewayRequest) => Promise<GatewaySecret | undefined>;
 
 const KINDS: readonly string[] = ['provider', 'connector', 'feature', 'git-account'] satisfies GatewayKind[];
-
-const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
-/** Headers that carry credentials, whoever set them, and those that belong to the connection to us. */
-const DROPPED_FROM_REQUEST = new Set([
+/** `TRACE` would echo the secret, and `CONNECT` is a tunnel. */
+const METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
+/** Headers that carry credentials or say whose account pays, whoever set them, and those that belong to the connection to us. */
+const DROPPED_FROM_REQUEST: ReadonlySet<string> = new Set([
   ...HOP_BY_HOP,
   'authorization',
   'proxy-authorization',
@@ -44,26 +63,37 @@ const DROPPED_FROM_REQUEST = new Set([
   'api-key',
   'x-subscription-token',
   'private-token',
+  'openai-organization',
+  'openai-project',
+  'chatgpt-account-id',
   'host',
   'expect',
   'forwarded',
   'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'x-original-url',
+  'x-rewrite-url',
+  'x-http-method-override',
+  'x-method-override',
   CHAT_HEADER
 ]);
-const DROPPED_FROM_ANSWER = new Set([...HOP_BY_HOP, 'set-cookie', 'set-cookie2']);
-/** How much of a request is read to find the model it asks for. */
-const MODEL_PEEK = 64 * 1024;
-
-const without = (headers: IncomingHttpHeaders, dropped: ReadonlySet<string>): OutgoingHttpHeaders => {
-  // Headers that `connection` names belong to that connection only.
-  const named = new Set(
-    String(headers.connection ?? '')
-      .split(',')
-      .map((name) => name.trim().toLowerCase())
-  );
-
-  return Object.fromEntries(Object.entries(headers).filter(([name]) => !dropped.has(name) && !named.has(name)));
-};
+/** Headers a secret sets whose values are no secret. */
+const OPEN_HEADERS: ReadonlySet<string> = new Set([
+  'accept',
+  'accept-language',
+  'content-type',
+  'user-agent',
+  'referer',
+  'http-referer',
+  'x-title',
+  'anthropic-version',
+  'anthropic-beta',
+  'openai-beta',
+  'mcp-protocol-version'
+]);
+/** A JSON request up to this size is read whole: for the model it names, and to be sent again after a new sign-in. */
+export const MAX_BUFFERED_BYTES = 32 * 1024 * 1024;
 
 /** The secret and target that a gateway address names. */
 export function readGatewayPath(url: string): { kind: GatewayKind; id: string; target: URL } {
@@ -90,102 +120,182 @@ export function readGatewayPath(url: string): { kind: GatewayKind; id: string; t
   return { kind: kind as GatewayKind, id, target };
 }
 
-/** The model a request asks for: in its path (Google) or its body. */
-function modelOf(target: URL, peeked: string): string {
-  const inPath = /\/models\/([^/:]+)/.exec(target.pathname);
+const hasBody = (headers: IncomingHttpHeaders) => Number(headers['content-length'] ?? 0) > 0 || !!headers['transfer-encoding'];
 
-  return inPath ? decodeURIComponent(inPath[1]) : (/"model"\s*:\s*"([^"\\]{1,200})"/.exec(peeked)?.[1] ?? '');
+/** Reads a request up to `limit`. What is not read stays in the request, paused. */
+function readUpTo(incoming: IncomingMessage, limit: number): Promise<{ read: Buffer; isWhole: boolean }> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const finish = (isWhole: boolean) => {
+      incoming.off('data', take);
+      incoming.off('end', end);
+      incoming.off('error', reject);
+      incoming.off('aborted', abort);
+      resolve({ read: Buffer.concat(chunks), isWhole });
+    };
+
+    const take = (chunk: Buffer) => {
+      chunks.push(chunk);
+      size += chunk.length;
+      if (size > limit) {
+        incoming.pause();
+        finish(false);
+      }
+    };
+    const end = () => finish(true);
+    const abort = () => reject(new ContainerRefusal('unavailable', 'The request was cut off.'));
+    incoming.on('data', take);
+    incoming.on('end', end);
+    incoming.on('error', reject);
+    incoming.on('aborted', abort);
+  });
+}
+
+interface Body {
+  read: Buffer;
+  isWhole: boolean;
+}
+
+interface Sending {
+  incoming: IncomingMessage;
+  response: ServerResponse;
+  kind: GatewayKind;
+  target: URL;
+  body: Body;
 }
 
 export interface GatewayParts {
   secretOf: SecretSource;
   addresses: AddressPolicy;
+  /** How long a service may take to begin its answer. */
+  headerTimeoutMs?: number;
+  maxBufferedBytes?: number;
 }
 
-export function createGateway({ secretOf, addresses }: GatewayParts) {
+/** Sends the request with `secret` on it. Also returns what was put on, which the answer must not hold. */
+async function send(parts: GatewayParts, { incoming, response, kind, target, body }: Sending, secret: GatewaySecret) {
+  let headers = without(incoming.headers, DROPPED_FROM_REQUEST);
+  if (secret.passedHeaders) {
+    headers = Object.fromEntries(Object.entries(headers).filter(([name]) => secret.passedHeaders!.has(name)));
+  }
+
+  const own = { ...headers };
+  secret.apply(headers);
+  const applied = Object.entries(headers)
+    .filter(([name, value]) => own[name] !== value && !OPEN_HEADERS.has(name))
+    .map(([, value]) => String(value));
+  // The answer is read, so it is asked for as it is.
+  headers['accept-encoding'] = 'identity';
+  if (body.isWhole && (body.read.length || hasBody(incoming.headers))) {
+    headers['content-length'] = body.read.length;
+  }
+
+  const address = new URL(target);
+  if (kind === 'provider' && address.searchParams.has('key')) {
+    // Google takes a key in the address too.
+    address.searchParams.delete('key');
+  }
+
+  const { addresses, headerTimeoutMs } = parts;
+  const { upstream, answer, keepWaiting } = await openOutbound({ target: address, method: incoming.method!, headers, addresses, headerTimeoutMs });
+  const stop = () => upstream.destroy();
+  response.once('close', stop);
+  if (response.destroyed) {
+    stop();
+  } else if (body.isWhole) {
+    upstream.end(body.read);
+  } else {
+    if (body.read.length) {
+      upstream.write(body.read);
+    }
+
+    incoming.once('aborted', stop);
+    incoming.on('data', keepWaiting);
+    incoming.pipe(upstream);
+  }
+
+  return { answer: await answer, applied, stop };
+}
+
+export function createGateway(parts: GatewayParts) {
+  const { secretOf, maxBufferedBytes = MAX_BUFFERED_BYTES } = parts;
+
   return async (incoming: IncomingMessage, response: ServerResponse, identity: ContainerIdentity): Promise<void> => {
     const { kind, id, target } = readGatewayPath(incoming.url ?? '');
+    const method = incoming.method ?? 'GET';
+    if (!METHODS.has(method)) {
+      throw new ContainerRefusal('not_allowed', 'This kind of request is not passed on.');
+    }
+
     const chatHeader = incoming.headers[CHAT_HEADER];
     const chatId = typeof chatHeader === 'string' && chatHeader.length <= 200 ? chatHeader : null;
-    const secret = await secretOf({ identity, kind, id, target, chatId });
-    if (!secret || !secret.origins.includes(target.origin)) {
-      throw new ContainerRefusal('not_allowed', 'No secret of yours may be sent to that address.');
-    }
-
-    const lookup = await checkTarget(target, addresses);
-    const headers = without(incoming.headers, DROPPED_FROM_REQUEST);
-    if (secret.record) {
-      // The answer is read for what it used, so it is asked for as it is.
-      headers['accept-encoding'] = 'identity';
-    }
-
-    secret.apply(headers);
-    await forward({ incoming, response, target, headers, lookup, record: secret.record });
-  };
-}
-
-interface Forwarded {
-  incoming: IncomingMessage;
-  response: ServerResponse;
-  target: URL;
-  headers: OutgoingHttpHeaders;
-  lookup: Awaited<ReturnType<typeof checkTarget>>;
-  record?: GatewaySecret['record'];
-}
-
-/** Streams the request on and the answer back. A connection closed on one side closes the other. A redirect is given back, not followed. */
-function forward({ incoming, response, target, headers, lookup, record }: Forwarded): Promise<void> {
-  return new Promise((resolve) => {
-    const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
-    const meter = record ? createUsageMeter() : undefined;
-    let peeked = '';
-    let isCounted = false;
-    const count = () => {
-      if (record && meter && !isCounted) {
-        isCounted = true;
-        const counts = meter.finish();
-        void Promise.resolve(record(counts, modelOf(target, peeked))).catch((error: unknown) => console.warn('[gateway] Could not record usage:', error));
+    const checked = (found: GatewaySecret | undefined) => {
+      if (!found || !found.origins.includes(target.origin)) {
+        throw new ContainerRefusal('not_allowed', 'No secret of yours may be sent to that address.');
       }
+
+      return found;
     };
+    let secret = checked(await secretOf({ identity, kind, id, target, chatId }));
 
-    const upstream = send(target, { method: incoming.method, headers, lookup, agent: false }, (answer) => {
-      response.writeHead(answer.statusCode ?? 502, without(answer.headers, DROPPED_FROM_ANSWER));
-      response.flushHeaders();
-      const isMetered = meter && (answer.statusCode ?? 500) < 300;
-      if (isMetered) {
-        answer.on('data', (chunk: Buffer) => meter.take(chunk));
+    const isRead = !!secret.record || !!secret.admit || /[/+]json\b/.test(incoming.headers['content-type'] ?? '');
+    const body = isRead ? await readUpTo(incoming, maxBufferedBytes) : { read: Buffer.alloc(0), isWhole: !hasBody(incoming.headers) };
+    const parsed = body.isWhole ? parseBody(body.read) : undefined;
+    if ((secret.record || secret.admit) && incoming.headers['content-encoding']) {
+      throw new ContainerRefusal('not_allowed', 'A request to a model is sent as it is, not compressed.');
+    }
+
+    if (secret.admit) {
+      if (!body.isWhole) {
+        throw new ContainerRefusal('over_limit', 'The request is too large.');
       }
 
-      answer.on('close', () => {
-        // Also when it was cut off: what was used until then was used.
-        if (isMetered) {
-          count();
-        }
+      secret = checked(await secret.admit({ method, target, body: parsed }));
+      body.read = parsed ? Buffer.from(JSON.stringify(parsed)) : body.read;
+    }
 
-        if (!answer.complete) {
-          response.destroy();
-        }
+    if (secret.record) {
+      body.read = askForUsage(target, parsed) ?? body.read;
+    }
+
+    const sending: Sending = { incoming, response, kind, target, body };
+    try {
+      let sent = await send(parts, sending, secret);
+      let applied = sent.applied;
+      // Only once, and only when the whole request is at hand to be sent again.
+      const renewed = sent.answer.statusCode === 401 && body.isWhole ? await secret.renew?.() : undefined;
+      if (renewed) {
+        response.off('close', sent.stop);
+        sent.answer.destroy();
+        secret = checked(renewed);
+        sent = await send(parts, sending, secret);
+        applied = [...applied, ...sent.applied];
+      }
+
+      const { answer } = sent;
+      const isMetered = !!secret.record && (answer.statusCode ?? 500) < 300;
+      const meter = isMetered ? createUsageMeter(answer.headers['content-type']) : undefined;
+      await relayAnswer(answer, response, {
+        redactor: new Redactor(applied),
+        tap: meter && ((chunk) => meter.take(chunk)),
+        isRefusalRewritten: true,
+        host: target.host
       });
-      answer.pipe(response);
-    });
-    upstream.on('error', (error) => {
-      if (!response.headersSent && !response.destroyed) {
-        response.writeHead(502, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ code: 'unavailable', message: `Could not reach ${target.host}: ${error.message}` }));
-      } else {
-        response.destroy();
+      if (meter) {
+        // Also when the answer was cut off: what was used until then was used.
+        const { model, ...counts } = meter.finish();
+        if (counts.reported || isGeneration(method, target)) {
+          await secret.record!(counts, requestedModel(target, parsed) ?? model ?? 'unknown');
+        }
       }
-    });
-    response.on('close', () => {
-      upstream.destroy();
-      resolve();
-    });
-    incoming.on('data', (chunk: Buffer) => {
-      if (record && peeked.length < MODEL_PEEK) {
-        peeked += chunk.toString('utf8');
+    } catch (error) {
+      // A container that went away is told nothing.
+      if (!response.destroyed) {
+        throw error;
       }
-    });
-    incoming.on('aborted', () => upstream.destroy());
-    incoming.pipe(upstream);
-  });
+    } finally {
+      incoming.resume();
+    }
+  };
 }

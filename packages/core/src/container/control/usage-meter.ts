@@ -1,6 +1,7 @@
 // Reads what a model call used from the provider's answer as it passes through, streamed or whole. What a container says it used counts
-// for nothing.
+// for nothing. The counts are those the models' own libraries take from the same answers.
 import { isRecord } from '@mempengy/shared/guards';
+import { JsonScanner } from './json-scanner';
 
 export interface TokenCounts {
   input: number;
@@ -10,113 +11,111 @@ export interface TokenCounts {
   reported: boolean;
 }
 
-/** An answer longer than this is not read for usage past it: the counts of a stream come line by line and are not affected. */
-const MAX_HELD = 8 * 1024 * 1024;
+const USAGE_PATHS = ['usage', 'response.usage', 'message.usage', 'usageMetadata'];
+/** Ollama's own. */
+const COUNT_PATHS = ['eval_count', 'prompt_eval_count'];
+const MODEL_PATHS = ['model', 'modelVersion', 'message.model', 'response.model'];
+const WANTED = new Set([...USAGE_PATHS, ...COUNT_PATHS, ...MODEL_PATHS]);
 
-const numberIn = (record: Record<string, unknown>, key: string): number | undefined =>
+const countIn = (record: Record<string, unknown>, key: string): number | undefined =>
   typeof record[key] === 'number' && Number.isFinite(record[key]) && (record[key] as number) >= 0 ? (record[key] as number) : undefined;
 
-const recordIn = (value: unknown, key: string): Record<string, unknown> | undefined =>
-  isRecord(value) && isRecord(value[key]) ? (value[key] as Record<string, unknown>) : undefined;
+/** Google counts cached tokens beside the prompt's, and they are part of it. */
+function googleCounts(usage: Record<string, unknown>) {
+  const input = countIn(usage, 'promptTokenCount') ?? 0;
+  const cached = countIn(usage, 'cachedContentTokenCount') ?? 0;
 
-/** Anthropic's, OpenAI's and compatible shapes. Anthropic counts what the cache served beside the input; the others count it inside. */
-function readUsage(usage: Record<string, unknown>, counts: TokenCounts): void {
-  const cacheRead = numberIn(usage, 'cache_read_input_tokens');
-  const cacheWrite = numberIn(usage, 'cache_creation_input_tokens');
-  const input = numberIn(usage, 'input_tokens') ?? numberIn(usage, 'prompt_tokens');
-  const output = numberIn(usage, 'output_tokens') ?? numberIn(usage, 'completion_tokens');
-  const details = recordIn(usage, 'prompt_tokens_details') ?? recordIn(usage, 'input_tokens_details');
-  if (input !== undefined) {
-    counts.input = input + (cacheRead ?? 0) + (cacheWrite ?? 0);
-  }
-
-  counts.output = output ?? counts.output;
-  counts.reported ||= input !== undefined || output !== undefined;
-  counts.cacheRead = cacheRead ?? (details && numberIn(details, 'cached_tokens')) ?? counts.cacheRead;
-  counts.cacheWrite = cacheWrite ?? counts.cacheWrite;
+  return { input, output: countIn(usage, 'candidatesTokenCount') ?? 0, cacheRead: cached <= input ? cached : 0, cacheWrite: 0 };
 }
 
-function readGoogleUsage(usage: Record<string, unknown>, counts: TokenCounts): void {
-  counts.input = numberIn(usage, 'promptTokenCount') ?? counts.input;
-  counts.output = (numberIn(usage, 'candidatesTokenCount') ?? 0) + (numberIn(usage, 'thoughtsTokenCount') ?? 0);
-  counts.cacheRead = numberIn(usage, 'cachedContentTokenCount') ?? counts.cacheRead;
-  counts.reported = true;
+/** Anthropic counts what the cache served and stored beside the input; OpenAI and those like it count it inside. */
+function countsOf(usage: Record<string, unknown>) {
+  if ('promptTokenCount' in usage || 'candidatesTokenCount' in usage) {
+    return googleCounts(usage);
+  }
+
+  const input = countIn(usage, 'input_tokens') ?? countIn(usage, 'prompt_tokens') ?? countIn(usage, 'prompt_eval_count') ?? 0;
+  const output = countIn(usage, 'output_tokens') ?? countIn(usage, 'completion_tokens') ?? countIn(usage, 'eval_count') ?? 0;
+  const read = countIn(usage, 'cache_read_input_tokens');
+  const written = countIn(usage, 'cache_creation_input_tokens');
+  if (read !== undefined || written !== undefined) {
+    return { input: input + (read ?? 0) + (written ?? 0), output, cacheRead: read ?? 0, cacheWrite: written ?? 0 };
+  }
+
+  const found = usage.prompt_tokens_details ?? usage.input_tokens_details;
+  const details = isRecord(found) ? found : {};
+
+  return { input, output, cacheRead: countIn(details, 'cached_tokens') ?? 0, cacheWrite: countIn(details, 'cache_write_tokens') ?? 0 };
 }
 
-/** Takes the counts of one message of an answer, in any of the providers' shapes, over what was read before. */
-function readCounts(message: unknown, counts: TokenCounts): void {
-  if (!isRecord(message)) {
-    return;
-  }
-
-  const usage = recordIn(message, 'usage') ?? recordIn(recordIn(message, 'response'), 'usage') ?? recordIn(recordIn(message, 'message'), 'usage');
-  if (usage) {
-    readUsage(usage, counts);
-  }
-
-  const google = recordIn(message, 'usageMetadata');
-  if (google) {
-    readGoogleUsage(google, counts);
-  }
-
-  // Ollama's own.
-  const evaluated = numberIn(message, 'eval_count');
-  if (evaluated !== undefined) {
-    counts.input = numberIn(message, 'prompt_eval_count') ?? counts.input;
-    counts.output = evaluated;
-    counts.reported = true;
-  }
-}
-
-function parse(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-export function createUsageMeter() {
-  const counts: TokenCounts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reported: false };
+/** `contentType` says how the answer is framed: server-sent events carry their JSON in `data:` lines. */
+export function createUsageMeter(contentType = '') {
+  /** A later message of a stream adds to and replaces an earlier one; what it leaves out or nulls stays. */
+  const usage: Record<string, unknown> = {};
+  let model: string | undefined;
+  const scanner = new JsonScanner(WANTED, (path, value) => {
+    if (MODEL_PATHS.includes(path)) {
+      model = typeof value === 'string' && value ? value : model;
+    } else if (COUNT_PATHS.includes(path)) {
+      usage[path] = value;
+    } else if (isRecord(value)) {
+      for (const [key, each] of Object.entries(value)) {
+        if (each !== null) {
+          usage[key] = each;
+        }
+      }
+    }
+  });
   const decoder = new TextDecoder();
-  let held = '';
+  const isEventStream = contentType.includes('text/event-stream');
+  /** Where in a line of an event stream the text is. */
+  let line: 'start' | 'data' | 'other' = 'start';
+  let start = '';
 
-  const readLine = (line: string) => {
-    // Server-sent events carry `data:` lines; Ollama sends one JSON object a line.
-    const text = line.startsWith('data:') ? line.slice(5).trim() : line.trim();
-    if (text.startsWith('{')) {
-      readCounts(parse(text), counts);
+  const takeEvents = (text: string) => {
+    let at = 0;
+    while (at < text.length) {
+      if (line === 'start') {
+        const character = text[at++];
+        start += character;
+        if (character === '\n') {
+          // A blank line ends an event.
+          if (!start.trim()) {
+            scanner.reset();
+          }
+
+          start = '';
+        } else if (!'data:'.startsWith(start)) {
+          line = 'other';
+        } else if (start === 'data:') {
+          line = 'data';
+        }
+      } else {
+        const end = text.indexOf('\n', at);
+        const piece = text.slice(at, end < 0 ? text.length : end + 1);
+        if (line === 'data') {
+          scanner.push(piece);
+        }
+
+        at += piece.length;
+        if (end >= 0) {
+          line = 'start';
+          start = '';
+        }
+      }
     }
   };
+  const takeText = (text: string) => (isEventStream ? takeEvents(text) : scanner.push(text));
 
   return {
     take(chunk: Uint8Array): void {
-      held += decoder.decode(chunk, { stream: true });
-      // A whole JSON answer may run over many lines, so it is kept; lines of a stream are read and dropped.
-      if (!held.trimStart().startsWith('{') && !held.trimStart().startsWith('[')) {
-        const lines = held.split('\n');
-        held = lines.pop()!;
-        lines.forEach(readLine);
-      }
-
-      if (held.length > MAX_HELD) {
-        held = held.slice(-1024);
-      }
+      takeText(decoder.decode(chunk, { stream: true }));
     },
-    finish(): TokenCounts {
-      held += decoder.decode();
-      const whole = parse(held);
-      if (whole !== undefined) {
-        for (const message of Array.isArray(whole) ? whole : [whole]) {
-          readCounts(message, counts);
-        }
-      } else {
-        held.split('\n').forEach(readLine);
-      }
+    finish(): TokenCounts & { model?: string } {
+      takeText(decoder.decode());
+      const counts = countsOf(usage);
 
-      held = '';
-
-      return counts;
+      return { ...counts, reported: counts.input + counts.output > 0, ...(model ? { model } : {}) };
     }
   };
 }
