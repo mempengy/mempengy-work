@@ -145,7 +145,9 @@ function openCallDeps({ agent, runs, sessions, stores, settings, threads, jobs, 
     threads,
     mcp,
     skills,
-    plugins
+    plugins,
+    agent: agent.agent,
+    settings
   };
 
   return { privileged, callDeps };

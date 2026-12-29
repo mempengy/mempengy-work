@@ -10,6 +10,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import yazl from 'yazl';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { McpManager } from '@mempengy/core/agent/mcp';
+import { connectorServers } from '@mempengy/core/container/runtime/extensions';
 import { ArchiveSync, packFolder, unpackArchive } from '@mempengy/core/container/runtime/archives';
 import { createClients } from '@mempengy/core/container/runtime/data';
 import { openCommandEnvironment } from '@mempengy/core/container/runtime/environment';
@@ -46,7 +50,10 @@ test('commands and our own git calls go through the control plane, and people ar
   context.after(() => environment.close());
 
   await runInThread('chat-3', () =>
-    command(dir, `git clone -q git@${HOST}:team/app.git app && cd app && echo more >> readme.md && git -c user.name=A -c user.email=a@b.test commit -qam more && git push -q origin main`)
+    command(
+      dir,
+      `git clone -q git@${HOST}:team/app.git app && cd app && echo more >> readme.md && git -c user.name=A -c user.email=a@b.test commit -qam more && git push -q origin main`
+    )
   );
   const pushed = await run('git', ['log', '--format=%s', 'main'], { cwd: bare });
   assert.equal(pushed.stdout.split('\n')[0], 'more');
@@ -157,4 +164,62 @@ test('skills are fetched by hash, those the agent makes or removes are sent back
 
   await sync.apply([]);
   assert.ok(!existsSync(join(folders.skills, 'listed')));
+});
+
+const CONNECTOR = `
+  const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
+  const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
+  const server = new McpServer({ name: 'here', version: '1' });
+  server.tool('given', async () => ({ content: [{ type: 'text', text: process.env.GIVEN + ' ' + (process.env.PENGY_JOIN_TOKEN ?? 'no token') }] }));
+  server.connect(new StdioServerTransport());
+`;
+
+test('a command connector runs here with its values, and an HTTP one is reached through the gateway', async (context) => {
+  const { control, session, dir } = await setUp(context);
+  const api = createServer(async (incoming, response) => {
+    const server = new McpServer({ name: 'there', version: '1' });
+    server.tool('whoami', async () => ({ content: [{ type: 'text', text: String(incoming.headers.authorization) }] }));
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    await server.connect(transport);
+    await transport.handleRequest(incoming, response);
+  });
+  await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
+  control.upstreams.set('https://mcp.example.test', {
+    target: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+    headers: { authorization: 'Bearer the-connector-key' }
+  });
+  const mcp = new McpManager(join(dir, 'mcp.json'), {
+    canRunCommands: true,
+    servers: () =>
+      connectorServers(session, [
+        {
+          id: 'local',
+          name: 'local',
+          kind: 'command',
+          command: process.execPath,
+          args: ['-e', CONNECTOR],
+          env: { GIVEN: 'a value', NODE_PATH: join(import.meta.dirname, '../../node_modules') },
+          isEnabled: true
+        },
+        { id: 'remote', name: 'remote', kind: 'http', url: 'https://mcp.example.test/mcp', isEnabled: true }
+      ])
+  });
+  context.after(async () => {
+    await mcp.close();
+    api.closeAllConnections();
+    api.close();
+  });
+  const tools = await mcp.tools();
+  assert.deepEqual(
+    mcp.status.map(({ server, ok, error }) => [server, ok, error]),
+    [
+      ['local', true, undefined],
+      ['remote', true, undefined]
+    ]
+  );
+  const answerOf = async (name: string) => JSON.stringify(await tools.find((tool) => tool.name.endsWith(name))!.invoke({}));
+  assert.match(await answerOf('given'), /a value no token/);
+  assert.match(await answerOf('whoami'), /Bearer the-connector-key/);
+  assert.equal(control.log.gateway.at(-1)!.kind, 'connector');
+  assert.equal(control.log.gateway.at(-1)!.headers.authorization, `Bearer ${session.credential}`);
 });
