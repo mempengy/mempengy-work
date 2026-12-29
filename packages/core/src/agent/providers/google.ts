@@ -43,10 +43,13 @@ export class GoogleProvider implements ModelProvider {
       throw new Error(copy.system.providers.noKey(this.meta.id));
     }
 
+    const through = ctx.through?.('https://generativelanguage.googleapis.com');
+
     return (await initChatModel(modelId, {
       modelProvider: 'google-genai',
       callbacks: ctx.callbacks,
-      apiKey: ctx.apiKey
+      apiKey: ctx.apiKey,
+      ...(through ? { baseUrl: through.baseUrl, customHeaders: through.headers } : {})
     })) as unknown as BaseLanguageModel;
   }
 
