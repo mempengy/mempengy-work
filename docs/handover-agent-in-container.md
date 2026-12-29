@@ -34,7 +34,7 @@ While a container starts, the chat shows one line where the reply will appear: "
 
 ## Branches
 
-`dev-b17mh5` is the working branch and holds everything. The backup branches `phase2`, `phase2b` and `phase3` were merged into it and deleted.
+`dev-b17mh5` is the working branch and holds everything. The backup branches `phase2`, `phase2b` and `phase3` are merged into it. They are still on GitHub, because this session was refused when it tried to delete them; they can be deleted.
 
 ## The last follow-up: Git repository URLs for Code projects
 
