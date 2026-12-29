@@ -37,6 +37,31 @@ test('a lent key is held while its chat runs, and not after, and not for long wh
   assert.equal(await keys.keyOf('alice', 'never', 'openai'), undefined);
 });
 
+test('a key lent again while its chat runs lasts as long as the chat, though no new status comes', async () => {
+  const keys = new LentKeys(async (_owner, chat) => (chat === 'worker' ? 'chat' : undefined), 50);
+  const keyOf = async (chat: string) => (await keys.keyOf('alice', chat, 'openai'))?.key;
+  keys.grant('alice', 'chat', LENT);
+  keys.takeRunning('alice', ['chat', 'worker']);
+  // A message sent during the turn, and a chat that asks for its first key when it was already reported as running.
+  keys.grant('alice', 'chat', LENT);
+  assert.equal(await keyOf('worker'), LENT.key);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual([await keyOf('chat'), await keyOf('worker')], [LENT.key, LENT.key]);
+  keys.takeRunning('alice', []);
+  assert.deepEqual([await keyOf('chat'), await keyOf('worker')], [undefined, undefined]);
+});
+
+test('a key that comes just before a turn ends is there for the next one', async () => {
+  const keys = new LentKeys(undefined, 50);
+  keys.grant('alice', 'chat', LENT);
+  keys.takeRunning('alice', ['chat']);
+  keys.grant('alice', 'chat', LENT);
+  keys.takeRunning('alice', []);
+  assert.equal(await fieldOf(keys.keyOf('alice', 'chat', 'openai'), 'key'), LENT.key);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(await keys.keyOf('alice', 'chat', 'openai'), undefined);
+});
+
 test('a window’s message brings the key, which serves that chat’s requests to its provider’s own host and nothing else', async () => {
   const plane = await startControlPlane('lent', {
     // The provider's real name resolves to nothing here, so a request that is let through says it could not be looked up.

@@ -17,6 +17,8 @@ interface Lent {
 
 export class LentKeys {
   private readonly users = new Map<string, Map<string, Lent>>();
+  /** The running chats each user's container last told of. It tells only when they change. */
+  private readonly running = new Map<string, readonly string[]>();
 
   constructor(
     /** The chat that started a chat, if one did. */
@@ -28,7 +30,7 @@ export class LentKeys {
     const chats = this.users.get(ownerId) ?? new Map<string, Lent>();
     this.users.set(ownerId, chats);
     clearTimeout(chats.get(chatId)?.expiry);
-    const expiry = setTimeout(() => this.release(ownerId, chatId), this.unstartedMs);
+    const expiry = setTimeout(() => this.expire(ownerId, chatId), this.unstartedMs);
     expiry.unref();
     chats.set(chatId, { lend, chatId, isStarted: false, expiry });
   }
@@ -55,6 +57,12 @@ export class LentKeys {
 
   /** Told which of the user's chats are running: a key whose chat ran and no longer does is let go. */
   takeRunning(ownerId: string, runningChats: readonly string[]): void {
+    if (runningChats.length) {
+      this.running.set(ownerId, runningChats);
+    } else {
+      this.running.delete(ownerId);
+    }
+
     for (const lent of this.users.get(ownerId)?.values() ?? []) {
       if (runningChats.includes(lent.chatId)) {
         lent.isStarted = true;
@@ -62,6 +70,16 @@ export class LentKeys {
       } else if (lent.isStarted) {
         this.release(ownerId, lent.chatId);
       }
+    }
+  }
+
+  /** The wait for a chat to start is over: the key of one that runs by now stays until it stops. */
+  private expire(ownerId: string, chatId: string): void {
+    const lent = this.users.get(ownerId)?.get(chatId);
+    if (lent && this.running.get(ownerId)?.includes(chatId)) {
+      lent.isStarted = true;
+    } else {
+      this.release(ownerId, chatId);
     }
   }
 
@@ -75,6 +93,7 @@ export class LentKeys {
   }
 
   clear(): void {
+    this.running.clear();
     for (const [ownerId, chats] of this.users) {
       for (const chatId of chats.keys()) {
         this.release(ownerId, chatId);
