@@ -12,16 +12,16 @@ The new design is off unless `PENGY_AGENT_IN_CONTAINER=1` is set. It then needs 
 
 ## Phases
 
-| Phase              | What it is                                                                                      | Status                      |
-| ------------------ | ----------------------------------------------------------------------------------------------- | --------------------------- |
-| 0. Trials          | Quick tests of the riskiest ideas; results are in the design document                           | Done                        |
-| 1. Data interface  | All saved data goes through one typed interface                                                 | Done                        |
-| 2. Control plane   | Data, secrets, sign-ins, gateway, git address                                                   | Done                        |
-| 3. Container       | The agent running in the user's own container                                                   | Done                        |
-| 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | Done |
-| 5. Switch over     | The new design becomes the default, the old one is removed, Helm chart and guides are rewritten | Not started, not authorised |
+| Phase              | What it is                                                                                      | Status                              |
+| ------------------ | ----------------------------------------------------------------------------------------------- | ----------------------------------- |
+| 0. Trials          | Quick tests of the riskiest ideas; results are in the design document                           | Done                                |
+| 1. Data interface  | All saved data goes through one typed interface                                                 | Done                                |
+| 2. Control plane   | Data, secrets, sign-ins, gateway, git address                                                   | Done                                |
+| 3. Container       | The agent running in the user's own container                                                   | Done                                |
+| 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | Partly done: one control plane only |
+| 5. Switch over     | The new design becomes the default, the old one is removed, Helm chart and guides are rewritten | Not started, not authorised         |
 
-Phase 4 implementation and local Docker/Kubernetes trials are complete and pushed to `dev-b17mh5`. Phase 5 needs separate approval.
+Phase 4 works with one control plane, and its local Docker and Kubernetes trials pass. It is not finished: see [Phase 4: what is left](#phase-4-what-is-left). Phase 5 needs separate approval.
 
 ### Agreed for Phase 4: progress in the window
 
@@ -31,6 +31,23 @@ While a container starts, the chat shows one line where the reply will appear: "
 - Stop works, and returns the message to the box. The elapsed time shows after about 10 seconds.
 - Only failures and interrupted turns stay, each with a button.
 - The user chose the word "session" for what people see. Messages about accounts say "sign-in".
+
+## Phase 4: what is left
+
+A review on 29 December 2026 found the faults below. The user decided how to fix each one, and asked for documents only: **the code needs their go-ahead.** Until the first three are fixed, run one control plane.
+
+| Fault                                                                                                                                      | How it was found | Decision                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A lent Desktop key is refused when the container's request reaches another control plane copy. On Kubernetes all copies share one address. | Reproduced       | Encrypted token, carried by the container                                                                                                                               |
+| Git approvals have the same fault: each copy keeps its own in memory.                                                                      | Read in the code | Signed JWT, carried by the container                                                                                                                                    |
+| Stop, pressed while a session starts, can reach another copy, and the message is still sent (`prepare-submissions.ts`).                    | Reproduced       | Record the message being prepared in Postgres. Stop cancels the record, and the copy checks it just before sending                                                      |
+| On Docker, about 29 users can have a session at once. Each gets a network, and Docker's default address ranges run out.                    | Reproduced       | Keep one isolated network per user, with 16 addresses each, from a range the operator can set (`docker-network.ts`)                                                     |
+| When a container or its copy dies, requests it never received fail.                                                                        | Reproduced       | Wait up to 2 minutes for the container to reconnect or be replaced, then send once. Show "Starting your session…", and Stop works. Never send a delivered request again |
+| "Starting your session…" stays on screen if the control plane dies at that moment.                                                         | Read in the code | When the request fails or the connection is lost, show "Couldn't start your session" with Try again. The message stays in the box, and nothing is sent without a click  |
+
+The token design is in the [container contract](container-contract.md), under "Decided, not built yet". One shared Docker network was considered and dropped: with `enable_icc=false`, the agent cannot reach the control plane either.
+
+Tests to add for the tokens: two control planes behind one address; a copy that restarts mid-turn; a token used by another user, chat or container; a token from a replaced container; a token whose chat has stopped; a chat that resumes after a long wait for the user. Each other fix also needs a test, using two copies for Stop.
 
 ## Branches
 
@@ -61,7 +78,7 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 ## Known limits
 
-- With several control plane copies, a key lent from Desktop is not passed on when the call lands on a copy that does not hold the container, so the turn has no key. Git approvals are passed on. Both are held in memory, so a copy that restarts forgets them: the agent asks for the approval again, and the key comes with the next message. The likely fix for the key is to send it, encrypted, with the forwarded call (`forwardCall` in `packages/core/src/container/control/peers.ts`, `lentModelOf` in `pending-calls.ts`).
+- With several control plane copies, lent Desktop keys and git approvals can be refused, and Stop can be missed. See [Phase 4: what is left](#phase-4-what-is-left).
 - The copies of the folder made before and after each turn (`packages/core/src/snapshots.ts`) are lost when a container restarts. After that, rewinding a chat cannot put files back. The files themselves are saved work and are kept.
 - A container that dies without saying so is replaced only after 30 seconds of silence (`LEASE_SILENCE_MS`). In a trial, the first call after the kill failed after 31 seconds and the next one worked.
 - Containers as processes are not isolation between users. They are for trials and tests.
@@ -72,6 +89,7 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 ## Not proven yet
 
+- Nothing has run with two control planes behind one address on real Docker or Kubernetes.
 - Docker 29.9.2 and Rancher Desktop k3s 1.37.4 ran the image. The CI job also targets kind. The GitHub job and a managed cluster are unverified.
 - The proxy reached the npm registry. Real `gh` and the operator's own proxy remain unverified.
 - Installing a skill from GitHub with a real download, and the new CI job on GitHub, have not been seen working.
@@ -99,6 +117,7 @@ It was tried in a real browser on the new server, with containers as processes: 
   - `npm test`: 3,163 pass (32 skipped, 14 Linux-environment failures on macOS: `git-egress`, `outputs-sync`, `sandbox-bubblewrap`, `workspace-suite` `/etc/hostname`). `tests/short-names.test.ts` passes 3/3.
   - PostgreSQL (`pengy-phase4-db` on `127.0.0.1:32768`, `--test-concurrency=4`): 196 pass / 3 MySQL skipped (1 teardown race on `container-events.test.ts` under concurrency; 8/8 pass standalone), `two-users-*.test.ts` 415/415 pass. `container-server.test.ts` requires unprivileged port 443 (Linux CI).
   - Real container smoke trials (`deploy/agent-smoke.sh docker` and `deploy/agent-smoke.sh kubernetes`): both pass all checks including agent kill and hub kill.
+- Review run (Linux, `4d4de7b`): `npm test` 3,133 pass with one known failure ("makes it for a files call and for a background job, not only for a command"); PostgreSQL 196, 415 and 7 pass, 3 skipped, including `container-server.test.ts`; `deploy/agent-smoke.sh docker` passes with an image put together from this build, not by the Dockerfile.
 - The user minds waiting for tests. Run one full check and one Postgres run on finished code, and targeted tests while working.
 
 ## Rules

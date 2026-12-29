@@ -130,7 +130,33 @@ A container is connected to one server; a window may be on any. All of them shar
 - A connector's sign-in comes back to a public address, so to any server: the one that took the call announces its `state`, and
   the server the browser reaches passes the address back to it.
 - What stays on one server, held in memory: a provider's sign-in under way (cancelling it, or opening its page again, works only
-  there), and a key lent from Desktop (see the gateway).
+  there), a key lent from Desktop (see the gateway), and git approvals. **Known fault:** where all servers share one address, as
+  behind a Kubernetes Service, a container's request can reach a server that lacks them, and is refused. The next section replaces
+  this. Until it is built, run one control plane.
+
+### Decided, not built yet: tokens for lent keys and git approvals
+
+Any server can check these tokens, with keys derived from `PENGY_SECRET_KEY`, which all servers share. Neither lent keys nor approvals are stored in
+PostgreSQL. The container keeps the tokens in memory.
+
+- **Lent Desktop key: an encrypted token.** The control plane encrypts the key and sends it to the container with the message. The
+  container sends the token with each model request; the server that receives it decrypts it, adds the real key and calls the
+  provider. The container never sees the key, so signing alone is not enough.
+- **Git approval: a signed JWT.** Only the control plane issues it, and only from the person's own approval. It never holds the git
+  credential. Without one, the request is refused and the agent asks in the chat. Auto-approved credentials need none.
+- **Bound to:** the user, chat, container ID and lease number (epoch), plus the provider or the git credential.
+- **No time limit and no renewal.** Every request is checked instead: the container's own credential is valid and matches the token;
+  the lease is still the user's current one; the token's chat, or a chat it started, is running; for git, the credential still exists.
+- **A new container** needs a new git approval, and gets the lent key with the person's next message.
+- **Accepted trade-off:** withdrawing only a git approval takes effect when the container is replaced. Deleting the credential stops
+  access at once.
+- **How git sends it:** as an `http.<git address>.extraHeader`, which each command's environment already carries for the container's
+  credential and the chat, and which git sends only to the control plane. The relay for `gh` adds it for `gh`.
+- **Running chats are recorded with the lease in PostgreSQL.** Today servers tell each other in notices kept in memory, which a server
+  that restarts has missed. A model request can arrive just after its turn starts, so the record must be written before it is checked.
+- **To settle when building:** the question a person is asked about a credential is also in one server's memory. If that server
+  restarts before the answer, the approval is not taken and the agent asks again. Keeping the question (not the approval) in
+  PostgreSQL would solve it.
 
 ## The gateway
 
