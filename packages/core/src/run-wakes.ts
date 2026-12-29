@@ -53,6 +53,13 @@ export class Wakes {
     this.timers.delete(threadId);
   }
 
+  /** Drops every wake-up that is on its way. */
+  cancelAll() {
+    for (const threadId of [...this.timers.keys()]) {
+      this.cancel(threadId);
+    }
+  }
+
   /** A turn is starting by itself. */
   count(threadId: string) {
     this.counts.set(threadId, (this.counts.get(threadId) ?? 0) + 1);
