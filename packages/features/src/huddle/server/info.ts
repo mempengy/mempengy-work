@@ -15,10 +15,10 @@ export interface InfoDeps {
   /** What a member is doing now, as its latest tool call says. */
   doing: (threadId: string) => string;
   budgetReached: (huddleId: string) => boolean;
+  /** The claims last read for each chat, and who is ahead of each actor in line: what is shown while they are read again. */
+  claimsCache: Map<string, HuddleInfo['claims']>;
+  holdersCache: Map<string, Actor[]>;
 }
-
-const claimsCache = new Map<string, HuddleInfo['claims']>();
-const holdersCache = new Map<string, Actor[]>();
 
 /** The live claims on every artifact of a chat. */
 function claimsOf(deps: InfoDeps, threadId: string): HuddleInfo['claims'] {
@@ -35,20 +35,20 @@ function claimsOf(deps: InfoDeps, threadId: string): HuddleInfo['claims'] {
       }
     }
 
-    claimsCache.set(threadId, out);
+    deps.claimsCache.set(threadId, out);
   })();
 
-  return claimsCache.get(threadId) ?? [];
+  return deps.claimsCache.get(threadId) ?? [];
 }
 
 /** What a member is doing: the part it holds, its latest call, or, once its run is over, waiting for the user. */
 function doingOf(deps: InfoDeps, member: MemberRow, heldPart: string | undefined, isWaitingForUser: boolean): string {
   const actor = agentActor(member.threadId);
   if (deps.claims?.line) {
-    void deps.claims.line.holdersAhead(actor).then((list) => holdersCache.set(actor, list));
+    void deps.claims.line.holdersAhead(actor).then((list) => deps.holdersCache.set(actor, list));
   }
 
-  const [holder] = holdersCache.get(actor) ?? [];
+  const [holder] = deps.holdersCache.get(actor) ?? [];
   if (holder && member.status !== 'running') {
     return `Waiting for ${deps.nameOf(holder)}`;
   }

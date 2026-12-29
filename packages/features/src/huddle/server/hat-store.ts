@@ -10,6 +10,9 @@ const fail = (message: string): never => {
   throw new Error(message);
 };
 
+/** A new id. Every user's rows share a table, so it has to be one that no other user or process makes. */
+const newId = (kind: 'custom' | 'hatched' | 'team') => `${kind}-${randomUUID().replaceAll('-', '').slice(0, 20)}`;
+
 /** The user's own experts. Presets are never stored here: a custom id is always new, so it cannot take a preset's place. */
 export class HatStore {
   constructor(
@@ -47,7 +50,7 @@ export class HatStore {
 
     const model = input.model || null;
     const previous = this.records.rows.hats.find((item) => item.id === input.id);
-    const saved = { ...row, id: previous?.id ?? `custom-${randomUUID().slice(0, 8)}`, model, created_at: previous?.created_at ?? Date.now() };
+    const saved = { ...row, id: previous?.id ?? newId('custom'), model, created_at: previous?.created_at ?? Date.now() };
     if (previous) {
       Object.assign(previous, saved);
       this.records.write((tx) => tx.updateTable('hats').set(saved).where('id', '=', saved.id).execute());
@@ -177,7 +180,7 @@ export class ChatHatStore {
     const map = new Map<string, string>();
     const rows = this.records.rows.chatHats.filter((row) => row.thread_id === fromThreadId);
     const copies = rows.map((row) => {
-      const id = `hatched-${randomUUID().slice(0, 8)}`;
+      const id = newId('hatched');
       map.set(row.id, id);
 
       return { ...row, id, thread_id: toThreadId };
@@ -203,7 +206,7 @@ export class ChatHatStore {
       fail(`This chat has hatched ${limit} experts, the most it may. Use one of them, or ask the user to raise the limit in Settings.`);
     }
 
-    const id = `hatched-${randomUUID().slice(0, 8)}`;
+    const id = newId('hatched');
     const saved = { ...row, id, thread_id: threadId, created_at: Date.now() };
     this.records.rows.chatHats.push(saved);
     this.records.write((tx) => tx.insertInto('chat_hats').values(saved).execute());
@@ -306,7 +309,7 @@ export class TeamStore {
       }
     }
 
-    const id = `team-${randomUUID().slice(0, 8)}`;
+    const id = newId('team');
     const now = Date.now();
     const saved = { id, name, hat_ids: hatIds, created_at: now };
     this.records.rows.teams.push(saved);

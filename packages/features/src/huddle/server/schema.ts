@@ -122,5 +122,12 @@ export const schema = defineSchema({
       thread_id: col.string(191, { primaryKey: true, notNull: true }),
       hat_id: col.string(191, { notNull: true })
     }
+  },
+  // One row per block of message, question and inbox numbers: see `row-ids.ts`.
+  huddle_id_blocks: {
+    columns: {
+      id: col.autoId(),
+      reserved_at: col.bigint({ notNull: true })
+    }
   }
 });

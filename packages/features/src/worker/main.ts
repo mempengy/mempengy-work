@@ -10,6 +10,6 @@ export const workerMain: MainFeature = {
     const { threads, settings, workspacesDir, notifyWhenAway } = context.core!;
     const database = await context.database<WorkerDatabase>(migrations);
 
-    return createWorker({ context, database, threads, settings, worktreesDir: workspacesDir, notifyWhenAway });
+    return createWorker({ context, database, threads, settings, worktreesDir: workspacesDir, notifyWhenAway, isRunningElsewhere: context.isRunningElsewhere });
   }
 };

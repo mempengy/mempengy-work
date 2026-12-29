@@ -22,15 +22,12 @@ type EffectOf<Type extends HuddleEffect['type']> = Extract<HuddleEffect, { type:
 
 /** Ending, pausing and resuming a huddle, and the summary the main chat writes after it. What happens when is decided in `state.ts`. */
 export class HuddleEnding extends HuddleBus {
-  protected readonly holdersCache = new Map<string, Actor[]>();
-
   /** How each effect of a transition is carried out. */
   private carryOut: { [Type in HuddleEffect['type']]: (huddle: HuddleRow, effect: EffectOf<Type>) => void } = {
     setMember: (_, { threadId, status, reason }) => {
       this.d.huddles.setMemberStatus(threadId, status, noteFor(reason));
       if (status === 'removed') {
-        this.d.claims?.line.leave(null, agentActor(threadId));
-        this.d.claims?.releaseAll(agentActor(threadId));
+        this.letGo(threadId);
       }
     },
     stopRun: (_, { threadId }) => this.d.runs.stop(threadId),
@@ -100,15 +97,35 @@ export class HuddleEnding extends HuddleBus {
     this.send(huddleId, { from: 'persona', to: threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [threadId]);
   }
 
+  /** A member leaves every line and drops what it holds. */
+  protected letGo(threadId: string) {
+    this.leaveLine(threadId);
+    this.releaseClaimsOf(threadId);
+  }
+
+  private leaveLine(threadId: string) {
+    if (this.d.claims) {
+      void this.background.track(this.d.claims.line.leave(null, agentActor(threadId)));
+    }
+  }
+
+  private releaseClaimsOf(threadId: string) {
+    if (this.d.claims) {
+      void this.background.track(this.d.claims.releaseAll(agentActor(threadId)));
+    }
+  }
+
   private close({ id, threadId }: HuddleRow) {
     // The line is emptied first, so that letting go gives nothing to anyone.
     for (const member of this.d.huddles.members(id)) {
-      this.d.claims?.line.leave(null, agentActor(member.threadId));
+      this.leaveLine(member.threadId);
     }
 
     for (const member of this.d.huddles.members(id)) {
-      this.d.claims?.releaseAll(agentActor(member.threadId));
+      this.releaseClaimsOf(member.threadId);
     }
+
+    this.dropCachedClaims(id, threadId);
 
     this.d.emit?.(threadId, { type: 'huddle_marker', at: 'end', huddleId: id, ts: Date.now() });
   }
@@ -201,10 +218,10 @@ export class HuddleEnding extends HuddleBus {
 
   /**
    * At start-up no run is alive, so a huddle the last session left is not running any more. It is paused, and the user can resume it (its
-   * members pick up where they stopped) or end it with a summary.
+   * members pick up where they stopped) or end it with a summary. Those in `elsewhere` are being run by another server, and are left alone.
    */
-  recover() {
-    for (const huddle of this.d.huddles.unfinished()) {
+  recover(elsewhere: ReadonlySet<string> = new Set()) {
+    for (const huddle of this.d.huddles.unfinished().filter((unfinished) => !elsewhere.has(unfinished.id))) {
       this.dispatch(huddle.id, { type: 'restarted' });
       this.clearLine(huddle.id);
     }
@@ -212,7 +229,7 @@ export class HuddleEnding extends HuddleBus {
 
   /** A lock left by the last run only times out, which would move no line: those in one are told to claim again. */
   private clearLine(huddleId: string) {
-    void (async () => {
+    const clear = async () => {
       for (const { threadId } of this.d.huddles.members(huddleId)) {
         const actor = agentActor(threadId);
         const [wait] = (await this.d.claims?.line.waitsOf(actor)) ?? [];
@@ -225,7 +242,9 @@ export class HuddleEnding extends HuddleBus {
           );
         }
       }
-    })();
+    };
+
+    void this.background.track(clear());
   }
 
   /** The user lets a huddle that used its budget go on, with one more step of tokens. */
@@ -305,7 +324,10 @@ export class HuddleEnding extends HuddleBus {
   releaseClaim(chatId: string, { artifactId, part, actor, blockId }: { artifactId: number; part: string; actor: Actor; blockId?: string }) {
     const huddle = this.d.huddles.active(chatId);
     if (huddle) {
-      this.d.claims?.take(artifactId, part, actor, blockId);
+      if (this.d.claims) {
+        void this.background.track(this.d.claims.take(artifactId, part, actor, blockId));
+      }
+
       this.publish(huddle.id);
     }
   }

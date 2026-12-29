@@ -157,7 +157,7 @@ export class HuddleTalk extends HuddleEnding {
       return;
     }
 
-    void Promise.resolve(this.d.comments.list(huddle.threadId)).then((comments) => {
+    const passOn = Promise.resolve(this.d.comments.list(huddle.threadId)).then((comments) => {
       const written = comments.filter((comment) => comment.author === agentActor(threadId) && comment.body === body).at(-1);
       if (!written || this.heardComments.has(written.id)) {
         return;
@@ -179,16 +179,17 @@ export class HuddleTalk extends HuddleEnding {
         this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body: notice, depth }, [member.threadId]);
       }
     });
+    void this.background.track(passOn);
   }
 
   /** A question to one expert while no Huddle session runs: see `Consultations`. */
   consult(threadId: string, hatId: string, text: string): Promise<boolean> {
-    return this.consultations.consult(threadId, hatId, text);
+    return this.background.track(this.consultations.consult(threadId, hatId, text));
   }
 
   /** A comment to one expert while no Huddle session runs: it answers under the comment. */
   askInThread(threadId: string, hatId: string, text: string, commentId: number): Promise<boolean> {
-    return this.consultations.askInThread(threadId, hatId, text, commentId);
+    return this.background.track(this.consultations.askInThread(threadId, hatId, text, commentId));
   }
 
   suggest(memberThreadId: string, title: string, goal: string, experts: string[]) {

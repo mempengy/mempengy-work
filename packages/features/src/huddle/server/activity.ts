@@ -19,6 +19,7 @@ export class MemberActivity {
 
   forget(threadId: string) {
     this.doing.delete(threadId);
+    this.titleCache.delete(threadId);
   }
 
   get(threadId: string): string {
