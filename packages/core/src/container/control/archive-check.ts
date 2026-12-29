@@ -67,8 +67,10 @@ function checkMarketplace(name: string, record: Record<string, unknown>, names: 
 
 /** Throws for an archive that may not be kept; says whether a new plugin starts switched on. */
 export async function checkArchive(kind: ContainerArchive['kind'], name: string, bytes: Uint8Array): Promise<{ isEnabled: boolean }> {
-  const isNamed = kind === 'skill' ? isSkillName(name) : PLUGIN_NAME.test(name) || (kind === 'plugin' && name.length <= 130);
-  const limit = kind === 'skill' ? MAX_BYTES : ARCHIVE_LIMITS.bytes;
+  const isSkill = kind === 'skill' || kind === 'githubSkill';
+  // `github` is the folder the GitHub skills are kept in, beside the user's own.
+  const isNamed = isSkill ? isSkillName(name) && name !== 'github' : PLUGIN_NAME.test(name) || (kind === 'plugin' && name.length <= 130);
+  const limit = isSkill ? MAX_BYTES : ARCHIVE_LIMITS.bytes;
   if (!isNamed || isOutside(name) || name.includes('/') || bytes.byteLength > limit) {
     throw new Error(`The ${kind} has a name or a size that cannot be kept.`);
   }
@@ -79,6 +81,14 @@ export async function checkArchive(kind: ContainerArchive['kind'], name: string,
   }
 
   const parsed = parseRecord(record);
+  if (kind === 'githubSkill') {
+    if (typeof parsed.repo !== 'string') {
+      refuse('its record names no repository');
+    }
+
+    return { isEnabled: true };
+  }
+
   if (kind === 'plugin') {
     checkPlugin(name, parsed);
   } else {

@@ -94,13 +94,9 @@ export interface AgentCoreParts {
   platform?: AgentPlatform;
 }
 
-async function createTools(parts: AgentCoreParts, workspace: Workspace, invalidateAgents: () => void) {
-  const { paths, models, stores, services, extensions } = parts;
-  const { threads, settings, sandbox } = models;
+/** How this process shows things to the person: what the entry point gave, or else Electron's ways where there is Electron. */
+function resolvePlatform(ap: AgentPlatform | undefined) {
   const electron = tryElectron();
-  const ap = parts.platform;
-
-  const featureList = ap?.featureList ?? parts.mainFeatures;
   const windowOfSender =
     ap?.windowOfSender ?? ((sender: unknown) => (electron ? (electron.BrowserWindow.fromWebContents(sender as WebContents) ?? undefined) : undefined));
   const send =
@@ -137,6 +133,14 @@ async function createTools(parts: AgentCoreParts, workspace: Workspace, invalida
       }
     });
 
+  return { windowOfSender, send, notifyWhenAway, openExternal };
+}
+
+async function createFeatures(parts: AgentCoreParts, invalidateAgents: () => void) {
+  const { paths, models, stores, services, extensions } = parts;
+  const { threads, settings, sandbox } = models;
+  const { windowOfSender, send, notifyWhenAway, openExternal } = resolvePlatform(parts.platform);
+  const featureList = parts.platform?.featureList ?? parts.mainFeatures;
   const isHere = isFolderHereFor(parts);
   /** For what reads the folder on this machine by itself: nothing when it is elsewhere. */
   const rootHere = async (threadId: string) => {
@@ -146,7 +150,7 @@ async function createTools(parts: AgentCoreParts, workspace: Workspace, invalida
   };
 
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
-  const features = await createFeatureHost(featureList, {
+  const features: Awaited<ReturnType<typeof createFeatureHost>> = await createFeatureHost(featureList, {
     ownerId: parts.ownerId,
     databases: parts.state.databases,
     dataClientOf: parts.featureData,
@@ -204,6 +208,15 @@ async function createTools(parts: AgentCoreParts, workspace: Workspace, invalida
     openExternal,
     personaName: () => settings.public().profile.personaName?.trim() || theme.brand.persona
   });
+
+  return features;
+}
+
+async function createTools(parts: AgentCoreParts, workspace: Workspace, invalidateAgents: () => void) {
+  const { models, stores, services, extensions } = parts;
+  const { threads, settings } = models;
+  const ap = parts.platform;
+  const features = await createFeatures(parts, invalidateAgents);
 
   stores.artifacts.people = features.privileged.people;
   stores.bus.enterChat = (threadId, work) => threads.runForChat(threadId, work);

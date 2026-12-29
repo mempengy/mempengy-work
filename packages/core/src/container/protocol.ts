@@ -153,8 +153,8 @@ export type ContainerConnector =
 export const ARCHIVE_LIMITS = { bytes: 20_000_000, unpackedBytes: 100_000_000, files: 8000 };
 
 export interface ContainerArchive {
-  /** A marketplace's name is its own, a plugin's is its folder (`<marketplace>__<plugin>`). */
-  kind: 'skill' | 'plugin' | 'marketplace';
+  /** A marketplace's name is its own, a plugin's is its folder (`<marketplace>__<plugin>`). A skill from GitHub is named by its folder. */
+  kind: 'skill' | 'githubSkill' | 'plugin' | 'marketplace';
   name: string;
   /** sha256 of the packed content, and the name it is fetched by. */
   hash: string;
@@ -209,7 +209,8 @@ export interface ChatNotice {
 
 /**
  * An archive is a zip of the folder's files, without the folder itself. A plugin's and a marketplace's also hold this file at their
- * root: its record as `plugins/records.ts` writes it (`InstalledRecord`, `MarketplaceRecord`). A marketplace's holds its catalog,
+ * root: its record as `plugins/records.ts` writes it (`InstalledRecord`, `MarketplaceRecord`), as does a GitHub skill's, whose record
+ * says where it came from (`GithubSource` of `skills-library.ts`). A marketplace's holds its catalog,
  * `marketplace.json`, and may hold its repository, `repo/`; without it the container fetches it again from the record's source. A link,
  * or a path that leaves the folder, refuses the whole archive.
  */
@@ -226,6 +227,9 @@ export interface ContainerData {
     /** Skills the agent made or changed, packed. The user's own changes come from the window. */
     putSkill(name: string, archive: Uint8Array): Promise<{ hash: string }>;
     removeSkill(name: string): Promise<void>;
+    /** A skill the person installed from GitHub, packed with where it came from. */
+    putGithubSkill(name: string, archive: Uint8Array): Promise<{ hash: string }>;
+    removeGithubSkill(name: string): Promise<void>;
     /** A plugin the container installed or updated. Whether it is switched on stays what the user last chose. */
     putPlugin(folder: string, archive: Uint8Array): Promise<{ hash: string }>;
     removePlugin(folder: string): Promise<void>;

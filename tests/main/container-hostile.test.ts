@@ -278,6 +278,10 @@ function casesFor(made: Made, upload: () => Promise<void>): Record<string, Case>
     'threads.canRetitle': { args: () => [made.chat], mayBeEmpty: true },
 
     'setup.putSkill': { isMaking: true, args: async (word) => ['notes', await zipOf({ 'SKILL.md': word })] },
+    'setup.putGithubSkill': {
+      isMaking: true,
+      args: async (word) => ['notes', await zipOf({ 'SKILL.md': word, 'pengy-record.json': JSON.stringify({ repo: `${word}/skills` }) })]
+    },
     'setup.putMarketplace': { isMaking: true, args: async (word) => ['shop', await marketplace(word)] },
     'setup.putPlugin': { isMaking: true, args: async (word) => [pluginFolder, await plugin(word)] },
     'setup.setBuiltinMarketplaces': { args: (word) => [[`${word}/plugins`]] },
@@ -288,6 +292,7 @@ function casesFor(made: Made, upload: () => Promise<void>): Record<string, Case>
     'setup.read': { args: () => [] },
     'setup.removeConnector': { args: () => ['tools'] },
     'setup.removeSkill': { args: () => ['notes'] },
+    'setup.removeGithubSkill': { args: () => ['notes'] },
     'setup.removePlugin': { args: () => [pluginFolder] },
     'setup.removeMarketplace': { args: () => ['shop'] },
 

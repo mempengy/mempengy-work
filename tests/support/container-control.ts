@@ -146,6 +146,8 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
       read: async () => setupOf(ownerId),
       putSkill: (name, archive) => keep(ownerId, 'skill', name, archive),
       removeSkill: (name) => drop(ownerId, 'skill', name),
+      putGithubSkill: (name, archive) => keep(ownerId, 'githubSkill', name, archive),
+      removeGithubSkill: (name) => drop(ownerId, 'githubSkill', name),
       putPlugin: (folder, archive) => keep(ownerId, 'plugin', folder, archive),
       removePlugin: (folder) => drop(ownerId, 'plugin', folder),
       putMarketplace: (name, archive) => keep(ownerId, 'marketplace', name, archive),

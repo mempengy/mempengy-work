@@ -50,17 +50,18 @@ function skillsOfPlugin({ record, files }: KeptPlugin) {
 
 const byName = (first: SkillInfo, second: SkillInfo) => first.name.localeCompare(second.name);
 
-/** A project's skills are files of the project, and those from GitHub are not kept in the control plane: neither is here. */
+/** A project's skills are files of the project: they are not here. */
 export class ControlSkills implements SkillsAtRest {
   constructor(private readonly parts: ControlSkillParts) {}
 
-  private kept(source: 'user' | 'builtin', dir: string, text: string): SkillInfo {
+  private kept(source: 'user' | 'builtin' | 'github', dir: string, text: string, origin?: string): SkillInfo {
     const header = parseSkillText(text);
 
     return {
       id: `${source}:${dir}`,
       dir,
       source,
+      ...(source === 'github' ? { origin } : {}),
       name: header?.name ?? dir,
       description: header?.description ?? '',
       enabled: !!header && !this.parts.settings.disabledSkills.includes(`${source}:${dir}`),
@@ -88,7 +89,9 @@ export class ControlSkills implements SkillsAtRest {
     const own = this.parts.reader.current.skills.map((skill) => this.kept('user', skill.name, skill.text));
     const builtin = this.parts.builtins.map((skill) => this.kept('builtin', skill.dir, skill.text));
 
-    return [...own.sort(byName), ...this.fromPlugins(), ...builtin.sort(byName)];
+    const github = this.parts.reader.current.githubSkills.map((skill) => this.kept('github', skill.name, skill.text, skill.origin));
+
+    return [...own.sort(byName), ...github.sort(byName), ...this.fromPlugins(), ...builtin.sort(byName)];
   }
 
   read(id: string): string {
@@ -98,6 +101,8 @@ export class ControlSkills implements SkillsAtRest {
       text = this.parts.reader.current.plugins.flatMap(skillsOfPlugin).find((skill) => skill.id === id)?.text ?? '';
     } else if (source === 'user') {
       text = this.own(dir)?.text;
+    } else if (source === 'github') {
+      text = this.fromGithub(dir)?.text;
     } else if (source === 'builtin') {
       text = this.parts.builtins.find((skill) => skill.dir === dir)?.text;
     }
@@ -166,11 +171,13 @@ export class ControlSkills implements SkillsAtRest {
       throw new Error(copy.system.skills.fromPlugin);
     }
 
-    if (source !== 'user' || !this.own(dir)) {
+    const kind = source === 'github' ? 'githubSkill' : 'skill';
+    const isKept = (source === 'user' && !!this.own(dir)) || (source === 'github' && !!this.fromGithub(dir));
+    if (!isKept) {
       return this.list();
     }
 
-    await this.parts.archives.remove(this.parts.ownerId, 'skill', dir);
+    await this.parts.archives.remove(this.parts.ownerId, kind, dir);
     const { disabledSkills } = this.parts.settings;
     if (disabledSkills.includes(id)) {
       this.parts.settings.setDisabledSkills(disabledSkills.filter((disabled) => disabled !== id));
@@ -190,6 +197,10 @@ export class ControlSkills implements SkillsAtRest {
 
   private own(name: string): KeptSkill | undefined {
     return this.parts.reader.current.skills.find((skill) => skill.name === name);
+  }
+
+  private fromGithub(name: string): KeptSkill | undefined {
+    return this.parts.reader.current.githubSkills.find((skill) => skill.name === name);
   }
 
   private assertNew(name: string, message: string): void {

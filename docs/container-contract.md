@@ -55,13 +55,15 @@ result is saved the same way.
 
 ### Skills and plugins
 
-Kept in the control plane as archives, one for each skill, installed plugin and marketplace, counted against the user's storage.
+Kept in the control plane as archives, one for each skill, skill installed from GitHub, installed plugin and marketplace, counted against the user's storage.
 
 - **An archive** is a zip of the folder's files (`ARCHIVE_LIMITS` in `protocol.ts`). A plugin's and a marketplace's also hold
   `pengy-record.json`: the `InstalledRecord` or `MarketplaceRecord` of `plugins/records.ts`. A plugin is named by its folder,
   `<marketplace>__<plugin>`; a marketplace by its name. A marketplace's archive holds `marketplace.json` and may hold `repo/`; where it
   does not, the container fetches the repository again from the record's source before it installs from it.
-- **The container sends** what it made: `setup.putSkill`, `putPlugin`, `putMarketplace`, the matching removals, and
+- **A skill from GitHub** is an archive of its own kind, `githubSkill`, named by its folder, so it never meets a user's skill of the
+  same name. Its `pengy-record.json` says where it came from. It is listed, read, switched and removed like the others.
+- **The container sends** what it made: `setup.putSkill`, `putGithubSkill`, `putPlugin`, `putMarketplace`, the matching removals, and
   `setBuiltinMarketplaces`. The control plane refuses a link, a path that leaves the folder, a name that is not the record's, or too much.
 - **Switched on or off** is the user's: a new plugin starts as its record says, and a later `putPlugin` changes nothing of it.
 - **The window** works on the archives in the control plane, with no container: it lists and reads skills, makes one, edits its
@@ -88,7 +90,7 @@ Everything a container writes to its own disk, and where it has to go:
 | Snapshots of turns for rewinding files (`history/snapshots`)             | May go: the files themselves are saved work. A rewind after a restart cannot put files back |
 | Repository caches of code review, code indexes, tool caches, logs        | May go: made again when needed                                                              |
 | Background jobs and their output                                         | May go: they end with the container                                                         |
-| Where GitHub skills came from (`github-sources.json`)                    | May go: the skill itself is kept                                                            |
+| Skills installed from GitHub, and where each came from                   | Archives, by `setup.putGithubSkill`                                                         |
 | Settings, connectors and marketplace state copied from the control plane | May go: copies                                                                              |
 | Anything else in a folder that is no git repository                      | May go, by decision; the person is told in the chat that first writes such a file           |
 

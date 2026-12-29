@@ -168,6 +168,38 @@ test('skills are fetched by hash, those the agent makes or removes are sent back
   assert.ok(!existsSync(join(folders.skills, 'listed')));
 });
 
+test('a skill installed from GitHub here is kept with where it came from, and is there again in the next container', async (context) => {
+  const { control, session, dir } = await setUp(context);
+  const { container } = createClients(session);
+  const open = (disk: string) => {
+    const folders = { skills: join(dir, disk, 'skills'), plugins: join(dir, disk, 'plugins') };
+
+    return { folders, sync: new ArchiveSync(session, container, folders) };
+  };
+
+  const source = { repo: 'acme/skills', ref: 'main', fingerprint: 'x', installedAt: 1 };
+  const here = open('one');
+  await here.sync.apply([]);
+  const skill = join(here.folders.skills, 'github', 'deploy');
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, 'SKILL.md'), '# From GitHub\n');
+  writeFileSync(join(here.folders.skills, 'github-sources.json'), JSON.stringify({ deploy: source }));
+  await here.sync.sendChanges();
+  const kept = () => control.setup('ada').archives.map(({ kind, name }) => `${kind}/${name}`);
+  assert.deepEqual(kept(), ['githubSkill/deploy']);
+
+  const next = open('two');
+  await next.sync.apply(control.setup('ada').archives);
+  assert.equal(readFileSync(join(next.folders.skills, 'github', 'deploy', 'SKILL.md'), 'utf8'), '# From GitHub\n');
+  assert.deepEqual(JSON.parse(readFileSync(join(next.folders.skills, 'github-sources.json'), 'utf8')), { deploy: source });
+  const sent = control.log.operations.length;
+  await next.sync.sendChanges();
+  assert.equal(control.log.operations.length, sent, 'nothing changed, so nothing is sent');
+  rmSync(join(next.folders.skills, 'github', 'deploy'), { recursive: true });
+  await next.sync.sendChanges();
+  assert.deepEqual(kept(), []);
+});
+
 const CONNECTOR = `
   const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
   const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
@@ -284,8 +316,10 @@ test('a call that is given up ends the git, search and commands started for it',
   const hooked = runWithCallSignal(controller.signal, () => gitExec(folder, ['hash-object', '--stdin']));
   setTimeout(() => controller.abort(), 200);
   await assert.rejects(hooked);
-  assert.notEqual((await command).exitCode, 0);
+  const { exitCode } = await command;
+  assert.notEqual(exitCode, 0);
   assert.ok(Date.now() - started < 15_000);
   // Outside a call nothing is cut short.
-  assert.equal((await gitExec(folder, ['--version'])).code, 0);
+  const version = await gitExec(folder, ['--version']);
+  assert.equal(version.code, 0);
 });

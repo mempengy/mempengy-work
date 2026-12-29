@@ -144,6 +144,8 @@ export function createContainerData({
       },
       putSkill: (name, bytes) => archives.put(currentOwnerId(), 'skill', name, bytes),
       removeSkill: (name) => archives.remove(currentOwnerId(), 'skill', name),
+      putGithubSkill: (name, bytes) => archives.put(currentOwnerId(), 'githubSkill', name, bytes),
+      removeGithubSkill: (name) => archives.remove(currentOwnerId(), 'githubSkill', name),
       putPlugin: (folder, bytes) => archives.put(currentOwnerId(), 'plugin', folder, bytes),
       removePlugin: (folder) => archives.remove(currentOwnerId(), 'plugin', folder),
       putMarketplace: (name, bytes) => archives.put(currentOwnerId(), 'marketplace', name, bytes),

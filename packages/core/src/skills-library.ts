@@ -28,6 +28,9 @@ export const REPO = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 export type GithubSource = { repo: string; ref?: string; path?: string; fingerprint: string; installedAt: number };
 export type StagedGithubSkill = { dir: string; skillDir: string; source: Omit<GithubSource, 'installedAt'>; preview: GithubSkillPreview; at: number };
 
+/** Where a GitHub skill came from, as `repo@ref/path`. */
+export const describeOrigin = ({ repo, ref, path }: Pick<GithubSource, 'repo' | 'ref' | 'path'>) => `${repo}${ref ? `@${ref}` : ''}${path ? `/${path}` : ''}`;
+
 export const inside = (root: string, path: string) => {
   const fromRoot = relative(resolve(root), resolve(path));
 
@@ -225,11 +228,8 @@ export class SkillLibrary {
   /** Where a GitHub skill came from, as `repo@ref/path`, if we recorded it. */
   private originOf(dir: string): string | undefined {
     const from = this.githubSources[dir];
-    if (!from) {
-      return undefined;
-    }
 
-    return `${from.repo}${from.ref ? `@${from.ref}` : ''}${from.path ? `/${from.path}` : ''}`;
+    return from ? describeOrigin(from) : undefined;
   }
 
   private scan(dir: string, source: 'user' | 'project' | 'github' | 'builtin'): SkillInfo[] {

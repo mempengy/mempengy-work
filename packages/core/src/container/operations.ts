@@ -59,6 +59,8 @@ export const CONTAINER_OPERATIONS: OperationTable<ContainerData> = {
   'setup.read': read(z.tuple([])),
   'setup.putSkill': write(z.tuple([skillName, bytes]), ARCHIVE_LENGTH),
   'setup.removeSkill': write(z.tuple([skillName])),
+  'setup.putGithubSkill': write(z.tuple([skillName, bytes]), ARCHIVE_LENGTH),
+  'setup.removeGithubSkill': write(z.tuple([skillName])),
   'setup.putPlugin': write(z.tuple([pluginFolder, bytes]), ARCHIVE_LENGTH),
   'setup.removePlugin': write(z.tuple([pluginFolder])),
   'setup.putMarketplace': write(z.tuple([marketplaceName, bytes]), ARCHIVE_LENGTH),

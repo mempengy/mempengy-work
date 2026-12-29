@@ -141,3 +141,25 @@ test('marketplaces are added, refreshed and removed, and a plugin a container in
   assert.deepEqual(removed.marketplaces, []);
   assert.ok(asked.every((url) => url.startsWith('https://raw.githubusercontent.com/')));
 });
+
+test('a skill a container installed from GitHub is listed, read, switched and removed, and comes back in the next container', async () => {
+  const plane = await startControlPlane('extensions');
+  const alice = await joinContainer(plane, 'alice');
+  const source = { repo: 'acme/skills', ref: 'main', path: 'deploy', fingerprint: 'x', installedAt: 1 };
+  const archive = await zipOf({ 'SKILL.md': skillText('deploy'), [PLUGIN_RECORD_FILE]: JSON.stringify(source) });
+  await ask(plane, 'alice', 'skills:create', 'deploy', 'My own', '', 'user');
+  await alice.value('setup.putGithubSkill', ['deploy', archive], randomUUID());
+
+  const listed = await ask<SkillInfo[]>(plane, 'alice', 'skills:list');
+  assert.deepEqual(summary(listed), ['user:deploy on', 'github:deploy on']);
+  assert.equal(listed[1].source === 'github' && listed[1].origin, 'acme/skills@main/deploy');
+  assert.match(await ask(plane, 'alice', 'skills:read', 'github:deploy'), /Do it/);
+  const off = await ask<SkillInfo[]>(plane, 'alice', 'skills:toggle', 'github:deploy', false);
+  assert.deepEqual(summary(off), ['user:deploy on', 'github:deploy off']);
+  const setup = await alice.value<{ archives: { kind: string; name: string }[] }>('setup.read', []);
+  assert.deepEqual(
+    setup.archives.map((entry) => `${entry.kind} ${entry.name}`),
+    ['githubSkill deploy', 'skill deploy']
+  );
+  assert.deepEqual(summary(await ask(plane, 'alice', 'skills:remove', 'github:deploy')), ['user:deploy on']);
+});

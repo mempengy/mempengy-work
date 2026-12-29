@@ -5,7 +5,7 @@ import { isRecord } from '@mempengy/shared/guards';
 import { readArchive, type ArchivedFile } from '../../archive-files';
 import { isCatalogEntry, type CatalogEntry } from '../../plugins/catalog';
 import type { InstalledRecord, MarketplaceRecord } from '../../plugins/records';
-import { parseSkillText } from '../../skills-library';
+import { describeOrigin, parseSkillText, type GithubSource } from '../../skills-library';
 import { ARCHIVE_LIMITS, PLUGIN_RECORD_FILE, type ContainerArchive } from '../protocol';
 import type { UserArchives } from './archives';
 
@@ -16,6 +16,10 @@ export interface KeptSkill {
   text: string;
   hash: string;
   header: { name: string; description: string } | null;
+}
+
+export interface KeptGithubSkill extends KeptSkill {
+  origin: string | undefined;
 }
 
 export interface KeptPlugin {
@@ -32,6 +36,7 @@ export interface KeptMarketplace {
 
 export interface ExtensionIndex {
   skills: KeptSkill[];
+  githubSkills: KeptGithubSkill[];
   plugins: KeptPlugin[];
   marketplaces: KeptMarketplace[];
 }
@@ -52,7 +57,7 @@ export function jsonOf(files: ArchivedFiles, path: string): Record<string, unkno
 const isShown = (path: string) => !path.startsWith('repo/') && (path.endsWith('.json') || posix.basename(path) === 'SKILL.md');
 
 export class ExtensionReader {
-  private index: ExtensionIndex = { skills: [], plugins: [], marketplaces: [] };
+  private index: ExtensionIndex = { skills: [], githubSkills: [], plugins: [], marketplaces: [] };
   private listed = '[]';
   private readonly files = new Map<string, ArchivedFiles>();
 
@@ -94,7 +99,7 @@ export class ExtensionReader {
   }
 
   private async indexOf(listing: ContainerArchive[]): Promise<ExtensionIndex> {
-    const index: ExtensionIndex = { skills: [], plugins: [], marketplaces: [] };
+    const index: ExtensionIndex = { skills: [], githubSkills: [], plugins: [], marketplaces: [] };
     for (const archive of listing) {
       const files = await this.filesOf(archive.hash).catch((error: unknown) => {
         console.warn(`[control] Could not read ${archive.kind} ${archive.name}:`, error);
@@ -123,6 +128,14 @@ function addTo(index: ExtensionIndex, { kind, name, hash, isEnabled }: Container
   if (kind === 'skill') {
     const text = textOf(files, 'SKILL.md') ?? '';
     index.skills.push({ name, hash, text, header: parseSkillText(text) });
+
+    return;
+  }
+
+  if (kind === 'githubSkill') {
+    const text = textOf(files, 'SKILL.md') ?? '';
+    const source = jsonOf(files, PLUGIN_RECORD_FILE) as GithubSource | undefined;
+    index.githubSkills.push({ name, hash, text, header: parseSkillText(text), origin: source && describeOrigin(source) });
 
     return;
   }

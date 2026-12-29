@@ -79,6 +79,7 @@ export async function packFolder(dir: string, { added = {}, without }: PackOptio
 }
 
 type Kind = ContainerArchive['kind'];
+type SkillOperations = { put: ContainerData['setup']['putSkill']; remove: ContainerData['setup']['removeSkill'] };
 
 /** A record as text that changes only when what it records does: whether a plugin is on is the person's choice, kept elsewhere. */
 function recordText(record: InstalledRecord | MarketplaceRecord): string {
@@ -126,7 +127,12 @@ export class ArchiveSync {
   }
 
   private folderOf({ kind, name }: { kind: Kind; name: string }): string {
-    const parents = { skill: this.folders.skills, plugin: join(this.folders.plugins, 'installed'), marketplace: join(this.folders.plugins, 'marketplaces') };
+    const parents = {
+      skill: this.folders.skills,
+      githubSkill: join(this.folders.skills, 'github'),
+      plugin: join(this.folders.plugins, 'installed'),
+      marketplace: join(this.folders.plugins, 'marketplaces')
+    };
 
     return join(parents[kind], name);
   }
@@ -178,6 +184,7 @@ export class ArchiveSync {
       }
 
       this.removeUnlisted(listed);
+      this.writeGithubSources(listed);
       this.writeState(listed, { installed, marketplaces, addedBuiltins });
     });
   }
@@ -191,6 +198,24 @@ export class ArchiveSync {
         this.unpacked.delete(key);
       }
     }
+  }
+
+  private get githubSourcesFile(): string {
+    return join(this.folders.skills, 'github-sources.json');
+  }
+
+  /** Where each GitHub skill came from, as `SkillStore` reads it. */
+  private writeGithubSources(listed: ContainerArchive[]): void {
+    const sources = (readOptionalJson(this.githubSourcesFile) ?? {}) as Record<string, unknown>;
+    for (const archive of listed.filter(({ kind, name }) => kind === 'githubSkill' && isSafeName(name))) {
+      const record = readOptionalJson(join(this.folderOf(archive), PLUGIN_RECORD_FILE));
+      if (record) {
+        sources[archive.name] = record;
+      }
+    }
+
+    mkdirSync(this.folders.skills, { recursive: true });
+    writeFileSync(this.githubSourcesFile, JSON.stringify(sources));
   }
 
   /** What was installed or added here and is not yet with the control plane stays in the state. */
@@ -230,7 +255,7 @@ export class ArchiveSync {
 
     rmSync(folder, { recursive: true, force: true });
     renameSync(staging, folder);
-    const fingerprint = archive.kind === 'skill' ? fingerprintOf(folder) : recordText(this.readRecord(archive));
+    const fingerprint = archive.kind === 'skill' || archive.kind === 'githubSkill' ? fingerprintOf(folder) : recordText(this.readRecord(archive));
     this.unpacked.set(key, { hash: archive.hash, fingerprint });
   }
 
@@ -255,22 +280,32 @@ export class ArchiveSync {
   }
 
   private async sendSkills(attempt: Attempt): Promise<void> {
-    const present = existsSync(this.folders.skills)
-      ? readdirSync(this.folders.skills, { withFileTypes: true }).filter(
-          (entry) => entry.isDirectory() && isSafeName(entry.name) && existsSync(join(this.folders.skills, entry.name, 'SKILL.md'))
+    const { setup } = this.controlData;
+    await this.sendSkillsOf('skill', { put: setup.putSkill, remove: setup.removeSkill }, attempt);
+    await this.sendSkillsOf('githubSkill', { put: setup.putGithubSkill, remove: setup.removeGithubSkill }, attempt);
+  }
+
+  private async sendSkillsOf(kind: 'skill' | 'githubSkill', { put, remove }: SkillOperations, attempt: Attempt): Promise<void> {
+    const parent = this.folderOf({ kind, name: '' });
+    const present = existsSync(parent)
+      ? readdirSync(parent, { withFileTypes: true }).filter(
+          (entry) => entry.isDirectory() && isSafeName(entry.name) && existsSync(join(parent, entry.name, 'SKILL.md'))
         )
       : [];
+    const sources = (readOptionalJson(this.githubSourcesFile) ?? {}) as Record<string, unknown>;
     for (const { name } of present) {
-      const fingerprint = fingerprintOf(join(this.folders.skills, name));
-      if (this.unpacked.get(`skill/${name}`)?.fingerprint !== fingerprint) {
+      const folder = join(parent, name);
+      const fingerprint = fingerprintOf(folder);
+      if (this.unpacked.get(`${kind}/${name}`)?.fingerprint !== fingerprint) {
+        const added: Record<string, string> = kind === 'githubSkill' && sources[name] ? { [PLUGIN_RECORD_FILE]: JSON.stringify(sources[name]) } : {};
         await attempt(`the skill ${name}`, async () => {
-          const { hash } = await this.controlData.setup.putSkill(name, await packFolder(join(this.folders.skills, name)));
-          this.unpacked.set(`skill/${name}`, { hash, fingerprint });
+          const { hash } = await put(name, await packFolder(folder, { added }));
+          this.unpacked.set(`${kind}/${name}`, { hash, fingerprint });
         });
       }
     }
 
-    await this.sendRemovals('skill', new Set(present.map(({ name }) => name)), (name) => this.controlData.setup.removeSkill(name), attempt);
+    await this.sendRemovals(kind, new Set(present.map(({ name }) => name)), remove, attempt);
   }
 
   private async sendRemovals(kind: Kind, present: Set<string>, remove: (name: string) => Promise<void>, attempt: Attempt): Promise<void> {
