@@ -24,6 +24,7 @@ import { UserDocuments } from './documents';
 import { createGateway, type GatewayParts } from './gateway';
 import { createSecretSource, type GatewaySecretParts } from './gateway-secrets';
 import { createGitAddress, type GitAddressParts } from './git';
+import { GitApprovalRequests } from './git-approvals';
 import { ContainerRoutes } from './http';
 import { ContainerHub, type ContainerHubParts, type WindowCall } from './hub';
 import { ContainerLeases, type ServerAddress } from './leases';
@@ -34,7 +35,6 @@ import { createSignInFetch } from './outbound';
 import { recoverCutOffRuns } from './recovery';
 import { Renewals } from './renewals';
 import { SavedWorkStore } from './saved-work';
-import { WindowApprovals } from './window-approvals';
 import { createStoredSecrets } from './stored-secrets';
 import { readBuiltinSkills } from './skills';
 import { openUserControl, type UserControl, type UserControlParts } from './user-control';
@@ -206,13 +206,15 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     orphanExitMs: ORPHAN_EXIT_MS,
     recover: async (ownerId) => void (await runAsOwner(ownerId, () => recoverCutOffRuns(appDb, stores, ownerId)))
   });
+  const gitRequests = new GitApprovalRequests({ credentials: parts.gitCredentials, approvals: parts.gitApprovals });
   const hub = new ContainerHub({
+    onEvent: (ownerId, channel, payload) => gitRequests.takeEvent(ownerId, channel, payload),
+    onCall: ({ ownerId, channel, args }) => gitRequests.takeCall(ownerId, channel, args),
     leases,
     server,
     provisioner: parts.provisioner,
     cluster: parts.cluster,
     sendToWindows: parts.sendToWindows,
-    approvals: new WindowApprovals(parts.gitCredentials, parts.gitApprovals),
     onRunningChats: (ownerId, runningChats) => lentKeys.takeRunning(ownerId, runningChats),
     ...parts.timing
   });
@@ -257,6 +259,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     approvals: parts.gitApprovals,
     policy: parts.gitPolicy,
     upstreamOf: parts.gitUpstreamOf,
+    serverUrl: server.serverUrl,
+    headerTimeoutMs: parts.gatewayLimits?.headerTimeoutMs,
     addresses,
     runningChats: (ownerId) => hub.runningChats(ownerId),
     ownsChat

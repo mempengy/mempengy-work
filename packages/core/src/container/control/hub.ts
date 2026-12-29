@@ -9,7 +9,6 @@ import { CONTAINER_PROTOCOL_VERSION, containerFrame, type ContainerFrame, type C
 import type { ContainerIdentity, ContainerLeases, ServerAddress } from './leases';
 import { ContainerRefusal } from './refusal';
 import { queueCall, sendFrame, type PendingCall } from './pending-calls';
-import type { WindowApprovals } from './window-approvals';
 import { waitForStop, type Stopping } from './stopping';
 
 /** The one method this server takes from the others. */
@@ -65,10 +64,12 @@ export interface ContainerHubParts {
   callTimeoutMs?: number;
   stopGraceMs?: number;
   now?: () => number;
-  /** Watches what the windows are shown and answer, on the server that holds the container. */
-  approvals?: Pick<WindowApprovals, 'takeEvent' | 'takeCall'>;
   /** Told which of a user's chats their container is running, and none when it is gone. */
   onRunningChats?: (ownerId: string, runningChats: readonly string[]) => void;
+  /** Sees each event of a container on its way to the windows, and returns what they are sent. */
+  onEvent?: (ownerId: string, channel: string, payload: unknown) => unknown;
+  /** Sees each window call that goes to a container held here, before it is sent. */
+  onCall?: (request: WindowCall) => Promise<void>;
 }
 
 type Status = Extract<ContainerFrame, { type: 'status' }>;
@@ -118,8 +119,8 @@ export class ContainerHub {
   async call(request: WindowCall): Promise<unknown> {
     const reached = await this.reach(request.ownerId);
     if ('container' in reached) {
+      await this.parts.onCall?.(request);
       const { readyTimeoutMs = READY_TIMEOUT_MS, callTimeoutMs = CALL_TIMEOUT_MS } = this.parts;
-      await this.parts.approvals?.takeCall(request);
 
       return queueCall(reached.container, request, { readyTimeoutMs, callTimeoutMs, now: this.now });
     }
@@ -375,8 +376,7 @@ export class ContainerHub {
       container.sequence = frame.sequence;
       if (CONTAINER_EVENT_CHANNELS.has(frame.channel)) {
         const payload = decodeValue(frame.payload);
-        this.parts.approvals?.takeEvent(ownerId, frame.channel, payload);
-        this.parts.sendToWindows(ownerId, frame.senderId, frame.channel, payload);
+        this.parts.sendToWindows(ownerId, frame.senderId, frame.channel, this.parts.onEvent ? this.parts.onEvent(ownerId, frame.channel, payload) : payload);
       } else {
         console.warn(`[containers] Dropped an event on ${frame.channel}, which a container may not send.`);
       }

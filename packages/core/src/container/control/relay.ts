@@ -42,18 +42,20 @@ export interface Relay {
   isErrorHidden?: boolean;
   /** Where the answer came from, to name it. */
   host: string;
+  /** For a short answer that is changed before it is passed on: held whole, up to `limit`. */
+  rewriteBody?: { limit: number; rewrite: (body: Buffer) => Buffer };
   /** Changes a header before it is passed on. */
   rewriteHeader?: (name: string, value: string) => string;
 }
 
-async function readSome(source: NodeJS.ReadableStream): Promise<Buffer> {
+async function readSome(source: NodeJS.ReadableStream, limit: number): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   try {
     for await (const chunk of source) {
       chunks.push(chunk as Buffer);
       size += (chunk as Buffer).length;
-      if (size >= MAX_ERROR_BYTES) {
+      if (size >= limit) {
         break;
       }
     }
@@ -61,7 +63,7 @@ async function readSome(source: NodeJS.ReadableStream): Promise<Buffer> {
     // Cut off: what came is what there is.
   }
 
-  return Buffer.concat(chunks).subarray(0, MAX_ERROR_BYTES);
+  return Buffer.concat(chunks).subarray(0, limit);
 }
 
 /** Of a refusal only its short machine words are kept: its sentence may quote part of the key. */
@@ -115,16 +117,32 @@ export async function relayAnswer(answer: IncomingMessage, response: ServerRespo
     headers[name] = Array.isArray(value) ? value.map(rewrite) : rewrite(String(value));
   }
 
-  const isRead = !redactor.isEmpty || !!tap || status >= 400;
+  const isRead = !redactor.isEmpty || !!tap || !!relay.rewriteBody || status >= 400;
   const decoders = isRead && response.req.method !== 'HEAD' ? decodersOf(answer, host) : [];
   if (decoders.length) {
     delete headers['content-encoding'];
     delete headers['content-length'];
   }
 
+  const decoded = () => (decoders.length ? (pipeline([answer, ...decoders], () => undefined) as unknown as NodeJS.ReadableStream) : answer);
+  if (relay.rewriteBody && status < 400) {
+    const { limit, rewrite } = relay.rewriteBody;
+    const read = await readSome(decoded(), limit + 1);
+    if (read.length > limit) {
+      throw new ContainerRefusal('unavailable', `${host} answered with more than can be passed on.`);
+    }
+
+    // Addresses are rewritten before anything is masked, so that what is taken out is not left masked.
+    const bytes = Buffer.from(redactor.text(rewrite(read).toString('utf8')));
+    delete headers['content-encoding'];
+    response.writeHead(status, { ...headers, 'content-length': bytes.length });
+    response.end(bytes);
+
+    return;
+  }
+
   if (status >= 400 && response.req.method !== 'HEAD') {
-    const source = decoders.length ? (pipeline([answer, ...decoders], () => undefined) as unknown as NodeJS.ReadableStream) : answer;
-    const read = await readSome(source);
+    const read = await readSome(decoded(), MAX_ERROR_BYTES);
     const isRewritten = relay.isRefusalRewritten && (status === 401 || status === 403);
     let body = isRewritten ? Buffer.from(refusalBody(status, read, host, redactor)) : redactor.parts(read);
     if (relay.isErrorHidden) {

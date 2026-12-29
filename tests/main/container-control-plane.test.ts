@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { DOCUMENTS_DIR } from '@mempengy/core/container/control/documents';
 import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
-import { WindowApprovals } from '@mempengy/core/container/control/window-approvals';
+import { GitApprovalRequests } from '@mempengy/core/container/control/git-approvals';
 import { openSettings } from '@mempengy/core/container/control/user-settings';
 import {
   CONTAINER_PATHS,
@@ -346,13 +346,13 @@ test('a chat may use a git credential only after a window said yes to the card t
   const isAllowed = () => alice.value<boolean>('git.isAllowed', ['chat-1', credential.id]);
   assert.equal(await isAllowed(), false);
 
-  const approvals = new WindowApprovals(plane.gitCredentials, plane.gitApprovals);
+  const approvals = new GitApprovalRequests({ credentials: plane.gitCredentials, approvals: plane.gitApprovals });
   const card = (name: string) => ({
     threadId: 'chat-1',
     item: { kind: 'event', event: { type: 'interrupt', requests: [{ call: { id: 'call-1', name, args: { host: 'git.example' } }, allowed: ['approve'] }] } }
   });
   const answer = (ownerId: string, type: 'approve' | 'reject') =>
-    approvals.takeCall({ ownerId, senderId: 'w', channel: 'agent:resume', args: ['chat-1', [{ type }]] });
+    approvals.takeCall(ownerId, 'agent:resume', ['chat-1', [{ type }]]);
 
   // A yes to another card, a no, and another user's yes grant nothing.
   approvals.takeEvent('alice', 'chat:delta', card('bash'));

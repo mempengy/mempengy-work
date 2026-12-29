@@ -124,7 +124,7 @@ The control plane allows only git's own requests (`info/refs`, `git-upload-pack`
 
 A credential is used for a user's container when one of that user's running chats is allowed to use it. Approvals are given only by a window call.
 
-The container's `credential_access` tool asks with `git.credentials` (hosts and labels, no secret) and `git.isAllowed`, and shows the card. No operation grants anything: the control plane sees the card it passes on to the windows and the `agent:resume` that answers it, and allows the chat the credential for the host the card named. After a restart of the server it has seen no card, `git.isAllowed` says no and the next call asks again.
+The container's `credential_access` tool asks with `git.credentials` (hosts and labels, no secret) and `git.isAllowed`, and shows the card. No operation grants anything: the control plane sees the card it passes on to the windows and the `agent:resume` that answers it, and allows the chat the credential for the host the card named. The card is shown without a description, and two different questions before an answer approve neither. After a restart of the server it has seen no card, `git.isAllowed` says no and the next call asks again.
 
 `gh` is configured to use a local socket (`http_unix_socket`); a relay in the container passes its requests to `<gateway>/git-account/<host>/`.
 

@@ -1,16 +1,19 @@
 // The git address of the control plane (docs/container-contract.md): git's own requests for a host, passed on with the user's
 // credential, under the same rules for hosts, pushes and approvals, and in the same audit, as the intercepting proxy of the old design.
-import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
 import type { GitCredential, GitCredentials } from '../../git-credentials';
 import type { GitApprovals } from '../../git-egress/approvals';
 import { authorizationFor, DEFAULT_EGRESS_POLICY, type EgressPolicy, type GitUse } from '../../git-egress/egress';
 import { pushRefusal, readPushCommands } from '../../git-egress/push-refs';
 import { readPushCapabilities, refusedPushReport } from '../../git-egress/refusal-report';
 import { CHAT_HEADER, CONTAINER_PATHS } from '../protocol';
+import { isLfsBatch, LFS_ROUTES, rewriteBatch } from './git-lfs';
 import type { ContainerIdentity } from './leases';
-import { checkTarget, type AddressPolicy } from './network';
+import type { AddressPolicy } from './network';
+import { openOutbound } from './outbound';
+import { Redactor } from './redact';
 import { ContainerRefusal } from './refusal';
+import { relayAnswer } from './relay';
 
 const REQUESTS_PER_MINUTE = 1200;
 const SERVICE = /^git-(upload|receive)-pack$/;
@@ -23,7 +26,9 @@ const ALLOWED: readonly { method: string; path: RegExp }[] = [
   { method: 'GET', path: /\/info\/lfs\/locks$/ },
   { method: 'POST', path: /\/info\/lfs\/locks(\/verify|\/[A-Za-z0-9_-]+\/unlock)?$/ }
 ];
-const PASSED_HEADERS = ['accept', 'accept-encoding', 'content-type', 'content-length', 'content-encoding', 'git-protocol', 'user-agent'];
+const PASSED_HEADERS = ['accept', 'content-type', 'content-length', 'content-encoding', 'git-protocol', 'user-agent'];
+/** A batch answer names at most some thousands of files. */
+const MAX_BATCH_BYTES = 8 * 1024 * 1024;
 
 export interface GitAddressParts {
   credentials: Pick<GitCredentials, 'find' | 'use' | 'markNeedsSignIn' | 'recordUse'>;
@@ -33,8 +38,11 @@ export interface GitAddressParts {
   /** The user's chats that are running in their container. */
   runningChats: (ownerId: string) => readonly string[];
   ownsChat: (ownerId: string, chatId: string) => Promise<boolean>;
+  /** Where containers reach this server, for the addresses that answers send them back to. */
+  serverUrl: string;
   /** Where a host is reached. Tests point it at a server of their own. */
   upstreamOf?: (host: string) => URL;
+  headerTimeoutMs?: number;
 }
 
 /** The host, path and query a git address names. */
@@ -46,7 +54,7 @@ export function readGitPath(method: string, url: string): { host: string; path: 
     throw new ContainerRefusal('not_allowed', 'This is not a git address.');
   }
 
-  const isAllowed = ALLOWED.some((entry) => entry.method === method && entry.path.test(path));
+  const isAllowed = [...ALLOWED, ...LFS_ROUTES].some((entry) => entry.method === method && entry.path.test(path));
   const service = new URLSearchParams(query).get('service');
   if (!isAllowed || (path.endsWith('/info/refs') && !SERVICE.test(service ?? ''))) {
     throw new ContainerRefusal('not_allowed', 'Only git’s own requests are passed on.');
@@ -67,8 +75,6 @@ interface GitRequest {
   /** The running chat the credential is used for. */
   chatId: string | undefined;
 }
-
-const PASSED_BACK_NOT = ['connection', 'keep-alive', 'transfer-encoding', 'set-cookie', 'www-authenticate'];
 
 class GitAddress {
   private readonly policy: EgressPolicy;
@@ -120,6 +126,7 @@ class GitAddress {
     }
 
     if (this.isOverLimit(ownerId)) {
+      this.record({ ownerId, method, host, path, query, namedChatId, credential: null, chatId: undefined }, 'rate-limited', 429);
       throw new ContainerRefusal('over_limit', 'Too many git requests. Wait a minute.');
     }
 
@@ -192,34 +199,64 @@ class GitAddress {
 
   private async forward(incoming: IncomingMessage, response: ServerResponse, request: GitRequest, buffered: Buffer | undefined): Promise<void> {
     const headers = await this.headersFor(incoming, request);
+    const applied = typeof headers.authorization === 'string' ? [headers.authorization] : [];
+    // The answer is read, so it is asked for as it is.
+    headers['accept-encoding'] = 'identity';
     const target = new URL(`${request.path}${request.query}`, this.upstreamOf(request.host));
-    const lookup = await checkTarget(target, this.parts.addresses);
-    await new Promise<void>((resolve) => {
-      const send = target.protocol === 'https:' ? httpsRequest : httpRequest;
-      const upstream = send(target, { method: request.method, headers, lookup, agent: false }, (answer) => {
-        this.takeStatus(request, answer.statusCode);
-        const passed = Object.entries(answer.headers).filter(([name]) => !PASSED_BACK_NOT.includes(name));
-        response.writeHead(answer.statusCode ?? 502, Object.fromEntries(passed));
-        answer.pipe(response);
-      });
-      upstream.on('error', (error) => {
-        this.record(request, 'failed', null);
-        if (!response.headersSent) {
-          response.writeHead(502, { 'content-type': 'text/plain' });
-        }
-
-        response.end(`Could not reach ${request.host}: ${error.message}\n`);
-      });
-      response.on('close', () => {
-        upstream.destroy();
-        resolve();
-      });
+    const { addresses, headerTimeoutMs } = this.parts;
+    try {
+      const { upstream, answer, keepWaiting } = await openOutbound({ target, method: request.method, headers, addresses, headerTimeoutMs });
+      const stop = () => upstream.destroy();
+      response.once('close', stop);
       if (buffered) {
         upstream.write(buffered);
       }
 
+      incoming.once('aborted', stop);
+      incoming.on('data', keepWaiting);
       incoming.pipe(upstream);
+      await this.passBack(await answer, response, request, new Redactor(applied));
+    } catch (error) {
+      this.record(request, 'failed', null);
+      // A container that went away is told nothing.
+      if (!response.destroyed) {
+        throw error;
+      }
+    } finally {
+      incoming.resume();
+    }
+  }
+
+  private async passBack(answer: IncomingMessage, response: ServerResponse, request: GitRequest, redactor: Redactor): Promise<void> {
+    this.takeStatus(request, answer.statusCode);
+    const toGitAddress = (address: string) => this.gitAddressOf(request.host, address);
+    const isBatch = isLfsBatch(request.path) && (answer.statusCode ?? 0) < 300;
+    await relayAnswer(answer, response, {
+      redactor,
+      host: request.host,
+      rewriteHeader: (name, value) => (name === 'location' ? (toGitAddress(value) ?? value) : value),
+      rewriteBody: isBatch ? { limit: MAX_BATCH_BYTES, rewrite: (body) => rewriteBatch(body, toGitAddress) } : undefined
     });
+  }
+
+  /**
+   * An address on the host that was asked, as the container reaches it: followed directly it would go without the credential. Nothing
+   * for an address elsewhere.
+   */
+  private gitAddressOf(host: string, address: string): string | undefined {
+    const upstream = this.upstreamOf(host);
+    let url: URL;
+    try {
+      url = new URL(address, upstream);
+    } catch {
+      return undefined;
+    }
+
+    if (url.origin !== upstream.origin) {
+      return undefined;
+    }
+
+    return `${this.parts.serverUrl}${CONTAINER_PATHS.git}/${host}${url.pathname}${url.search}`;
   }
 }
 
