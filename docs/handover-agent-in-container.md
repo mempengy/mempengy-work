@@ -1,0 +1,106 @@
+# Handover: the agent in a container
+
+For an agent or person who takes over this work. State as of 29 December 2026.
+
+Read these first: `CLAUDE.md`, [the design and its 16 decisions](spike-agent-in-container.md), and [the contract between the two sides](container-contract.md).
+
+## The goal
+
+Each server user gets one disposable container that runs the agent loop, tools and files. The control plane keeps all lasting data, secrets and sign-ins. Desktop keeps working as it does today.
+
+The new design is off unless `PENGY_AGENT_IN_CONTAINER=1` is set. It then needs Postgres, `PENGY_SECRET_KEY` and a provisioner.
+
+## Phases
+
+| Phase              | What it is                                                                                      | Status                      |
+| ------------------ | ----------------------------------------------------------------------------------------------- | --------------------------- |
+| 0. Trials          | Quick tests of the riskiest ideas; results are in the design document                           | Done                        |
+| 1. Data interface  | All saved data goes through one typed interface                                                 | Done                        |
+| 2. Control plane   | Data, secrets, sign-ins, gateway, git address                                                   | Done                        |
+| 3. Container       | The agent running in the user's own container                                                   | Done                        |
+| 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | Not started, not authorised |
+| 5. Switch over     | The new design becomes the default, the old one is removed, Helm chart and guides are rewritten | Not started, not authorised |
+
+Phases 4 and 5 need the user's go-ahead.
+
+### Agreed for Phase 4: progress in the window
+
+While a container starts, the chat shows one line where the reply will appear: "Starting your session…", then "Getting _my-app_ ready…", then "Restoring your unsaved work…", then "Thinking…". Panes show the same step.
+
+- It never blocks the window and is not saved in the chat.
+- Stop works, and returns the message to the box. The elapsed time shows after about 10 seconds.
+- Only failures and interrupted turns stay, each with a button.
+- The user chose the word "session" for what people see. Messages about accounts say "sign-in".
+
+## Branches
+
+- `dev-b17mh5` is the working branch. Phases 2 and 3 are on it from `bb9b3b3`.
+- `phase2`, `phase2b` and `phase3` are backup branches. `phase2` and `phase2b` are fully merged. `phase3` carries the last follow-up, below. The user was promised that all three are deleted on GitHub once everything in them is merged.
+
+## The last follow-up: Git repository URLs for Code projects
+
+The user asked for this because projects on the new server have no folder path to show. Work projects stay as they are.
+
+- The server advertises the capability `repositoryProjects`. The project dialog then asks for a Git repository URL and shows it again in the settings, and the message box accepts a project that has only a URL. The helpers are in `packages/ui/src/state/project-source.ts`.
+- Code Review lists such projects by address. `context.openFolder` turns the address into the container's clone (`openRepository` in `packages/core/src/container/runtime/projects.ts`).
+- A browser no longer makes calls that only Desktop can answer. Before this, a page on the new server opened with the error "This server does not answer that call."
+
+It was tried in a real browser on the new server, with containers as processes: creating a project, reopening its settings, and listing a repository's branches in Code Review all work.
+
+## Known limits
+
+- A key lent from Desktop, and git approvals, are held in the memory of the control plane copy that received them. Another copy does not have them.
+- The copies of the folder made before and after each turn (`packages/core/src/snapshots.ts`) are lost when a container restarts. After that, rewinding a chat cannot put files back. The files themselves are saved work and are kept.
+- A container that dies without saying so is replaced only after 30 seconds of silence (`LEASE_SILENCE_MS`). In a trial, the first call after the kill failed after 31 seconds and the next one worked.
+- Containers as processes are not isolation between users. They are for trials and tests.
+- The managed model list is fixed when the server starts.
+- The control plane refuses to start behind an outgoing proxy.
+- If a server dies between a vendor's renewal of a sign-in and saving it, the person signs in again.
+- Huddle message numbers can be guessed by another user's container.
+
+## Not proven yet
+
+- The image has not been built, and nothing has run in real Docker or Kubernetes.
+- `gh` itself and the operator's outgoing proxy have not been tried.
+- Installing a skill from GitHub with a real download, and the new CI job on GitHub, have not been seen working.
+
+## Code map
+
+| Path                                               | What is there                                                               |
+| -------------------------------------------------- | --------------------------------------------------------------------------- |
+| `packages/core/src/data/`                          | The data interface, its dispatcher and database implementations             |
+| `packages/core/src/container/protocol.ts`          | Types both sides share                                                      |
+| `packages/core/src/container/control/`             | Control plane: leases, writes, gateway, git, events, user data              |
+| `packages/core/src/container/runtime/`             | Container: joining, connection, saved work, stopping                        |
+| `packages/core/src/container/placement.ts`         | Which side answers each core window call; features say it in their contract |
+| `packages/core/src/ipc/{control,working,split}.ts` | Window handlers of each side                                                |
+| `apps/server/src/container-control.ts`             | The new server's start                                                      |
+| `tests/main/container-*.test.ts`                   | Tests of the new design                                                     |
+| `tests/support/container-control.ts`               | Stand-in control plane for container tests                                  |
+
+## Checks
+
+- Run `npm run format`, `npm run lint`, `npm run typecheck` and `npm test`. Lint already reports old problems; add no new ones.
+- Postgres tests need `PENGY_TEST_POSTGRES`. `.github/workflows/check.yml` shows the roles and the list of files. Also run `tests/main/two-users-*.test.ts` and `tests/main/container-server.test.ts`.
+- One failure is known in the original cloud session: "makes it for a files call and for a background job, not only for a command".
+- The user minds waiting for tests. Run one full check and one Postgres run on finished code, and targeted tests while working.
+
+## Rules
+
+From the user:
+
+- The design must be clean and ideal, with no hacks. Effort is no concern.
+- The 16 design decisions are final. Stop and ask only if the work contradicts one of them.
+- Finish planned work as far as possible, and say why anything is left.
+- Use subagents only where the user asks for them.
+- Push only to `dev-b17mh5` and the three backup branches. No pull request unless asked, and no force-push over others' work.
+
+For the design:
+
+- One place holds the truth, and nothing is merged from two copies. A change is made on the current row under its lock.
+- The owner of a request comes from the connection, never from the message.
+- Code in `container/runtime/` never imports the database, ciphers or `container/control/`. A test guards this.
+- No secret appears in a gateway answer, error text or log line.
+- Every data operation has a two-user test; a new one without a test fails the suite.
+- Never skip or weaken a test, and never edit an existing migration.
+- Desktop and today's server must behave as they do now.
