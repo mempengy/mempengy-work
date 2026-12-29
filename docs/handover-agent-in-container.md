@@ -61,7 +61,7 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 ## Known limits
 
-- A key lent from Desktop, and git approvals, are held in the memory of the control plane copy that received them. Another copy does not have them.
+- With several control plane copies, a key lent from Desktop is not passed on when the call lands on a copy that does not hold the container, so the turn has no key. Git approvals are passed on. Both are held in memory, so a copy that restarts forgets them: the agent asks for the approval again, and the key comes with the next message. The likely fix for the key is to send it, encrypted, with the forwarded call (`forwardCall` in `packages/core/src/container/control/peers.ts`, `lentModelOf` in `pending-calls.ts`).
 - The copies of the folder made before and after each turn (`packages/core/src/snapshots.ts`) are lost when a container restarts. After that, rewinding a chat cannot put files back. The files themselves are saved work and are kept.
 - A container that dies without saying so is replaced only after 30 seconds of silence (`LEASE_SILENCE_MS`). In a trial, the first call after the kill failed after 31 seconds and the next one worked.
 - Containers as processes are not isolation between users. They are for trials and tests.
