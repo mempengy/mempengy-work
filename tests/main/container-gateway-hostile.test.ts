@@ -106,7 +106,8 @@ test('one user’s key or sign-in is never used for another', async () => {
   const { plane, alice, vendor, through } = await startVendorPlane('hostile-users', recording(saw));
   const bob = await joinContainer(plane, 'bob');
   const path = through('/v1/models');
-  assert.equal((await askRaw(plane, path, bob.headers)).status, 403, 'bob saved nothing');
+  const { status } = await askRaw(plane, path, bob.headers);
+  assert.equal(status, 403, 'bob saved nothing');
 
   // The same names as alice's, with keys of his own.
   await plane.documents.update('bob', (files) => void openSettings(files, testCipher).addCustomProvider('mine', `${vendor.url}/v1`, 'sk-bob-key'));
