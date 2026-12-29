@@ -134,6 +134,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
   };
 
   const containerData = (ownerId: string): ContainerData => ({
+    git: { credentials: async () => [], isAllowed: async () => false },
     setup: {
       changeDocument: async (name, changes) => {
         const { documents } = setupOf(ownerId);

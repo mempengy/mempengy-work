@@ -6,8 +6,8 @@ import { safe, threadOf, type ToolConfig } from './tool-helpers';
 export interface GitAccess {
   /** The credentials of whoever owns the chat, without their secrets. */
   describe(chatId: string): Promise<{ id: string; label: string; host: string; pathPrefix: string }[]>;
-  /** Lets the chat's commands use this credential for the rest of the chat. */
-  allow(chatId: string, credentialId: string): void;
+  /** Lets the chat's commands use this credential for the rest of the chat. False when the person's yes did not arrive. */
+  allow(chatId: string, credentialId: string): Promise<boolean>;
   /** The credential for a host and path, among those the chat's owner has. */
   find(chatId: string, host: string, path: string): Promise<{ id: string; label: string; host: string } | null>;
 }
@@ -35,7 +35,9 @@ export function gitTools(access: GitAccess) {
           return `Error: The user has no credential for ${host}${path ? `/${path}` : ''}. Say so instead of retrying.`;
         }
 
-        access.allow(chatId, credential.id);
+        if (!(await access.allow(chatId, credential.id))) {
+          return 'Error: The user has not allowed this yet. Call credential_access again, so that they are asked.';
+        }
 
         return `Done: git and HTTPS requests to ${credential.host} in this chat are signed with the user's "${credential.label}" credential. You never see it: run git commands as usual (git clone https://${credential.host}/owner/repo.git, git push), with no token in the URL.`;
       }),

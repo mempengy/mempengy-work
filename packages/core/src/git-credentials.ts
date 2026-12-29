@@ -84,7 +84,11 @@ export function isUnderPrefix(requestPath: string, prefix: string): boolean {
 }
 
 /** The credential for a host and path among those given: the longest matching path prefix, skipping one that needs a new secret. */
-export function bestMatch(all: readonly GitCredential[], host: string, requestPath: string): GitCredential | null {
+export function bestMatch<Credential extends Pick<GitCredential, 'host' | 'pathPrefix' | 'needsSignIn'>>(
+  all: readonly Credential[],
+  host: string,
+  requestPath: string
+): Credential | null {
   const wanted = host.toLowerCase();
   const matching = all.filter((credential) => credential.host === wanted && !credential.needsSignIn && isUnderPrefix(requestPath, credential.pathPrefix));
 

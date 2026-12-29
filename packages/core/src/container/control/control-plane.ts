@@ -10,6 +10,7 @@ import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
 import type { GitCredentials } from '../../git-credentials';
 import type { GitApprovals } from '../../git-egress/approvals';
+import { DEFAULT_EGRESS_POLICY } from '../../git-egress/egress';
 import type { EgressPolicy } from '../../git-egress/egress';
 import { runAsOwner } from '../../ownership';
 import type { ComputeProvisioner } from '../../provisioning/types';
@@ -33,6 +34,7 @@ import { createSignInFetch } from './outbound';
 import { recoverCutOffRuns } from './recovery';
 import { Renewals } from './renewals';
 import { SavedWorkStore } from './saved-work';
+import { WindowApprovals } from './window-approvals';
 import { createStoredSecrets } from './stored-secrets';
 import { openUserControl, type UserControl, type UserControlParts } from './user-control';
 import { openFeatureData } from './user-data';
@@ -178,6 +180,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     provisioner: parts.provisioner,
     cluster: parts.cluster,
     sendToWindows: parts.sendToWindows,
+    approvals: new WindowApprovals(parts.gitCredentials, parts.gitApprovals),
     onRunningChats: (ownerId, runningChats) => lentKeys.takeRunning(ownerId, runningChats),
     ...parts.timing
   });
@@ -195,6 +198,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
       savedWork,
       projects: stores.projects,
       cipher,
+      git: { credentials: parts.gitCredentials, approvals: parts.gitApprovals, policy: parts.gitPolicy ?? DEFAULT_EGRESS_POLICY },
       gitHosts: (ownerId) => gitHostsOf(parts, ownerId)
     })
   };

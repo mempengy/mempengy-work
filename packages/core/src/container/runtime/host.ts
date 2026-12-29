@@ -23,6 +23,7 @@ import { createLocalWorkspace } from '../../workspace/local';
 import { WorkspaceFiles } from '../../workspace-files';
 import type { ContainerSetup, NewConnector } from '../protocol';
 import { openExtensions } from './extensions';
+import { ContainerGitAccess } from './git-access';
 import { KeptDocuments } from './kept-documents';
 import { Outbox } from './outbox';
 import { createOutputs, hasUnkeptFiles } from './outputs';
@@ -191,6 +192,15 @@ function openOutbox(container: ContainerClients['container'], settings: Containe
   return { outbox, documents, connectors };
 }
 
+/** `credential_access` as on a server, with the control plane deciding. */
+async function openGitAccess(controlData: ContainerClients['container'], networkApprovals: NetworkApprovals): Promise<ContainerGitAccess> {
+  const gitAccess = new ContainerGitAccess(controlData);
+  await gitAccess.refresh();
+  networkApprovals.bindGit({ needsApproval: (chatId, args) => gitAccess.needsApproval(chatId, args), forget: (chatId) => gitAccess.forget(chatId) });
+
+  return gitAccess;
+}
+
 export async function openAgentHost(options: HostOptions) {
   const { session, clients, paths, workspaceRoot } = options;
   const { core, container } = clients;
@@ -223,13 +233,14 @@ export async function openAgentHost(options: HostOptions) {
   });
   const { mcp } = extensions;
   const workspace = createLocalWorkspace({ sandbox, jobs, search, snapshots });
+  const gitAccess = await openGitAccess(container, networkApprovals);
 
   const { agent, runs } = await openRuns({
     options,
     workspace,
     documents,
     models: { threads, transcripts, settings, providers, sandbox, appData: core },
-    services: { jobs, search, networkApprovals, git: { access: () => undefined } },
+    services: { jobs, search, networkApprovals, git: { access: () => gitAccess } },
     stores,
     extensions,
     sessions,
@@ -241,6 +252,7 @@ export async function openAgentHost(options: HostOptions) {
     setup = await container.setup.read();
     settings.apply(setup);
     documents.apply(setup.documents);
+    await gitAccess.refresh();
     await refreshExtensions();
   }
 

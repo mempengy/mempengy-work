@@ -2,6 +2,9 @@
 import { isRecord } from '@mempengy/shared/guards';
 import type { ModelProvider } from '../../agent/providers/types';
 import type { ProjectData } from '../../data/types';
+import type { GitCredentials } from '../../git-credentials';
+import type { GitApprovals } from '../../git-egress/approvals';
+import type { EgressPolicy } from '../../git-egress/egress';
 import { isRemoteGitUrl, withoutRemoteSignIn } from '../../git-remote';
 import { readJson, type TextFiles } from '../../json-file';
 import { currentOwnerId } from '../../ownership';
@@ -65,11 +68,22 @@ export interface ContainerDataParts {
   cipher: Cipher;
   /** The providers that features contribute. */
   providers: readonly ModelProvider[];
+  git: { credentials: Pick<GitCredentials, 'list'>; approvals: GitApprovals; policy: EgressPolicy };
   /** The hosts git in the user's container is pointed at. */
   gitHosts: (ownerId: string) => Promise<string[]>;
 }
 
-export function createContainerData({ documents, isAgentDocument, archives, savedWork, projects, cipher, providers, gitHosts }: ContainerDataParts): ContainerData {
+export function createContainerData({
+  documents,
+  isAgentDocument,
+  archives,
+  savedWork,
+  projects,
+  cipher,
+  providers,
+  git,
+  gitHosts
+}: ContainerDataParts): ContainerData {
   return {
     setup: {
       async read() {
@@ -116,6 +130,23 @@ export function createContainerData({ documents, isAgentDocument, archives, save
       setPluginEnabled: (folder, isEnabled) => archives.setEnabled(currentOwnerId(), 'plugin', folder, isEnabled),
       addConnector: (name, connector) => addConnector(documents, name, connector),
       removeConnector: (name) => removeConnector(documents, name)
+    },
+    git: {
+      async credentials() {
+        const list = await git.credentials.list(currentOwnerId());
+
+        return list.map(({ id, label, host, pathPrefix, needsSignIn, isAutoApproved }) => {
+          const isAsked = git.policy.requireApproval && !isAutoApproved;
+
+          return { id, label, host, pathPrefix, needsSignIn, isAutoApproved: !isAsked };
+        });
+      },
+      async isAllowed(chatId, credentialId) {
+        const list = await git.credentials.list(currentOwnerId());
+        const credential = list.find((entry) => entry.id === credentialId);
+
+        return !!credential && (!git.policy.requireApproval || credential.isAutoApproved || git.approvals.isAllowed(chatId, credentialId));
+      }
     },
     savedWork: {
       list: (projectId) => savedWork.list(projectId),
