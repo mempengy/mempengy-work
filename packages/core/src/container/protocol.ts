@@ -183,7 +183,23 @@ export const PLUGIN_RECORD_FILE = 'pengy-record.json';
 export const SAVED_PART_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 /** What only containers ask, beside the core's and the features' data operations and in the same kind of table. */
+/** A git credential as a container knows it: which hosts and paths it is for, never the secret. */
+export interface ContainerGitCredential {
+  id: string;
+  label: string;
+  host: string;
+  pathPrefix: string;
+  needsSignIn: boolean;
+  /** The person is not asked before a chat uses it, by their choice or the server's rules. */
+  isAutoApproved: boolean;
+}
+
 export interface ContainerData {
+  git: {
+    credentials(): Promise<ContainerGitCredential[]>;
+    /** Whether the chat may use the credential: the person said yes in a window, or is not to be asked. */
+    isAllowed(chatId: string, credentialId: string): Promise<boolean>;
+  };
   setup: {
     /** Everything the loop starts from: the settings as saved, with no secret in them. */
     read(): Promise<ContainerSetup>;
