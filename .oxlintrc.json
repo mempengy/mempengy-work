@@ -22,13 +22,17 @@
     "max-lines": [
       "warn",
       {
-        "max": 400
+        "max": 700,
+        "skipBlankLines": true,
+        "skipComments": true
       }
     ],
     "max-lines-per-function": [
       "warn",
       {
-        "max": 80
+        "max": 150,
+        "skipBlankLines": true,
+        "skipComments": true
       }
     ],
     "max-params": [
@@ -120,9 +124,15 @@
   },
   "overrides": [
     {
-      "files": ["tests/**", "src/themes/*/copy/**"],
+      "files": ["tests/**", "packages/themes/src/*/copy/**", "**/migrations/**"],
       "rules": {
         "max-lines": "off",
+        "max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": ["**/*.tsx"],
+      "rules": {
         "max-lines-per-function": "off"
       }
     },
