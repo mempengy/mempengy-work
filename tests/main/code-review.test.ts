@@ -24,7 +24,7 @@ import {
   splitFileLines,
   WORKING_TREE_REF
 } from '@mempengy/features/code-review/server/git-provider';
-import { schema as codeReviewSchema } from '@mempengy/features/code-review/server/schema';
+import { schema as codeReviewSchema } from '@mempengy/features/code-review/data/schema';
 import { CodeReviewStore, type CodeReviewDatabase } from '@mempengy/features/code-review/server/store';
 import { createFeatureHost, type HostDeps } from '@mempengy/core/contrib-host/host';
 import { channelOf, type ContribEvent } from '@mempengy/shared/contrib';

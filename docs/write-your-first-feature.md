@@ -20,8 +20,8 @@ packages/features/src/dice/
   main.ts              the main half
   renderer.ts          the window half
   common/roll.ts       pure logic, no Electron
-  server/schema.ts     declarative table definitions
-  server/migrations/   generated Kysely migrations (`0001_initial.ts`, `_snapshot.json`, `index.ts`)
+  data/schema.ts     declarative table definitions
+  data/migrations/   generated Kysely migrations (`0001_initial.ts`, `_snapshot.json`, `index.ts`)
   server/store.ts      async Kysely queries
   server/tools.ts      the agent's tool
   window/DiceTab.tsx   the tab
@@ -86,10 +86,10 @@ Pure code needs no setup to test. Put every decision that is not about Electron 
 
 ## 3. Store the rolls
 
-Features never import `node:sqlite` or write raw `CREATE TABLE` SQL. Instead, declare your tables in `server/schema.ts` and generate portable Kysely migrations (the host runs them against SQLite, PostgreSQL, or MySQL depending on the deployment).
+Features never import `node:sqlite` or write raw `CREATE TABLE` SQL. Instead, declare your tables in `data/schema.ts` and generate portable Kysely migrations (the host runs them against SQLite, PostgreSQL, or MySQL depending on the deployment).
 
 ```ts
-// packages/features/src/dice/server/schema.ts
+// packages/features/src/dice/data/schema.ts
 import { col, defineSchema } from '../../../packages/feature-api/src/main';
 
 export const schema = defineSchema({
@@ -106,7 +106,7 @@ Generate the initial migration from your schema:
 npm run make:migration -- dice
 ```
 
-This creates `packages/features/src/dice/server/migrations/0001_initial.ts`, updates `_snapshot.json`, and generates `index.ts` exporting `migrations` with static imports (so it bundles cleanly into Electron and standalone server builds). For later schema changes, edit `server/schema.ts` and run `npm run make:migration -- dice` again—never edit a migration that has already shipped. Use `col.string(191, ...)` for indexed/key string columns and `col.bigint({ notNull: true })` for epoch-millisecond timestamps so they fit in PostgreSQL and MySQL too.
+This creates `packages/features/src/dice/data/migrations/0001_initial.ts`, updates `_snapshot.json`, and generates `index.ts` exporting `migrations` with static imports (so it bundles cleanly into Electron and standalone server builds). For later schema changes, edit `data/schema.ts` and run `npm run make:migration -- dice` again—never edit a migration that has already shipped. Use `col.string(191, ...)` for indexed/key string columns and `col.bigint({ notNull: true })` for epoch-millisecond timestamps so they fit in PostgreSQL and MySQL too.
 
 Next, write an async store using Kysely (`FeatureDb<DiceDatabase>`):
 
@@ -196,7 +196,7 @@ export function createDiceTools(context: FeatureContext, rolls: ReturnType<typeo
 import { implement, type MainFeature } from '../../packages/feature-api/src/main';
 import { createDiceTools } from './server/tools';
 import { createRollStore, type DiceDatabase } from './server/store';
-import { migrations } from './server/migrations';
+import { migrations } from './data/migrations';
 import { dice, diceContract } from './shared';
 
 export const diceMain: MainFeature = {

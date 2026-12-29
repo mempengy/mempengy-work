@@ -1,0 +1,51 @@
+// The features' data operations, reached as they will be from another machine (everything encoded and decoded), by two users of one
+// installation: another user's ID gives nothing and changes nothing.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createLoopbackData } from '@mempengy/core/data/loopback';
+import type { HostDeps } from '@mempengy/core/contrib-host/host';
+import type { MainFeature } from '@mempengy/core/contrib-host/types';
+import { visualsData } from '@mempengy/features/visuals/data';
+import { visualsMain } from '@mempengy/features/visuals/main';
+import { installation } from '../support/feature-setup';
+
+const ALICE = 'alice';
+const BOB = 'bob';
+
+/** A connector that sends every call through an encoded request, as its owner's. */
+const connectData: HostDeps['connectData'] = (table, implementation, ownerId) => createLoopbackData(table, implementation, () => ownerId);
+
+async function setUpBoth(feature: MainFeature, more: () => Partial<HostDeps> = () => ({})) {
+  const app = installation();
+  const alice = await app.setUp(ALICE, feature, { connectData, ...more() });
+  const bob = await app.setUp(BOB, feature, { connectData, ...more() });
+
+  return {
+    alice,
+    bob,
+    close: async () => {
+      await alice.close();
+      await bob.close();
+    }
+  };
+}
+
+test('visuals: what one user showed is nobody else’s to read, list or remove', async () => {
+  const core = { frames: { serve: () => undefined }, transcripts: { mentions: () => false } } as never;
+  const { alice, bob, close } = await setUpBoth(visualsMain, () => ({ core }));
+  const hers = alice.context.dataClient(visualsData.operations);
+  const his = bob.context.dataClient(visualsData.operations);
+  const bytes = new Uint8Array([0, 1, 2, 255]);
+  const id = await alice.run(() => hers.shown.add('chat', [{ name: 'a.png', bytes }]));
+
+  assert.deepEqual(await bob.run(() => his.shown.list()), []);
+  assert.equal(await bob.run(() => his.shown.file(id, 'a.png')), null);
+  await bob.run(() => his.shown.remove([id]));
+  await assert.rejects(async () => bob.run(() => hers.shown.list()), /another user/);
+
+  assert.deepEqual(await alice.run(() => hers.shown.list()), [{ id, threadId: 'chat' }]);
+  assert.deepEqual(await alice.run(() => hers.shown.file(id, 'a.png')), bytes);
+  await alice.run(() => hers.shown.remove([id]));
+  assert.equal(await alice.run(() => hers.shown.file(id, 'a.png')), null);
+  await close();
+});

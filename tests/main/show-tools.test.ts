@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ShownStore, type VisualsDatabase } from '@mempengy/features/visuals/server/store';
-import { schema as visualsSchema } from '@mempengy/features/visuals/server/schema';
+import { createVisualsData, type VisualsDatabase } from '@mempengy/features/visuals/data/database';
+import { ShownStore } from '@mempengy/features/visuals/server/store';
+import { schema as visualsSchema } from '@mempengy/features/visuals/data/schema';
 import { storageRegistry } from '@mempengy/core/storage';
 import { openFeatureFixture } from '../support/db-fixture';
 import { frameCsp } from '@mempengy/core/frame-policy';
@@ -26,7 +27,7 @@ function setup() {
   writeFileSync(join(outside, 'x.png'), 'x');
   symlinkSync(join(outside, 'x.png'), join(work, 'link.png'));
   const { db } = openFeatureFixture<VisualsDatabase>(visualsSchema);
-  const store = new ShownStore(db, storageRegistry.createLazyBlobStore('memory:'));
+  const store = new ShownStore(createVisualsData({ db, blobs: storageRegistry.createLazyBlobStore('memory:'), ownerId: 'local' }));
   const [image, frame] = showTools(store);
   const run = async (tool: typeof image | typeof frame, args: object) => {
     const message = (await (tool as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(

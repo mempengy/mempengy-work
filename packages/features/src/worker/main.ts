@@ -1,7 +1,7 @@
 import type { MainFeature } from '@mempengy/feature-api/main';
 import type { WorkerDatabase } from './server/store';
 import { createWorker } from './server/feature';
-import { migrations } from './server/migrations';
+import { migrations } from './data/migrations';
 import { worker } from '@mempengy/shared/features/worker/shared';
 
 export const workerMain: MainFeature = {

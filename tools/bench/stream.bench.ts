@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { openFeatureDatabase } from '../src/main/persistence/sqlite-features';
 import { tmpdir } from 'node:os';
 import { WorkerStore, type WorkerDatabase } from '@mempengy/features/worker/server/store';
-import { migrationModules } from '@mempengy/features/worker/server/migrations';
+import { migrationModules } from '@mempengy/features/worker/data/migrations';
 import { joinHits } from '@mempengy/core/search-hits';
 import { openStores } from '../../tests/support/stores';
 import { SessionStore, type Sink } from '@mempengy/core/sessions';

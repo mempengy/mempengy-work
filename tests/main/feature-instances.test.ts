@@ -18,14 +18,14 @@ import { CodeGraphService, type GraphLib } from '@mempengy/features/codegraph/se
 import type { ComputerDatabase } from '@mempengy/features/computer/server/chat-access';
 import type { ComputerDriver } from '@mempengy/features/computer/server/driver';
 import { createComputer } from '@mempengy/features/computer/server/feature';
-import { migrations as computerMigrations } from '@mempengy/features/computer/server/migrations';
+import { migrations as computerMigrations } from '@mempengy/features/computer/data/migrations';
 import { LspService } from '@mempengy/features/lsp/service';
 import { memoryMain } from '@mempengy/features/memory/main';
 import { OfficeLive } from '@mempengy/features/office/server/live';
 import { scratchpadMain } from '@mempengy/features/scratchpad/main';
 import { visualsMain } from '@mempengy/features/visuals/main';
-import { migrations as visualsMigrations } from '@mempengy/features/visuals/server/migrations';
-import { ShownStore, type VisualsDatabase } from '@mempengy/features/visuals/server/store';
+import { visualsData } from '@mempengy/features/visuals/data';
+import { ShownStore } from '@mempengy/features/visuals/server/store';
 import { computer } from '@mempengy/shared/features/computer/shared';
 import { installation, type SetUp } from '../support/feature-setup';
 
@@ -118,7 +118,7 @@ test('visuals: a user’s frames are answered by their own set-up, and not once 
   const picture = join(app.directory, 'picture.html');
   writeFileSync(picture, '<p>Alice’s</p>');
   const shown = await alice.run(async () => {
-    const store = new ShownStore(await alice.context.database<VisualsDatabase>(visualsMigrations), alice.context.blobs);
+    const store = new ShownStore(alice.context.dataClient(visualsData.operations));
 
     return store.add('chat', {} as never, [[picture, 'index.html']]);
   });

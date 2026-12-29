@@ -10,8 +10,8 @@ Keep SQLite and local filesystem blobs as the default local providers. Select RD
   - `providers/blob/{local,memory}/`: scoped filesystem and in-memory blob stores.
 - **Feature-owned, DB-agnostic migrations:**
   - Core tables are split across 6 domains under `packages/core/src/domains/{workspaces,threads,artifacts,comments,checkpoints,usage}/`, each owning its `schema.ts`, `tables.ts`, and `migrations/` with its own Kysely migration table (`migrations_<domain>`).
-  - Contrib features (`code-review`, `computer`, `huddle`, `visuals`, `worker`) each own `packages/features/src/<id>/server/schema.ts` and `packages/features/src/<id>/server/migrations/`.
-  - `npm run make:migration` discovers all `packages/core/src/domains/*/schema.ts` and `packages/features/src/*/server/schema.ts` targets uniformly and emits dialect-free `MigrationBuilder` files and `migrations: NamedMigrations` barrels.
+  - Contrib features (`code-review`, `computer`, `huddle`, `visuals`, `worker`) each own `packages/features/src/<id>/data/schema.ts` and `packages/features/src/<id>/data/migrations/`.
+  - `npm run make:migration` discovers all `packages/core/src/domains/*/schema.ts` and `packages/features/src/*/data/schema.ts` targets uniformly and emits dialect-free `MigrationBuilder` files and `migrations: NamedMigrations` barrels.
 - **Boundary enforcement (`npm run check:database`):**
   - Enforces that `node:sqlite`, `pg`, and `mysql2` are imported only inside their respective provider folders.
   - Rejects concrete storage provider imports outside `packages/core/src/storage/providers/` (and `tests/support/db-fixture.ts`).

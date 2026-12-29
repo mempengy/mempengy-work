@@ -2,7 +2,7 @@ import type { MainFeature } from '@mempengy/feature-api/main';
 import { kindHas } from '@mempengy/shared/feature-api/shared';
 import type { ComputerDatabase } from './server/chat-access';
 import { createComputer } from './server/feature';
-import { migrations } from './server/migrations';
+import { migrations } from './data/migrations';
 import { computer } from '@mempengy/shared/features/computer/shared';
 
 /** Computer use as a feature: its tools, its approval cards' answers, what each chat was allowed, and its setting. */

@@ -2,7 +2,7 @@ import { col, defineSchema } from '@mempengy/feature-api/main';
 
 /**
  * Declarative schema for the worker feature.
- * Edit this file and run `npm run make:migration` to generate migration files in `contrib/worker/server/migrations/`.
+ * Edit this file and run `npm run make:migration` to generate migration files in `packages/features/src/worker/data/migrations/`.
  */
 export const schema = defineSchema({
   workers: {

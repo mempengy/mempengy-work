@@ -1,4 +1,8 @@
 import type { ImportShift } from '../transfer/shift';
+import type { DataConnector } from '../data/feature-connection';
+import { openDataHalf, type ConnectedData } from './data-half';
+import { guarded, guardedAsync, guardedHooks } from './guarded';
+import type { OperationTable } from '../data/operation-table';
 import { createClosableFeatureDatabases, type FeatureDatabases } from './feature-databases';
 import { blobsOfOwner, boundParts, boundTo, secretsInMemory, secretsOfOwner, withBoundMethods, type RunAsHostOwner } from './owner-binding';
 import { ownerDirectory } from '../owned-stores';
@@ -10,14 +14,13 @@ import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '@mempengy/shared/contrib';
 import type { ContentHit } from '@mempengy/shared/ipc/chats';
 import { createSettingsFile } from '../settings-file';
-import type { RunHooks, RunOverrides } from '../run-hooks';
 import { joinFirstParty } from '../first-party';
 import { copy, theme } from '@mempengy/themes/active';
 import { grantedParts } from './privileged';
 import type { BrowserWindow } from 'electron';
 import { registerFileEngine } from '../file-engine';
 import { registerPartRules } from '../agent/tools/claim-rules';
-import type { CoreAccess, FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, FeatureSkills, MainFeature } from './types';
+import type { CoreAccess, FeatureContext, FeatureIpc, FeatureRuntime, FeatureSkills, MainFeature } from './types';
 
 export { createFeatureDatabases, type FeatureDatabases } from './feature-databases';
 
@@ -44,6 +47,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   openDatabase?: OpenFeatureDatabase;
   /** Root blob store; each feature receives a scoped view (`blobs.scope('contrib:' + id)`). */
   blobs?: BlobStore;
+  /** How a feature's working half reaches its data half. Left out, it calls it directly. */
+  connectData?: DataConnector;
   /** The app's own stores, given to the features that have the `core-stores` capability. */
   core?: CoreAccess;
   /** The app window that a call from the window came from. */
@@ -79,7 +84,13 @@ interface OwnerHost {
   sender: { current: unknown };
 }
 
-function contextFor(id: string, deps: HostDeps, host: OwnerHost, hasCoreStores: boolean): FeatureContext {
+/** What one feature is given beyond what the host shares among them all. */
+interface FeatureGrants {
+  hasCoreStores: boolean;
+  connected?: ConnectedData;
+}
+
+function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores, connected }: FeatureGrants): FeatureContext {
   const { ownerId, run, canSee } = host;
   const settingsFile = createSettingsFile(ownerDirectory(deps.settingsDir, ownerId), id);
   let database: Promise<FeatureDb<unknown>> | undefined;
@@ -97,6 +108,13 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, hasCoreStores: 
     secrets: deps.secretsOf ? secretsOfOwner(run, id, deps.secretsOf) : secretsInMemory(),
     dataDir: () => ownDirectory(deps.dataDir),
     cacheDir: () => ownDirectory(deps.cacheDir ?? join(deps.dataDir, '.cache'), 0o700),
+    dataClient: <Families>(operations: OperationTable<Families>): Families => {
+      if ((connected?.operations as unknown) !== operations) {
+        throw new Error(`${id} did not declare these operations.`);
+      }
+
+      return connected!.client as Families;
+    },
     database: <Schema = unknown>(migrations: FeatureMigrations): Promise<FeatureDb<Schema>> => {
       if (!database) {
         database = host.openView<unknown>(id, migrations);
@@ -132,40 +150,6 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, hasCoreStores: 
     ),
     openExternal: boundTo(run, deps.openExternal ?? (() => undefined)),
     personaName: boundTo(run, deps.personaName ?? (() => theme.brand.persona))
-  };
-}
-
-/** A feature that throws is logged and skipped: it must not stop a run, a chat's deletion or the app's start. */
-function guarded<Result>(id: string, what: string, run: () => Result, otherwise: Result): Result {
-  try {
-    return run();
-  } catch (e) {
-    console.warn(`[contrib] ${id}: ${what} failed:`, e);
-
-    return otherwise;
-  }
-}
-
-async function guardedAsync<Result>(id: string, what: string, run: () => Result | Promise<Result>): Promise<Result | undefined> {
-  try {
-    return await run();
-  } catch (error) {
-    console.warn(`[contrib] ${id}: ${what} failed:`, error);
-    return undefined;
-  }
-}
-
-/** Only what a feature may change, even if it returns more. */
-const allowed = (overrides: RunOverrides | undefined): RunOverrides | undefined =>
-  overrides && { model: overrides.model, promptExtra: overrides.promptExtra, permissionCap: overrides.permissionCap };
-
-function guardedHooks(id: string, hooks: FeatureHooks, enter: FeatureContext['runForChat']): RunHooks {
-  return {
-    options: (threadId) => guarded(id, 'options', () => enter(threadId, () => allowed(hooks.options?.(threadId))), undefined),
-    notes: (threadId) => guarded(id, 'notes', () => enter(threadId, () => hooks.notes?.(threadId) ?? []), []),
-    inbox: (threadId) => guarded(id, 'inbox', () => enter(threadId, () => hooks.inbox?.(threadId) ?? []), []),
-    onEvent: (threadId, ev) => guarded(id, 'onEvent', () => enter(threadId, () => hooks.onEvent?.(threadId, ev)), undefined),
-    onTurnEnd: (threadId, outcome) => guarded(id, 'onTurnEnd', () => enter(threadId, () => hooks.onTurnEnd?.(threadId, outcome)), undefined)
   };
 }
 
@@ -223,10 +207,22 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
   const running: (FeatureRuntime & { id: string })[] = [];
   for (const {
     manifest: { id, capabilities = [] },
+    dataHalf,
     setup
   } of features) {
     try {
-      const runtime = await run(async () => setup?.(contextFor(id, deps, host, capabilities.includes('core-stores'))));
+      const runtime = await run(async () => {
+        const connected = dataHalf
+          ? await openDataHalf(id, dataHalf, {
+              ownerId,
+              openView: (migrations) => host.openView(id, migrations),
+              blobs: blobsOfOwner(run, host.rootBlobs.scope(`contrib:${id}`)),
+              connect: deps.connectData
+            })
+          : undefined;
+
+        return setup?.(contextFor(id, deps, host, { hasCoreStores: capabilities.includes('core-stores'), connected }));
+      });
       running.push({ id, ...runtime });
     } catch (error) {
       console.warn(`[contrib] ${id}: setup failed:`, error);

@@ -2,7 +2,7 @@ import { col, defineSchema } from '@mempengy/feature-api/main';
 
 /**
  * Declarative schema for the code-review feature.
- * Edit this file and run `npm run make:migration` to generate migration files in `contrib/code-review/server/migrations/`.
+ * Edit this file and run `npm run make:migration` to generate migration files in `packages/features/src/code-review/data/migrations/`.
  */
 export const schema = defineSchema({
   review_sessions: {

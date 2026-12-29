@@ -5,7 +5,7 @@ import { HuddleRecords } from './server/records';
 import { createHuddle } from './server/feature';
 import { huddlesRunningElsewhere } from './server/elsewhere';
 import { HuddleSettingsStore } from './server/settings';
-import { migrations } from './server/migrations';
+import { migrations } from './data/migrations';
 import { huddle } from '@mempengy/shared/features/huddle/shared';
 
 /** The huddle joins like any feature, with the capabilities its manifest declares and a database of its own. */

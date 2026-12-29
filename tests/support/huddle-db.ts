@@ -1,6 +1,6 @@
 import { HuddleRecords } from '@mempengy/features/huddle/server/records';
 import type { HuddleDatabase } from '@mempengy/features/huddle/server/db-types';
-import { schema as huddleSchema } from '@mempengy/features/huddle/server/schema';
+import { schema as huddleSchema } from '@mempengy/features/huddle/data/schema';
 import { HuddleStore } from '@mempengy/features/huddle/server/store';
 import { openFeatureFixture, type TestDb, wrapFeatureDatabase } from './db-fixture';
 

@@ -52,9 +52,9 @@ test('diffSchemas detects new tables, added/dropped columns, and indexes with Dj
 test('makeMigrationForTarget diffs schema.ts against _snapshot.json and generates numbered Kysely files', async () => {
   const root = mkdtempSync(join(tmpdir(), 'make-mig-'));
   try {
-    const serverDir = join(root, 'packages/features/src/demo/server');
-    mkdirSync(serverDir, { recursive: true });
-    const schemaFile = join(serverDir, 'schema.ts');
+    const dataDir = join(root, 'packages/features/src/demo/data');
+    mkdirSync(dataDir, { recursive: true });
+    const schemaFile = join(dataDir, 'schema.ts');
 
     writeFileSync(
       schemaFile,

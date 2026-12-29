@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DOMAIN_MIGRATIONS, openAppDatabase } from '@mempengy/core/domains';
 import { StorageRegistry, storageRegistry, type BlobProvider, type BlobStore, type RdbmsProvider } from '@mempengy/core/storage';
-import { migrations as computerMigrations } from '@mempengy/features/computer/server/migrations';
-import { migrations as workerMigrations } from '@mempengy/features/worker/server/migrations';
-import { migrations as codeReviewMigrations } from '@mempengy/features/code-review/server/migrations';
-import { migrations as huddleMigrations } from '@mempengy/features/huddle/server/migrations';
-import { migrations as visualsMigrations } from '@mempengy/features/visuals/server/migrations';
+import { migrations as computerMigrations } from '@mempengy/features/computer/data/migrations';
+import { migrations as workerMigrations } from '@mempengy/features/worker/data/migrations';
+import { migrations as codeReviewMigrations } from '@mempengy/features/code-review/data/migrations';
+import { migrations as huddleMigrations } from '@mempengy/features/huddle/data/migrations';
+import { migrations as visualsMigrations } from '@mempengy/features/visuals/data/migrations';
 import { storesOn } from '../support/stores';
 
 describe('Pluggable storage registry & domain-owned migrations', () => {

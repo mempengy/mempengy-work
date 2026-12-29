@@ -1,6 +1,8 @@
 import type { ImportShift } from '../transfer/shift';
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
 import type { CommentData, CoreData } from '../data/types';
+import type { DeclaredDataHalf } from '../data/database/feature-data';
+import type { OperationTable } from '../data/operation-table';
 import type { BlobStore } from '../storage';
 import type { FeatureDb, FeatureMigrations } from './feature-database';
 import type { StructuredToolInterface } from '@langchain/core/tools';
@@ -92,6 +94,11 @@ export interface FeatureContext {
    * OS backups, hidden from sandboxed chat shell commands, and wiped on "Clear data". Created with 0700 on POSIX.
    */
   cacheDir(): string;
+  /**
+   * The feature's data half (`MainFeature.dataHalf`), the only way to what it keeps. `operations` is the table that half declares. Every
+   * call reads and writes this user's rows only.
+   */
+  dataClient<Families>(operations: OperationTable<Families>): Families;
   /**
    * The feature's own database. The host applies migrations in order and returns the same handle on every call. It reads and writes
    * this user's rows only, and refuses a query made while acting for another.
@@ -238,6 +245,8 @@ export interface MainFeature {
    * state, registered once per process.
    */
   partRules?: Record<string, PartRules>;
+  /** What the feature keeps and the operations on it: `packages/features/src/<id>/data/`. Its database is opened before `setup`. */
+  dataHalf?: DeclaredDataHalf;
   /**
    * Runs once for each user, maybe many times in one process. What it makes is that user's alone, so state belongs inside it and never
    * at module level.

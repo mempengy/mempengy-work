@@ -22,7 +22,7 @@ import { GitLabProvider } from './server/gitlab-provider';
 import { RepoCacheManager } from './server/repo-cache';
 import { ReviewRunner, type ActiveReviewContext } from './server/review-runner';
 import { settleWithin } from './server/settle';
-import { migrations } from './server/migrations';
+import { migrations } from './data/migrations';
 import { CodeReviewStore, type CodeReviewDatabase } from './server/store';
 import { codeReview, codeReviewContract } from '@mempengy/shared/features/code-review/shared';
 

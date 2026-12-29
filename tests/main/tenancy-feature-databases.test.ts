@@ -7,11 +7,11 @@ import { sql } from 'kysely';
 import { declaredTables, openOwnedFeatureDatabase } from '@mempengy/core/contrib-host/feature-ownership';
 import type { FeatureMigrations } from '@mempengy/core/contrib-host/feature-database';
 import { runAsOwner } from '@mempengy/core/ownership';
-import { migrations as codeReview } from '@mempengy/features/code-review/server/migrations';
-import { migrations as computer } from '@mempengy/features/computer/server/migrations';
-import { migrations as huddle } from '@mempengy/features/huddle/server/migrations';
-import { migrations as visuals } from '@mempengy/features/visuals/server/migrations';
-import { migrations as worker } from '@mempengy/features/worker/server/migrations';
+import { migrations as codeReview } from '@mempengy/features/code-review/data/migrations';
+import { migrations as computer } from '@mempengy/features/computer/data/migrations';
+import { migrations as huddle } from '@mempengy/features/huddle/data/migrations';
+import { migrations as visuals } from '@mempengy/features/visuals/data/migrations';
+import { migrations as worker } from '@mempengy/features/worker/data/migrations';
 import { openFeatureDatabases } from '../support/db-fixture';
 
 const FEATURES: Record<string, FeatureMigrations> = { 'code-review': codeReview, computer, huddle, visuals, worker };

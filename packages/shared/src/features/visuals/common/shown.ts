@@ -30,3 +30,6 @@ export const shownUrl = (shown: Pick<Shown, 'id' | 'entry'>): string => {
 };
 
 export const clampHeight = (height: number): number => Math.min(FRAME_HEIGHT.max, Math.max(FRAME_HEIGHT.min, Math.round(height)));
+
+/** The most the files of one shown thing may take together. */
+export const MAX_SHOWN_BYTES = 25 * 1024 * 1024;

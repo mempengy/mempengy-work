@@ -27,6 +27,10 @@ export {
 } from '@mempengy/core/storage';
 export type { CommentData, CoreData } from '@mempengy/core/data/types';
 
+// Declaring a feature's data half.
+export { read, write, type OperationTable } from '@mempengy/core/data/operation-table';
+export type { FeatureData, FeatureDataSide } from '@mempengy/core/data/database/feature-data';
+
 // Writing the agent's tools.
 export { safe, threadOf, workspaceOf } from '@mempengy/core/agent/tools/tool-helpers';
 export type { ToolConfig } from '@mempengy/core/agent/tools/tool-helpers';

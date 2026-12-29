@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { openFeatureFixture, wrapFeatureDatabase } from '../support/db-fixture';
 import { openStores } from '../support/stores';
 import { WorkerStore, type WorkerDatabase } from '@mempengy/features/worker/server/store';
-import { schema as workerSchema } from '@mempengy/features/worker/server/schema';
+import { schema as workerSchema } from '@mempengy/features/worker/data/schema';
 import { workerTools } from '@mempengy/features/worker/server/tools';
 import { interruptFor } from '@mempengy/core/agent/permissions';
 import { toolsForMode } from '@mempengy/core/agent/modes';

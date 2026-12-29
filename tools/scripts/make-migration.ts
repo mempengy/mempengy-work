@@ -70,13 +70,13 @@ export function targetPaths(repoRoot: string, target: string): MigrationTargetIn
     throw new Error(`Feature folder not found: packages/features/src/${target}`);
   }
 
-  const migrationsDir = join(featureDir, 'server/migrations');
+  const migrationsDir = join(featureDir, 'data/migrations');
   // A feature reaches the engine through the facade package, by its package name rather than a relative path.
   const featureApiPath = '@mempengy/feature-api/main';
 
   return {
     id: target,
-    schemaPath: join(featureDir, 'server/schema.ts'),
+    schemaPath: join(featureDir, 'data/schema.ts'),
     migrationsDir,
     importPath: featureApiPath
   };
@@ -98,7 +98,7 @@ export function discoverSchemaTargets(repoRoot: string): string[] {
   const contribDir = join(repoRoot, 'packages/features/src');
   if (existsSync(contribDir)) {
     for (const entry of readdirSync(contribDir, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))) {
-      if (entry.isDirectory() && existsSync(join(contribDir, entry.name, 'server/schema.ts'))) {
+      if (entry.isDirectory() && existsSync(join(contribDir, entry.name, 'data/schema.ts'))) {
         targets.push(entry.name);
       }
     }

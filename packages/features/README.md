@@ -481,12 +481,12 @@ the tests, and would not follow dark mode.
 
 ## Storing data
 
-| What                                          | Where                                                                             | Cleared with chat data | In exports                          |
-| --------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------- | ----------------------------------- |
-| The feature's settings                        | `context.settings`                                                                | no                     | no                                  |
-| Binary assets (images, frames, files)         | `context.blobs` (scoped to `contrib:<id>`)                                        | yes                    | via feature export/blobs            |
-| Small files that belong to chats              | files in `context.dataDir()`                                                      | yes                    | yes (as files)                      |
-| Data that needs queries, indexes or many rows | the feature's own database via Kysely (`server/schema.ts` + `server/migrations/`) | yes                    | yes (as JSON, through `exportData`) |
+| What                                          | Where                                                                         | Cleared with chat data | In exports                          |
+| --------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------- | ----------------------------------- |
+| The feature's settings                        | `context.settings`                                                            | no                     | no                                  |
+| Binary assets (images, frames, files)         | `context.blobs` (scoped to `contrib:<id>`)                                    | yes                    | via feature export/blobs            |
+| Small files that belong to chats              | files in `context.dataDir()`                                                  | yes                    | yes (as files)                      |
+| Data that needs queries, indexes or many rows | the feature's own database via Kysely (`data/schema.ts` + `data/migrations/`) | yes                    | yes (as JSON, through `exportData`) |
 
 Use `readJson` and `writeJson` from `packages/core/src/json-file`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
 `scratchpad/store.ts` is a small store to copy. For data that belongs to chats:
@@ -497,9 +497,9 @@ Use `readJson` and `writeJson` from `packages/core/src/json-file`: `writeJson` r
 
 ### A database of its own
 
-Features that need relational tables define a declarative schema in `packages/features/src/<id>/server/schema.ts` and keep generated Kysely migrations in an optional `packages/features/src/<id>/server/migrations/` folder (Django-style). Never import `node:sqlite` or write raw `CREATE TABLE` SQL in `packages/features/` — the host selects the database and applies the migrations for its dialect.
+Features that need relational tables define a declarative schema in `packages/features/src/<id>/data/schema.ts` and keep generated Kysely migrations in an optional `packages/features/src/<id>/data/migrations/` folder (Django-style). Never import `node:sqlite` or write raw `CREATE TABLE` SQL in `packages/features/` — the host selects the database and applies the migrations for its dialect.
 
-1. **Define your tables in `server/schema.ts`:**
+1. **Define your tables in `data/schema.ts`:**
 
 ```ts
 import { col, defineSchema } from '../../../packages/feature-api/src/main';
@@ -520,7 +520,7 @@ export const schema = defineSchema({
 2. **Generate migrations from the schema diff:**
 
 ```sh
-# Scans every packages/core/src/domains/*/schema.ts and packages/features/src/*/server/schema.ts and writes DB-agnostic migrations
+# Scans every packages/core/src/domains/*/schema.ts and packages/features/src/*/data/schema.ts and writes DB-agnostic migrations
 npm run make:migration
 
 # Target one feature or core domain (optional custom name)
@@ -534,12 +534,12 @@ npm run make:migration -- --empty notes backfill_defaults
 npm run make:migration -- --check
 ```
 
-This creates `server/migrations/0001_initial.ts` (and subsequent `0002_...ts` files), updates `server/migrations/_snapshot.json`, and regenerates `server/migrations/index.ts` with static imports (so it bundles cleanly into Electron `app.asar` and single-binary servers). Never edit a migration that has shipped — edit `schema.ts` and run `npm run make:migration` again.
+This creates `data/migrations/0001_initial.ts` (and subsequent `0002_...ts` files), updates `data/migrations/_snapshot.json`, and regenerates `data/migrations/index.ts` with static imports (so it bundles cleanly into Electron `app.asar` and single-binary servers). Never edit a migration that has shipped — edit `schema.ts` and run `npm run make:migration` again.
 
 3. **Open and query via `FeatureDb<Schema>` (Kysely):**
 
 ```ts
-import { migrations } from './server/migrations';
+import { migrations } from './data/migrations';
 
 interface NotesDatabase {
   note: { id: number; chat: string; body: string; created_at: number };
@@ -578,7 +578,7 @@ Tests enforce these, most of them in `tests/architecture.test.ts`:
   `@/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it. To use something else, add its name to the
   facade in the same change, one name at a time: the core then has to keep it working. npm packages are free to use.
 - A file named after a component is capitalized and exports it: `DiceTab.tsx` exports `DiceTab`.
-- No file in `packages/features/` may import `node:sqlite` or reference `DatabaseSync` — use `context.database<Schema>()` (Kysely) and `server/schema.ts` + `npm run make:migration`.
+- No file in `packages/features/` may import `node:sqlite` or reference `DatabaseSync` — use `context.database<Schema>()` (Kysely) and `data/schema.ts` + `npm run make:migration`.
 - No new `any`, literal colours, or text written directly in JSX. Take the app's name from `theme.brand` in `packages/themes/src/active`.
 
 ## Troubleshooting
