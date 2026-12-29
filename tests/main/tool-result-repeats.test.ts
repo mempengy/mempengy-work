@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { AgentService } from '@mempengy/core/agent/service';
 import { openTestDb } from '../support/db-fixture';
 import type { AgentEvent, PermissionMode } from '@mempengy/shared/events';
-import { saverOn, addChats } from '../support/stores';
+import { saverOn, addChats, forkState, rewindState } from '../support/stores';
 
 /** Calls a tool, then answers, and so on: one call each turn. */
 class CallThenAnswer extends BaseChatModel {
@@ -49,7 +49,7 @@ async function chatWithSkill(permission: PermissionMode = 'auto') {
   mkdirSync(join(userSkillsDir, 'greet'));
   writeFileSync(join(userSkillsDir, 'greet', 'SKILL.md'), '---\nname: greet\ndescription: Says hello.\n---\nSay hello.\n');
   const appDb = openTestDb().appDb;
-  await addChats(appDb, 'T', 'copy');
+  await addChats(appDb, 'T');
   const checkpointer = saverOn(appDb);
   const counter = { calls: 0 };
   const peek = tool(async () => 'seen', { name: 'peek', description: 'Looks.', schema: z.object({}) });
@@ -75,6 +75,7 @@ async function chatWithSkill(permission: PermissionMode = 'auto') {
   };
 
   return {
+    appDb,
     options,
     service: () => service,
     restart: () => {
@@ -104,8 +105,8 @@ test('calls from before a restart are not reported again', async () => {
 test('a copied chat does not report the calls it was copied with', async () => {
   const chat = await chatWithSkill();
   await chat.send();
-  await chat.service().forkThread('T', 'copy');
-  assert.deepEqual(await chat.send('copy'), once('call-2'));
+  const copy = await forkState(chat.appDb, 'T');
+  assert.deepEqual(await chat.send(copy), once('call-2'));
 });
 
 test('after a rewind only new calls are reported', async () => {
@@ -113,7 +114,8 @@ test('after a rewind only new calls are reported', async () => {
   await chat.send();
   const checkpoint = await chat.service().latestCheckpointId('T');
   await chat.send();
-  await chat.service().rewindTo('T', checkpoint);
+  await rewindState(chat.appDb, 'T', checkpoint);
+  chat.service().forget('T');
   assert.deepEqual(await chat.send(), once('call-4'));
 });
 

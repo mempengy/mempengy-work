@@ -9,7 +9,8 @@ import type { CommentData, NewComment } from '../types';
 import { anchorAt, matchQuote, placeQuote, type QuoteAnchor } from '@mempengy/shared/quote-anchor';
 import { copy as catalog } from '@mempengy/themes/active';
 
-/** Comment threads in the database. */
+/** Comment threads in the database. */ import type { DbTransaction } from './doc-blocks';
+
 export class DatabaseComments implements CommentData {
   private readonly blocks: DocBlockStore;
 
@@ -230,53 +231,41 @@ export class DatabaseComments implements CommentData {
   async delete(threadId: string, id: number): Promise<void> {
     await this.db.deleteFrom('comments').where('id', '=', id).where('thread_id', '=', threadId).execute();
   }
+}
 
-  /** Copy all comment threads from one conversation to another, remapping document ids via docMap. */
-  async copyThread(fromThreadId: string, toThreadId: string, documents: [number, number][]): Promise<[number, number][]> {
-    const docMap = new Map(documents);
-    const rows = await this.db.selectFrom('comments').selectAll().where('thread_id', '=', fromThreadId).orderBy('id', 'asc').execute();
-    const idMap = new Map<number, number>();
-    if (!rows.length) {
-      return [];
-    }
+/** Copies every comment thread of a chat to another, onto the documents `documents` pairs each old one with. Returns old and new IDs. */
+export async function copyComments(tx: DbTransaction, fromThreadId: string, toThreadId: string, documents: [number, number][]): Promise<[number, number][]> {
+  const docMap = new Map(documents);
+  const rows = await tx.selectFrom('comments').selectAll().where('thread_id', '=', fromThreadId).orderBy('id', 'asc').execute();
+  const idMap = new Map<number, number>();
+  const copy = async (row: (typeof rows)[number], parentId: number | null) =>
+    insertReturningId(
+      tx,
+      tx.insertInto('comments').values({
+        thread_id: toThreadId,
+        doc_id: row.doc_id ? (docMap.get(row.doc_id) ?? 0) : 0,
+        parent_id: parentId,
+        quote: row.quote,
+        anchor: row.anchor,
+        pin: row.pin,
+        original_quote: row.original_quote,
+        body: row.body,
+        author: row.author,
+        resolved: row.resolved,
+        created_at: row.created_at
+      })
+    );
 
-    await this.db.transaction().execute(async (tx) => {
-      const target = await tx.selectFrom('threads').select('id').where('id', '=', toThreadId).executeTakeFirst();
-      if (!target) {
-        throw new Error(catalog.system.chats.conversationNotFound);
-      }
-
-      const copy = async (row: (typeof rows)[number], parentId: number | null) => {
-        return insertReturningId(
-          tx,
-          tx.insertInto('comments').values({
-            thread_id: toThreadId,
-            doc_id: row.doc_id ? (docMap.get(row.doc_id) ?? 0) : 0,
-            parent_id: parentId,
-            quote: row.quote,
-            anchor: row.anchor,
-            pin: row.pin,
-            original_quote: row.original_quote,
-            body: row.body,
-            author: row.author,
-            resolved: row.resolved,
-            created_at: row.created_at
-          })
-        );
-      };
-
-      for (const row of rows.filter((row) => row.parent_id === null)) {
-        idMap.set(row.id, await copy(row, null));
-      }
-
-      for (const row of rows.filter((row) => row.parent_id !== null)) {
-        const newParent = idMap.get(row.parent_id!);
-        if (newParent) {
-          idMap.set(row.id, await copy(row, newParent));
-        }
-      }
-    });
-
-    return [...idMap];
+  for (const row of rows.filter((row) => row.parent_id === null)) {
+    idMap.set(row.id, await copy(row, null));
   }
+
+  for (const row of rows.filter((row) => row.parent_id !== null)) {
+    const newParent = idMap.get(row.parent_id!);
+    if (newParent) {
+      idMap.set(row.id, await copy(row, newParent));
+    }
+  }
+
+  return [...idMap];
 }

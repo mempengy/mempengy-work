@@ -8,6 +8,7 @@ import { copy } from '@mempengy/themes/active';
 import { ownedBySql } from '../../ownership';
 import { fenced } from '../../run-leases';
 import { buildSearchSnippet } from '../../storage';
+import type { DbTransaction } from './doc-blocks';
 import type { TurnRecord } from '../../snapshots';
 import { listedSql, userChatsOnlySql } from './chat-kinds';
 import type { NewTranscriptItem, SavedUserMessage, ScopedContentHit, TranscriptData, TranscriptSearch } from '../types';
@@ -205,13 +206,6 @@ export class DatabaseTranscripts implements TranscriptData {
     return message?.saved.focusHatId ?? null;
   }
 
-  async truncateFromItem(threadId: string, itemId: number): Promise<void> {
-    await this.db.transaction().execute(async (tx) => {
-      await tx.deleteFrom('items').where('thread_id', '=', threadId).where('id', '>=', itemId).execute();
-      await this.touch(tx, threadId);
-    });
-  }
-
   async has(threadId: string, text: string): Promise<boolean> {
     const row = await this.db
       .selectFrom('items')
@@ -310,20 +304,18 @@ export class DatabaseTranscripts implements TranscriptData {
 
     return Boolean(row);
   }
+}
 
-  async copy(fromThreadId: string, toThreadId: string, beforeItemId?: number): Promise<void> {
-    let query = this.db.selectFrom('items').select(['kind', 'json', 'at']).where('thread_id', '=', fromThreadId);
-    if (beforeItemId !== undefined) {
-      query = query.where('id', '<', beforeItemId);
-    }
+/** Copies what was said in one chat into another: all of it, or what came before the item `beforeItemId`. */
+export async function copyItems(tx: DbTransaction, fromThreadId: string, toThreadId: string, beforeItemId?: number): Promise<void> {
+  let query = tx.selectFrom('items').select(['kind', 'json', 'at']).where('thread_id', '=', fromThreadId);
+  if (beforeItemId !== undefined) {
+    query = query.where('id', '<', beforeItemId);
+  }
 
-    const copied = await query.orderBy('id', 'asc').execute();
-    await this.db.transaction().execute(async (tx) => {
-      await this.assertOwnChat(tx, toThreadId);
-      for (let i = 0; i < copied.length; i += 500) {
-        const chunk = copied.slice(i, i + 500).map((item) => ({ thread_id: toThreadId, kind: item.kind, json: item.json, at: item.at }));
-        await tx.insertInto('items').values(chunk).execute();
-      }
-    });
+  const copied = await query.orderBy('id', 'asc').execute();
+  for (let i = 0; i < copied.length; i += 500) {
+    const chunk = copied.slice(i, i + 500).map((item) => ({ thread_id: toThreadId, kind: item.kind, json: item.json, at: item.at }));
+    await tx.insertInto('items').values(chunk).execute();
   }
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openStores } from '../support/stores';
+import { addSideChat, openStores } from '../support/stores';
 import { SessionStore } from '@mempengy/core/sessions';
 import { newHuddleStore } from '../support/huddle-db';
 
@@ -15,7 +15,7 @@ test('side chats and huddle members are left out of the chat list and of search'
   };
 
   const own = await chat();
-  await threads.markSideChat(await chat(), { type: 'general', label: 'l', quote: '' });
+  await sessions.user(await addSideChat(threads, own), 'pelican', { attachments: [], checkpointId: null });
   const huddles = newHuddleStore(db);
   huddles.addMember(huddles.create(own, 'goal').id, await chat(), { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' });
   assert.deepEqual(

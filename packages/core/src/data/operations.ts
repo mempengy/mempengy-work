@@ -23,6 +23,7 @@ const part = z.string().max(2000);
 /** Empty for a part that is not a block. */
 const blockId = z.string().max(200);
 const rowId = z.number().int().nonnegative();
+const checkpointId = z.string().min(1).max(200);
 const time = z.number().nonnegative();
 const count = z.number().int().nonnegative();
 const actors = z.array(actor).max(1000);
@@ -89,6 +90,15 @@ const newChat = z.strictObject({
   permission: permission.nullable(),
   sandbox: z.boolean().nullable()
 });
+const chatFork = z.strictObject({
+  title: name,
+  titleSource: z.enum(['default', 'provisional', 'generated', 'user']),
+  parentId: id.nullable(),
+  items: z.strictObject({ beforeItemId: rowId.optional() }).optional(),
+  upToCheckpointId: checkpointId.nullable().optional(),
+  hasDocuments: z.boolean().optional(),
+  sideSource: sideSource.optional()
+});
 const chatFilter = z.strictObject({
   projectId: scope,
   workspaceId: scope,
@@ -148,8 +158,6 @@ const messageHash = z.string().min(1).max(64);
 const holds = z.array(messageHash).max(1_000_000).nullable();
 /** Empty for the root graph; a subgraph's is its path in it. */
 const namespace = z.string().max(2000);
-const checkpointId = z.string().min(1).max(200);
-const checkpointIds = z.array(checkpointId).max(1_000_000);
 const storedCheckpoint = z.strictObject({
   ns: namespace,
   id: checkpointId,
@@ -177,8 +185,6 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'checkpoints.head': read(z.tuple([id])),
   'checkpoints.save': write(z.tuple([id, storedCheckpoint, storedMessages]), STATE_LENGTH),
   'checkpoints.saveWrites': write(z.tuple([id, z.array(storedWrite).max(10_000), storedMessages]), STATE_LENGTH),
-  'checkpoints.truncate': write(z.tuple([id, checkpointIds])),
-  'checkpoints.copy': write(z.tuple([id, id, checkpointIds.nullable()])),
   'checkpoints.delete': write(z.tuple([id])),
 
   'artifacts.list': read(z.tuple([id])),
@@ -192,7 +198,6 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'artifacts.bytes': read(z.tuple([id, rowId, rowId.optional()])),
   'artifacts.search': read(z.tuple([words, searchedMode, z.number().int().positive().max(1000)])),
   'artifacts.allDocuments': read(z.tuple([])),
-  'artifacts.copyThread': write(z.tuple([id, id])),
 
   'attachments.add': write(z.tuple([name, name, bytes]), 2 * MAX_FILE_BYTES),
   'attachments.meta': read(z.tuple([id])),
@@ -223,10 +228,11 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'threads.setSandbox': write(z.tuple([id, z.boolean()])),
   'threads.setModel': write(z.tuple([id, z.string().max(500)])),
   'threads.setKind': write(z.tuple([id, id])),
-  'threads.markSideChat': write(z.tuple([id, sideSource]), 3_000_000),
   'threads.canRetitle': read(z.tuple([id])),
   'threads.setGeneratedTitle': write(z.tuple([id, name])),
   'threads.rename': write(z.tuple([id, name])),
+  'threads.fork': write(z.tuple([id, chatFork]), 3_000_000),
+  'threads.rewind': write(z.tuple([id, z.strictObject({ itemId: rowId, upToCheckpointId: checkpointId.nullable() })])),
   'threads.delete': write(z.tuple([id])),
 
   'usage.record': write(z.tuple([usageCall, time.optional()])),
@@ -256,7 +262,6 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'comments.resolveByAgent': write(z.tuple([id, rowId])),
   'comments.resolve': write(z.tuple([id, rowId, z.boolean()])),
   'comments.delete': write(z.tuple([id, rowId])),
-  'comments.copyThread': write(z.tuple([id, id, z.array(z.tuple([rowId, rowId])).max(10_000)])),
 
   'transcripts.append': write(
     z.tuple([
@@ -279,14 +284,12 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'transcripts.trailingCompactionCut': read(z.tuple([id])),
   'transcripts.userRow': read(z.tuple([id, z.number().int()])),
   'transcripts.focusAfter': read(z.tuple([id, z.number().int()])),
-  'transcripts.truncateFromItem': write(z.tuple([id, rowId])),
   'transcripts.has': read(z.tuple([id, z.string().max(1000)])),
   'transcripts.rename': write(z.tuple([id, z.array(z.tuple([id, id])).max(10_000)])),
   'transcripts.load': read(z.tuple([id])),
   'transcripts.search': read(z.tuple([words, rowId])),
   'transcripts.searchScoped': read(z.tuple([words, transcriptSearch])),
   'transcripts.mentions': read(z.tuple([id])),
-  'transcripts.copy': write(z.tuple([id, id, rowId.optional()])),
 
   'projects.seed': write(z.tuple([])),
   'projects.tree': read(z.tuple([])),

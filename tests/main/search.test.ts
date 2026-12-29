@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TranscriptStore } from '@mempengy/core/transcript-store';
-import { openStores } from '../support/stores';
+import { addSideChat, openStores } from '../support/stores';
 import { HIT_START, matchesWords, splitSnippet } from '@mempengy/shared/search';
 
 const say = (transcripts: TranscriptStore, id: string, text: string) => transcripts.appendEvent(id, { type: 'token', ns: [], text });
@@ -33,9 +33,8 @@ test('ignores subagent output, tool events and side chats', async () => {
   await transcripts.appendUser(first, 'hello');
   await transcripts.appendEvent(first, { type: 'token', ns: ['sub'], text: 'secretword' });
   assert.deepEqual(await transcripts.search('secretword'), []);
-  const side = await store.clone(first, { title: 'Side' });
-  await store.markSideChat(side.id, { type: 'chat', label: 'l', quote: 'q' });
-  await transcripts.appendUser(side.id, 'sidechatonly');
+  const side = await addSideChat(store, first, { type: 'chat', quote: 'q' });
+  await transcripts.appendUser(side, 'sidechatonly');
   assert.deepEqual(await transcripts.search('sidechatonly'), []);
 });
 
@@ -45,7 +44,7 @@ test('the index follows rewinds and deletes', async () => {
   await transcripts.appendUser(first, 'first');
   await transcripts.appendUser(first, 'zebra');
   assert.equal((await transcripts.search('zebra')).length, 1);
-  await transcripts.truncateFromItem(first, (await transcripts.userRow(first, 1))!.id);
+  await store.rewind(first, { itemId: (await transcripts.userRow(first, 1))!.id, upToCheckpointId: null });
   assert.equal((await transcripts.search('zebra')).length, 0);
   await transcripts.appendUser(first, 'giraffe');
   await store.delete(first);
@@ -56,9 +55,9 @@ test('forks are searchable too', async () => {
   const { threads: store, transcripts } = openStores();
   const first = (await store.create(null, 'm')).id;
   await transcripts.appendUser(first, 'quokka');
-  const fork = (await store.clone(first)).id;
-  assert.equal((await transcripts.search('quokka')).length, 1, 'a clone is empty until the messages are copied');
-  await transcripts.copy(first, fork);
+  await store.fork(first);
+  assert.equal((await transcripts.search('quokka')).length, 1, 'a fork brings only the messages asked for');
+  await store.fork(first, { items: {} });
   assert.equal((await transcripts.search('quokka')).length, 2);
 });
 

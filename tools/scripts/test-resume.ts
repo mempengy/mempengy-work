@@ -1,3 +1,4 @@
+import { createDatabaseData } from '@mempengy/core/data/database';
 import { migrateDatabase, wrapTestDb } from '../../tests/support/db-fixture';
 // Run: npx tsx tools/scripts/test-resume.ts  — interrupt, "restart the app", then resume from SQLite.
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -90,7 +91,7 @@ console.log(
     : 'FAIL file not written'
 );
 console.log(log2.some((e) => e.type === 'token' && e.text.includes('All done')) ? 'PASS final answer streamed' : 'FAIL no final answer');
-await svc.forget('T');
+await createDatabaseData(wrapTestDb(db)).threads.delete('T');
 console.log(
-  (db.prepare('select count(*) n from lg_checkpoints').get() as { n: number }).n === 0 ? 'PASS forget clears checkpoints' : 'FAIL checkpoints remain'
+  (db.prepare('select count(*) n from lg_checkpoints').get() as { n: number }).n === 0 ? 'PASS deleting the chat clears checkpoints' : 'FAIL checkpoints remain'
 );

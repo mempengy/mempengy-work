@@ -16,7 +16,7 @@ import { appPaths } from '@mempengy/core/paths';
 import { DataTransfer } from '@mempengy/core/transfer/service';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
-import { artifactsOn, saverOn, storesOn } from '../support/stores';
+import { artifactsOn, forkState, rewindState, saverOn, storesOn } from '../support/stores';
 
 const fixture = (name: string) => join(import.meta.dirname, '../fixtures/old-history', name);
 const state = JSON.parse(readFileSync(fixture('state.json'), 'utf8')) as { chatId: string; checkpoints: string[] };
@@ -126,11 +126,11 @@ test('a database from before messages were kept apart is opened, continued, fork
   assert.ok(after.messages.length > 0);
   assertNoStrays(after);
 
-  const forked = await app.threads.clone(chat);
-  await app.service.forkThread(chat, forked.id, state.checkpoints[0]);
-  assert.deepEqual(await app.ask(forked.id, 'on the fork'), ['first question', 'on the fork']);
+  const forked = await forkState(app.appDb, chat, state.checkpoints[0]);
+  assert.deepEqual(await app.ask(forked, 'on the fork'), ['first question', 'on the fork']);
 
-  await app.service.rewindTo(chat, state.checkpoints[0]);
+  await rewindState(app.appDb, chat, state.checkpoints[0]);
+  app.service.forget(chat);
   assert.deepEqual(await app.ask(chat, 'after the rewind'), ['first question', 'after the rewind']);
   assertNoStrays(await app.rows());
 
@@ -144,7 +144,7 @@ test('a database from before messages were kept apart is opened, continued, fork
   await other.transfer.preview(exported);
   await other.transfer.import();
   assert.deepEqual(await other.ask(chat, 'elsewhere'), ['first question', 'after the rewind', 'elsewhere']);
-  assert.deepEqual(await other.ask(forked.id, 'elsewhere too'), ['first question', 'on the fork', 'elsewhere too']);
+  assert.deepEqual(await other.ask(forked, 'elsewhere too'), ['first question', 'on the fork', 'elsewhere too']);
 });
 
 test('an export file from before messages were kept apart is brought in and continued', async () => {
@@ -152,6 +152,7 @@ test('an export file from before messages were kept apart is brought in and cont
   await app.transfer.preview(fixture('export.zip'));
   await app.transfer.import();
   assert.deepEqual(await app.ask(state.chatId, 'third question'), [...QUESTIONS, 'third question']);
-  await app.service.rewindTo(state.chatId, state.checkpoints[0]);
+  await rewindState(app.appDb, state.chatId, state.checkpoints[0]);
+  app.service.forget(state.chatId);
   assert.deepEqual(await app.ask(state.chatId, 'again'), ['first question', 'again']);
 });

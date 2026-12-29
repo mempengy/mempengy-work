@@ -2,8 +2,6 @@ import type { Attachment } from '@mempengy/shared/attachments';
 import type { RewindPreview, SideChatSource, ThreadRow } from '@mempengy/shared/ipc';
 import type { NetworkApprovals } from './agent/network-approvals';
 import type { AgentService } from './agent/service';
-import type { ArtifactStore } from './artifacts';
-import type { CommentData } from './data/types';
 import type { ThreadStore } from './threads';
 import type { TranscriptStore } from './transcript-store';
 import type { WorkspaceTracker } from './workspace';
@@ -18,17 +16,15 @@ import { turnsByFolder } from './snapshots';
 import { copy as catalog } from '@mempengy/themes/active';
 
 export interface ThreadDeps {
-  threads: Pick<ThreadStore, 'get' | 'clone' | 'delete' | 'markSideChat' | 'sideChats'>;
-  transcripts: Pick<TranscriptStore, 'userRow' | 'truncateFromItem' | 'turnsFrom' | 'copy' | 'trailingCompactionCut'>;
-  sessions: Pick<SessionStore, 'rewound' | 'drop'>;
-  agent: Pick<AgentService, 'stop' | 'forget' | 'rewindTo' | 'forkThread'> & Partial<Pick<AgentService, 'checkpointBeforeCompact'>>;
+  threads: Pick<ThreadStore, 'get' | 'fork' | 'rewind' | 'delete' | 'sideChats'>;
+  transcripts: Pick<TranscriptStore, 'userRow' | 'turnsFrom' | 'trailingCompactionCut' | 'flush' | 'forget'>;
+  sessions: Pick<SessionStore, 'flush' | 'rewound' | 'drop'>;
+  agent: Pick<AgentService, 'stop' | 'forget'> & Partial<Pick<AgentService, 'checkpointBeforeCompact'>>;
   jobs: Pick<JobManager, 'killThread'>;
   networkApprovals: Pick<NetworkApprovals, 'forget'>;
   tracker: Pick<WorkspaceTracker, 'forget'>;
   projects: Pick<ProjectStore, 'forgetThread' | 'rootOf'>;
   snapshots: Pick<SnapshotStore, 'preview' | 'revert'>;
-  artifacts: Pick<ArtifactStore, 'copyThread'>;
-  comments: Pick<CommentData, 'copyThread'>;
   /** The features that keep something for a chat, told in order. */
   hooks?: readonly ThreadHooks[];
 }
@@ -66,11 +62,13 @@ export class ThreadService {
     const { agent, jobs, networkApprovals, tracker, projects, sessions, threads } = this.d;
     agent.stop(id);
     jobs.killThread(id);
-    await agent.forget(id);
+    agent.forget(id);
     networkApprovals.forget(id);
     await tracker.forget(id);
     await projects.forgetThread(id);
     sessions.drop(id);
+    // What a stopped run is still saving reaches the data before the chat goes, not after.
+    await sessions.flush(id);
     await threads.delete(id);
     await this.tellHooks('onDeleted', id);
   }
@@ -122,7 +120,7 @@ export class ThreadService {
 
   /** Goes back to just before the given user message, which is returned for editing. With `restoreFiles`, the files the chat changed since are put back too. */
   async rewind(id: string, userIndex: number, restoreFiles = false): Promise<{ text: string; attachments?: Attachment[] }> {
-    const { agent, transcripts, sessions } = this.d;
+    const { agent, threads, transcripts, sessions } = this.d;
     agent.stop(id);
     const cut = await this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noRewindPoint });
     const row = cut.row!;
@@ -131,8 +129,11 @@ export class ThreadService {
       await this.restoreFiles(id, userIndex);
     }
 
-    await agent.rewindTo(id, cut.upToCheckpointId ?? null);
-    await transcripts.truncateFromItem(id, row.id);
+    // What is still on its way to the chat would otherwise land after the cut.
+    transcripts.forget(id);
+    await sessions.flush(id);
+    await threads.rewind(id, { itemId: row.id, upToCheckpointId: cut.upToCheckpointId ?? null });
+    agent.forget(id);
     await sessions.rewound(id);
     for (const hooks of this.d.hooks ?? []) {
       hooks.onRewound?.(id, userIndex - 1);
@@ -151,32 +152,36 @@ export class ThreadService {
       cut.beforeItemId !== undefined && cut.upToCheckpointId === undefined && this.d.agent.checkpointBeforeCompact
         ? await this.d.agent.checkpointBeforeCompact(id)
         : cut.upToCheckpointId;
-    const forked = await this.d.threads.clone(id);
+    const { threads, transcripts } = this.d;
+    await transcripts.flush(id);
+    const {
+      chat: forked,
+      documents,
+      comments
+    } = await threads.fork(id, {
+      items: { beforeItemId: cut.beforeItemId },
+      upToCheckpointId,
+      hasDocuments: true
+    });
     const copiedChats: string[] = [];
     const copyChat = async (chatId: string, title: string) => {
-      const copy = await this.d.threads.clone(chatId, { title, parentId: forked.id });
-      copiedChats.push(copy.id);
-      await this.d.transcripts.copy(chatId, copy.id);
-      await this.d.agent.forkThread(chatId, copy.id);
+      await transcripts.flush(chatId);
+      const { chat } = await threads.fork(chatId, { title, parentId: forked.id, items: {} });
+      copiedChats.push(chat.id);
 
-      return copy.id;
+      return chat.id;
     };
 
     try {
-      await this.d.transcripts.copy(id, forked.id, cut.beforeItemId);
-      await this.d.agent.forkThread(id, forked.id, upToCheckpointId);
-      const documents = await this.d.artifacts.copyThread(id, forked.id);
-      const comments = new Map(await this.d.comments.copyThread(id, forked.id, [...documents]));
       for (const hooks of this.d.hooks ?? []) {
-        await hooks.onFork?.({ from: id, to: forked.id, documents, comments, copyChat });
+        await hooks.onFork?.({ from: id, to: forked.id, documents: new Map(documents), comments: new Map(comments), copyChat });
       }
     } catch (err) {
       for (const copied of copiedChats) {
-        await this.d.agent.forget(copied).catch(() => undefined);
-        await this.d.threads.delete(copied);
+        await threads.delete(copied);
       }
 
-      await this.d.threads.delete(forked.id);
+      await threads.delete(forked.id);
       throw err;
     }
 
@@ -202,20 +207,14 @@ export class ThreadService {
       throw new Error(catalog.system.chats.conversationNotFound);
     }
 
-    const forked = await this.d.threads.clone(id, {
+    const { chat } = await this.d.threads.fork(id, {
       title: catalog.system.chats.sideTitle(clean.label.slice(0, 42)),
-      titleSource: 'provisional'
+      titleSource: 'provisional',
+      upToCheckpointId: cut.upToCheckpointId,
+      sideSource: clean
     });
-    try {
-      await this.d.agent.forkThread(id, forked.id, cut.upToCheckpointId);
-      await this.d.threads.markSideChat(forked.id, clean);
-    } catch (err) {
-      await this.d.agent.forget(forked.id);
-      await this.d.threads.delete(forked.id);
-      throw err;
-    }
 
-    return forked;
+    return chat;
   }
 
   /** The 0-based user message, as a place to cut the transcript and the saved agent state. The first message has no checkpoint: cutting there empties the chat. */

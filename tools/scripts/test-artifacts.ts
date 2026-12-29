@@ -1,6 +1,6 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert';
-import { openStores, artifactsOn } from '../../tests/support/stores';
+import { addSideChat, openStores, artifactsOn } from '../../tests/support/stores';
 import { saveText } from '../../tests/main/save-text';
 import { editText } from '../../tests/main/edit-text';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
@@ -99,8 +99,7 @@ assert.match(await tools.artifact_read.invoke({}, cfg), /pass artifact_id/);
 assert.match(await tools.artifact_block.invoke(await replaceBody(body.id, 'zzz'), cfg), /^Error: old_text was not found/);
 
 // Side-chat tools resolve to the parent's artifacts and comments without copying them.
-const side = await threads.clone(thread.id, { title: 'Side chat' });
-await threads.markSideChat(side.id, { type: 'doc', label: 'Brief', quote: 'Hello' });
+const side = { id: await addSideChat(threads, thread.id, { type: 'doc', label: 'Brief', quote: 'Hello' }, 'Side chat') };
 const sideParentId = await threads.resourceThreadId(side.id);
 const sideResourceOf = (id: string) => (id === side.id ? sideParentId : id);
 const sideTools: Record<string, StructuredToolInterface> = Object.fromEntries(

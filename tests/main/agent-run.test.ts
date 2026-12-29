@@ -9,6 +9,7 @@ import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { InMemoryCheckpointer } from '@mempengy/core/agent/checkpointer';
 import { AgentService } from '@mempengy/core/agent/service';
 import { NetworkApprovals } from '@mempengy/core/agent/network-approvals';
 import { editTools } from '@mempengy/core/agent/tools/edit-tools';
@@ -76,12 +77,13 @@ const text = (content: string): Chunk => ({ content });
 
 function harness(model: Scripted, tools: StructuredToolInterface[] = [], mode: PermissionMode = 'auto', networkApprovals = new NetworkApprovals()) {
   const workspace = mkdtempSync(join(tmpdir(), 'pengy-run-'));
-  const svc = new AgentService({ resolveModel: () => model, tools: () => tools, networkApprovals });
+  const checkpointer = new InMemoryCheckpointer();
+  const svc = new AgentService({ resolveModel: () => model, tools: () => tools, networkApprovals, checkpointer });
   const opts = { threadId: 'T', workspace, model: 'x', permission: mode };
   const events: AgentEvent[] = [];
   const emit = (e: AgentEvent) => events.push(e);
 
-  return { svc, opts, events, emit, workspace };
+  return { svc, checkpointer, opts, events, emit, workspace };
 }
 
 const types = (evs: AgentEvent[]) => evs.filter((e) => e.type !== 'model_status').map((e) => e.type);
@@ -451,7 +453,8 @@ test('a message sent mid-run reaches the model after the tool results, and rewin
   assert.ok(at > types(chat.events).indexOf('tool_end'), 'recorded after the tool finished');
   assert.ok(at < types(chat.events).lastIndexOf('token'), 'and before the reply to it');
 
-  await chat.svc.rewindTo('T', checkpoint);
+  await chat.checkpointer.truncateTo('T', checkpoint);
+  chat.svc.resetThread('T');
   await chat.svc.send(chat.opts, 'instead', chat.emit);
   assert.deepEqual(seen.at(-1), ['human:go', 'ai:', 'tool:echo:hi', 'human:instead']);
 });

@@ -47,8 +47,6 @@ function createThreadService({ models, stores, services, agent: { agent, feature
     tracker: runs.tracker,
     projects: stores.projects,
     snapshots: runs.snapshots,
-    artifacts: stores.artifacts,
-    comments: stores.comments,
     hooks: [...features.privileged.threadHooks, { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }]
   });
 }

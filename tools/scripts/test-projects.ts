@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStores } from '../../tests/support/stores';
+import { addSideChat, openStores } from '../../tests/support/stores';
 import { ProjectStore } from '@mempengy/core/projects';
 
 const dir = mkdtempSync(join(tmpdir(), 'pengy-proj-'));
@@ -45,8 +45,7 @@ const root = await ps.rootOf(th.id);
 assert.ok(root.startsWith(join(dir, 'projects', project.id)) && existsSync(root));
 assert.equal(await ps.instructionsOf(th.id), 'Always answer in French.');
 assert.equal(project.name, 'Launch');
-const projectSide = await threads.clone(th.id, { title: 'Project side chat' });
-await threads.markSideChat(projectSide.id, { type: 'doc', label: 'Brief', quote: '' });
+const projectSide = { id: await addSideChat(threads, th.id, { type: 'doc', label: 'Brief' }, 'Project side chat') };
 assert.equal(await ps.rootOf(projectSide.id), root, 'side chats share linked or project-storage roots');
 assert.equal(await ps.instructionsOf(projectSide.id), await ps.instructionsOf(th.id));
 await threads.delete(projectSide.id);
@@ -54,8 +53,7 @@ await threads.delete(projectSide.id);
 // A task with no project gets its own scratch directory, removed with it.
 const scratch = await ps.rootOf(old3.id);
 assert.ok(scratch.includes('scratch') && existsSync(scratch));
-const side = await threads.clone(old3.id, { title: 'Side chat' });
-await threads.markSideChat(side.id, { type: 'general', label: 'New side chat', quote: '' });
+const side = { id: await addSideChat(threads, old3.id, { type: 'general', label: 'New side chat' }, 'Side chat') };
 assert.equal(await ps.rootOf(side.id), scratch, "side chats share a projectless parent task's scratch folder");
 assert.ok(!(await threads.list()).some((row) => row.id === side.id), 'side chats are hidden from the normal task list');
 await ps.forgetThread(side.id);

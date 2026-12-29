@@ -129,14 +129,14 @@ test('after a restart the chat is rebuilt from its log, and a run that never end
 });
 
 test('a rewind replaces what windows have', async () => {
-  const { sessions, id, window, transcripts } = await setup();
+  const { sessions, id, window, transcripts, threads } = await setup();
   const view = window();
   sessions.attach(view.sink);
   await sessions.user(id, 'one', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' });
   await sessions.user(id, 'two', { attachments: [], checkpointId: null });
   const second = (await transcripts.userRow(id, 1))!;
-  await transcripts.truncateFromItem(id, second.id);
+  await threads.rewind(id, { itemId: second.id, upToCheckpointId: null });
   await sessions.rewound(id);
   const last = view.got[view.got.length - 1];
   assert.equal(last.item.kind, 'reset');
@@ -220,6 +220,7 @@ test('context usage survives a restart; a rewind forgets it and the queue', asyn
   const restarted = new SessionStore(threads, transcripts);
   await restarted.ensure(id);
   assert.deepEqual(restarted.snapshot(id).state.usage, { input: 42, limit: 100 });
+  await threads.rewind(id, { itemId: Number.MAX_SAFE_INTEGER, upToCheckpointId: null });
   await restarted.rewound(id);
   assert.equal(restarted.snapshot(id).state.usage, undefined);
   assert.equal(restarted.snapshot(id).state.queue, undefined);

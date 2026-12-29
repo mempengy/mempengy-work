@@ -1,4 +1,5 @@
 import { ArtifactStore } from '@mempengy/core/artifacts';
+import type { SideChatSource } from '@mempengy/shared/ipc';
 import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { DatabaseCheckpoints } from '@mempengy/core/data/database/checkpoints';
 import { createDatabaseData } from '@mempengy/core/data/database';
@@ -39,4 +40,28 @@ export async function addChats(appDb: AppDb, ...ids: string[]): Promise<void> {
   for (const id of ids) {
     await appDb.insertInto('threads').values({ id, title: 'T', model: 'm', created_at: 1, updated_at: 1 }).execute();
   }
+}
+
+/** A new side chat of `parentId`, as the app starts one. */
+export async function addSideChat(threads: ThreadStore, parentId: string, source: Partial<SideChatSource> = {}, title = 'Side'): Promise<string> {
+  const { chat } = await threads.fork(parentId, {
+    title,
+    upToCheckpointId: null,
+    sideSource: { type: 'general', label: 'l', quote: '', ...source }
+  });
+
+  return chat.id;
+}
+
+/** Cuts a chat's saved state back to a checkpoint and leaves its transcript: a rewind from past its last item. */
+export async function rewindState(appDb: AppDb, chatId: string, upToCheckpointId: string | null): Promise<void> {
+  await createDatabaseData(appDb).threads.rewind(chatId, { itemId: Number.MAX_SAFE_INTEGER, upToCheckpointId });
+}
+
+/** A new chat with another's saved state, all of it or up to a checkpoint. Returns its ID. */
+export async function forkState(appDb: AppDb, chatId: string, upToCheckpointId?: string): Promise<string> {
+  const { threads } = createDatabaseData(appDb);
+  const { chat } = await threads.fork(chatId, { title: 'Fork', titleSource: 'user', parentId: chatId, upToCheckpointId });
+
+  return chat.id;
 }

@@ -241,12 +241,10 @@ export class SessionStore {
     return id;
   }
 
-  /** The chat was rewound: rebuild from the saved history, forget the context usage and the waiting messages, and tell the windows to replace what they have. */
+  /** The chat was rewound: rebuild from the saved history, which has no context usage or waiting messages, and tell the windows to replace what they have. */
   async rewound(threadId: string): Promise<void> {
     await this.flush(threadId);
     const session = this.session(threadId);
-    await this.threads.setUsage(threadId, null);
-    await this.threads.setQueue(threadId, emptyQueue());
     session.state = fromItems(await this.transcripts.load(threadId));
     session.hasHistory = true;
     this.apply(threadId, session, { kind: 'reset', state: session.state });

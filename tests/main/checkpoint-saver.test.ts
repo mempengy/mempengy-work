@@ -8,7 +8,7 @@ import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 import { DatabaseCheckpoints } from '@mempengy/core/data/database/checkpoints';
 import type { CheckpointData, StoredMessage } from '@mempengy/core/data/checkpoint-types';
 import { openTestDb } from '../support/db-fixture';
-import { addChats } from '../support/stores';
+import { addChats, rewindState } from '../support/stores';
 
 async function setUp(idleMs?: number) {
   const { appDb } = openTestDb();
@@ -24,8 +24,6 @@ async function setUp(idleMs?: number) {
       return kept.save(threadId, checkpoint, messages);
     },
     saveWrites: (threadId, writes, messages) => kept.saveWrites(threadId, writes, messages),
-    truncate: (threadId, keep) => kept.truncate(threadId, keep),
-    copy: (from, to, keep) => kept.copy(from, to, keep),
     delete: (threadId) => kept.delete(threadId)
   };
 
@@ -77,7 +75,7 @@ async function twoServers() {
   await addChats(appDb, 'T');
   const kept = new DatabaseCheckpoints(appDb);
 
-  return { kept, one: new DatabaseSaver(kept), two: new DatabaseSaver(kept) };
+  return { appDb, kept, one: new DatabaseSaver(kept), two: new DatabaseSaver(kept) };
 }
 
 const saveAfter = (saver: DatabaseSaver, id: string, length: number, parent?: string) =>
@@ -99,10 +97,10 @@ test('a chat continued on another server is read again, and what that one added 
 });
 
 test('a chat rewound or cleared on another server is not continued from what was dropped', async () => {
-  const { kept, one, two } = await twoServers();
+  const { appDb, kept, one } = await twoServers();
   await saveAfter(one, '1', 1);
   await saveAfter(one, '2', 2, '1');
-  await two.truncateTo('T', '1');
+  await rewindState(appDb, 'T', '1');
   await one.refresh('T');
   assert.deepEqual(await latestTexts(one), ['one']);
 
@@ -116,7 +114,8 @@ test("a task's writes that another server added are seen too", async () => {
   await saveAfter(one, '1', 1);
   await two.putWrites(step, [['messages', talk.slice(1, 2)]], 'task');
   await one.refresh('T');
-  assert.equal((await one.getTuple(step))?.pendingWrites?.length, 1);
+  const tuple = await one.getTuple(step);
+  assert.equal(tuple?.pendingWrites?.length, 1);
 });
 
 test('a save that failed is not continued from', async () => {
@@ -129,8 +128,6 @@ test('a save that failed is not continued from', async () => {
     head: (threadId) => kept.head(threadId),
     save: (threadId, checkpoint, messages) => (isFailing ? Promise.reject(new Error('the connection was lost')) : kept.save(threadId, checkpoint, messages)),
     saveWrites: (threadId, writes, messages) => kept.saveWrites(threadId, writes, messages),
-    truncate: (threadId, keep) => kept.truncate(threadId, keep),
-    copy: (from, to, keep) => kept.copy(from, to, keep),
     delete: (threadId) => kept.delete(threadId)
   });
   await saveAfter(saver, '1', 1);

@@ -38,6 +38,7 @@ const connections: Record<string, (db: AppDb) => Connection> = {
   }
 };
 
+const fork = { title: 'Fork', titleSource: 'user' as const, parentId: null };
 const critic = 'agent:m1' as const;
 const legal = 'agent:m2' as const;
 const call = { threadId: 'alices-chat', provider: 'p', model: 'm', input: 10, output: 2, cacheRead: 4, cacheWrite: 1, reported: true };
@@ -158,7 +159,7 @@ for (const [name, connect] of Object.entries(connections)) {
 
 for (const [name, connect] of Object.entries(connections)) {
   test(`${name}: a comment thread is anchored, answered and resolved, and stays with its owner`, async () => {
-    const { kept, alices, bobs } = await setUp(connect);
+    const { kept, alices } = await setUp(connect);
     const comment = await asAlice(() => kept.comments.add('alices-chat', alices.id, { quote: 'Ten.', body: ' Why? ', author: 'user' }));
     assert.deepEqual([comment.body, comment.quote, comment.anchor?.prefix], ['Why?', 'Ten.', 'pricing']);
     await asAlice(() => kept.comments.reply('alices-chat', comment.id, 'Because.', 'persona'));
@@ -180,7 +181,7 @@ for (const [name, connect] of Object.entries(connections)) {
     await assert.rejects(asBob(() => kept.comments.move('alices-chat', comment.id, 'Ten.')));
     await asBob(() => kept.comments.setPin('alices-chat', comment.id, { page: 1 }));
     await asBob(() => kept.comments.delete('alices-chat', comment.id));
-    assert.deepEqual(await asBob(() => kept.comments.copyThread('alices-chat', 'bobs-chat', [[alices.id, bobs.id]])), []);
+    await assert.rejects(asBob(() => kept.threads.fork('alices-chat', fork)));
     assert.deepEqual(await asAlice(() => kept.comments.list('alices-chat', alices.id)), thread);
 
     await asAlice(() => kept.comments.delete('alices-chat', comment.id));
@@ -213,20 +214,17 @@ for (const [name, connect] of Object.entries(connections)) {
       asBob(() => kept.transcripts.append('alices-chat', userItem('mine now'))),
       /Chat not found/
     );
-    await assert.rejects(
-      asBob(() => kept.transcripts.copy('bobs-chat', 'alices-chat')),
-      /Chat not found/
-    );
-    await asBob(() => kept.transcripts.copy('alices-chat', 'bobs-chat'));
+    await assert.rejects(asBob(() => kept.threads.fork('alices-chat', fork)));
+    await assert.rejects(asBob(() => kept.threads.fork('bobs-chat', { ...fork, parentId: 'alices-chat' })));
     await asBob(() => kept.transcripts.rename('alices-chat', [['harbour', 'port']]));
     await asBob(() => kept.transcripts.setTurnTrees(first, { start: 'other' }));
-    await asBob(() => kept.transcripts.truncateFromItem('alices-chat', first));
+    await assert.rejects(asBob(() => kept.threads.rewind('alices-chat', { itemId: first, upToCheckpointId: null })));
     assert.deepEqual(await asBob(() => kept.transcripts.load('bobs-chat')), []);
     assert.deepEqual(await asAlice(() => kept.transcripts.load('alices-chat')), items);
     const hits = await asAlice(() => kept.transcripts.search('harbour', 5));
     assert.equal(hits.length, 1);
 
-    await asAlice(() => kept.transcripts.truncateFromItem('alices-chat', first));
+    await asAlice(() => kept.threads.rewind('alices-chat', { itemId: first, upToCheckpointId: null }));
     assert.deepEqual(await asAlice(() => kept.transcripts.load('alices-chat')), []);
   });
 
@@ -349,7 +347,8 @@ for (const [name, connect] of Object.entries(connections)) {
       () => kept.threads.setQueue(chat.id, queue),
       () => kept.threads.setUsage(chat.id, null),
       () => kept.threads.setMode(chat.id, 'other', true),
-      () => kept.threads.markSideChat(chat.id, { type: 'chat', label: 'l', quote: 'q' }),
+      () => kept.threads.fork(chat.id, fork),
+      () => kept.threads.rewind(chat.id, { itemId: 0, upToCheckpointId: null }),
       () => kept.threads.create({ ...newChat, parentId: chat.id })
     ];
     for (const refused of attempts) {
@@ -399,7 +398,7 @@ for (const [name, connect] of Object.entries(connections)) {
     }
 
     await asBob(() => kept.comments.add('bobs-chat', bobs.id, comment));
-    await assert.rejects(asBob(() => kept.comments.copyThread('bobs-chat', 'alices-chat', [[bobs.id, alices.id]])));
+    await assert.rejects(asBob(() => kept.threads.fork('bobs-chat', { ...fork, parentId: 'alices-chat', hasDocuments: true })));
     assert.deepEqual(await asAlice(() => kept.comments.list('alices-chat')), []);
   });
 }
@@ -424,7 +423,7 @@ for (const [name, connect] of Object.entries(connections)) {
     });
     const born = { updatedAt: 1, editor: 'persona' as const, editorName: null, actor: 'persona' as const, author: 'persona' as const, authorName: null };
     await assert.rejects(asBob(() => kept.artifacts.create('alices-chat', { ...born, title: 'Mine', kind: 'doc', markdown: '', blocks: [] })));
-    await assert.rejects(asBob(() => kept.artifacts.copyThread('bobs-chat', 'alices-chat')));
+    await assert.rejects(asBob(() => kept.threads.fork('alices-chat', { ...fork, hasDocuments: true })));
     await asBob(() => kept.artifacts.remove('alices-chat', alices.id));
     const left = await asAlice(() => kept.artifacts.list('alices-chat'));
     assert.equal(left.length, 1);
@@ -473,8 +472,10 @@ for (const [name, connect] of Object.entries(connections)) {
     assert.deepEqual([unsaved.checkpoints.length, unsaved.messages.length], [1, 1]);
     await asAlice(() => kept.checkpoints.save('alices-chat', checkpointHolding('2', ['first', 'second'], '1'), [second]));
 
-    await asAlice(() => kept.checkpoints.copy('alices-chat', 'alices-chat', ['1']));
-    await asAlice(() => kept.checkpoints.truncate('alices-chat', ['1']));
+    const forked = await asAlice(() => kept.threads.fork('alices-chat', { ...fork, upToCheckpointId: '1' }));
+    const copy = await asAlice(() => kept.checkpoints.load(forked.chat.id));
+    assert.deepEqual([copy.checkpoints.map((row) => row.id), copy.messages.map((message) => message.hash)], [['1'], ['first']]);
+    await asAlice(() => kept.threads.rewind('alices-chat', { itemId: 0, upToCheckpointId: '1' }));
     const cut = await asAlice(() => kept.checkpoints.load('alices-chat'));
     assert.deepEqual(
       cut.checkpoints.map((row) => row.id),
@@ -495,8 +496,9 @@ for (const [name, connect] of Object.entries(connections)) {
 
     assert.deepEqual(await asBob(() => kept.checkpoints.load('alices-chat')), { checkpoints: [], writes: [], messages: [] });
     await assert.rejects(asBob(() => kept.checkpoints.save('alices-chat', checkpointHolding('2', []), [])));
-    await assert.rejects(asBob(() => kept.checkpoints.copy('alices-chat', 'bobs-chat', null)));
-    await assert.rejects(asBob(() => kept.checkpoints.truncate('alices-chat', [])));
+    assert.deepEqual(await asBob(() => kept.checkpoints.head('alices-chat')), { latest: null, checkpoints: 0, writes: 0 });
+    await assert.rejects(asBob(() => kept.threads.fork('alices-chat', fork)));
+    await assert.rejects(asBob(() => kept.threads.rewind('alices-chat', { itemId: 0, upToCheckpointId: null })));
     await assert.rejects(asBob(() => kept.checkpoints.delete('alices-chat')));
     const left = await asAlice(() => kept.checkpoints.load('alices-chat'));
     assert.deepEqual([left.checkpoints.length, left.messages.length], [1, 1]);

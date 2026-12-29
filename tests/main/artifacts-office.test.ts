@@ -7,6 +7,7 @@ import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
 import { officeTools } from '@mempengy/features/office/server/tools';
 import { blankOffice, textOf } from '@mempengy/shared/features/office/common/engine/office';
+import { createDatabaseData } from '@mempengy/core/data/database';
 import { artifactsOn } from '../support/stores';
 
 async function setup() {
@@ -17,7 +18,9 @@ async function setup() {
     db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES (?, 'T', 'm', 1, 1)").run(id);
   }
 
-  return { db, store: artifactsOn(wrapTestDb(db)) };
+  const appDb = wrapTestDb(db);
+
+  return { db, appDb, store: artifactsOn(appDb) };
 }
 
 const file = (...bytes: number[]) => new Uint8Array(bytes);
@@ -100,15 +103,16 @@ test('one chat cannot read or change another chat’s file', async () => {
 });
 
 test('copying a chat copies the files and their versions', async () => {
-  const { store } = await setup();
+  const { store, appDb } = await setup();
   const artifact = await store.createFile('t1', 'Deck', { format: 'pptx', bytes: file(1), markdown: 'one' });
   await store.writeOffice('t1', artifact.id, { bytes: file(2), markdown: 'two' });
-  const map = await store.copyThread('t1', 't2');
-  const copy = map.get(artifact.id)!;
-  assert.deepEqual([...(await store.getBytes('t2', copy))!], [2]);
-  assert.equal((await store.get('t2', copy))!.format, 'pptx');
-  const [version] = await store.versions('t2', copy);
-  assert.deepEqual([...(await store.getBytes('t2', copy, version.id))!], [1]);
+  const { threads } = createDatabaseData(appDb);
+  const { chat, documents } = await threads.fork('t1', { title: 'Copy', titleSource: 'user', parentId: null, hasDocuments: true });
+  const copy = new Map(documents).get(artifact.id)!;
+  assert.deepEqual([...(await store.getBytes(chat.id, copy))!], [2]);
+  assert.equal((await store.get(chat.id, copy))!.format, 'pptx');
+  const [version] = await store.versions(chat.id, copy);
+  assert.deepEqual([...(await store.getBytes(chat.id, copy, version.id))!], [1]);
 });
 
 test('markdown tools refuse an office file, and bad files are refused', async () => {

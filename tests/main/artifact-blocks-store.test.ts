@@ -16,7 +16,7 @@ async function setup() {
   const { id } = await store.create(chat, 'Plan', DOC);
   const ids = async () => (await blocks.list(id)).map((block) => block.id);
 
-  return { store, blocks, chat, id, ids };
+  return { appDb, threads, store, blocks, chat, id, ids };
 }
 
 test('a new document has blocks, and an edit or a save that keeps a block keeps its ID', async () => {
@@ -87,10 +87,10 @@ test('restoring a version brings back the block IDs it had', async () => {
 });
 
 test('a copied chat has the document with block IDs of its own', async () => {
-  const { store, blocks, chat, id, ids } = await setup();
+  const { threads, store, blocks, chat, id, ids } = await setup();
   await store.applyBlocks(chat, id, [{ kind: 'update', id: (await ids())[2], text: 'Beta 2' }]);
-  const moved = await store.copyThread(chat, chat);
-  const copyId = moved.get(id)!;
+  const { documents } = await threads.fork(chat, { hasDocuments: true });
+  const copyId = new Map(documents).get(id)!;
   const copy = await blocks.list(copyId);
   assert.equal(await blocks.render(copyId), await blocks.render(id));
   assert.equal(copy.length, (await ids()).length);

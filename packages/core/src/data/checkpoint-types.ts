@@ -65,9 +65,5 @@ export interface CheckpointData {
   save(threadId: string, checkpoint: StoredCheckpoint, messages: StoredMessage[]): Promise<SaveMissing>;
   /** As `save`, for the writes of a step. A write already kept stays, except one of the special ones (a negative `index`), which is replaced. */
   saveWrites(threadId: string, writes: StoredWrite[], messages: StoredMessage[]): Promise<SaveMissing>;
-  /** Keeps those checkpoints of the root graph and their writes, and drops the rest with the messages only they held. */
-  truncate(threadId: string, keep: string[]): Promise<void>;
-  /** Copies to another chat: those checkpoints of the root graph, or with null everything. */
-  copy(fromThreadId: string, toThreadId: string, keep: string[] | null): Promise<void>;
   delete(threadId: string): Promise<void>;
 }

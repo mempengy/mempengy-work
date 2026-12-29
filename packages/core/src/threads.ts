@@ -2,11 +2,11 @@
 // cannot wait) comes from a directory of the chats held here.
 import type { PermissionMode, ThreadMode } from '@mempengy/shared/events';
 import type { Queue } from '@mempengy/shared/queue';
-import type { SideChatInfo, SideChatSource, ThreadRow } from '@mempengy/shared/ipc';
+import type { SideChatInfo, ThreadRow } from '@mempengy/shared/ipc';
 import { kindsWith } from '@mempengy/shared/thread-kinds';
 import { copy } from '@mempengy/themes/active';
 import { OWNED_KINDS } from './chat-owner';
-import type { ChatNotices, ChatRecord, ChatScopeFilter, ChatSummaryRow, ContextUsage, NewChat, ThreadData } from './data/types';
+import type { ChatCut, ChatFork, ChatNotices, ChatRecord, ForkedChat, ChatScopeFilter, ChatSummaryRow, ContextUsage, NewChat, ThreadData } from './data/types';
 import { currentOwnerId, isUnscopedNow, LOCAL_OWNER_ID, runAsOwner } from './ownership';
 
 export type { ChatSummaryRow };
@@ -324,35 +324,37 @@ export class ThreadStore {
     this.directory.delete(id);
   }
 
-  /** A new thread set up like `sourceId`, with nothing said in it yet: `TranscriptStore.copy` brings the messages. */
-  async clone(
+  /**
+   * A new chat set up like `sourceId`, with what is asked for brought along. Without a title it is named after its source, and
+   * without a parent it is the source's own.
+   */
+  async fork(
     sourceId: string,
-    { title, titleSource, parentId = sourceId }: { title?: string; titleSource?: NewChat['titleSource']; parentId?: string } = {}
-  ): Promise<ThreadRow> {
+    { title, titleSource = title == null ? 'default' : 'user', parentId = sourceId, ...brought }: Partial<ChatFork> & { parentId?: string } = {}
+  ): Promise<Omit<ForkedChat, 'chat'> & { chat: ThreadRow }> {
     const source = await this.get(sourceId);
     if (!source) {
       throw new Error(copy.system.chats.conversationNotFound);
     }
 
-    return this.create(source.workspace, source.model, {
+    const { chat, documents, comments } = await this.kept.fork(sourceId, {
+      ...brought,
       title: title ?? (source.title.endsWith(' (fork)') ? source.title : copy.system.chats.forkTitle(source.title)),
       titleSource,
-      projectId: source.projectId,
-      parentId,
-      workspaceId: source.workspaceId,
-      mode: source.mode,
-      permission: source.permission,
-      sandbox: source.sandbox
+      parentId
     });
+
+    return { chat: this.shown([chat])[0], documents, comments };
+  }
+
+  /** Back to just before an item: see `ThreadData.rewind`. */
+  async rewind(id: string, cut: ChatCut): Promise<void> {
+    this.apply(await this.kept.rewind(id, cut));
   }
 
   /** What the chat is, when a feature takes it over (a side chat has its own call, which also records its source). */
   async setKind(threadId: string, kind: NonNullable<ChatRecord['kind']>): Promise<void> {
     this.apply(await this.kept.setKind(threadId, kind));
-  }
-
-  async markSideChat(threadId: string, source: SideChatSource): Promise<void> {
-    this.apply(await this.kept.markSideChat(threadId, source));
   }
 
   async sideChats(parentId: string): Promise<SideChatInfo[]> {

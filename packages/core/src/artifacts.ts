@@ -370,11 +370,6 @@ export class ArtifactStore extends ArtifactWriter {
 
     return this.write(threadId, docId, { title: version.title, markdown: version.markdown, ...opts });
   }
-
-  /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */
-  async copyThread(fromThreadId: string, toThreadId: string): Promise<Map<number, number>> {
-    return new Map(await this.kept.copyThread(fromThreadId, toThreadId));
-  }
 }
 
 /** A document is named by its first block, a level one heading: renaming it changes that block, or adds one. It is no new version. */

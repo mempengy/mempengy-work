@@ -100,12 +100,6 @@ export class TranscriptStore {
     return this.transcripts.focusAfter(threadId, userIndex);
   }
 
-  /** Delete the user message at `itemId` and every item after it in the thread. */
-  async truncateFromItem(threadId: string, itemId: number): Promise<void> {
-    this.pending.delete(threadId);
-    await this.transcripts.truncateFromItem(threadId, itemId);
-  }
-
   /** Whether a saved transcript contains this text (an id), so a fork can tell which huddles it still has. */
   async transcriptHas(threadId: string, text: string): Promise<boolean> {
     await this.flush(threadId);
@@ -167,18 +161,12 @@ export class TranscriptStore {
     return this.transcripts.mentions(shownId);
   }
 
-  /** Copies what was said in one chat into another: all of it, or what came before the item `beforeItemId`. */
-  async copy(fromThreadId: string, toThreadId: string, beforeItemId?: number): Promise<void> {
-    await this.flush(fromThreadId);
-    await this.transcripts.copy(fromThreadId, toThreadId, beforeItemId);
-  }
-
-  /** The chat is being deleted: what was still waiting to be saved for it is not. */
+  /** The chat is being deleted or cut back: what was still waiting to be saved for it is not. */
   forget(threadId: string) {
     this.pending.delete(threadId);
   }
 
-  private async flush(threadId: string): Promise<void> {
+  async flush(threadId: string): Promise<void> {
     const pending = this.pending.get(threadId);
     if (!pending) {
       return;

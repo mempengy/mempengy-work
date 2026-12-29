@@ -13,7 +13,6 @@ import { fenced } from '../../run-leases';
 import { renderBlocks } from '../../doc-blocks';
 import type { LostComment } from '../../comment-follow';
 import { listedSql } from './chat-kinds';
-import { copyArtifacts } from './artifact-copy';
 import { authorship, KEEP_FILE_VERSIONS, KEEP_VERSIONS, META_COLUMNS, toArtifact, toFormat, toKind } from './artifact-rows';
 import { followComments } from './comment-follow';
 import { DocBlockStore, type DbTransaction } from './doc-blocks';
@@ -360,9 +359,5 @@ export class DatabaseArtifacts implements ArtifactData {
 
   allDocuments(): Promise<{ id: number; title: string; markdown: string }[]> {
     return this.db.selectFrom('artifacts').select(['id', 'title', 'markdown']).where('kind', '=', 'doc').orderBy('id', 'asc').execute();
-  }
-
-  async copyThread(fromThreadId: string, toThreadId: string): Promise<[number, number][]> {
-    return [...(await copyArtifacts(this.db, fromThreadId, toThreadId))];
   }
 }

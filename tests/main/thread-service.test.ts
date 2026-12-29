@@ -4,24 +4,39 @@ import type { HuddleStore } from '@mempengy/features/huddle/server/store';
 import { huddleThreadHooks } from '@mempengy/features/huddle/server/thread-hooks';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openStores } from '../support/stores';
+import { addSideChat, openStores, saverOn } from '../support/stores';
+import { emptyCheckpoint } from '@langchain/langgraph';
 import { SessionStore } from '@mempengy/core/sessions';
 import { ThreadService, type ThreadDeps } from '@mempengy/core/thread-service';
 import { huddleDbOf, newHuddleStore } from '../support/huddle-db';
 
 async function setup() {
-  const { db, threads, transcripts } = openStores();
+  const { db, appDb, threads, transcripts } = openStores();
   const sessions = new SessionStore(threads, transcripts);
   const log: string[] = [];
+  // The real chats, noting where each rewind and fork cut the saved state.
+  const chats: ThreadDeps['threads'] = {
+    get: (id) => threads.get(id),
+    delete: (id) => threads.delete(id),
+    sideChats: (id) => threads.sideChats(id),
+    rewind: async (id, cut) => {
+      await threads.rewind(id, cut);
+      log.push(`rewind ${id} ${cut.upToCheckpointId}`);
+    },
+    fork: async (from, options) => {
+      const forked = await threads.fork(from, options);
+      log.push(`fork ${from}>${forked.chat.id} ${options?.upToCheckpointId}`);
+
+      return forked;
+    }
+  };
   const deps: ThreadDeps = {
-    threads,
+    threads: chats,
     transcripts,
     sessions,
     agent: {
       stop: (id) => void log.push(`stop ${id}`),
-      forget: async (id) => void log.push(`forget ${id}`),
-      rewindTo: async (id, cp) => void log.push(`rewind ${id} ${cp}`),
-      forkThread: async (from, to, cp) => void log.push(`fork ${from}>${to} ${cp}`)
+      forget: (id) => void log.push(`forget ${id}`)
     },
     jobs: { killThread: (id) => void log.push(`jobs ${id}`) },
     networkApprovals: { forget: (id) => void log.push(`network ${id}`) },
@@ -34,23 +49,36 @@ async function setup() {
 
         return [];
       }
-    },
-    artifacts: { copyThread: async () => new Map() },
-    comments: { copyThread: async () => [] }
+    }
   };
   const id = (await threads.create(null, 'm')).id;
+  const saver = saverOn(appDb);
+  let latest: string | undefined;
+  /** A checkpoint of the chat's saved state, after the last one saved, so that there is one to cut at. */
+  const save = async (checkpoint: string) => {
+    await saver.put(
+      { configurable: { thread_id: id, checkpoint_ns: '', checkpoint_id: latest } },
+      { ...emptyCheckpoint(), id: checkpoint },
+      { source: 'loop', step: 1, parents: {} }
+    );
+    latest = checkpoint;
+  };
+
   const turn = async (text: string, checkpoint: string | null) => {
+    if (checkpoint) {
+      await save(checkpoint);
+    }
+
     await sessions.user(id, text, { attachments: [], checkpointId: checkpoint });
     sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' });
   };
 
-  return { service: new ThreadService(deps), deps, db, threads, transcripts, sessions, log, id, turn };
+  return { service: new ThreadService(deps), deps, db, threads, transcripts, sessions, log, id, turn, save };
 }
 
 test('deleting a chat removes its side chats first, and everything that belonged to each', async () => {
   const { service, threads, log, id } = await setup();
-  const side = await threads.clone(id, { title: 'Side chat' });
-  await threads.markSideChat(side.id, { type: 'chat', label: 'l', quote: 'q' });
+  const side = { id: await addSideChat(threads, id, { type: 'chat', quote: 'q' }, 'Side chat') };
   await service.delete(id);
   assert.ok(!(await threads.get(id)));
   assert.ok(!(await threads.get(side.id)));
@@ -110,7 +138,7 @@ test('forking copies the chat and its saved state up to the chosen message', asy
 test('a fork that fails is removed again', async () => {
   const { service, threads, id, turn } = await setup();
   await turn('one', null);
-  (service as unknown as { d: ThreadDeps }).d.agent.forkThread = async () => {
+  (service as unknown as { d: ThreadDeps }).d.threads.fork = async () => {
     throw new Error('disk full');
   };
 
@@ -155,8 +183,9 @@ test('rewinding with files puts the files back before anything else is cut, and 
 });
 
 test('forking a chat that ends with manual compactions drops them and forks from the pre-compaction checkpoint', async () => {
-  const { service, log, id, turn, transcripts } = await setup();
+  const { service, log, id, turn, save, transcripts } = await setup();
   await turn('one', null);
+  await save('cp-before-compact');
   await transcripts.appendEvent(id, { type: 'run_start', threadId: id });
   await transcripts.appendEvent(id, { type: 'compacted', summary: 'first summary', checkpointId: 'cp-before-compact' });
   await transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' });
@@ -179,10 +208,11 @@ test('forking a chat that ends with manual compactions drops them and forks from
 });
 
 test('forking also strips pre-existing trailing compactions that lack checkpointId and had a stray thought', async () => {
-  const { service, log, id, turn, transcripts } = await setup();
+  const { service, log, id, turn, save, transcripts } = await setup();
   const { d: deps } = service as unknown as { d: ThreadDeps };
   deps.agent.checkpointBeforeCompact = async () => 'cp-resolved-from-saver';
   await turn('one', null);
+  await save('cp-resolved-from-saver');
   await transcripts.appendEvent(id, { type: 'run_start', threadId: id });
   await transcripts.appendEvent(id, { type: 'thought', ns: [], text: 'stray' });
   await transcripts.appendEvent(id, { type: 'compacted', summary: 'legacy summary' });
@@ -283,7 +313,7 @@ test('forking copies the huddles in the copied transcript with their members, fl
 });
 
 test('rewinding puts back who the user was talking to as of the message before', async () => {
-  const { service, id, deps, transcripts } = await setup();
+  const { service, id, deps, transcripts, save } = await setup();
   const set: Array<string | null> = [];
   const huddles = { setFocus: (_threadId: string, hatId: string | null) => void set.push(hatId) } as HuddleStore;
   const hooks = huddleThreadHooks({ huddles, chatHats: { copyThread: () => new Map() }, transcripts, forget: () => undefined, drop: () => undefined });
@@ -291,6 +321,8 @@ test('rewinding puts back who the user was talking to as of the message before',
   await transcripts.appendUser(id, 'to Ada', { attachments: [], checkpointId: 'cp1', quiet: true, replyTo: 'Ada', focusHatId: 'hat-ada' });
   await transcripts.appendUser(id, 'to anyone', { attachments: [], checkpointId: 'cp2' });
   await transcripts.appendUser(id, 'later', { attachments: [], checkpointId: 'cp3' });
+  await save('cp2');
+  await save('cp3');
   await svc.rewind(id, 2);
   await svc.rewind(id, 1);
   await new Promise((resolve) => setImmediate(resolve));

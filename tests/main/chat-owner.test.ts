@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStores } from '../support/stores';
+import { addSideChat, openStores } from '../support/stores';
 import { ProjectStore } from '@mempengy/core/projects';
 import { newHuddleStore } from '../support/huddle-db';
 
@@ -17,12 +17,7 @@ async function setup() {
   const chat = (await threads.create(null, 'm')).id;
   const member = (await threads.create(null, 'm', { title: 'H', projectId: null, parentId: chat })).id;
   huddles.addMember(huddles.create(chat, 'goal').id, member, HAT);
-  const side = async (parent: string) => {
-    const { id } = await threads.clone(parent, { title: 'Side' });
-    await threads.markSideChat(id, { type: 'general', label: 'l', quote: '' });
-
-    return id;
-  };
+  const side = (parent: string) => addSideChat(threads, parent);
 
   return { threads, projects, chat, member, side };
 }

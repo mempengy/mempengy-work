@@ -53,7 +53,7 @@ export class AgentService {
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new InMemoryCheckpointer();
     this.leases = deps.leases;
-    this.checkpointer.onReread?.((threadId) => this.streams.delete(threadId));
+    this.followSavedState();
     const contextOverrides = deps.contextOverrides ?? (() => ({}));
     this.deps = {
       resolveModel: deps.resolveModel ?? ((id) => initChatModel(id) as Promise<BaseLanguageModel>),
@@ -83,6 +83,11 @@ export class AgentService {
       callbacks: deps.callbacks,
       onToolOutcome: deps.onToolOutcome
     };
+  }
+
+  /** A chat read again from the data may have been continued or cut elsewhere: what its stream remembers goes with the old state. */
+  private followSavedState(): void {
+    this.checkpointer.onReread?.((threadId) => this.streams.delete(threadId));
   }
 
   send(options: RunOptions, userText: string | unknown[], emit: Emit) {
@@ -178,21 +183,10 @@ export class AgentService {
     return this.checkpointer.latestCheckpointId(threadId);
   }
 
-  /** Remove a thread's saved graph state. */
-  async forget(threadId: string) {
+  /** The chat's saved state was removed or cut back in the data: forget what is remembered of it. */
+  forget(threadId: string) {
     this.resetThread(threadId);
-    await this.checkpointer.deleteThread(threadId);
-  }
-
-  /** Rewind a thread's saved graph state to the given checkpoint (or clear it when null). */
-  async rewindTo(threadId: string, checkpointId: string | null) {
-    this.resetThread(threadId);
-    await this.checkpointer.truncateTo(threadId, checkpointId);
-  }
-
-  /** Copy a thread's saved graph state into a new thread, optionally truncated at a checkpoint. */
-  forkThread(fromThreadId: string, toThreadId: string, upToCheckpointId?: string | null) {
-    return this.checkpointer.copyThread(fromThreadId, toThreadId, upToCheckpointId);
+    this.checkpointer.letGo?.(threadId);
   }
 
   /** Walk back past any trailing manual-compaction turns to find the pre-compaction checkpoint. */

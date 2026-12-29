@@ -5,15 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { draftPrompt } from '@mempengy/core/instructions';
 import { threadSandbox } from '@mempengy/core/thread-sandbox';
-import { openStores } from '../support/stores';
+import { addSideChat, openStores } from '../support/stores';
 
 const shared = { enabled: true, network: false, registries: true };
 
 async function chatWithHelpers() {
   const { threads } = openStores();
   const chat = await threads.create(null, 'm', { mode: 'code' });
-  const side = await threads.create(null, 'm', { parentId: chat.id });
-  await threads.markSideChat(side.id, { type: 'chat', label: 'Chat', quote: '' });
+  const side = { id: await addSideChat(threads, chat.id, { type: 'chat', label: 'Chat' }) };
   const worker = await threads.create(null, 'm', { mode: 'code', parentId: chat.id });
   await threads.setKind(worker.id, 'worker');
 
@@ -43,7 +42,7 @@ test('side chats and workers follow their parent, a worker until it chooses for 
 test('a fork copies the choice and then keeps its own', async () => {
   const { threads, chat, sandboxOf } = await chatWithHelpers();
   await threads.setSandbox(chat.id, false);
-  const fork = await threads.clone(chat.id);
+  const { chat: fork } = await threads.fork(chat.id);
   await threads.setSandbox(chat.id, true);
   assert.equal(sandboxOf(fork.id).enabled, false);
 });

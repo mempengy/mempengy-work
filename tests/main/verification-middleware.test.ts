@@ -13,7 +13,7 @@ import { verificationForCurrentFiles, verificationMiddleware, verificationReques
 import type { VerificationEvent } from '@mempengy/core/agent/verification';
 import { verificationFor } from '@mempengy/core/agent/verification';
 import { planGuard } from '@mempengy/core/agent/plan-mode';
-import { saverOn, addChats } from '../support/stores';
+import { saverOn, addChats, forkState, rewindState } from '../support/stores';
 
 type Middleware = {
   wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<unknown>) => Promise<unknown>;
@@ -379,7 +379,7 @@ test('checkpoint restart, fork, and rewind restore only events before the select
   const db = openTestDb().appDb;
   const firstSaver = saverOn(db);
   const firstThread = 'verification-source';
-  await addChats(db, firstThread, 'verification-fork');
+  await addChats(db, firstThread);
   const firstModel = new Scripted(
     [
       [callTool('read-one', 'read_file', { file_path: '/src/one.ts' })],
@@ -448,14 +448,15 @@ test('checkpoint restart, fork, and rewind restore only events before the select
   assert.equal(persistedEvents(restartedHistory).filter((event) => event.kind === 'changed').length, 2);
   assert.equal(verificationFor(restartedHistory).roots.size, 0, 'the new user request does not inherit old evidence');
 
-  await restartedService.forkThread(firstThread, 'verification-fork', checkpointBetween);
-  await restartedService.send({ ...options, threadId: 'verification-fork' }, 'Continue on the fork.', () => {});
-  const forkHistory = await readMessages(restartedService, 'verification-fork');
+  const forkThread = await forkState(db, firstThread, checkpointBetween!);
+  await restartedService.send({ ...options, threadId: forkThread }, 'Continue on the fork.', () => {});
+  const forkHistory = await readMessages(restartedService, forkThread);
   const forkChanges = persistedEvents(forkHistory).filter((event) => event.kind === 'changed');
   assert.equal(forkChanges.length, 1);
   assert.deepEqual(forkChanges[0].kind === 'changed' ? forkChanges[0].paths : [], ['src/one.ts']);
 
-  await restartedService.rewindTo(firstThread, checkpointBetween);
+  await rewindState(db, firstThread, checkpointBetween);
+  restartedService.forget(firstThread);
   await restartedService.send({ ...options, threadId: firstThread }, 'Continue after rewind.', () => {});
   const rewoundHistory = await readMessages(restartedService, firstThread);
   const rewoundChanges = persistedEvents(rewoundHistory).filter((event) => event.kind === 'changed');

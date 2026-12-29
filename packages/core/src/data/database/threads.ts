@@ -12,10 +12,23 @@ import { runUnscoped } from '../../ownership';
 import { OWNED_KINDS } from '../../chat-owner';
 import { ownerChatOf } from './chat-owner';
 import { listedSql, userChatsOnlySql } from './chat-kinds';
+import { deleteChat, forkChat, rewindChat } from './chat-cuts';
 import { modesByChat, SUMMARY_COLUMNS, toChatRecord, toSummaryRow } from './chat-records';
-import type { ChatChange, ChatNotices, ChatRecord, ChatScopeFilter, ChatSummaryRow, ContextUsage, NewChat, ThreadData } from '../types';
+import type {
+  ChatChange,
+  ChatCut,
+  ChatFork,
+  ForkedChat,
+  ChatNotices,
+  ChatRecord,
+  ChatScopeFilter,
+  ChatSummaryRow,
+  ContextUsage,
+  NewChat,
+  ThreadData
+} from '../types';
 
-/** Chats of their own that follow the sandbox choice of the chat that started them, until they make one. */
+/** The kinds that follow the sandbox choice of the chat that started them, until they make one. */
 const sandboxHeirs = (): readonly ThreadKind[] => kindsWith('inheritsSandbox');
 
 export class DatabaseThreads implements ThreadData, ChatNotices {
@@ -30,9 +43,7 @@ export class DatabaseThreads implements ThreadData, ChatNotices {
     return () => this.listeners.delete(listener);
   }
 
-  /**
-   * Tells the other servers on this database of changes made here, and the listeners here of those made there.
-   */
+  /** Tells the other servers on this database of changes made here, and the listeners here of those made there. */
   joinCluster(cluster: Cluster): void {
     const synced = new Synced(cluster, 'threads');
     this.synced = synced;
@@ -344,26 +355,10 @@ export class DatabaseThreads implements ThreadData, ChatNotices {
     return this.update(id, { kind });
   }
 
-  async markSideChat(threadId: string, source: SideChatSource): Promise<ChatRecord | null> {
-    await this.assertOwnChat(threadId);
-    await this.db.transaction().execute(async (tx) => {
-      await tx.insertInto('side_chats').values({ thread_id: threadId, source_type: source.type, source_label: source.label, quote: source.quote }).execute();
-      await tx.updateTable('threads').set({ kind: 'side' }).where('id', '=', threadId).execute();
-    });
-
-    return this.changed(threadId);
-  }
-
-  private async titleSource(id: string): Promise<TitleSource | null> {
+  async canRetitle(id: string): Promise<boolean> {
     const row = await this.db.selectFrom('threads').select('title_source').where('id', '=', id).executeTakeFirst();
 
-    return row?.title_source ?? null;
-  }
-
-  async canRetitle(id: string): Promise<boolean> {
-    const source = await this.titleSource(id);
-
-    return source === 'default' || source === 'provisional';
+    return row?.title_source === 'default' || row?.title_source === 'provisional';
   }
 
   async setGeneratedTitle(id: string, title: string): Promise<ChatRecord | null> {
@@ -382,8 +377,20 @@ export class DatabaseThreads implements ThreadData, ChatNotices {
     return this.update(id, { title: title.trim() || copy.system.artifacts.untitled, title_source: titleSource });
   }
 
+  async fork(sourceId: string, fork: ChatFork): Promise<ForkedChat> {
+    const { id, ...copied } = await forkChat(this.db, sourceId, fork);
+
+    return { chat: (await this.changed(id))!, ...copied };
+  }
+
+  async rewind(id: string, cut: ChatCut): Promise<ChatRecord | null> {
+    await rewindChat(this.db, id, cut);
+
+    return this.changed(id);
+  }
+
   async delete(id: string): Promise<void> {
-    await this.db.deleteFrom('threads').where('id', '=', id).execute();
+    await deleteChat(this.db, id);
     await this.changed(id);
   }
 }

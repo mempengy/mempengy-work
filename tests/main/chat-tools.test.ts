@@ -5,7 +5,7 @@ import { migrateDatabase } from '../support/db-fixture';
 import { wrapTestDb } from '../support/db-fixture';
 import { SessionStore } from '@mempengy/core/sessions';
 import { chatTools } from '@mempengy/core/agent/tools/chat-tools';
-import { storesOn } from '../support/stores';
+import { addSideChat, storesOn } from '../support/stores';
 import { readEveryChat } from '@mempengy/core/data/database/control-plane';
 
 async function setup() {
@@ -36,8 +36,7 @@ async function setup() {
   const main = await threads.create('/tmp/p1', 'openai:gpt-4', { title: 'Main Chat', projectId: 'proj1', workspaceId: 'ws1', mode: 'code' });
   const sibling = await threads.create('/tmp/p1', 'openai:gpt-4', { title: 'Sibling Auth Debug', projectId: 'proj1', workspaceId: 'ws1', mode: 'code' });
   const other = await threads.create('/tmp/p2', 'openai:gpt-4', { title: 'Other Project Chat', projectId: 'proj2', workspaceId: 'ws2', mode: 'work' });
-  const side = await threads.create('/tmp/p1', 'openai:gpt-4', { title: 'Side Note', projectId: 'proj1', workspaceId: 'ws1', parentId: main.id, mode: 'work' });
-  await threads.markSideChat(side.id, { type: 'chat', label: 'note', quote: 'quoted' });
+  const side = { id: await addSideChat(threads, main.id, { type: 'chat', label: 'note', quote: 'quoted' }, 'Side Note') };
 
   const workerThread = await threads.create('/tmp/wt', 'openai:gpt-4', { title: 'Worker auth-tests', projectId: 'proj1', workspaceId: 'ws1', mode: 'code' });
   workerId = workerThread.id;

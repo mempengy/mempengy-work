@@ -104,8 +104,6 @@ export interface ArtifactData {
   search(query: string, mode: ThreadMode, limit: number): Promise<ArtifactHit[]>;
   /** Every written document of every chat of the caller's. */
   allDocuments(): Promise<{ id: number; title: string; markdown: string }[]>;
-  /** Copies every artifact, with its history, to another chat. Returns old and new IDs. */
-  copyThread(fromThreadId: string, toThreadId: string): Promise<[number, number][]>;
 }
 
 export interface StoredAttachment {

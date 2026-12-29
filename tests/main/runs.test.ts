@@ -363,7 +363,7 @@ test('a chat runs with its own permission mode; one without follows the default 
   assert.deepEqual(permissions, ['edits', 'auto']);
   const other = (await threads.create(null, 'p:m', { title: 'x', projectId: null, parentId: null, workspaceId: null, mode: 'work', permission: 'ask' })).id;
   assert.equal((await threads.get(other))?.permission, 'ask');
-  assert.equal((await threads.clone(id)).permission, 'auto');
+  assert.equal((await threads.fork(id)).chat.permission, 'auto');
 });
 
 /** A run that stays under way until the test ends it. */

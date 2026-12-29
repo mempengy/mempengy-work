@@ -81,18 +81,21 @@ async function checkUserRows({ src, transcripts }: Fixture) {
   assert.equal(await transcripts.userRow(src.id, 3), null);
 }
 
-async function checkSideChat({ threads, artifacts, comments, saver, src, transcripts }: Fixture) {
+async function checkSideChat({ threads, saver, src, transcripts }: Fixture) {
   // A side chat gets the graph context through the chosen user turn, but starts with its own visible transcript.
   const sideBoundary = (await transcripts.userRow(src.id, 2))!;
-  const side = await threads.clone(src.id, { title: 'Side chat · User message 3', titleSource: 'provisional' });
-  await saver.copyThread(src.id, side.id, sideBoundary.checkpointId);
-  const sideDocMap = await artifacts.copyThread(src.id, side.id);
-  await comments.copyThread(src.id, side.id, [...sideDocMap]);
-  await threads.markSideChat(side.id, { type: 'chat', label: 'User message 3', quote: 'Third question' });
+  const forked = await threads.fork(src.id, {
+    title: 'Side chat · User message 3',
+    titleSource: 'provisional',
+    upToCheckpointId: sideBoundary.checkpointId,
+    hasDocuments: true,
+    sideSource: { type: 'chat', label: 'User message 3', quote: 'Third question' }
+  });
+  const side = forked.chat;
   const sideMessageId = await transcripts.appendUser(side.id, 'When is it billed?');
   assert.equal((await threads.get(side.id))?.title, 'Side chat · User message 3', 'the first message does not rename a side chat');
   assert.equal(await threads.setGeneratedTitle(side.id, 'Clarify the billing timeline'), true);
-  await transcripts.truncateFromItem(side.id, sideMessageId);
+  await threads.rewind(side.id, { itemId: sideMessageId, upToCheckpointId: sideBoundary.checkpointId! });
   assert.equal(await threads.setGeneratedTitle(side.id, 'Another title'), false, 'a generated title replaces the source label only once');
   assert.equal(side.parentId, src.id);
   assert.equal(await threads.resourceThreadId(side.id), src.id);
@@ -107,14 +110,14 @@ async function checkSideChat({ threads, artifacts, comments, saver, src, transcr
 async function checkMidFork({ threads, artifacts, comments, saver, src, transcripts }: Fixture, doc: { id: number }) {
   // --- Fork up to end of turn 0 (before turn 1) ---
   const nextAfter0 = (await transcripts.userRow(src.id, 1))!;
-  const forkMid = await threads.clone(src.id);
-  await transcripts.copy(src.id, forkMid.id, nextAfter0.id);
+  const { chat: forkMid } = await threads.fork(src.id, {
+    items: { beforeItemId: nextAfter0.id },
+    upToCheckpointId: nextAfter0.checkpointId,
+    hasDocuments: true
+  });
   assert.equal(forkMid.parentId, src.id);
   assert.equal(forkMid.projectId, 'proj-1');
   assert.equal(forkMid.title, 'Initial chat (fork)');
-  await saver.copyThread(src.id, forkMid.id, nextAfter0.checkpointId);
-  const midDocMap = await artifacts.copyThread(src.id, forkMid.id);
-  await comments.copyThread(src.id, forkMid.id, [...midDocMap]);
 
   const midItems = await transcripts.load(forkMid.id);
   assert.equal(midItems.filter((i) => i.kind === 'user').length, 1);
@@ -137,22 +140,20 @@ async function checkMidFork({ threads, artifacts, comments, saver, src, transcri
   return forkMid;
 }
 
-async function checkFullFork({ threads, transcripts, saver, src }: Fixture, forkMid: { id: string }) {
+async function checkFullFork({ threads, saver, src }: Fixture, forkMid: { id: string }) {
   // --- Full fork (no duplicate "(fork) (fork)") ---
-  const forkFull = await threads.clone(forkMid.id);
-  await transcripts.copy(forkMid.id, forkFull.id);
+  const { chat: forkFull } = await threads.fork(forkMid.id, { items: {} });
   assert.equal(forkFull.title, 'Initial chat (fork)');
-  await saver.copyThread(src.id, forkFull.id);
-  assert.equal(await saver.latestCheckpointId(forkFull.id), 'cp-3');
+  const { chat: copyOfSource } = await threads.fork(src.id);
+  assert.equal(await saver.latestCheckpointId(copyOfSource.id), 'cp-3');
 
-  return forkFull;
+  return copyOfSource;
 }
 
-async function checkRewind({ saver, src, transcripts, appDb }: Fixture, forkMid: { id: string }, forkFull: { id: string }) {
+async function checkRewind({ threads, saver, src, transcripts, appDb }: Fixture, forkMid: { id: string }, forkFull: { id: string }) {
   // --- Rewind source thread to before turn 1 ---
   const row1 = (await transcripts.userRow(src.id, 1))!;
-  await saver.truncateTo(src.id, row1.checkpointId ?? null);
-  await transcripts.truncateFromItem(src.id, row1.id);
+  await threads.rewind(src.id, { itemId: row1.id, upToCheckpointId: row1.checkpointId ?? null });
 
   const afterRewind = await transcripts.load(src.id);
   assert.equal(afterRewind.filter((i) => i.kind === 'user').length, 1);
@@ -176,11 +177,10 @@ async function checkRewind({ saver, src, transcripts, appDb }: Fixture, forkMid:
   assert.equal(fullTuple?.checkpoint.id, 'cp-3');
 }
 
-async function checkRewindToStart({ saver, src, transcripts }: Fixture) {
+async function checkRewindToStart({ threads, saver, src, transcripts }: Fixture) {
   // --- Rewind source thread to turn 0 (clears everything) ---
   const row0 = (await transcripts.userRow(src.id, 0))!;
-  await saver.truncateTo(src.id, null);
-  await transcripts.truncateFromItem(src.id, row0.id);
+  await threads.rewind(src.id, { itemId: row0.id, upToCheckpointId: null });
   assert.equal((await transcripts.load(src.id)).length, 0);
   assert.equal(await saver.latestCheckpointId(src.id), null);
   assert.equal(await saver.getTuple({ configurable: { thread_id: src.id } }), undefined);
