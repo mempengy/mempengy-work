@@ -25,7 +25,7 @@ async function containerOnOne(one: Server) {
   events.answer(events.calls()[0], 'tree');
   assert.equal(await first, 'tree');
 
-  return events;
+  return { ...events, headers: container.headers };
 }
 
 test('a call made on one server is answered by the container another holds, with its bytes and its error', async () => {
@@ -96,6 +96,34 @@ test('what the container sends, and whether a chat runs, reach the windows of th
   events.send({ type: 'status', runningChats: [], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
   await until(() => two.hub.runningChats('alice').length === 0);
   events.socket.close();
+});
+
+test('a container that connects to another server is called there, and is not taken for running once it stopped', async () => {
+  const { one, two } = await startTwoServers('servers');
+  const events = await containerOnOne(one);
+  events.send({ type: 'status', runningChats: ['chat'], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
+  await until(() => two.hub.runningChats('alice').length === 1);
+  const cutOff = assert.rejects(ask(one, 'alice', 'files:read', 'chat', 'slow'), /another server/);
+  await until(() => events.calls().length === 2);
+
+  events.socket.close();
+  const moved = connectEvents(two.url, events.headers);
+  await until(() => moved.frames.some((frame) => frame.type === 'welcome'));
+  moved.send({ type: 'status', runningChats: [], runningJobs: 0, waitingTimers: 0, unsavedProjects: [] });
+  await until(() => one.hub.runningChats('alice').length === 0);
+
+  const answered = ask(one, 'alice', 'files:read', 'chat', 'a.txt');
+  await until(() => moved.calls().length === 1);
+  moved.answer(moved.calls()[0], 'read there');
+  assert.equal(await answered, 'read there');
+  // What the first server still waited for cannot be answered any more.
+  await one.hub.sweep();
+  await cutOff;
+
+  two.hub.stop('alice', 'idle');
+  moved.socket.close();
+  await until(() => two.hub.runningChats('alice').length === 0);
+  assert.deepEqual(one.hub.runningChats('alice'), []);
 });
 
 test('a change made on one server is told to the container on the other', async () => {

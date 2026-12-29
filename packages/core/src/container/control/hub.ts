@@ -197,7 +197,10 @@ export class ContainerHub {
   }
 
   runningChats(ownerId: string): readonly string[] {
-    return this.held.get(ownerId)?.status?.runningChats ?? this.runningElsewhere.get(ownerId) ?? [];
+    const here = this.held.get(ownerId);
+    const elsewhere = this.runningElsewhere.get(ownerId);
+
+    return (here?.socket ? undefined : elsewhere) ?? here?.status?.runningChats ?? elsewhere ?? [];
   }
 
   /** To be run every few seconds: ends leases that fell silent and stops containers with nothing to do. */
@@ -213,6 +216,7 @@ export class ContainerHub {
       }
     }
 
+    await this.letGoOfMoved();
     const idleStopMs = this.parts.idleStopMs ?? IDLE_STOP_MS;
     for (const [ownerId, container] of this.held) {
       if (isIdle(container) && this.now() - container.busyAt >= idleStopMs) {
@@ -234,6 +238,18 @@ export class ContainerHub {
     this.held.clear();
   }
 
+  /** Forgets the containers that connected to another server since. */
+  private async letGoOfMoved(): Promise<void> {
+    for (const [ownerId, container] of this.held) {
+      const lease = container.socket ? undefined : await this.parts.leases.current(ownerId);
+      if (lease && lease.serverId !== this.parts.server.serverId && !container.socket) {
+        failCalls(container, new ContainerRefusal('unavailable', 'The container went to another server before it answered.'));
+        this.held.delete(ownerId);
+        this.parts.onRunningChats?.(ownerId, []);
+      }
+    }
+  }
+
   private heldFor(ownerId: string, epoch: number): Held {
     let container = this.held.get(ownerId);
     if (!container || container.epoch < epoch) {
@@ -251,7 +267,8 @@ export class ContainerHub {
     const { leases, server } = this.parts;
     const lease = await leases.current(ownerId);
     const here = this.held.get(ownerId);
-    if (lease && here?.epoch === lease.epoch) {
+    // One that hung up here may have connected to another server.
+    if (lease && here?.epoch === lease.epoch && (here.socket || lease.serverId === server.serverId)) {
       if (!here.stopping) {
         return { container: here };
       }
@@ -289,6 +306,7 @@ export class ContainerHub {
   }
 
   private tellRunning(ownerId: string, runningChats: readonly string[]): void {
+    this.runningElsewhere.delete(ownerId);
     this.parts.onRunningChats?.(ownerId, runningChats);
     this.parts.cluster?.publishNotice(CLUSTER_RUNNING, { ownerId, runningChats });
   }
