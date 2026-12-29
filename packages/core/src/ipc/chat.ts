@@ -131,3 +131,40 @@ export const chatHandlers = (deps: Deps) => {
     ...(steered as unknown as Partial<Handlers>)
   } satisfies Partial<Handlers>;
 };
+
+/**
+ * The same calls for a chat at rest, where no agent is: nothing runs, no job is kept, and the waiting messages are as the data has them.
+ */
+export const chatRestHandlers = ({ sessions, sinkFor }: Pick<Deps, 'sessions' | 'sinkFor'>) =>
+  ({
+    'chat:attach': (e) => {
+      const sink = sinkFor(e.sender);
+      sessions.detach(sink);
+
+      return sessions.attach(sink);
+    },
+    'chat:snapshot': async (_e, id) => {
+      await sessions.ensure(id);
+
+      return sessions.snapshot(id);
+    },
+    'jobs:list': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+
+      return [];
+    },
+    'jobs:output': () => {
+      throw new Error('No such job.');
+    },
+    'jobs:kill': () => undefined,
+    'jobs:clear': (_e, threadId) => sessions.assertOwned(threadId),
+    'agent:stop': (_e, threadId) => sessions.assertOwned(threadId),
+    'queue:remove': async (_e, threadId, id) => {
+      await sessions.ensure(threadId);
+      sessions.unqueue(threadId, id);
+    },
+    'queue:clear': async (_e, threadId) => {
+      await sessions.ensure(threadId);
+      sessions.clearQueue(threadId);
+    }
+  }) satisfies Partial<Handlers>;

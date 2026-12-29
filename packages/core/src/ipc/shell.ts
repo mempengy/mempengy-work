@@ -8,7 +8,7 @@ import { requireDesktop, tryElectron } from './electron-ui';
 const CLI_LINK = '/usr/local/bin/mempengy';
 
 /** The channels between the app and the system around it: folders opened from outside, windows, and the `mempengy` command. */
-export const shellHandlers = ({ projects, remote, settings }: Deps) => {
+export const shellHandlers = ({ projects, remote, settings }: Pick<Deps, 'projects' | 'remote' | 'settings'>) => {
   const electron = tryElectron();
   const cli = new CliCommand({
     source: join(process.resourcesPath ?? '', 'bin', 'mempengy'),
@@ -93,12 +93,6 @@ export const shellHandlers = ({ projects, remote, settings }: Deps) => {
       await remote?.remove(id);
       broadcast('places:changed', null);
     },
-    'app:environment': () => ({
-      surface: electron ? 'electron' : 'web',
-      platform: electron ? process.platform : 'server',
-      capabilities: electron ? ['localFolders', 'windowTearOut'] : ['livestreamBrowser'],
-      appVersion: electron?.app.getVersion() ?? '0.1.0'
-    }),
     'app:takeOpenRequest': async () => {
       if (!electron) {
         return null;
@@ -193,5 +187,19 @@ export const shellHandlers = ({ projects, remote, settings }: Deps) => {
     'cli:status': () => cli.status(),
     'cli:install': () => cli.install(),
     'cli:uninstall': () => cli.uninstall()
+  } satisfies Partial<Handlers>;
+};
+
+/** What the app says it is running on. */
+export const environmentHandlers = () => {
+  const electron = tryElectron();
+
+  return {
+    'app:environment': () => ({
+      surface: electron ? 'electron' : 'web',
+      platform: electron ? process.platform : 'server',
+      capabilities: electron ? ['localFolders', 'windowTearOut'] : ['livestreamBrowser'],
+      appVersion: electron?.app.getVersion() ?? '0.1.0'
+    })
   } satisfies Partial<Handlers>;
 };

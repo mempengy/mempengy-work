@@ -321,3 +321,7 @@ export class TeamStore {
 function toTeam(row: HuddleTeamsTable): HuddleTeam {
   return { id: row.id, name: row.name, hatIds: JSON.parse(row.hat_ids) as string[] };
 }
+
+/** Whether an expert, in any chat, goes by a name. */
+export const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string) =>
+  [...PRESET_HATS, ...hats.list(), ...chatHats.listAll()].some((hat) => hat.name.toLowerCase() === name.toLowerCase());

@@ -8,11 +8,12 @@ import type { WorkspaceTracker } from './workspace';
 import type { JobManager } from './jobs';
 import type { ProjectStore } from './projects';
 import type { SessionStore } from './sessions';
-import type { SnapshotStore } from './snapshots';
+import type { SnapshotStore, TurnRecord } from './snapshots';
 import type { ThreadHooks } from './thread-hooks';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { turnsByFolder } from './snapshots';
+import { createSideChat, cutAt, cutRecords, REWIND_WORDING, type Cut } from './thread-records';
 import { copy as catalog } from '@mempengy/themes/active';
 
 export interface ThreadDeps {
@@ -27,19 +28,6 @@ export interface ThreadDeps {
   snapshots: Pick<SnapshotStore, 'preview' | 'revert'>;
   /** The features that keep something for a chat, told in order. */
   hooks?: readonly ThreadHooks[];
-}
-
-/** What a user message's position in a chat turns into: where to cut the saved transcript, and the agent state to cut it at. */
-interface Cut {
-  row?: { id: number; text: string; attachments?: Attachment[] };
-  beforeItemId?: number;
-  upToCheckpointId?: string | null;
-}
-
-/** What to say when a message cannot be used as a starting point. */
-interface Wording {
-  missing: string;
-  noCheckpoint: string;
 }
 
 /** Creating, rewinding, forking and deleting chats: the steps that touch the transcript, the agent's saved state and everything that belongs to the chat. */
@@ -87,10 +75,12 @@ export class ThreadService {
   /** The files a rewind to this message would put back: only those the chat changed from there on. */
   async rewindPreview(id: string, userIndex: number): Promise<RewindPreview> {
     const turns = await this.d.transcripts.turnsFrom(id, userIndex);
-    if (!turns[0]?.start && !Object.keys(turns[0]?.folders ?? {}).length) {
-      return { recorded: false, files: [] };
-    }
 
+    return hasSnapshots(turns) ? this.previewTurns(id, turns) : { recorded: false, files: [] };
+  }
+
+  /** The second half of a preview: the turns are read already, the files are here. */
+  async previewTurns(id: string, turns: TurnRecord[]): Promise<RewindPreview> {
     const main = await this.d.projects.rootOf(id);
     const files: RewindPreview['files'] = [];
     const skipped: string[] = [];
@@ -120,26 +110,22 @@ export class ThreadService {
 
   /** Goes back to just before the given user message, which is returned for editing. With `restoreFiles`, the files the chat changed since are put back too. */
   async rewind(id: string, userIndex: number, restoreFiles = false): Promise<{ text: string; attachments?: Attachment[] }> {
-    const { agent, threads, transcripts, sessions } = this.d;
+    const { agent, sessions } = this.d;
     agent.stop(id);
-    const cut = await this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noRewindPoint });
-    const row = cut.row!;
+    const cut = await cutAt(this.d, id, userIndex, REWIND_WORDING());
     // Files first: if they cannot be put back, nothing else has changed yet.
     if (restoreFiles) {
       await this.restoreFiles(id, userIndex);
     }
 
-    // What is still on its way to the chat would otherwise land after the cut.
-    transcripts.forget(id);
-    await sessions.flush(id);
-    await threads.rewind(id, { itemId: row.id, upToCheckpointId: cut.upToCheckpointId ?? null });
+    await cutRecords(this.d, id, cut);
     agent.forget(id);
     await sessions.rewound(id);
     for (const hooks of this.d.hooks ?? []) {
       hooks.onRewound?.(id, userIndex - 1);
     }
 
-    return { text: row.text, attachments: row.attachments };
+    return { text: cut.row!.text, attachments: cut.row!.attachments };
   }
 
   /** A copy of the chat: all of it, or up to just before the given user message. */
@@ -147,7 +133,7 @@ export class ThreadService {
     const cut: Cut =
       userIndex === undefined
         ? ((await this.d.transcripts.trailingCompactionCut(id)) ?? {})
-        : await this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noForkPoint });
+        : await cutAt(this.d, id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noForkPoint });
     const upToCheckpointId =
       cut.beforeItemId !== undefined && cut.upToCheckpointId === undefined && this.d.agent.checkpointBeforeCompact
         ? await this.d.agent.checkpointBeforeCompact(id)
@@ -189,45 +175,10 @@ export class ThreadService {
   }
 
   /** A chat on the side, started from a point in this one, that shares its documents but not its future. */
-  async createSideChat(id: string, userIndex: number | undefined, source: SideChatSource): Promise<ThreadRow> {
-    const clean = {
-      type: source.type,
-      label: source.label.replace(/\s+/g, ' ').trim().slice(0, 180) || catalog.system.chats.conversation,
-      quote: source.quote.trim().slice(0, 2000)
-    };
-    if (!['chat', 'doc', 'general'].includes(clean.type)) {
-      throw new Error(catalog.system.chats.badSideSource);
-    }
-
-    const cut =
-      userIndex === undefined
-        ? {}
-        : await this.cutAt(id, userIndex, { missing: catalog.system.chats.pointGone, noCheckpoint: catalog.system.chats.noSidePoint });
-    if (!(await this.d.threads.get(id))) {
-      throw new Error(catalog.system.chats.conversationNotFound);
-    }
-
-    const { chat } = await this.d.threads.fork(id, {
-      title: catalog.system.chats.sideTitle(clean.label.slice(0, 42)),
-      titleSource: 'provisional',
-      upToCheckpointId: cut.upToCheckpointId,
-      sideSource: clean
-    });
-
-    return chat;
-  }
-
-  /** The 0-based user message, as a place to cut the transcript and the saved agent state. The first message has no checkpoint: cutting there empties the chat. */
-  private async cutAt(id: string, userIndex: number, say: Wording): Promise<Cut> {
-    const row = await this.d.transcripts.userRow(id, userIndex);
-    if (!row) {
-      throw new Error(say.missing);
-    }
-
-    if (userIndex > 0 && row.checkpointId === undefined) {
-      throw new Error(say.noCheckpoint);
-    }
-
-    return { row, beforeItemId: row.id, upToCheckpointId: userIndex === 0 ? null : (row.checkpointId ?? null) };
+  createSideChat(id: string, userIndex: number | undefined, source: SideChatSource): Promise<ThreadRow> {
+    return createSideChat(this.d, id, userIndex, source);
   }
 }
+
+/** Whether a turn from here on kept a picture of any folder, so that there is something to preview. */
+export const hasSnapshots = (turns: TurnRecord[]): boolean => !!turns[0]?.start || !!Object.keys(turns[0]?.folders ?? {}).length;

@@ -1,4 +1,6 @@
 import type { Deps, Handlers } from './types';
+import type { IpcInvoke } from '@mempengy/shared/ipc';
+import type { FirstHalves, SecondHalves } from './split';
 import { requireDesktop } from './electron-ui';
 import { blankFile, textOfFile, untitledFile } from '../file-engine';
 import { writeDocx } from '../agent/documents/docx-writer';
@@ -8,16 +10,18 @@ import { installedApps, openInApp, repositoryUrl } from '../folder-actions';
 import { copy } from '@mempengy/themes/active';
 import { anchorFor } from '../anchor-follow';
 
-/** The channels for what can be done with the folder a chat works in. */
-const folderHandlers = ({ rootIfAny, projects, threads }: Deps) => {
-  const folderOf = async (threadId: string) => {
-    const folder = await rootIfAny(threadId);
-    if (!folder) {
-      throw new Error(copy.system.openFolderFirst);
-    }
+const openFolderOf = async ({ rootIfAny }: Pick<Deps, 'rootIfAny'>, threadId: string) => {
+  const folder = await rootIfAny(threadId);
+  if (!folder) {
+    throw new Error(copy.system.openFolderFirst);
+  }
 
-    return folder;
-  };
+  return folder;
+};
+
+/** The channels for what can be done with the folder a chat works in. */
+const folderHandlers = ({ rootIfAny, projects, threads }: Pick<Deps, 'rootIfAny' | 'projects' | 'threads'>) => {
+  const folderOf = (threadId: string) => openFolderOf({ rootIfAny }, threadId);
 
   return {
     'folder:details': async (_e, threadId) => {
@@ -26,49 +30,28 @@ const folderHandlers = ({ rootIfAny, projects, threads }: Deps) => {
 
       return { repositoryUrl: isHere ? await repositoryUrl(folder) : null, apps: installedApps() };
     },
-    'folder:reveal': async (_e, threadId) => {
-      const failure = await requireDesktop('Reveal folder').shell.openPath(await folderOf(threadId));
-      if (failure) {
-        throw new Error(failure);
-      }
-    },
     'folder:openRepository': async (_e, threadId) => {
       const url = await repositoryUrl(await folderOf(threadId));
       if (url) {
         await requireDesktop('Open repository').shell.openExternal(url);
       }
-    },
-    'folder:openIn': async (_e, threadId, appId) => {
-      requireDesktop('Open folder in app');
-
-      return openInApp(await folderOf(threadId), appId);
     }
   } satisfies Partial<Handlers>;
 };
 
 /** The channels for the files and repository a chat works in. */
-const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker, git }: Deps) =>
+const workspaceHandlers = ({
+  threads,
+  files,
+  fileSearch,
+  rootIfAny,
+  tracker,
+  git
+}: Pick<Deps, 'threads' | 'files' | 'fileSearch' | 'rootIfAny' | 'tracker' | 'git'>) =>
   ({
     'files:search': (_e, ...[query, mode, currentThreadId]) => fileSearch.find(query, mode, currentThreadId),
     'files:read': (_e, path, threadId) => files.read(path, threadId),
     'files:upload': (_e, path, bytes, threadId) => files.upload(path, bytes, threadId),
-    'files:open': async (_e, path, threadId) => {
-      const abs = await files.locate(path, threadId);
-      if (!abs) {
-        return;
-      }
-
-      const err = await requireDesktop('Open file').shell.openPath(abs);
-      if (err) {
-        throw new Error(err);
-      }
-    },
-    'files:reveal': async (_e, path, threadId) => {
-      const abs = await files.locate(path, threadId);
-      if (abs) {
-        requireDesktop('Reveal file').shell.showItemInFolder(abs);
-      }
-    },
     'files:delete': (_e, path, threadId) => files.delete(path, threadId),
     'files:tree': (_e, threadId) => files.tree(threadId),
     'files:changes': async (_e, id) => {
@@ -87,7 +70,7 @@ const workspaceHandlers = ({ threads, files, fileSearch, rootIfAny, tracker, git
   }) satisfies Partial<Handlers>;
 
 /** The channels for a chat's documents and their comments. */
-const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
+const documentHandlers = ({ artifacts, comments }: Pick<Deps, 'artifacts' | 'comments'>) =>
   ({
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:search': (_e, query, mode) => artifacts.search(query, mode),
@@ -148,11 +131,6 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, version) => artifacts.restore(id, doc, version, { actor: 'user' }),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
-    'comments:add': async (_e, ...[id, doc, { spot, ...passage }, body]) => {
-      const placed = spot ? await anchorFor(artifacts, id, doc, spot) : undefined;
-
-      return commentAsks.add(id, doc, { ...passage, pin: placed?.anchor }, body);
-    },
     'comments:pin': async (_e, id, commentId, spot) => {
       const comment = (await comments.list(id)).find((candidate) => candidate.id === commentId && candidate.parentId === null);
       const placed = comment && (await anchorFor(artifacts, id, comment.docId, spot));
@@ -160,12 +138,93 @@ const documentHandlers = ({ artifacts, comments, commentAsks }: Deps) =>
         await comments.setPin(id, commentId, placed.anchor, placed.quote);
       }
     },
-    'comments:reply': (_e, id, parent, body) => commentAsks.reply(id, parent, body),
     'comments:resolve': (_e, id, commentId, isResolved) => comments.resolve(id, commentId, isResolved),
-    'comments:anchor': (_e, ...[id, commentId, anchor, quote]) => comments.setAnchor(id, commentId, anchor, quote),
+    'comments:anchor': (_e, ...[id, commentId, anchor, quote]) => comments.setAnchor(id, commentId, anchor, quote)
+  }) satisfies Partial<Handlers>;
+
+/** The `files` channels that need stored data only: the chats' documents and comments. */
+export const documentDataHandlers = documentHandlers;
+
+/** The `files` channels that need the chat's folder. */
+export const filesWorkingHandlers = (deps: Pick<Deps, 'rootIfAny' | 'projects' | 'threads' | 'files' | 'fileSearch' | 'tracker' | 'git'>) =>
+  ({ ...folderHandlers(deps), ...workspaceHandlers(deps) }) satisfies Partial<Handlers>;
+
+/** A message that mentions nobody starts nobody: it is stored and that is all. */
+const mentionsNobody = (body: string) => !body.includes('@');
+
+export const commentFirstHalves = ({ artifacts, comments }: Pick<Deps, 'artifacts' | 'comments'>) =>
+  ({
+    'comments:add': async (_e, ...[id, doc, passage, body]) => {
+      const threadId = id as string;
+      const docId = doc as number;
+      const { spot, ...quoted } = passage as Parameters<IpcInvoke['comments:add']>[2];
+      const placed = spot ? await anchorFor(artifacts, threadId, docId, spot) : undefined;
+      const handover = { threadId, docId, passage: { ...quoted, pin: placed?.anchor }, body: body as string };
+
+      return mentionsNobody(handover.body)
+        ? { handover, alone: () => comments.add(threadId, docId, { ...handover.passage, body: handover.body, author: 'user' }) }
+        : { handover };
+    },
+    'comments:reply': async (_e, ...[id, parent, body]) => {
+      const handover = { threadId: id as string, parentId: parent as number, body: body as string };
+
+      return mentionsNobody(handover.body)
+        ? { handover, alone: () => comments.reply(handover.threadId, handover.parentId, handover.body, 'user') }
+        : { handover };
+    }
+  }) satisfies Partial<FirstHalves>;
+
+export const commentSecondHalves = ({ commentAsks }: Pick<Deps, 'commentAsks'>) =>
+  ({
+    'comments:add': (_e, { threadId, docId, passage, body }) => commentAsks.add(threadId, docId, passage, body),
+    'comments:reply': (_e, { threadId, parentId, body }) => commentAsks.reply(threadId, parentId, body)
+  }) satisfies Partial<SecondHalves>;
+
+/** What is asked of the agent about a comment. */
+export const commentWorkingHandlers = ({ commentAsks }: Pick<Deps, 'commentAsks'>) =>
+  ({
     'comments:delete': (_e, id, commentId) => commentAsks.delete(id, commentId),
     'comments:ask': (_e, id, commentId) => commentAsks.retry(id, commentId)
   }) satisfies Partial<Handlers>;
 
-/** The `files` channels. */
-export const filesHandlers = (deps: Deps) => ({ ...folderHandlers(deps), ...workspaceHandlers(deps), ...documentHandlers(deps) }) satisfies Partial<Handlers>;
+/** The same calls with no agent: there is no answer of its to keep from coming back. */
+export const commentRestHandlers = ({ comments }: Pick<Deps, 'comments'>) =>
+  ({
+    'comments:delete': (_e, id, commentId) => comments.delete(id, commentId)
+  }) satisfies Partial<Handlers>;
+
+/** The `files` channels that open something on this computer. */
+export const filesDesktopHandlers = ({ rootIfAny, files }: Pick<Deps, 'rootIfAny' | 'files'>) => {
+  const folderOf = (threadId: string) => openFolderOf({ rootIfAny }, threadId);
+
+  return {
+    'folder:reveal': async (_e, threadId) => {
+      const failure = await requireDesktop('Reveal folder').shell.openPath(await folderOf(threadId));
+      if (failure) {
+        throw new Error(failure);
+      }
+    },
+    'folder:openIn': async (_e, threadId, appId) => {
+      requireDesktop('Open folder in app');
+
+      return openInApp(await folderOf(threadId), appId);
+    },
+    'files:open': async (_e, path, threadId) => {
+      const abs = await files.locate(path, threadId);
+      if (!abs) {
+        return;
+      }
+
+      const err = await requireDesktop('Open file').shell.openPath(abs);
+      if (err) {
+        throw new Error(err);
+      }
+    },
+    'files:reveal': async (_e, path, threadId) => {
+      const abs = await files.locate(path, threadId);
+      if (abs) {
+        requireDesktop('Reveal file').shell.showItemInFolder(abs);
+      }
+    }
+  } satisfies Partial<Handlers>;
+};

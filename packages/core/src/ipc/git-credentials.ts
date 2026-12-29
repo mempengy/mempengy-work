@@ -2,7 +2,7 @@ import { currentOwnerId } from '../ownership';
 import type { Deps, Handlers } from './types';
 
 /** The `gitCredentials` channels: the signed-in person's saved credentials. The server holds the secret; none of these returns it. */
-export const gitCredentialHandlers = ({ gitCredentials: git }: Deps) =>
+export const gitCredentialHandlers = ({ gitCredentials: git }: Pick<Deps, 'gitCredentials'>) =>
   ({
     'gitCredentials:list': async () => {
       const ownerId = currentOwnerId();

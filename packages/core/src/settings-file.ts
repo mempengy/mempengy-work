@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { readJson, writeJson } from './json-file';
+import { DISK_FILES, readJson, type TextFiles } from './json-file';
 
 /** One feature's settings: a JSON file named for it, read with its defaults beneath and written whole. */
 export interface SettingsFile {
@@ -8,14 +8,17 @@ export interface SettingsFile {
   write(value: object): void;
 }
 
-export function createSettingsFile(dir: string, id: string): SettingsFile {
+export function createSettingsFile(dir: string, id: string, files: TextFiles = DISK_FILES): SettingsFile {
   const file = join(dir, `${id}.json`);
 
   return {
-    read: (defaults) => ({ ...defaults, ...readJson<object>(file, {}) }),
+    read: (defaults) => ({ ...defaults, ...readJson<object>(file, {}, files.read) }),
     write: (value) => {
-      mkdirSync(dir, { recursive: true });
-      writeJson(file, value, { pretty: true });
+      if (files === DISK_FILES) {
+        mkdirSync(dir, { recursive: true });
+      }
+
+      files.write(file, JSON.stringify(value, null, 2));
     }
   };
 }

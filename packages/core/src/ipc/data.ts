@@ -15,13 +15,18 @@ const restart = () => {
   }
 };
 
-/** The `data` channels: sizes, export, import and clear. */
-export const dataHandlers = ({ transfer }: Deps) => {
+/** The `data` channels that only read: sizes and how an export or import stands. */
+export const dataDataHandlers = ({ transfer }: Pick<Deps, 'transfer'>) =>
+  ({
+    'data:usage': () => transfer.usage(),
+    'data:status': () => transfer.status()
+  }) satisfies Partial<Handlers>;
+
+/** Export, import and clear, which go through this computer's dialogs or end the app. */
+export const dataDesktopHandlers = ({ transfer }: Pick<Deps, 'transfer'>) => {
   const owner = (e: Electron.IpcMainInvokeEvent) => tryElectron()?.BrowserWindow.fromWebContents(e.sender);
 
   return {
-    'data:usage': () => transfer.usage(),
-    'data:status': () => transfer.status(),
     'data:cancel': () => transfer.cancel(),
     'data:export': async (e) => {
       if (transfer.busy) {

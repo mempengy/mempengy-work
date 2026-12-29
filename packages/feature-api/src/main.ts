@@ -5,8 +5,17 @@
  */
 
 // Describing and running a feature.
-export { implement } from '@mempengy/core/contrib-host/types';
-export type { FeatureContext, FeatureHooks, FeatureIpc, FeatureRuntime, MainFeature, SandboxHandle } from '@mempengy/core/contrib-host/types';
+export { implement, implementPart } from '@mempengy/core/contrib-host/types';
+export type {
+  ControlContext,
+  ControlHalf,
+  FeatureContext,
+  FeatureHooks,
+  FeatureIpc,
+  FeatureRuntime,
+  MainFeature,
+  SandboxHandle
+} from '@mempengy/core/contrib-host/types';
 export {
   col,
   defineSchema,
@@ -41,7 +50,9 @@ export { FILE_SCHEME } from '@mempengy/core/file-scheme';
 export { printHtmlToPdf } from '@mempengy/core/export/print-html';
 
 // Keeping files, and running git.
-export { readJson, readText, writeAtomic, writeJson } from '@mempengy/core/json-file';
+export { DISK_FILES, readJson, readText, writeAtomic, writeJson } from '@mempengy/core/json-file';
+export type { TextFiles } from '@mempengy/core/json-file';
+
 export type { GatewaySecretRule, KeptByFeature } from '@mempengy/core/contrib-host/types';
 export { AS_CONFIGURED_ENV, gitExec, gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '@mempengy/core/git';
 export type { GitExecOptions, GitExecResult } from '@mempengy/core/git';
