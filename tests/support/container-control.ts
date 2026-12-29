@@ -22,6 +22,7 @@ import type { CoreData } from '@mempengy/core/data/types';
 import { decodeMessage, encodeMessage } from '@mempengy/core/data/wire';
 import { createFeatureDatabases } from '@mempengy/core/contrib-host/feature-databases';
 import { CONTAINER_OPERATIONS } from '@mempengy/core/container/operations';
+import { applyDocumentChanges } from '@mempengy/core/container/control/document-changes';
 import { checkArchive } from '@mempengy/core/container/control/archive-check';
 import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
 import {
@@ -108,7 +109,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
   const setupOf = (ownerId: string): ContainerSetup => {
     let setup = setups.get(ownerId);
     if (!setup) {
-      setup = { settings: {}, providers: [], connectors: [], archives: [], gitHosts: [], addedBuiltins: [] };
+      setup = { settings: {}, providers: [], connectors: [], archives: [], gitHosts: [], addedBuiltins: [], documents: {} };
       setups.set(ownerId, setup);
     }
 
@@ -134,6 +135,14 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
 
   const containerData = (ownerId: string): ContainerData => ({
     setup: {
+      changeDocument: async (name, changes) => {
+        const { documents } = setupOf(ownerId);
+        documents[name] = applyDocumentChanges(documents[name], changes);
+      },
+      setSkillEnabled: async () => undefined,
+      setPluginEnabled: async () => undefined,
+      addConnector: async () => undefined,
+      removeConnector: async () => undefined,
       read: async () => setupOf(ownerId),
       putSkill: (name, archive) => keep(ownerId, 'skill', name, archive),
       removeSkill: (name) => drop(ownerId, 'skill', name),

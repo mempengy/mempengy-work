@@ -282,3 +282,27 @@ test('a save that fails is told in the chat and tried again by itself', { timeou
   await control.until(() => (control.saved.get(`ada/${project.id}`)?.length ?? 0) > 0, 'the save to be tried again');
   await eventually(async () => hasSaid(control, chat.id, 'Your work is saved now.'), 'the person to be told it is saved');
 });
+
+test('what the agent keeps outside a project reaches the control plane, and the next container has it', { timeout: 120_000 }, async (context) => {
+  const { control, vendor, start, ready } = await setUp(context);
+  const chat = await createChat(control);
+  const first = start();
+  await ready(first);
+
+  await send(control, chat.id, 'TOOL: memory_save {"note":"Prefers short answers"}');
+  await control.until(() => !!control.setup('ada').documents['memory.json']?.includes('Prefers short answers'), 'the note to be kept');
+  await eventually(async () => hasSaid(control, chat.id, 'answer to: TOOL'), 'the answer');
+
+  await send(control, chat.id, 'RUN: mkdir -p outputs && echo "a,b" > outputs/table.csv && echo scratch > notes.txt');
+  await eventually(async () => hasSaid(control, chat.id, 'are not kept'), 'the person to be told the folder is not kept');
+  await eventually(async () => (await control.dataOf('ada').artifacts.list(chat.id)).some((entry) => entry.title === 'table'), 'the output to be stored');
+  control.stop('ada', 'idle');
+  assert.equal(await first.exited, 0, first.output());
+
+  const second = start();
+  await ready(second);
+  const other = await createChat(control);
+  await send(control, other.id, 'hello again');
+  await eventually(async () => hasSaid(control, other.id, 'answer to: hello again'), 'the answer');
+  assert.ok(JSON.stringify(vendor.requests.filter((request) => request.chat === other.id).at(0)!.messages).includes('Prefers short answers'));
+});

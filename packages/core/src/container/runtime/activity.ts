@@ -2,6 +2,9 @@
 import type { StatusReport } from './connection';
 import type { AgentHost } from './host';
 
+const UNKEPT_NOTE =
+  'Files in this chat’s folder are not kept when your computer stops, because it is not a git repository. Files in its outputs folder are kept.';
+
 /** A save that failed is tried again after this long, then after twice as long, up to the longest. */
 const FIRST_RETRY_MS = 5000;
 const MAX_RETRY_MS = 5 * 60_000;
@@ -19,7 +22,7 @@ function createSaving(host: AgentHost, firstRetryMs: number) {
         const failures = await host.keeper.saveAll(signal);
         await host.archives.sendChanges();
 
-        return failures;
+        return [...failures, ...(await host.outbox.send())];
       } catch (error) {
         return [(error as Error).message];
       }
@@ -33,11 +36,13 @@ function createSaving(host: AgentHost, firstRetryMs: number) {
   let retry: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
   let isClosed = false;
+  /** The chats already told that their folder is not kept. */
+  const warned = new Set<string>();
 
   const say = (chatId: string, message: string) => host.sessions.emit(chatId, { type: 'notice', message });
 
   const report = (failures: string[]) => {
-    const isAllSaved = !host.keeper.unsavedProjects.length;
+    const isAllSaved = !host.keeper.unsavedProjects.length && host.outbox.isEmpty;
     for (const [chatId, messages] of told) {
       for (const message of failures.filter((failure) => !messages.has(failure))) {
         messages.add(message);
@@ -72,6 +77,11 @@ function createSaving(host: AgentHost, firstRetryMs: number) {
       const project = await host.projects.projectOf(chatId);
       if (project) {
         host.keeper.markUnsaved(project.id);
+      }
+
+      if (!warned.has(chatId) && (await host.hasUnkeptFiles(chatId))) {
+        warned.add(chatId);
+        say(chatId, UNKEPT_NOTE);
       }
 
       told.set(chatId, told.get(chatId) ?? new Set());

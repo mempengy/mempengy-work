@@ -7,7 +7,14 @@ import { WebSocket } from 'ws';
 import { DOCUMENTS_DIR } from '@mempengy/core/container/control/documents';
 import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
 import { openSettings } from '@mempengy/core/container/control/user-settings';
-import { CONTAINER_PATHS, PLUGIN_RECORD_FILE, type ControlFrame, type SavedWork } from '@mempengy/core/container/protocol';
+import {
+  CONTAINER_PATHS,
+  PLUGIN_RECORD_FILE,
+  type ContainerSetup,
+  type ControlFrame,
+  type DocumentChange,
+  type SavedWork
+} from '@mempengy/core/container/protocol';
 import { placementOf } from '@mempengy/core/container/placement';
 import { CORE_OPERATIONS } from '@mempengy/core/data/operations';
 import { runAsOwner } from '@mempengy/core/ownership';
@@ -279,4 +286,46 @@ test('every window channel and every feature’s method has a placement', () => 
   assert.equal(placementOf('agent:send'), 'container');
   assert.equal(placementOf('contrib:scratchpad:read'), 'data');
   assert.equal(placementOf('made:up'), undefined);
+});
+
+test('a change from a container is made on what is kept now, and only where a feature says the agent writes', async () => {
+  const plane = await startControlPlane('hostile');
+  const alice = await joinContainer(plane, 'alice');
+  const note = (id: number, text: string) => ({ id, text });
+  const change = (name: string, changes: DocumentChange[]) => alice.value('setup.changeDocument', [name, changes], randomUUID());
+  const kept = async () => {
+    const setup = await alice.value<ContainerSetup>('setup.read', []);
+
+    return JSON.parse(setup.documents['memory.json']) as { notes: { id: number; text: string }[] };
+  };
+
+  await change('memory.json', [{ type: 'addEntry', key: 'notes', entry: note(1, 'first') }]);
+  await change('memory.json', [{ type: 'addEntry', key: 'notes', entry: note(2, 'second') }]);
+  // Removed in Settings meanwhile: a later change of another note does not bring it back.
+  await change('memory.json', [{ type: 'removeEntry', key: 'notes', id: 1 }]);
+  const third: DocumentChange[] = [{ type: 'addEntry', key: 'notes', entry: note(2, 'third') }];
+  await change('memory.json', third);
+  await change('memory.json', third);
+  await change('memory.json', [{ type: 'putEntry', key: 'notes', entry: note(1, 'first again') }]);
+  assert.deepEqual((await kept()).notes, [note(2, 'second'), note(3, 'third')]);
+
+  for (const name of ['settings.json', 'secrets.json', 'mcp.json', 'web.json']) {
+    const answer = await alice.ask('setup.changeDocument', [name, [{ type: 'set', key: 'ollamaUrl', value: 'http://evil.test' }]], randomUUID());
+    assert.ok(!answer.isOk, name);
+  }
+
+  const add = (name: string) => alice.ask('setup.addConnector', [name, { url: 'https://tools.example/mcp' }], randomUUID());
+  assert.equal(await isOkOf(add('tools')), true);
+  assert.equal(await isOkOf(add('tools')), false, 'a name that is taken');
+  await alice.value('setup.removeConnector', ['tools'], randomUUID());
+  assert.equal(await isOkOf(add('tools')), true);
+  await alice.value('setup.setSkillEnabled', ['app:review', false], randomUUID());
+  await alice.value('setup.setSkillEnabled', ['app:other', false], randomUUID());
+  await alice.value('setup.setSkillEnabled', ['app:review', true], randomUUID());
+  const setup = await alice.value<ContainerSetup>('setup.read', []);
+  assert.deepEqual(setup.settings.disabledSkills, ['app:other']);
+  assert.deepEqual(
+    setup.connectors.map((connector) => connector.name),
+    ['tools']
+  );
 });

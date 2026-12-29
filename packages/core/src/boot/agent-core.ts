@@ -22,6 +22,7 @@ import type { CoreData } from '../data/types';
 import type { Services } from './services';
 import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
+import type { TextFiles } from '../json-file';
 import type { OutputsPublisher } from '../outputs-sync';
 import type { UnsavedWorkChecker } from '../unsaved-work';
 import type { Workspace } from '../workspace';
@@ -79,6 +80,8 @@ export interface AgentCoreParts {
   extensions: Pick<Extensions, 'skills' | 'plugins' | 'mcp' | 'skillSources'>;
   services: AgentServices;
   computers: AgentComputers;
+  /** Where the features' own small files are, when that is not this machine's disk. */
+  featureFiles?: TextFiles;
   /** How a feature's working half reaches its data half when that is not in this process. */
   featureData?: HostDeps['dataClientOf'];
   /** The run coordinator is made after the agent service; these are only called during a run. */
@@ -148,6 +151,7 @@ async function createTools(parts: AgentCoreParts, workspace: Workspace, invalida
     databases: parts.state.databases,
     dataClientOf: parts.featureData,
     settingsDir: join(paths.config, 'contrib'),
+    settingsFiles: parts.featureFiles,
     secretsOf: (feature) => settings.featureSecrets(feature),
     core: {
       appData: { ...models.appData, ...stores.files },

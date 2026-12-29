@@ -143,6 +143,7 @@ interface Kept {
   kind: 'plugin' | 'marketplace';
   name: string;
   fingerprint: string;
+  isEnabled: boolean;
   pack: () => Promise<Uint8Array>;
 }
 
@@ -151,7 +152,7 @@ interface Kept {
  * that is sent back, and never overwritten by the copy it replaces.
  */
 export class ArchiveSync {
-  private readonly unpacked = new Map<string, { hash: string; fingerprint: string }>();
+  private readonly unpacked = new Map<string, { hash: string; fingerprint: string; isEnabled?: boolean }>();
   private sentBuiltins = '[]';
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -209,6 +210,7 @@ export class ArchiveSync {
 
         try {
           await this.take(archive);
+          this.unpacked.get(`${archive.kind}/${archive.name}`)!.isEnabled = archive.isEnabled;
           if (archive.kind === 'plugin') {
             installed.push({ ...this.readRecord<InstalledRecord>(archive), folder: archive.name, enabled: archive.isEnabled });
           } else if (archive.kind === 'marketplace') {
@@ -336,6 +338,7 @@ export class ArchiveSync {
         kind: 'marketplace',
         name: record.name,
         fingerprint: recordText(record),
+        isEnabled: true,
         // A repository too large to keep is fetched again from its source by whoever needs it.
         pack: async () => {
           const whole = await packFolder(folder, { added }).catch(() => undefined);
@@ -348,6 +351,7 @@ export class ArchiveSync {
       kind: 'plugin',
       name: record.folder,
       fingerprint: recordText(record),
+      isEnabled: record.enabled !== false,
       pack: () => packFolder(this.folderOf({ kind: 'plugin', name: record.folder }), { added: { [PLUGIN_RECORD_FILE]: JSON.stringify(record) } })
     }));
 
@@ -364,7 +368,16 @@ export class ArchiveSync {
         await attempt(`the ${item.kind} ${item.name}`, async () => {
           const put = item.kind === 'plugin' ? setup.putPlugin : setup.putMarketplace;
           const { hash } = await put(item.name, await item.pack());
-          this.unpacked.set(key, { hash, fingerprint: item.fingerprint });
+          // Whether it is on counts when it is new; after that it is a change of its own.
+          this.unpacked.set(key, { hash, fingerprint: item.fingerprint, isEnabled: item.isEnabled });
+        });
+      }
+
+      const known = this.unpacked.get(key);
+      if (item.kind === 'plugin' && known && known.isEnabled !== item.isEnabled) {
+        await attempt(`the switch of ${item.name}`, async () => {
+          await setup.setPluginEnabled(item.name, item.isEnabled);
+          known.isEnabled = item.isEnabled;
         });
       }
     }

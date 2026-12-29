@@ -159,6 +159,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     table: CONTAINER_OPERATIONS,
     implementation: createContainerData({
       documents,
+      isAgentDocument: (name) => parts.features.some((feature) => feature.agentDocuments?.(name)),
       archives,
       savedWork,
       projects: stores.projects,

@@ -23,6 +23,9 @@ import { createLocalWorkspace } from '../../workspace/local';
 import { WorkspaceFiles } from '../../workspace-files';
 import type { ContainerSetup } from '../protocol';
 import { openExtensions } from './extensions';
+import { KeptDocuments } from './kept-documents';
+import { Outbox } from './outbox';
+import { createOutputs, hasUnkeptFiles } from './outputs';
 import { openStores } from './stores';
 import type { ChatNoticeFeed, ContainerClients } from './data';
 import { providerTransport } from './gateway';
@@ -77,10 +80,11 @@ interface RunsParts {
   extensions: Parameters<typeof createAgent>[0]['extensions'];
   sessions: SessionStore;
   cleanup: Shutdown;
+  documents: KeptDocuments;
 }
 
 /** The agent, its features and the runs on the user's chats. */
-async function openRuns({ options, workspace, models, services, stores, extensions, sessions, cleanup }: RunsParts) {
+async function openRuns({ options, workspace, models, services, stores, extensions, sessions, cleanup, documents }: RunsParts) {
   const { session, clients, paths, mainFeatures } = options;
   // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
   let runs: Runs | undefined;
@@ -89,12 +93,13 @@ async function openRuns({ options, workspace, models, services, stores, extensio
     state: { workspace, checkpointer: new DatabaseSaver(clients.core.checkpoints), publishedOutputs: new Map() },
     mainFeatures,
     paths,
+    featureFiles: documents,
     models,
     stores,
     extensions,
     services,
     // The container is the computer: nothing else is started, and what is in it is saved by the keeper.
-    computers: { wire: () => undefined, unsavedWork: () => undefined, outputs: () => undefined },
+    computers: { wire: () => undefined, unsavedWork: () => undefined, outputs: createOutputs({ artifacts: stores.artifacts, threads: models.threads }) },
     featureData: (featureId, operations) => clients.featureClient(featureId, operations),
     startRun: (id, text) => runs!.runs.start(id, text),
     stopRun: (id) => runs!.runs.stop(id),
@@ -185,6 +190,10 @@ export async function openAgentHost(options: HostOptions) {
 
   const { sandbox, jobs, search, networkApprovals } = openServices(options.paths, cleanup);
   const sessions = new SessionStore(threads, transcripts);
+  const outbox = new Outbox();
+  settings.onSkillSwitched = (id, isEnabled) => outbox.put(`the switch of ${id}`, () => container.setup.setSkillEnabled(id, isEnabled));
+  const documents = new KeptDocuments(container, outbox, (name) => options.mainFeatures.some((feature) => feature.agentDocuments?.(name)));
+  documents.apply(setup.documents);
   const { stores, keeper } = openStores(session, clients, { paths, workspaceRoot, sessions });
   const { projects, snapshots } = stores;
   const {
@@ -197,6 +206,11 @@ export async function openAgentHost(options: HostOptions) {
     settings,
     projects,
     setup: () => setup,
+    connectors: {
+      // Taken up at once, so that the agent sees what it did.
+      add: (name, connector) => container.setup.addConnector(name, connector).then(refreshSetup),
+      remove: (name) => container.setup.removeConnector(name).then(refreshSetup)
+    },
     cleanup
   });
   const { mcp } = extensions;
@@ -205,6 +219,7 @@ export async function openAgentHost(options: HostOptions) {
   const { agent, runs } = await openRuns({
     options,
     workspace,
+    documents,
     models: { threads, transcripts, settings, providers, sandbox, appData: core },
     services: { jobs, search, networkApprovals, git: { access: () => undefined } },
     stores,
@@ -212,11 +227,22 @@ export async function openAgentHost(options: HostOptions) {
     sessions,
     cleanup
   });
+  /** Reads the setup again and brings what was made from it up to date. */
+  async function refreshSetup(): Promise<void> {
+    setup = await container.setup.read();
+    settings.apply(setup);
+    documents.apply(setup.documents);
+    await refreshExtensions();
+  }
+
   const models = { settings, threads, transcripts };
   const { privileged, callDeps } = openCallDeps({ agent, runs, sessions, stores, models, services: { jobs, networkApprovals }, extensions, core });
 
   return {
     ownerId,
+    outbox,
+    /** Whether the chat's folder holds files that will not outlive this container. */
+    hasUnkeptFiles: async (chatId: string) => hasUnkeptFiles(await projects.rootOf(chatId), workspaceRoot),
     keeper,
     archives,
     settings,
@@ -231,12 +257,7 @@ export async function openAgentHost(options: HostOptions) {
     runs,
     callDeps,
     gitHosts: () => setup.gitHosts,
-    /** Reads the setup again and brings what was made from it up to date. */
-    async refreshSetup(): Promise<void> {
-      setup = await container.setup.read();
-      settings.apply(setup);
-      await refreshExtensions();
-    },
+    refreshSetup,
     setup: () => setup,
     close: () => cleanup.run()
   };

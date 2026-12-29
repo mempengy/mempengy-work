@@ -25,6 +25,7 @@ const noteHandlers = (store: () => MemoryStore) => ({
 /** Personal notes as a feature: the agent saves short notes, every chat's prompt carries them, and the user reads and deletes them in Settings. */
 export const memoryMain: MainFeature = {
   manifest: memory,
+  agentDocuments: (name) => name === 'memory.json',
   controlSetup: (context) => ({
     ipc: implementPart(
       memoryContract,
