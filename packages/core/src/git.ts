@@ -6,6 +6,7 @@ export const AS_CONFIGURED_ENV = { GIT_CONFIG_COUNT: '0' };
 
 /** Running `git` for the app's own reads and for the git tools: fixed arguments, never a shell, and the repository's own configuration kept from running programs. */
 import { execFile } from 'node:child_process';
+import { withCallSignal } from './call-signal';
 import { scrubbedEnv } from './sandbox';
 
 const TIMEOUT_MS = 20_000;
@@ -53,7 +54,7 @@ export function gitExec(cwd: string, args: string[], options: GitExecOptions = {
       {
         cwd,
         timeout: timeoutMs,
-        signal,
+        signal: withCallSignal(signal),
         maxBuffer: 64 * 1024 * 1024,
         encoding: 'utf8',
         env: { ...scrubbedEnv(), ...env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GCM_INTERACTIVE: 'never' }

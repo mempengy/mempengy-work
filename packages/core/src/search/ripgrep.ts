@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { currentCallSignal } from '../call-signal';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, sep } from 'node:path';
@@ -48,7 +49,7 @@ function exitCodeOf(err: unknown): number {
 
 const run = (bin: string, args: string[], cwd: string) =>
   new Promise<{ code: number; stdout: string }>((resolve, reject) => {
-    execFile(bin, args, { cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: 'utf8' }, (err, stdout) => {
+    execFile(bin, args, { cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: 'utf8', signal: currentCallSignal() }, (err, stdout) => {
       const code = exitCodeOf(err);
       // Exit 1 means "no matches"; anything else with no output is a real failure (bad regex, missing binary, timeout).
       if (err && code !== 1 && !stdout) {

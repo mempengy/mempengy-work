@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { withCallSignal } from '../call-signal';
 import { join } from 'node:path';
 import { currentChatId } from '../agent/file-stamps';
 import { egressEnv, ExecGrants, type EgressPort } from '../git-egress/port';
@@ -208,7 +209,7 @@ export class SandboxManager {
       const run = this.prepare(request, policy, provider, settings);
       release = run.release;
 
-      return await provider.execute(withProxy(run.request, run.policy), run.policy);
+      return await provider.execute(withProxy({ ...run.request, signal: withCallSignal(run.request.signal) }, run.policy), run.policy);
     } catch (e) {
       return {
         output: `Error: ${(e as { message?: string } | null | undefined)?.message ?? String(e)}`,
