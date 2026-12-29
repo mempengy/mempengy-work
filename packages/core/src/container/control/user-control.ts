@@ -61,6 +61,8 @@ export interface UserControlParts {
   sendToWindows: (ownerId: string, senderId: string | null, channel: string, payload: unknown) => void;
   /** Where a connector's sign-in comes back to, on a server that has a public address. */
   oauthCallback?: { url: string; hub: OAuthCallbackHub };
+  /** A connector's sign-in page is about to open: this server waits for what it comes back with. */
+  onSignInBegun?: (ownerId: string, page: string) => void;
 }
 
 /** What goes on between calls: settings as read, sign-ins under way, connectors. */
@@ -98,7 +100,10 @@ function openServices(parts: UserControlParts, ownerId: string, copy: DocumentCo
     files: copy.files,
     oauth: new RowOAuthStore(copy.files, cipher),
     atRest: { fetch: fetchFn, needsSignIn: (url) => needsSignIn(url, fetchFn) },
-    open: openExternal,
+    open: (url) => {
+      parts.onSignInBegun?.(ownerId, url);
+      openExternal(url);
+    },
     callbackUrl: parts.oauthCallback?.url,
     callbackHub: parts.oauthCallback?.hub,
     canRunCommands: true,
