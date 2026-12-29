@@ -5,7 +5,7 @@ import type { CustomProvider, HelperRole, ModelEntry, Profile, ProviderId, Provi
 import { findModel } from '@mempengy/shared/model-ref';
 import { seesImages } from '@mempengy/shared/vision';
 import { Changed } from '../changes';
-import { writeAtomic } from '../json-file';
+import { DISK_FILES, type TextFiles } from '../json-file';
 import { Preferences } from './preferences';
 import { ProviderCatalog } from './provider-catalog';
 import { publicSettings } from './public';
@@ -34,12 +34,16 @@ export class Settings {
     dir: string,
     cipher: Cipher,
     private sandboxInfo: () => { available: boolean; label: string | null } = () => ({ available: false, label: null }),
-    providersMeta: () => ProviderMeta[] = () => []
+    providersMeta: () => ProviderMeta[] = () => [],
+    private files: TextFiles = DISK_FILES
   ) {
-    mkdirSync(dir, { recursive: true });
+    if (files === DISK_FILES) {
+      mkdirSync(dir, { recursive: true });
+    }
+
     this.file = join(dir, 'settings.json');
-    this.stored = readStored(this.file);
-    this.secrets = new SecretStore(join(dir, 'secrets.json'), cipher);
+    this.stored = readStored(this.file, files.read);
+    this.secrets = new SecretStore(join(dir, 'secrets.json'), cipher, files);
     this.secrets.onSaved = () => this.persisted.emit();
     this.catalog = new ProviderCatalog(this.stored, this.secrets, providersMeta);
     this.preferences = new Preferences(this.stored);
@@ -55,7 +59,7 @@ export class Settings {
   reload(): void {
     const before = structuredClone(this.stored);
     const haveSecretsChanged = this.secrets.reload();
-    const stored = readStoredIfWhole(this.file);
+    const stored = readStoredIfWhole(this.file, this.files.read);
     if (stored) {
       // The catalog and the preferences hold this same object, so its fields are replaced and not the object.
       for (const field of Object.keys(this.stored)) {
@@ -76,7 +80,7 @@ export class Settings {
   }
 
   private save(): PublicSettings {
-    writeAtomic(this.file, JSON.stringify(this.stored, null, 2));
+    this.files.write(this.file, JSON.stringify(this.stored, null, 2));
     this.persisted.emit();
 
     return this.public();

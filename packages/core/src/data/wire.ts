@@ -84,6 +84,11 @@ function fromWire(value: unknown): unknown {
   return Object.fromEntries(entries.map(([key, item]) => [key.startsWith('$$') ? key.slice(1) : key, fromWire(item)]));
 }
 
+/** One value inside a larger message, such as an argument of a window call. `undefined`, which JSON has no word for, becomes `null`. */
+export const encodeValue = (value: unknown): unknown => (value === undefined ? null : toWire(value, 'value'));
+
+export const decodeValue = (value: unknown): unknown => (value === undefined ? undefined : fromWire(value));
+
 export const encodeMessage = (message: DataRequest | DataResponse): string => JSON.stringify(toWire(message, 'message'));
 
 export const decodeMessage = (text: string): unknown => fromWire(JSON.parse(text));

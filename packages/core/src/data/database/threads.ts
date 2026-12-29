@@ -65,11 +65,7 @@ export class DatabaseThreads implements ThreadData, ChatNotices {
 
   private async notify(id: string): Promise<ChatRecord | null> {
     const chat = await this.get(id);
-    afterCommit(() => {
-      for (const listener of this.listeners) {
-        listener({ id, chat });
-      }
-    });
+    afterCommit(() => this.listeners.forEach((listener) => listener({ id, chat })));
 
     return chat;
   }

@@ -26,6 +26,9 @@ import type { CommentsTables } from './comments/tables';
 import { migrations as threadsMigrations } from './threads/migrations';
 import { schema as threadsSchema } from './threads/schema';
 import type { ThreadsTables } from './threads/tables';
+import { migrations as userFilesMigrations } from './user-files/migrations';
+import { schema as userFilesSchema } from './user-files/schema';
+import type { UserFilesTables } from './user-files/tables';
 import { migrations as usageMigrations } from './usage/migrations';
 import { schema as usageSchema } from './usage/schema';
 import type { UsageTables } from './usage/tables';
@@ -60,7 +63,8 @@ export type AppDatabase = WorkspacesTables &
   ComputeTables &
   LeasesTables &
   StateTables &
-  ContainersTables;
+  ContainersTables &
+  UserFilesTables;
 
 export type AppDb = DatabaseHandle<AppDatabase> & {
   /** What the database did to keep users apart, on engines that can. A `bypasses` of true means the connection skips it. */
@@ -80,7 +84,8 @@ export const DOMAIN_SCHEMAS: readonly { readonly id: string; readonly schema: Sc
   { id: 'compute', schema: computeSchema },
   { id: 'leases', schema: leasesSchema },
   { id: 'state', schema: stateSchema },
-  { id: 'containers', schema: containersSchema }
+  { id: 'containers', schema: containersSchema },
+  { id: 'user-files', schema: userFilesSchema }
 ];
 
 /**
@@ -110,7 +115,8 @@ export const DOMAIN_MIGRATIONS: readonly DomainMigrationSpec[] = [
   { id: 'compute', migrations: computeMigrations },
   { id: 'leases', migrations: leasesMigrations },
   { id: 'state', migrations: stateMigrations },
-  { id: 'containers', migrations: containersMigrations }
+  { id: 'containers', migrations: containersMigrations },
+  { id: 'user-files', migrations: userFilesMigrations }
 ];
 
 /** Opens the application database and runs every domain's own migrations. */

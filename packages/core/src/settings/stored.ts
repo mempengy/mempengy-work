@@ -8,7 +8,7 @@ import {
   ORCHESTRATOR_OFF
 } from '@mempengy/shared/ipc';
 import { isRecord } from '@mempengy/shared/guards';
-import { readJson } from '../json-file';
+import { readJson, type TextFiles } from '../json-file';
 import { DEFAULT_PERMISSION_MODE, type PermissionMode, type SandboxConfig } from '@mempengy/shared/events';
 import { DEFAULT_PARALLEL_AGENTS } from '@mempengy/shared/parallel-agents';
 
@@ -67,13 +67,13 @@ export type CatalogState = Pick<
 /** Everything else the user chose. `Preferences` changes it. */
 export type PreferenceState = Omit<Stored, keyof CatalogState>;
 
-export function readStored(file: string): Stored {
-  return completeStored(readJson<Partial<Stored>>(file, {}));
+export function readStored(file: string, read?: TextFiles['read']): Stored {
+  return completeStored(readJson<Partial<Stored>>(file, {}, read));
 }
 
 /** As `readStored`, or nothing when the file is missing or cannot be read whole, for a reader that already holds something better. */
-export function readStoredIfWhole(file: string): Stored | undefined {
-  const raw = readJson<unknown>(file, undefined);
+export function readStoredIfWhole(file: string, read?: TextFiles['read']): Stored | undefined {
+  const raw = readJson<unknown>(file, undefined, read);
 
   return isRecord(raw) ? completeStored(raw as Partial<Stored>) : undefined;
 }

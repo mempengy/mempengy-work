@@ -85,7 +85,14 @@ export const NOT_EXPORTED: readonly string[] = [
   'container_credentials',
   'container_writes',
   'migrations_containers',
-  'migrations_containers_lock'
+  'migrations_containers_lock',
+  // Settings, keys, skills, plugins and saved work of a server with containers, which is not exported.
+  'user_documents',
+  'user_archives',
+  'saved_work_parts',
+  'saved_work',
+  'migrations_user-files',
+  'migrations_user-files_lock'
 ];
 export type TableName = (typeof TABLES)[number];
 
