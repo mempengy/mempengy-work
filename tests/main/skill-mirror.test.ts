@@ -44,15 +44,7 @@ test('a sandboxed command runs a skill script but cannot change it or read the o
   await mirror.sync(['/skills/user/github/demo/']);
   const workspace = join(root, 'ws');
   mkdirSync(workspace);
-  const sandbox = new SandboxManager({
-    denyReadPaths: [dataDir],
-    toolSetup: toolSetup({
-      cache: join(root, 'cache'),
-      skillsMirror: mirror.root,
-      skillCopies: join(root, 'skill-copies'),
-      workspaces: join(root, 'workspaces')
-    })
-  });
+  const sandbox = new SandboxManager({ denyReadPaths: [dataDir], toolSetup: toolSetup(join(root, 'cache'), mirror.root) });
   const sh = (command: string) => sandbox.execute({ command, cwd: workspace, env: scrubbedEnv() }, workspace, { enabled: true, network: false });
   const script = '"$PENGY_SKILLS/user/github/demo/scripts/run.sh"';
   const ran = await sh(`sh ${script}`);

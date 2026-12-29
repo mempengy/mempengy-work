@@ -12,11 +12,11 @@ import { broadcast } from '../push';
 import { SandboxManager } from '../sandbox';
 import { Settings, type Cipher } from '../settings';
 import { runAsOwner } from '../ownership';
+import { ownerDirectory } from '../owned-stores';
 import type { Shutdown } from '../shutdown';
 import { toolSetup } from '../tool-setup';
 import { TranscriptStore } from '../transcript-store';
 import { UsageStore } from '../usage';
-import type { UserFiles } from '../user-files';
 
 export interface ModelsPlatform {
   cipher: Cipher;
@@ -67,10 +67,7 @@ export function createProcessModels(
   }
 
   // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
-  const sandbox = new SandboxManager({
-    denyReadPaths: [paths.private, join(paths.cache, 'contrib'), paths.userFileCopies],
-    toolSetup: toolSetup(paths)
-  });
+  const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
   const transcripts = new TranscriptStore(appDb, threads);
   shutdown.add('transcripts', () => transcripts.flushAll());
@@ -82,10 +79,10 @@ export function createProcessModels(
 
 export type ProcessModels = ReturnType<typeof createProcessModels>;
 
-/** A user's settings, read from their own files. */
-function openSettings({ texts }: UserFiles, { cipher, sandbox, platform }: ProcessModels, providers: ModelProvider[]): Settings {
+/** A user's settings, read from their own folder. The local user's is the plain config directory. */
+function openSettings(paths: AppPaths, { cipher, sandbox, platform }: ProcessModels, ownerId: string, providers: ModelProvider[]): Settings {
   const settings = new Settings(
-    texts,
+    ownerDirectory(paths.config, ownerId),
     cipher,
     () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
     () => providers.map((provider) => provider.meta)
@@ -100,12 +97,12 @@ function openSettings({ texts }: UserFiles, { cipher, sandbox, platform }: Proce
 export function createUserModels(
   paths: AppPaths,
   processModels: ProcessModels,
-  { ownerId, files, mainFeatures, cleanup }: { ownerId: string; files: UserFiles; mainFeatures: readonly MainFeature[]; cleanup: Shutdown }
+  { ownerId, mainFeatures, cleanup }: { ownerId: string; mainFeatures: readonly MainFeature[]; cleanup: Shutdown }
 ) {
   const { platform, usageStore } = processModels;
   // Built-in and feature providers keep what they last heard of an account, so each user gets their own. Managed ones are shared.
   const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? []), ...(platform.providers ?? [])];
-  const settings = openSettings(files, processModels, builtinProviders);
+  const settings = openSettings(paths, processModels, ownerId, builtinProviders);
   const providers = new ProviderRegistry(settings, {
     providers: builtinProviders,
     fetch: createRejectedRequestFetch(join(paths.history, 'rejected-requests')),

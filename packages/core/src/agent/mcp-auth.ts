@@ -1,6 +1,7 @@
 import { copy, theme } from '@mempengy/themes/active';
 import { renderOAuthPage } from '../oauth-page';
 import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import {
   auth,
@@ -17,8 +18,7 @@ import {
   type StoredOAuthTokens
 } from '@modelcontextprotocol/client';
 import type { Cipher } from '../settings';
-import type { TextFile, UserTexts } from '../user-files';
-import { joinRecords } from '../user-files/join-texts';
+import { writeAtomic } from '../json-file';
 
 /** How a remote server is authenticated, beyond plain headers. */
 export type McpAuth =
@@ -44,30 +44,11 @@ export class OAuthStore {
   private records: Record<string, Record_> = {};
   private inflight = new Map<string, Promise<void>>();
 
-  private readonly file: TextFile;
-
   constructor(
-    texts: UserTexts,
+    private file: string,
     private cipher: Cipher
   ) {
-    this.file = texts.file('mcp-oauth.json', {
-      isPrivate: true,
-      // The text is encrypted whole, so two servers' sign-ins are joined on what it says.
-      join: ({ base, mine, theirs }) => {
-        const [before, here, there] = [base, mine, theirs].map((text) => this.parse(text));
-
-        return here && there ? this.cipher.encrypt(JSON.stringify(joinRecords(before ?? {}, here, there))) : mine;
-      }
-    });
     this.reload();
-  }
-
-  private parse(text: string | undefined): Record<string, Record_> | undefined {
-    try {
-      return text !== undefined && this.cipher.available() ? (JSON.parse(this.cipher.decrypt(text)) as Record<string, Record_>) : undefined;
-    } catch {
-      return undefined;
-    }
   }
 
   /**
@@ -75,7 +56,13 @@ export class OAuthStore {
    * held: signing out writes the file, it never removes it.
    */
   reload() {
-    this.records = this.parse(this.file.read()) ?? this.records;
+    try {
+      if (existsSync(this.file) && this.cipher.available()) {
+        this.records = JSON.parse(this.cipher.decrypt(readFileSync(this.file, 'utf8')));
+      }
+    } catch {
+      // Keep what is held.
+    }
   }
 
   get(name: string): Record_ {
@@ -125,7 +112,7 @@ export class OAuthStore {
       return;
     }
 
-    this.file.write(this.cipher.encrypt(JSON.stringify(this.records)));
+    writeAtomic(this.file, this.cipher.encrypt(JSON.stringify(this.records)), 0o600);
   }
 }
 

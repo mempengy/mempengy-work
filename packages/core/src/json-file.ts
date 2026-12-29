@@ -6,15 +6,8 @@ export const readText = (file: string): string | undefined => (existsSync(file) 
 /** The JSON in a file, or the fallback when the file is missing or unreadable. */
 export function readJson<Value>(file: string, fallback: Value): Value {
   try {
-    return parseJson(readText(file), fallback);
-  } catch {
-    return fallback;
-  }
-}
+    const text = readText(file);
 
-/** The JSON in a text, or the fallback when there is no text or it is not whole. */
-export function parseJson<Value>(text: string | undefined, fallback: Value): Value {
-  try {
     return text === undefined ? fallback : (JSON.parse(text) as Value);
   } catch {
     return fallback;

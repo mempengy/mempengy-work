@@ -28,12 +28,6 @@ export function appPaths(root: string, cache: string) {
     workspaces: join(shared, 'workspaces'),
     /** The copy of the enabled skills that shell commands run scripts from. */
     skillsMirror: join(shared, 'skills'),
-    /** The same for each user of a shared server. */
-    skillCopies: join(shared, 'skill-copies'),
-    /** On a server: its own copies of what users have in the database and the blob store. Safe to delete. */
-    userFileCopies: join(cache, 'user-files'),
-    /** On a server: what marketplaces list, for everyone who added them. Safe to delete. */
-    catalogs: join(cache, 'marketplaces'),
     /** Tool caches that sandboxed commands may write. Safe to delete. */
     cache
   };

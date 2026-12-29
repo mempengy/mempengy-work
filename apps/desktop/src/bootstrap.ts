@@ -16,7 +16,6 @@ import type { SessionStore } from '@mempengy/core/sessions';
 import { createSessions } from '@mempengy/core/boot/runs';
 import { createServices } from '@mempengy/core/boot/services';
 import { createAppFrames, createProcessStores } from '@mempengy/core/boot/stores';
-import { userFilesOnDisk } from '@mempengy/core/boot/user-files';
 import { createUserContainer, openUserScope, type AppUserContainer, type ProcessScope } from '@mempengy/core/boot/user';
 import { CLOSE_USERS_TIMEOUT_MS, UserContainers } from '@mempengy/core/boot/user-containers';
 import { electronSinkRegistry, type WindowHandler } from '@mempengy/core/ipc';
@@ -87,11 +86,11 @@ function scheduleMaintenance({
 async function bootProcess(paths: AppPaths, library: Library, shutdown: Shutdown): Promise<ProcessScope> {
   const models = createProcessModels(paths, shutdown, library);
   const stores = createProcessStores(paths, models);
-  const extensions = createProcessExtensions();
+  const extensions = createProcessExtensions(paths, models, shutdown);
   const services = createServices(models, shutdown, { paths }, notifyWhenAway);
   const agentState = await openAgentState({ models, stores, services, features: mainFeatures }, shutdown);
 
-  return { paths, mainFeatures, models, stores, extensions, services, sessions: createSessions(models), agentState, openFiles: userFilesOnDisk(paths) };
+  return { paths, mainFeatures, models, stores, extensions, services, sessions: createSessions(models), agentState };
 }
 
 interface DesktopContainer extends AppUserContainer {

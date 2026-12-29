@@ -1,4 +1,6 @@
-import { parseJson, type TextFile } from '@mempengy/feature-api/main';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { readJson, writeJson } from '@mempengy/feature-api/main';
 
 interface Note {
   text: string;
@@ -6,19 +8,19 @@ interface Note {
   unseen: boolean;
 }
 
-/** One small text per chat. */
+/** One small file per chat in the feature's data folder. */
 export class ScratchpadStore {
-  constructor(private textFile: (name: string) => TextFile) {}
+  constructor(private dir: () => string) {}
 
-  private file = (threadId: string) => this.textFile(`${encodeURIComponent(threadId)}.json`);
+  private file = (threadId: string) => join(this.dir(), `${encodeURIComponent(threadId)}.json`);
   /** The file may come from an imported export, so only what has the right shape is taken. */
   private get(threadId: string): Note {
-    const note = parseJson<Partial<Note> | null>(this.file(threadId).read(), null);
+    const note = readJson<Partial<Note> | null>(this.file(threadId), null);
 
     return { text: typeof note?.text === 'string' ? note.text : '', unseen: note?.unseen === true };
   }
 
-  private put = (threadId: string, note: Note) => this.file(threadId).write(JSON.stringify(note));
+  private put = (threadId: string, note: Note) => writeJson(this.file(threadId), note);
 
   read = (threadId: string) => this.get(threadId).text;
   writeByUser = (threadId: string, text: string) => this.put(threadId, { text, unseen: true });
@@ -41,5 +43,5 @@ export class ScratchpadStore {
     }
   }
 
-  remove = (threadId: string) => this.file(threadId).remove();
+  remove = (threadId: string) => rmSync(this.file(threadId), { force: true });
 }

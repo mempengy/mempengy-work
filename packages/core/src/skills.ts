@@ -1,9 +1,10 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseSkillMetadata } from 'deepagents';
+import { writeJson } from './json-file';
 import { copy, theme } from '@mempengy/themes/active';
 import { GithubSkills } from './skills-github';
-import { MAX_BYTES, MAX_FILES, isSkillName, measure } from './skills-library';
+import { MAX_BYTES, MAX_FILES, isSkillName, measure, type SkillHost } from './skills-library';
 
 export { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE, PROJECT_SKILLS_DIR, isSkillName } from './skills-library';
 
@@ -11,6 +12,25 @@ export { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE, PROJECT_SKILLS_DIR, isSkillNam
 type SkillPlace = 'user' | 'project' | { folder: string | null };
 
 export class SkillStore extends GithubSkills {
+  /**
+   * This store as one user sees it: their open folder and the skills they switched off. The folder of skills, its GitHub records and
+   * previews, and `changed` are the same objects, so nothing is read or watched twice and a change is heard by every view.
+   */
+  forUser({
+    getWorkspace,
+    isFolderHere = () => true,
+    getDisabled,
+    setDisabled
+  }: Pick<SkillHost, 'getWorkspace' | 'isFolderHere' | 'getDisabled' | 'setDisabled'>): SkillStore {
+    const view = Object.create(this) as SkillStore;
+    view.getWorkspace = getWorkspace;
+    view.isFolderHere = isFolderHere;
+    view.getDisabled = getDisabled;
+    view.setDisabled = setDisabled;
+
+    return view;
+  }
+
   /** Copy a folder holding a SKILL.md into the user skills. The folder name becomes the skill's id. */
   importFolder(src: string) {
     const from = resolve(src);
@@ -45,7 +65,6 @@ export class SkillStore extends GithubSkills {
     }
 
     cpSync(from, to, { recursive: true, dereference: false });
-    void this.keep(to).catch(() => undefined);
     this.changed.emit();
 
     return this.list();
@@ -83,10 +102,6 @@ export class SkillStore extends GithubSkills {
       join(dir, 'SKILL.md'),
       `---\nname: ${trimmedName}\ndescription: ${quoted}\n---\n\n${body.trim() || `# ${trimmedName}\n\nSteps for ${theme.brand.shortName} to follow.`}\n`
     );
-    if (where === 'user') {
-      void this.keep(dir).catch(() => undefined);
-    }
-
     this.changed.emit();
 
     return this.list(ws);
@@ -103,40 +118,14 @@ export class SkillStore extends GithubSkills {
     }
 
     rmSync(dir, { recursive: true, force: true });
-    if (!id.startsWith('project:')) {
-      this.forget(dir);
-    }
-
     if (id.startsWith('github:')) {
       delete this.githubSources[id.slice('github:'.length)];
-      this.saveGithubSources();
+      writeJson(this.githubFile, this.githubSources, { pretty: true });
     }
 
     this.setDisabled(this.getDisabled().filter((disabledId) => disabledId !== id));
     this.changed.emit();
 
     return this.list(ws);
-  }
-
-  /** Puts in a skill as another user has it, for the operator's command that hands one over. */
-  async adopt(id: string, from: SkillStore): Promise<void> {
-    const [source, name] = id.split(':');
-    if ((source !== 'user' && source !== 'github') || !isSkillName(name ?? '') || !existsSync(from.pathOf(id, null))) {
-      throw new Error(copy.system.skills.unknown);
-    }
-
-    const to = this.pathOf(id, null);
-    if (existsSync(to)) {
-      throw new Error(copy.system.skills.exists(name));
-    }
-
-    cpSync(from.pathOf(id, null), to, { recursive: true, dereference: false });
-    await this.keep(to);
-    if (from.githubSources[name] && source === 'github') {
-      this.githubSources[name] = from.githubSources[name];
-      this.saveGithubSources();
-    }
-
-    this.changed.emit();
   }
 }

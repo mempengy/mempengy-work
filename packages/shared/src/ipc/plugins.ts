@@ -57,8 +57,6 @@ export interface InstalledPlugin {
   installedAt: number;
   skills: number;
   connectors: number;
-  /** The operator of the server gives it to everyone: it can be switched off, not removed. */
-  isFromOperator?: true;
 }
 
 export interface PluginsState {

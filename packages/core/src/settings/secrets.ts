@@ -1,8 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from '@mempengy/shared/guards';
 import { copy } from '@mempengy/themes/active';
-import { parseJson } from '../json-file';
-import { diskFile, type TextFile } from '../user-files';
+import { readJson, writeAtomic } from '../json-file';
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
 export interface Cipher {
@@ -92,15 +91,11 @@ export class SecretStore {
   /** By provider, or by `featureSecret`: encrypted base64. */
   private encrypted: Partial<Record<string, string>>;
 
-  private readonly file: TextFile;
-
-  /** `file` may be the path of one. */
   constructor(
-    file: string | TextFile,
+    private file: string,
     private cipher: Cipher
   ) {
-    this.file = typeof file === 'string' ? diskFile(file, { isPrivate: true }) : file;
-    this.encrypted = parseJson(this.file.read(), {});
+    this.encrypted = readJson(file, {});
   }
 
   /**
@@ -108,7 +103,7 @@ export class SecretStore {
    * of this store's own is on disk before it returns, so there is none to lose.
    */
   reload(): boolean {
-    const encrypted = parseJson<unknown>(this.file.read(), undefined);
+    const encrypted = readJson<unknown>(this.file, undefined);
     if (!isRecord(encrypted) || isDeepStrictEqual(encrypted, this.encrypted)) {
       return false;
     }
@@ -148,7 +143,7 @@ export class SecretStore {
   onSaved?: () => void;
 
   private save() {
-    this.file.write(JSON.stringify(this.encrypted));
+    writeAtomic(this.file, JSON.stringify(this.encrypted), 0o600);
     this.onSaved?.();
   }
 

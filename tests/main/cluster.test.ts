@@ -5,10 +5,11 @@ import { test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AppUserContainer } from '@mempengy/core/boot/user';
+import { followOtherServers } from '@mempengy/core/boot/routing';
+import { announceChanges, type AppUserContainer } from '@mempengy/core/boot/user';
 import { UserContainers } from '@mempengy/core/boot/user-containers';
-import { followUserFiles } from '@mempengy/core/boot/user-files';
-import { Cluster } from '@mempengy/core/cluster';
+import { Changed } from '@mempengy/core/changes';
+import { Cluster, Synced } from '@mempengy/core/cluster';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { Shutdown } from '@mempengy/core/shutdown';
 import { Settings } from '@mempengy/core/settings';
@@ -23,7 +24,6 @@ import { RunLeases } from '@mempengy/core/run-leases';
 import { SessionStore, type Sink } from '@mempengy/core/sessions';
 import { storageRegistry } from '@mempengy/core/storage';
 import { TranscriptStore } from '@mempengy/core/transcript-store';
-import { openDatabaseFiles } from '@mempengy/core/user-files';
 import type { ChatDelta } from '@mempengy/shared/session';
 import { databaseFor } from '../support/postgres';
 
@@ -49,7 +49,6 @@ async function openServer(nodeId: string, stopped: string[] = []) {
 
   return {
     nodeId,
-    appDb,
     threads,
     transcripts,
     leases,
@@ -211,26 +210,24 @@ test('the chats and settings one server changes are read again by the other', { 
   try {
     first.threads.joinCluster(first.cluster);
     second.threads.joinCluster(second.cluster);
+    const openSettings = () => new Settings(dir, { available: () => false, encrypt: (text) => text, decrypt: (text) => text });
     // Each server has the local user's container open, as one that had served them would.
     const settingsOf = async (server: typeof first) => {
       const changes: number[] = [];
-      const cipher = { available: () => false, encrypt: (text: string) => text, decrypt: (text: string) => text };
-      const files = await openDatabaseFiles({
-        db: server.appDb,
-        ownerId: 'local',
-        cipher,
-        blobs: await storageRegistry.openBlobStore('memory:'),
-        copiesDir: join(dir, server.cluster.nodeId),
-        announce: () => server.cluster.publishNotice('user files', { ownerId: 'local' })
-      });
-      const store = new Settings(files.texts, cipher);
+      const store = openSettings();
+      const synced = { settings: new Synced(server.cluster, 'settings'), connectors: new Synced(server.cluster, 'connectors') };
+      announceChanges(synced, 'local', { settings: store, mcp: { changed: new Changed() } });
       store.changed.on(() => changes.push(Date.now()));
-      files.onChanged(() => store.reload());
       const containers = new UserContainers<AppUserContainer>(
-        async (ownerId) => ({ ownerId, run: (work: () => unknown) => runAsOwner(ownerId, work), files }) as unknown as AppUserContainer
+        async (ownerId) =>
+          ({
+            ownerId,
+            run: (work: () => unknown) => runAsOwner(ownerId, work),
+            scope: { parts: { models: { settings: store } } }
+          }) as unknown as AppUserContainer
       );
       await containers.of('local');
-      followUserFiles(server.cluster, (ownerId) => containers.ifOpening(ownerId)?.then(() => files.refresh()), new Shutdown());
+      followOtherServers(synced, containers, new Shutdown());
 
       return { store, changes };
     };

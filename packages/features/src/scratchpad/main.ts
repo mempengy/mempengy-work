@@ -7,7 +7,7 @@ import { scratchpadTools } from './tools';
 export const scratchpadMain: MainFeature = {
   manifest: scratchpad,
   setup(context) {
-    const store = new ScratchpadStore(context.textFile);
+    const store = new ScratchpadStore(context.dataDir);
     const isEnabled = () => context.settings.read({ enabled: false }).enabled;
     const ownerOf = (threadId: string) => {
       if (!context.chat(threadId)) {

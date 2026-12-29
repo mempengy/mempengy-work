@@ -103,8 +103,12 @@ export async function stagePlugin(net: Net, marketplace: MarketplaceRecord | und
 
 type Contents = ReturnType<typeof pluginContents>;
 
-/** Of all its files and of what the marketplace says of it, so that what is installed is what was looked at, on whichever server. */
-const fingerprint = (entry: CatalogEntry, files: string) => createHash('sha256').update(JSON.stringify({ entry, files })).digest('hex').slice(0, 32);
+function fingerprint(skills: { name: string }[], connectors: Record<string, McpServerConfig>, version?: string) {
+  return createHash('sha256')
+    .update(JSON.stringify({ v: version, s: skills.map((skill) => skill.name).sort(), c: connectors }))
+    .digest('hex')
+    .slice(0, 16);
+}
 
 function warningsFor(contents: Contents): string[] {
   const warnings: string[] = [];
@@ -125,11 +129,8 @@ const connectorPreview = ([name, cfg]: [string, McpServerConfig]) => ({
   target: 'url' in cfg ? cfg.url : [cfg.command, ...(cfg.args ?? [])].join(' ')
 });
 
-/** What the person is shown before installing. `files` is the fingerprint of the plugin's folder. */
-export function previewOf(
-  key: string,
-  { entry, contents, files, installedVersion }: { entry: CatalogEntry; contents: Contents; files: string; installedVersion: string | undefined }
-): PluginPreview {
+/** What the person is shown before installing. */
+export function previewOf(key: string, entry: CatalogEntry, contents: Contents, installedVersion: string | undefined): PluginPreview {
   const { manifest } = contents;
   const version = String(entry.version ?? manifest.version ?? '');
 
@@ -146,6 +147,6 @@ export function previewOf(
     connectors: Object.entries(contents.connectors).map(connectorPreview),
     unsupported: contents.unsupported,
     warnings: warningsFor(contents),
-    fingerprint: fingerprint(entry, files)
+    fingerprint: fingerprint(contents.skills, contents.connectors, version)
   };
 }

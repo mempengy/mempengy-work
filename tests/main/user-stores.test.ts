@@ -11,6 +11,7 @@ import { OpenAIProvider, ProviderAuthManager, ProviderRegistry, type DeviceCodeF
 import { runAsOwner } from '@mempengy/core/ownership';
 import { PluginManager } from '@mempengy/core/plugins';
 import { Settings, type Cipher } from '@mempengy/core/settings';
+import { SkillStore } from '@mempengy/core/skills';
 import { UsageStore } from '@mempengy/core/usage';
 import { chatAccessFor, carryingLend, TurnKeys } from '@mempengy/server/turn-keys';
 import type { ProviderAuthState, ProviderUsage } from '@mempengy/shared/ipc';
@@ -334,6 +335,30 @@ test('a provider object that every user shares remembers nobody’s limits', asy
   assert.equal(heard.length, 1, 'the caller is told');
   const remembered = await provider.getUsageLimits();
   assert.deepEqual(remembered?.windows, []);
+});
+
+test("each user's view of the skills has their own switches over one folder", () => {
+  const unused = { getWorkspace: () => null, getDisabled: () => [], setDisabled: () => assert.fail('not a user') };
+  const skills = new SkillStore(join(scratch('skills'), 'skills'), unused);
+  const viewFor = () => {
+    let disabled: string[] = [];
+
+    return skills.forUser({ getWorkspace: () => null, getDisabled: () => disabled, setDisabled: (ids) => (disabled = ids) });
+  };
+
+  const alice = viewFor();
+  const bob = viewFor();
+  let changes = 0;
+  skills.changed.on(() => changes++);
+
+  alice.create('notes', 'Write notes', 'Steps.');
+  alice.toggle('user:notes', false);
+
+  assert.equal(alice.list()[0].enabled, false);
+  assert.equal(bob.list()[0].enabled, true);
+  assert.equal(skills.list()[0].enabled, true);
+  assert.equal(bob.changed, skills.changed);
+  assert.equal(changes, 2);
 });
 
 test('a plugin one user looked at cannot be seen, confirmed or discarded by another', async () => {
