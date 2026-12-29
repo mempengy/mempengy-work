@@ -7,7 +7,7 @@ import { EventBus } from '../../event-bus';
 import type { AppPaths } from '../../paths';
 import type { SessionStore } from '../../sessions';
 import { SnapshotStore } from '../../snapshots';
-import { MemoryBlobStore } from '../../storage/providers/blob/memory';
+import { createScratchBlobs } from '../../contrib-host/scratch-blobs';
 import type { ContainerClients } from './data';
 import { ContainerProjects, type ProjectProgress } from './projects';
 import { SavedWorkKeeper } from './saved-work';
@@ -34,7 +34,7 @@ export function openStores(
       artifacts.onChange?.(threadId, docId, moved.version, moved.actor);
     }
   });
-  const rootBlobs = new MemoryBlobStore();
+  const rootBlobs = createScratchBlobs();
   const stores = {
     storageUsage: async () => undefined,
     rootBlobs,

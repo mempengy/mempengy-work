@@ -5,6 +5,7 @@ import { dirname, join, posix } from 'node:path';
 import yauzl from 'yauzl';
 import { gitExec } from '../../../git';
 import type { Manifest } from './snapshot';
+import { theme } from '@mempengy/themes/active';
 
 const GIT_TIMEOUT_MS = 300_000;
 
@@ -150,7 +151,12 @@ async function restoreAsBranch(git: Git, folder: string, saved: SavedFiles, now:
   await git(['checkout', '-q', '-b', branch]);
   writeSaved(folder, saved);
   await git(['add', '-A']);
-  const identity = { GIT_AUTHOR_NAME: 'Pengy', GIT_AUTHOR_EMAIL: 'pengy@localhost', GIT_COMMITTER_NAME: 'Pengy', GIT_COMMITTER_EMAIL: 'pengy@localhost' };
+  const identity = {
+    GIT_AUTHOR_NAME: theme.brand.shortName,
+    GIT_AUTHOR_EMAIL: 'pengy@localhost',
+    GIT_COMMITTER_NAME: theme.brand.shortName,
+    GIT_COMMITTER_EMAIL: 'pengy@localhost'
+  };
   await git(['commit', '-q', '--allow-empty', '-m', 'Saved work that no longer fitted the remote history'], [0], identity);
   await dropRestoreRefs(git);
 

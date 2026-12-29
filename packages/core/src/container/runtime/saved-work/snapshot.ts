@@ -5,14 +5,15 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkS
 import { join, relative, resolve } from 'node:path';
 import yazl from 'yazl';
 import { gitExec } from '../../../git';
+import { theme } from '@mempengy/themes/active';
 
 export const SAVE_LIMITS = { bytes: 200_000_000, depth: 4 };
 const GIT_TIMEOUT_MS = 300_000;
 const IDENTITY = {
-  GIT_AUTHOR_NAME: 'Pengy',
+  GIT_AUTHOR_NAME: theme.brand.shortName,
   GIT_AUTHOR_EMAIL: 'pengy@localhost',
   GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z',
-  GIT_COMMITTER_NAME: 'Pengy',
+  GIT_COMMITTER_NAME: theme.brand.shortName,
   GIT_COMMITTER_EMAIL: 'pengy@localhost',
   GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z'
 };

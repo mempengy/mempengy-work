@@ -10,7 +10,7 @@ import { currentAudience, currentOwnerId, LOCAL_OWNER_ID, runAsOwner } from '../
 import { join } from 'node:path';
 import type { OpenFeatureDatabase } from './feature-database';
 import type { BlobStore } from '../storage';
-import { MemoryBlobStore } from '../storage/providers/blob/memory';
+import { createScratchBlobs } from './scratch-blobs';
 import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '@mempengy/shared/contrib';
 import type { ContentHit } from '@mempengy/shared/ipc/chats';
@@ -196,7 +196,7 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
     enterChat: enter,
     canSee,
     openView: (id, migrations) => databases!.viewFor(ownerId, id, migrations),
-    rootBlobs: deps.blobs ?? new MemoryBlobStore(),
+    rootBlobs: deps.blobs ?? createScratchBlobs(),
     sender: { current: undefined }
   };
   registerFeatureStatics(features);

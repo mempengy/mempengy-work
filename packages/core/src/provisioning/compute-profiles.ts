@@ -21,7 +21,7 @@ export const AGENT_LIMITS = { memoryMb: 4096, cpus: 2, processes: 4096, idleMemo
 
 /** The environment every started computer gets. The token is for one start, and the server's own secrets are never passed. */
 export function computeEnvironment(request: {
-  role?: 'computer' | 'agent';
+  role?: 'agent';
   /** The operator's proxy for connections out of a user's container. */
   outgoingProxy?: string;
   hubUrl: string;

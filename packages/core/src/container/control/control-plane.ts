@@ -54,6 +54,17 @@ export interface ControlPlaneParts {
   secrets?: Pick<GatewaySecretParts, 'lentKey' | 'managed' | 'refresh'>;
 }
 
+/** The hosts the person has a credential for, and GitHub, or only those the operator allows. */
+function gitHostsOf({ gitCredentials, gitPolicy }: ControlPlaneParts) {
+  return async (ownerId: string): Promise<string[]> => {
+    const credentials = await gitCredentials.list(ownerId);
+    const hosts = [...new Set(['github.com', ...credentials.map((credential) => credential.host)])];
+    const allowed = gitPolicy?.allowedHosts;
+
+    return allowed?.length ? hosts.filter((host) => allowed.includes(host)) : hosts;
+  };
+}
+
 export function createContainerControlPlane(parts: ControlPlaneParts) {
   const { appDb, features, featureDatabases, rootBlobs, cipher, server, addresses } = parts;
   const stores = createDatabaseData(appDb);
@@ -82,15 +93,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   const archives = new UserArchives(appDb, rootBlobs.scope('archives'), (ownerId) => hub.notify(ownerId, 'extensions'));
   const savedWork = new SavedWorkStore(appDb, rootBlobs.scope('saved-work'), async (projectId) => !!(await stores.projects.get(projectId)));
 
-  // The hosts the person has a credential for, and GitHub, or only those the operator allows.
-  const gitHosts = async (ownerId: string) => {
-    const credentials = await parts.gitCredentials.list(ownerId);
-    const hosts = new Set(['github.com', ...credentials.map((credential) => credential.host)]);
-    const allowed = parts.gitPolicy?.allowedHosts;
-
-    return allowed?.length ? [...hosts].filter((host) => allowed.includes(host)) : [...hosts];
-  };
-  const own = { table: CONTAINER_OPERATIONS, implementation: createContainerData({ documents, archives, savedWork, cipher, gitHosts }) };
+  const own = { table: CONTAINER_OPERATIONS, implementation: createContainerData({ documents, archives, savedWork, cipher, gitHosts: gitHostsOf(parts) }) };
   const readers = new Map<string, Promise<OperationReader>>();
   const readerFor = (ownerId: string) => {
     let reader = readers.get(ownerId);

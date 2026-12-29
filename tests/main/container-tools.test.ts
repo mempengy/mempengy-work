@@ -3,8 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +24,6 @@ import { scrubbedEnv } from '@mempengy/core/sandbox';
 import { startControl } from '../support/container-control';
 
 const HOST = 'git.example.test';
-const REMOTE = `https://${HOST}/team/app.git`;
 const run = promisify(execFile);
 
 async function setUp(context: { after(hook: () => unknown): void }) {
@@ -63,7 +61,8 @@ test('commands and our own git calls go through the control plane, and people ar
   assert.match(await gitRaw(app, ['ls-remote', 'origin']), /refs\/heads\/main/);
   const shown = await gitExec(app, ['remote', 'get-url', 'origin'], { env: AS_CONFIGURED_ENV });
   assert.equal(shown.stdout.trim(), `git@${HOST}:team/app.git`);
-  assert.ok(!(await command(app, 'git config --list')).stdout.includes('PENGY_JOIN_TOKEN'));
+  const listed = await command(app, 'git config --list');
+  assert.ok(!listed.stdout.includes('PENGY_JOIN_TOKEN'));
 });
 
 test('the operator’s outgoing proxy is set for programs, and the control plane is reached directly', () => {
@@ -105,7 +104,8 @@ test('gh’s socket passes requests to the gateway for the hosts that are served
   assert.deepEqual(JSON.parse(answer.body), { path: '/user', token: 'token the-account' });
   assert.equal(control.log.gateway.at(-1)!.kind, 'git-account');
   assert.equal(control.log.gateway.at(-1)!.id, 'github.com');
-  assert.equal((await ask('internal.example.test')).status, 403);
+  const refused = await ask('internal.example.test');
+  assert.equal(refused.status, 403);
 });
 
 const zipOf = async (entries: { path: string; content: string; mode?: number }[]) => {
@@ -142,10 +142,10 @@ test('skills are fetched by hash, those the agent makes or removes are sent back
   const source = join(dir, 'source');
   mkdirSync(source);
   writeFileSync(join(source, 'SKILL.md'), '# Listed\n');
-  const data = createClients(session).container;
-  const { hash } = await data.setup.putSkill('listed', await packFolder(source));
+  const { container } = createClients(session);
+  const { hash } = await container.setup.putSkill('listed', await packFolder(source));
   control.archives.set('b'.repeat(64), await packFolder(source));
-  const sync = new ArchiveSync(session, data, folders);
+  const sync = new ArchiveSync(session, container, folders);
   const listed = () => control.setup('ada').archives;
   await sync.apply([...listed(), { kind: 'skill', name: 'forged', hash: 'b'.repeat(64), isEnabled: true }]);
   assert.equal(readFileSync(join(folders.skills, 'listed', 'SKILL.md'), 'utf8'), '# Listed\n');

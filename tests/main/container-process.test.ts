@@ -73,6 +73,12 @@ async function setUp(context: { after(hook: () => unknown): void }, options: Par
   return { control, vendor, start, ready };
 }
 
+async function hasSaid(control: Control, chatId: string, text: string) {
+  const transcript = await transcriptOf(control, chatId);
+
+  return transcript.includes(text);
+}
+
 async function createChat(control: Control, projectId: string | null = null) {
   return control.dataOf('ada').threads.create({
     title: 'Test',
@@ -120,12 +126,12 @@ test('a chat with a tool call is run and continued, through the gateway, with no
 
   await send(control, chat.id, 'RUN: echo from-the-tool; env | grep -c PENGY_JOIN_TOKEN');
   await answered(control, chat.id, 'answer to: RUN');
-  await eventually(async () => (await transcriptOf(control, chat.id)).includes('answer to: RUN'), 'the answer to be saved');
+  await eventually(async () => hasSaid(control, chat.id, 'answer to: RUN'), 'the answer to be saved');
   const first = await transcriptOf(control, chat.id);
   assert.match(first, /from-the-tool/);
 
   await control.call('ada', 'agent:send', [chat.id, 'and then?']);
-  await eventually(async () => (await transcriptOf(control, chat.id)).includes('answer to: and then?'), 'the second answer');
+  await eventually(async () => hasSaid(control, chat.id, 'answer to: and then?'), 'the second answer');
   const lastRequest = vendor.requests.filter((request) => request.chat === chat.id).at(-1)!;
   assert.ok(JSON.stringify(lastRequest.messages).includes('from-the-tool'), 'the second message continues the chat');
   assert.equal(lastRequest.authorization, 'Bearer the-real-key', 'the gateway adds the key');
@@ -148,7 +154,7 @@ test('a connection dropped in the middle of a run and an answer lost after a sav
   control.dropConnections();
   vendor.release();
   await ready(container);
-  await eventually(async () => (await transcriptOf(control, chat.id)).includes('answer to: HOLD'), 'the answer to be saved');
+  await eventually(async () => hasSaid(control, chat.id, 'answer to: HOLD'), 'the answer to be saved');
   await new Promise((done) => setTimeout(done, 500));
   const transcript = await transcriptOf(control, chat.id);
   // The answer quotes the message, so it holds its words a second time.
@@ -170,7 +176,7 @@ test('a container killed in the middle of a run is followed by one that carries 
   const second = start();
   await ready(second);
   await control.call('ada', 'agent:send', [chat.id, 'are you there?']);
-  await eventually(async () => (await transcriptOf(control, chat.id)).includes('answer to: are you there?'), 'the next answer');
+  await eventually(async () => hasSaid(control, chat.id, 'answer to: are you there?'), 'the next answer');
   assert.ok(JSON.stringify(vendor.requests.at(-1)!.messages).includes('HOLD, then die'), 'the chat before the kill is there');
 });
 
@@ -207,7 +213,7 @@ test('unsaved git work is saved when the container stops and restored by the nex
   const second = start();
   await ready(second);
   await control.call('ada', 'agent:send', [chat.id, 'RUN: cat readme.md new.txt; git status --short']);
-  await eventually(async () => (await transcriptOf(control, chat.id)).includes('A  new.txt'), 'the restored work to be seen');
+  await eventually(async () => hasSaid(control, chat.id, 'A  new.txt'), 'the restored work to be seen');
   const transcript = await transcriptOf(control, chat.id);
   assert.match(transcript, /hello\\\\?n(.|\\n)*changed/);
   const log = await promisify(execFile)('git', ['log', '--format=%s', 'main'], { cwd: bare });
@@ -221,7 +227,7 @@ test('a container that is replaced stops at once and saves nothing', { timeout: 
   const first = start();
   await ready(first);
   await send(control, chat.id, 'hello');
-  await eventually(async () => (await transcriptOf(control, chat.id)).includes('answer to: hello'), 'the answer');
+  await eventually(async () => hasSaid(control, chat.id, 'answer to: hello'), 'the answer');
   control.raiseEpoch('ada');
   control.stop('ada', 'replaced');
   const code = await first.exited;

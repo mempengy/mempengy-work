@@ -200,12 +200,14 @@ async function createTools(parts: AgentCoreParts, workspace: Workspace, invalida
     openExternal,
     personaName: () => settings.public().profile.personaName?.trim() || theme.brand.persona
   });
+
   stores.artifacts.people = features.privileged.people;
   stores.bus.enterChat = (threadId, work) => threads.runForChat(threadId, work);
   features.privileged.listen(stores.bus);
   if (ap?.observeWindows) {
     ap.observeWindows(features.windowObservers);
   }
+
   stores.projects.worktreeOf = features.privileged.workspaceOf;
   parts.computers.wire();
   parts.shutdown.add('features', () => features.dispose());
@@ -239,7 +241,7 @@ function isFolderHereFor({ stores: { projects }, models: { threads } }: Pick<Age
 }
 
 export async function createAgent(parts: AgentCoreParts) {
-  const { paths, models, stores, services, extensions, ownerId } = parts;
+  const { paths, models, stores, extensions, ownerId } = parts;
   const { threads, settings, providers } = models;
   const { workspace, checkpointer } = parts.state;
   await stores.projects.ready();
@@ -256,6 +258,7 @@ export async function createAgent(parts: AgentCoreParts) {
 
     return allowedCache.get(id) ?? [];
   };
+
   const featureList = parts.platform?.featureList ?? parts.mainFeatures;
   const guardFilesHere = createFilesHereGuard(toolsThatNeedFilesHere(featureList.map((feature) => feature.manifest)), isFolderHereFor(parts));
   const agent: AgentService = new AgentService({
@@ -297,6 +300,7 @@ export async function createAgent(parts: AgentCoreParts) {
 
   // Only sweep after loading the full set of live chats, and only against this user's: their features hold nothing of another's.
   await features.sweepOrphans(new Set(threads.cachedIds().filter((chatId) => threads.ownerOf(chatId) === ownerId)));
+
   return { agent, features, workspace };
 }
 

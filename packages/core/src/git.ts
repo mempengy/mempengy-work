@@ -6,7 +6,7 @@ export const AS_CONFIGURED_ENV = { GIT_CONFIG_COUNT: '0' };
 
 /** Running `git` for the app's own reads and for the git tools: fixed arguments, never a shell, and the repository's own configuration kept from running programs. */
 import { execFile } from 'node:child_process';
-import { GIT_ADDRESS, scrubbedEnv } from './sandbox';
+import { scrubbedEnv } from './sandbox';
 
 const TIMEOUT_MS = 20_000;
 const MAX_CHARS = 30_000;

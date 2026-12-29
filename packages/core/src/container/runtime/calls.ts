@@ -35,7 +35,8 @@ export type CallDeps = Pick<
 const OF_SETTINGS = ['instructions:project', 'instructions:saveProject', 'instructions:draft'] as const;
 const OF_THREADS = ['projects:activate', 'projects:missingFolders'] as const;
 
-const pick = <T, Name extends keyof T>(handlers: T, names: readonly Name[]) => Object.fromEntries(names.map((name) => [name, handlers[name]])) as Pick<T, Name>;
+const pick = <Group, Name extends keyof Group>(handlers: Group, names: readonly Name[]) =>
+  Object.fromEntries(names.map((name) => [name, handlers[name]])) as Pick<Group, Name>;
 
 export type Call = (senderId: string, ...args: unknown[]) => unknown;
 

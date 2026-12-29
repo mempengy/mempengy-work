@@ -47,6 +47,17 @@ function mountOf(source: ResolvedSource, target: string, isReadOnly: boolean): R
   throw new ProvisionRefused('failed', 'Docker cannot attach a volume claim.');
 }
 
+/** What a container may use, and for a user's container what it may not do: it holds no privilege and can gain none. */
+function limitsOf(profile: ComputeProfile | undefined, isAgent: boolean): Record<string, unknown> {
+  const { memoryMb, cpus } = { ...(isAgent ? AGENT_LIMITS : {}), ...profile };
+
+  return {
+    ...(memoryMb ? { Memory: memoryMb * 1024 * 1024 } : {}),
+    ...(cpus ? { NanoCpus: Math.round(cpus * 1e9) } : {}),
+    ...(isAgent ? { CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: AGENT_LIMITS.processes, Init: true } : {})
+  };
+}
+
 /** Docker's refusal that the container is already gone or stopped: not a failure when stopping. */
 const isGone = (failure: unknown) =>
   typeof (failure as { status?: number }).status === 'number' && [304, 404, 409].includes((failure as { status: number }).status);
@@ -108,8 +119,6 @@ export class DockerProvisioner implements ComputeProvisioner {
     const plan = planStart(request, this.options);
     const isAgent = request.role === 'agent';
     const environment = computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
-    const memoryMb = profile?.memoryMb ?? (isAgent ? AGENT_LIMITS.memoryMb : undefined);
-    const cpus = profile?.cpus ?? (isAgent ? AGENT_LIMITS.cpus : undefined);
     const mounts = this.mountsFor(request, plan.root);
     const projects = this.projectsStorage(plan);
     const created = await callApi<{ Id: string }>(
@@ -128,9 +137,7 @@ export class DockerProvisioner implements ComputeProvisioner {
           ...projects,
           ...(mounts.length > 0 ? { Mounts: mounts } : {}),
           ...(this.options.network ? { NetworkMode: this.options.network } : {}),
-          ...(memoryMb ? { Memory: memoryMb * 1024 * 1024 } : {}),
-          ...(cpus ? { NanoCpus: Math.round(cpus * 1e9) } : {}),
-          ...(isAgent ? { CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: AGENT_LIMITS.processes, Init: true } : {})
+          ...limitsOf(profile, isAgent)
         }
       }
     );
