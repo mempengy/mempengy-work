@@ -1,6 +1,6 @@
 // What the data operations promise, run once on the database implementation and once on a client that reaches it over the encoded
 // interface.
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ArtifactStore } from '@mempengy/core/artifacts';
 import { createDatabaseData } from '@mempengy/core/data/database';
@@ -10,10 +10,12 @@ import { CORE_OPERATIONS } from '@mempengy/core/data/operations';
 import type { CoreData } from '@mempengy/core/data/types';
 import { NO_BLOCK } from '@mempengy/shared/block-ids';
 import { runAsOwner } from '@mempengy/core/ownership';
-import type { AppDb } from '@mempengy/core/domains';
+import { openAppDatabase, type AppDb } from '@mempengy/core/domains';
+import { storageRegistry } from '@mempengy/core/storage';
 import { LeaseLostError, runWithLease } from '@mempengy/core/run-lease-context';
 import { RunLeases } from '@mempengy/core/run-leases';
 import { openTestDb } from '../support/db-fixture';
+import { databaseFor } from '../support/postgres';
 
 const connections: Record<string, (db: AppDb) => CoreData> = {
   database: createDatabaseData,
@@ -24,15 +26,40 @@ const critic = 'agent:m1' as const;
 const legal = 'agent:m2' as const;
 const call = { threadId: 'alices-chat', provider: 'p', model: 'm', input: 10, output: 2, cacheRead: 4, cacheWrite: 1, reported: true };
 
+const postgres = databaseFor('contract');
+
+/** An empty database: SQLite in memory, or PostgreSQL with row security behind the query rule when one is configured. */
+async function openDatabase(): Promise<AppDb> {
+  if (!postgres) {
+    return openTestDb().appDb;
+  }
+
+  await storageRegistry.clearDatabase(postgres);
+  const appDb = await openAppDatabase(await storageRegistry.openDatabase(postgres));
+  opened.push(appDb);
+
+  return appDb;
+}
+
+const opened: AppDb[] = [];
+afterEach(async () => {
+  for (const appDb of opened.splice(0)) {
+    await appDb.destroy();
+  }
+});
+
 /** Alice's and Bob's chats, each with a document. */
 async function setUp(connect: (db: AppDb) => CoreData) {
-  const { db, appDb } = openTestDb();
+  const appDb = await openDatabase();
   const artifacts = new ArtifactStore(appDb);
   const documentOf = async (ownerId: string) => {
     const chat = `${ownerId}s-chat`;
-    db.prepare("INSERT INTO threads (id, owner_id, title, model, created_at, updated_at) VALUES (?, ?, 'T', 'm', 1, 1)").run(chat, ownerId);
 
-    return runAsOwner(ownerId, () => artifacts.create(chat, 'Brief', '# Pricing\n\nTen.\n'));
+    return runAsOwner(ownerId, async () => {
+      await appDb.insertInto('threads').values({ id: chat, title: 'T', model: 'm', mode: 'work', created_at: 1, updated_at: 1 }).execute();
+
+      return artifacts.create(chat, 'Brief', '# Pricing\n\nTen.\n');
+    });
   };
 
   const alices = await documentOf('alice');
