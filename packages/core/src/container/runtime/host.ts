@@ -21,7 +21,7 @@ import { toolSetup } from '../../tool-setup';
 import { TranscriptStore } from '../../transcript-store';
 import { createLocalWorkspace } from '../../workspace/local';
 import { WorkspaceFiles } from '../../workspace-files';
-import type { ContainerSetup } from '../protocol';
+import type { ContainerSetup, NewConnector } from '../protocol';
 import { openExtensions } from './extensions';
 import { KeptDocuments } from './kept-documents';
 import { Outbox } from './outbox';
@@ -176,6 +176,21 @@ function openCallDeps({ agent, runs, sessions, stores, models, services, extensi
   return { privileged, callDeps };
 }
 
+/** What the container changes that the control plane keeps, on its way there. */
+function openOutbox(container: ContainerClients['container'], settings: ContainerSettings, mainFeatures: readonly MainFeature[], setup: ContainerSetup) {
+  const outbox = new Outbox();
+  settings.onSkillSwitched = (id, isEnabled) => outbox.put(`the switch of ${id}`, () => container.setup.setSkillEnabled(id, isEnabled));
+  const documents = new KeptDocuments(container, outbox, (name) => mainFeatures.some((feature) => feature.agentDocuments?.(name)));
+  documents.apply(setup.documents);
+  /** `refresh` takes up a change at once, so that the agent sees what it did. */
+  const connectors = (refresh: () => Promise<void>) => ({
+    add: (name: string, connector: NewConnector) => container.setup.addConnector(name, connector).then(refresh),
+    remove: (name: string) => container.setup.removeConnector(name).then(refresh)
+  });
+
+  return { outbox, documents, connectors };
+}
+
 export async function openAgentHost(options: HostOptions) {
   const { session, clients, paths, workspaceRoot } = options;
   const { core, container } = clients;
@@ -190,10 +205,7 @@ export async function openAgentHost(options: HostOptions) {
 
   const { sandbox, jobs, search, networkApprovals } = openServices(options.paths, cleanup);
   const sessions = new SessionStore(threads, transcripts);
-  const outbox = new Outbox();
-  settings.onSkillSwitched = (id, isEnabled) => outbox.put(`the switch of ${id}`, () => container.setup.setSkillEnabled(id, isEnabled));
-  const documents = new KeptDocuments(container, outbox, (name) => options.mainFeatures.some((feature) => feature.agentDocuments?.(name)));
-  documents.apply(setup.documents);
+  const { outbox, documents, connectors } = openOutbox(container, settings, options.mainFeatures, setup);
   const { stores, keeper } = openStores(session, clients, { paths, workspaceRoot, sessions });
   const { projects, snapshots } = stores;
   const {
@@ -206,11 +218,7 @@ export async function openAgentHost(options: HostOptions) {
     settings,
     projects,
     setup: () => setup,
-    connectors: {
-      // Taken up at once, so that the agent sees what it did.
-      add: (name, connector) => container.setup.addConnector(name, connector).then(refreshSetup),
-      remove: (name) => container.setup.removeConnector(name).then(refreshSetup)
-    },
+    connectors: connectors(() => refreshSetup()),
     cleanup
   });
   const { mcp } = extensions;
@@ -227,6 +235,7 @@ export async function openAgentHost(options: HostOptions) {
     sessions,
     cleanup
   });
+
   /** Reads the setup again and brings what was made from it up to date. */
   async function refreshSetup(): Promise<void> {
     setup = await container.setup.read();

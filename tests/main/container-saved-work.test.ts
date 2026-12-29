@@ -263,10 +263,12 @@ test('work in a linked worktree is saved, and the worktree is there again at the
 
 test('a chat that works in a worktree of its own is given it back, not the project folder', async (context) => {
   const { control, container } = await setUp(context);
-  const data = control.dataOf('ada');
-  const [workspace] = (await data.projects.tree()).workspaces;
-  const workspaceId = workspace?.id ?? (await data.projects.createWorkspace('Own')).id;
-  const project = await data.projects.createProject({
+  const stored = control.dataOf('ada');
+  const tree = await stored.projects.tree();
+  const [workspace] = tree.workspaces;
+  const home = workspace ?? (await stored.projects.createWorkspace('Own'));
+  const workspaceId = home.id;
+  const project = await stored.projects.createProject({
     workspaceId,
     name: 'App',
     instructions: '',
@@ -275,7 +277,7 @@ test('a chat that works in a worktree of its own is given it back, not the proje
     extraFolders: [],
     remoteUrl: REPOSITORY
   });
-  const chat = await data.threads.create({
+  const chat = await stored.threads.create({
     title: 'Worker',
     titleSource: 'user',
     workspace: null,
@@ -293,7 +295,7 @@ test('a chat that works in a worktree of its own is given it back, not the proje
   const silent = { starting: () => undefined, ready: () => undefined, failed: () => undefined };
   const open = async () => {
     const { keeper, folder } = await container();
-    const projects = new ContainerProjects(data.projects, join(folder, '..'), keeper, silent);
+    const projects = new ContainerProjects(stored.projects, join(folder, '..'), keeper, silent);
     projects.worktreeOf = () => (existsSync(own) ? own : null);
 
     return { keeper, projects };

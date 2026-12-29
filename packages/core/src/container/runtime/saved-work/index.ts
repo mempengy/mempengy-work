@@ -10,7 +10,8 @@ import { readJson, writeJson } from '../../../json-file';
 import { CONTAINER_PATHS, type ContainerData, type SavedWork } from '../../protocol';
 import { Refused, type ControlSession } from '../session';
 import { restoreInto, type Restored } from './restore';
-import { findRepositories, SAVE_LIMITS, SaveRefused, takeSnapshot } from './snapshot';
+import { findRepositories } from './repositories';
+import { SAVE_LIMITS, SaveRefused, takeSnapshot } from './snapshot';
 
 export { SaveRefused } from './snapshot';
 

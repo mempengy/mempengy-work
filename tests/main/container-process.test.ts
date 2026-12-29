@@ -262,7 +262,8 @@ test('a save that fails is told in the chat and tried again by itself', { timeou
   control.createRepository(HOST, 'team/app.git', { 'readme.md': 'hello\n' });
   const stored = control.dataOf('ada');
   await stored.projects.seed();
-  const [workspace] = (await stored.projects.tree()).workspaces;
+  const tree = await stored.projects.tree();
+  const [workspace] = tree.workspaces;
   const project = await stored.projects.createProject({
     workspaceId: workspace.id,
     name: 'App',
@@ -295,7 +296,13 @@ test('what the agent keeps outside a project reaches the control plane, and the 
 
   await send(control, chat.id, 'RUN: mkdir -p outputs && echo "a,b" > outputs/table.csv && echo scratch > notes.txt');
   await eventually(async () => hasSaid(control, chat.id, 'are not kept'), 'the person to be told the folder is not kept');
-  await eventually(async () => (await control.dataOf('ada').artifacts.list(chat.id)).some((entry) => entry.title === 'table'), 'the output to be stored');
+  const isStored = async () => {
+    const stored = await control.dataOf('ada').artifacts.list(chat.id);
+
+    return stored.some((entry) => entry.title === 'table');
+  };
+
+  await eventually(isStored, 'the output to be stored');
   control.stop('ada', 'idle');
   assert.equal(await first.exited, 0, first.output());
 

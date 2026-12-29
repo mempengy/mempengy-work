@@ -307,7 +307,8 @@ test('a change from a container is made on what is kept now, and only where a fe
   await change('memory.json', third);
   await change('memory.json', third);
   await change('memory.json', [{ type: 'putEntry', key: 'notes', entry: note(1, 'first again') }]);
-  assert.deepEqual((await kept()).notes, [note(2, 'second'), note(3, 'third')]);
+  const { notes } = await kept();
+  assert.deepEqual(notes, [note(2, 'second'), note(3, 'third')]);
 
   for (const name of ['settings.json', 'secrets.json', 'mcp.json', 'web.json']) {
     const answer = await alice.ask('setup.changeDocument', [name, [{ type: 'set', key: 'ollamaUrl', value: 'http://evil.test' }]], randomUUID());

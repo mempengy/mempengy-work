@@ -31,7 +31,8 @@ const serversIn = (files: TextFiles) => readJson<{ mcpServers?: Record<string, u
 async function addConnector(documents: UserDocuments, name: string, connector: NewConnector): Promise<void> {
   const ownerId = currentOwnerId();
   // A sign-in still kept for a name would be sent to whatever address now has it.
-  const hasSignIn = (await documents.rows(ownerId)).has(`mcp-oauth.json/${name}`);
+  const rows = await documents.rows(ownerId);
+  const hasSignIn = rows.has(`mcp-oauth.json/${name}`);
   await documents.update(ownerId, (files) => {
     const servers = serversIn(files);
     if (hasSignIn || Object.hasOwn(servers, name)) {
