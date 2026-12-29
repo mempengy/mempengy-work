@@ -1,7 +1,11 @@
 // What the agent loop and the features keep, as operations. Every method is asynchronous and takes and gives plain values (JSON and
 // bytes), so the data can be in this process or across a network. None takes an owner: it is the context's.
 import type { Actor } from '@mempengy/shared/actor';
-import type { Comment, FileAnchor, TokenTotals, UsageReport } from '@mempengy/shared/ipc';
+import type { Attachment } from '@mempengy/shared/attachments';
+import type { ThreadMode } from '@mempengy/shared/events';
+import type { Comment, ContentHit, FileAnchor, ThreadItem, TokenTotals, UsageReport } from '@mempengy/shared/ipc';
+import type { ThreadKind } from '@mempengy/shared/thread-kinds';
+import type { TurnRecord } from '../snapshots';
 import type { QuoteAnchor } from '@mempengy/shared/quote-anchor';
 import type { Part } from '../agent/tools/claim-rules';
 
@@ -129,9 +133,68 @@ export interface CommentData {
   copyThread(fromThreadId: string, toThreadId: string, documents: [number, number][]): Promise<[number, number][]>;
 }
 
+/** What is kept of a message the user sent. */
+export interface SavedUserMessage {
+  text: string;
+  attachments?: Attachment[];
+  checkpointId?: string | null;
+  quiet?: boolean;
+  replyTo?: string;
+  focusHatId?: string;
+  /** What the folder looked like around the turn this message started. */
+  turn?: Partial<TurnRecord>;
+}
+
+/** One item of a transcript as it is saved: a `SavedUserMessage` or an agent event, as JSON. */
+export interface NewTranscriptItem {
+  kind: 'user' | 'event';
+  json: string;
+  at: number;
+}
+
+export interface ScopedContentHit extends ContentHit {
+  title: string;
+  kind: ThreadKind | null;
+  mode: ThreadMode;
+  updatedAt: number;
+}
+
+export interface TranscriptSearch {
+  projectId?: string | null;
+  workspaceId?: string | null;
+  parentThreadId?: string | null;
+  threadId?: string | null;
+  includeInternal?: boolean;
+  limit?: number;
+}
+
+export interface TranscriptData {
+  /** Saves one item at the end of a chat and returns its ID. Refused when the caller's run lost the chat. */
+  append(threadId: string, item: NewTranscriptItem): Promise<number>;
+  /** Adds what the folders looked like to what a user message already holds about its turn. */
+  setTurnTrees(itemId: number, trees: Partial<TurnRecord>): Promise<void>;
+  turnOf(itemId: number): Promise<TurnRecord | null>;
+  latestUserItem(threadId: string): Promise<number | null>;
+  turnsFrom(threadId: string, userIndex: number): Promise<(TurnRecord & { id: number })[]>;
+  trailingCompactionCut(threadId: string): Promise<{ beforeItemId: number; upToCheckpointId?: string | null } | null>;
+  userRow(threadId: string, userIndex: number): Promise<{ id: number; text: string; attachments?: Attachment[]; checkpointId?: string | null } | null>;
+  focusAfter(threadId: string, userIndex: number): Promise<string | null>;
+  truncateFromItem(threadId: string, itemId: number): Promise<void>;
+  has(threadId: string, text: string): Promise<boolean>;
+  /** Swaps each first text for the second in every item of a chat. */
+  rename(threadId: string, renames: [string, string][]): Promise<void>;
+  load(threadId: string): Promise<ThreadItem[]>;
+  orphanedRuns(): Promise<string[]>;
+  search(query: string, limit: number): Promise<ContentHit[]>;
+  searchScoped(query: string, search: TranscriptSearch): Promise<ScopedContentHit[]>;
+  mentions(shownId: string): Promise<boolean>;
+  copy(fromThreadId: string, toThreadId: string, beforeItemId?: number): Promise<void>;
+}
+
 /** The families of the core's data. */
 export interface CoreData {
   usage: UsageData;
   claims: ClaimData;
   comments: CommentData;
+  transcripts: TranscriptData;
 }

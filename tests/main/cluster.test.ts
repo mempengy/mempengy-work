@@ -1,5 +1,6 @@
 // Two servers on one Postgres: each is its own set of stores, leases, cluster and sessions, as two processes would have. Needs a
 // disposable database (PENGY_TEST_POSTGRES).
+import { DatabaseTranscripts } from '@mempengy/core/data/database/transcripts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -34,7 +35,7 @@ async function openServer(nodeId: string, stopped: string[] = []) {
   const appDb = await openAppDatabase(backend);
   const notifications = backend.notifications!;
   const threads = new ThreadStore(appDb);
-  const transcripts = new TranscriptStore(appDb, threads);
+  const transcripts = new TranscriptStore(new DatabaseTranscripts(appDb), threads);
   const leases = new RunLeases(appDb, { holderId: nodeId });
   const cluster = new Cluster(appDb, notifications, { nodeId, onFailure: (failure) => assert.fail(failure.message) });
   const sessions = new SessionStore(threads, transcripts, undefined, leases);

@@ -6,7 +6,7 @@ import type { AnchorFollower } from './anchor-follow';
 import { CursorHolds } from './cursor-hold';
 import { DocBlockStore } from './doc-blocks';
 import type { Identified } from '@mempengy/shared/block-ids';
-import { listedSql } from './db';
+import { listedSql } from './data/database/chat-kinds';
 import { ownedBySql } from './ownership';
 import type { Artifact, ArtifactHit, ArtifactKind, ArtifactSummary, ArtifactVersion, FileFormat } from '@mempengy/shared/ipc';
 import type { ThreadMode } from '@mempengy/shared/events';

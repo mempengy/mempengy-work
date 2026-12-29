@@ -22,6 +22,23 @@ const quoteAnchor = z.strictObject({ prefix: z.string().max(10_000), suffix: z.s
 const fileAnchor = z.record(z.string(), z.json());
 const newComment = z.strictObject({ quote: words, body: words, author: actor, anchor: quoteAnchor.optional(), pin: fileAnchor.optional() });
 
+const tree = z.string().max(200).nullable();
+const turnTrees = z.strictObject({
+  start: tree.optional(),
+  end: tree.optional(),
+  root: z.string().max(10_000).optional(),
+  folders: z.record(z.string().max(10_000), z.strictObject({ start: tree, end: tree })).optional()
+});
+const scope = id.nullable().optional();
+const transcriptSearch = z.strictObject({
+  projectId: scope,
+  workspaceId: scope,
+  parentThreadId: scope,
+  threadId: scope,
+  includeInternal: z.boolean().optional(),
+  limit: z.number().int().positive().max(1000).optional()
+});
+
 const usageCall = z.strictObject({
   threadId: id.nullable(),
   provider: id,
@@ -61,5 +78,23 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'comments.resolveByAgent': write(z.tuple([id, rowId])),
   'comments.resolve': write(z.tuple([id, rowId, z.boolean()])),
   'comments.delete': write(z.tuple([id, rowId])),
-  'comments.copyThread': write(z.tuple([id, id, z.array(z.tuple([rowId, rowId])).max(10_000)]))
+  'comments.copyThread': write(z.tuple([id, id, z.array(z.tuple([rowId, rowId])).max(10_000)])),
+
+  'transcripts.append': write(z.tuple([id, z.strictObject({ kind: z.enum(['user', 'event']), json: z.string().max(50_000_000), at: time })]), 60_000_000),
+  'transcripts.setTurnTrees': write(z.tuple([rowId, turnTrees])),
+  'transcripts.turnOf': read(z.tuple([rowId])),
+  'transcripts.latestUserItem': read(z.tuple([id])),
+  'transcripts.turnsFrom': read(z.tuple([id, z.number().int()])),
+  'transcripts.trailingCompactionCut': read(z.tuple([id])),
+  'transcripts.userRow': read(z.tuple([id, z.number().int()])),
+  'transcripts.focusAfter': read(z.tuple([id, z.number().int()])),
+  'transcripts.truncateFromItem': write(z.tuple([id, rowId])),
+  'transcripts.has': read(z.tuple([id, z.string().max(1000)])),
+  'transcripts.rename': write(z.tuple([id, z.array(z.tuple([id, id])).max(10_000)])),
+  'transcripts.load': read(z.tuple([id])),
+  'transcripts.orphanedRuns': read(z.tuple([])),
+  'transcripts.search': read(z.tuple([words, rowId])),
+  'transcripts.searchScoped': read(z.tuple([words, transcriptSearch])),
+  'transcripts.mentions': read(z.tuple([id])),
+  'transcripts.copy': write(z.tuple([id, id, rowId.optional()]))
 };

@@ -5,6 +5,7 @@ import type { SideChatInfo, SideChatSource, ThreadRow } from '@mempengy/shared/i
 import { sql, type Selectable } from 'kysely';
 import { OWNED_KINDS, ownerChatOfAsync } from './chat-owner';
 import { kindsWith } from '@mempengy/shared/thread-kinds';
+import { listedSql, userChatsOnlySql } from './data/database/chat-kinds';
 import type { AppDb, ThreadKind, ThreadsTable, TitleSource } from './domains';
 import { copy } from '@mempengy/themes/active';
 import { Synced, type Cluster } from './cluster';
@@ -22,17 +23,8 @@ export interface ChatSummaryRow {
   updatedAt: number;
 }
 
-/** A chat of one of these kinds belongs to another chat: it is left out of the chat list and of search. */
-const HIDDEN_KINDS: ThreadKind[] = ['side', 'agent'];
 /** Chats of their own that follow the sandbox choice of the chat that started them, until they make one. */
 const sandboxHeirs = (): readonly ThreadKind[] => kindsWith('inheritsSandbox');
-const internalKinds = (): ThreadKind[] => ['side', 'agent', ...kindsWith('isInternal')];
-
-/** Legacy chats with a null kind are visible. */
-const excludeKinds = (column: string, kinds: ThreadKind[]) => sql<boolean>`(${sql.ref(column)} IS NULL OR ${sql.ref(column)} NOT IN (${sql.join(kinds)}))`;
-
-export const listedSql = (columnRef = 'kind') => excludeKinds(columnRef, HIDDEN_KINDS);
-export const userChatsOnlySql = (columnRef = 'kind') => excludeKinds(columnRef, internalKinds());
 
 function toThreadRow(row: Selectable<ThreadsTable>, modesJoined: string | null | undefined): ThreadRow {
   return {

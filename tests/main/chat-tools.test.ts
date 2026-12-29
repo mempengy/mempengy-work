@@ -1,3 +1,4 @@
+import { DatabaseTranscripts } from '@mempengy/core/data/database/transcripts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
@@ -13,7 +14,7 @@ async function setup() {
   migrateDatabase(db);
   const appDb = wrapTestDb(db);
   const threads = new ThreadStore(appDb);
-  const transcripts = new TranscriptStore(appDb, threads);
+  const transcripts = new TranscriptStore(new DatabaseTranscripts(appDb), threads);
   const sessions = new SessionStore(threads, transcripts);
   let workerId = '';
 

@@ -65,7 +65,6 @@ const NOT_YET_CONVERTED: string[] = [
   'packages/core/src/doc-block-draft.ts',
   'packages/core/src/doc-blocks.ts',
   'packages/core/src/projects.ts',
-  'packages/core/src/transcript-store.ts',
   'packages/feature-api/src/main.ts',
   'packages/features/src/code-review/main.ts',
   'packages/features/src/code-review/server/store.ts',

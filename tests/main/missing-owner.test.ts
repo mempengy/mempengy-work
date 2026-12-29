@@ -1,3 +1,4 @@
+import { DatabaseTranscripts } from '@mempengy/core/data/database/transcripts';
 import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -104,7 +105,7 @@ describe('a chat brought up by work that has no user', () => {
   it('belongs to its owner, and what it was saying is saved', async () => {
     const db = await openDatabase();
     const threads = new ThreadStore(db);
-    const transcripts = new TranscriptStore(db, threads);
+    const transcripts = new TranscriptStore(new DatabaseTranscripts(db), threads);
     const sessions = new SessionStore(threads, transcripts);
     const chat = await runAsOwner('alice', () => threads.create(null, 'm'));
     const heard: string[] = [];
@@ -131,7 +132,7 @@ describe('a chat brought up by work that has no user', () => {
   it('is not made for a person who does not own it', async () => {
     const db = await openDatabase();
     const threads = new ThreadStore(db);
-    const sessions = new SessionStore(threads, new TranscriptStore(db, threads));
+    const sessions = new SessionStore(threads, new TranscriptStore(new DatabaseTranscripts(db), threads));
     const chat = await runAsOwner('alice', () => threads.create(null, 'm'));
 
     assert.throws(() => runAsOwner('bob', () => sessions.snapshot(chat.id)), /Chat not found/);

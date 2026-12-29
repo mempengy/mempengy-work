@@ -1,3 +1,4 @@
+import { DatabaseTranscripts } from '@mempengy/core/data/database/transcripts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -37,7 +38,7 @@ for (const [name, make] of Object.entries(backends)) {
     const backend = await make!();
     const db = await openAppDatabase(backend);
     const threads = new ThreadStore(db);
-    const transcripts = new TranscriptStore(db, threads);
+    const transcripts = new TranscriptStore(new DatabaseTranscripts(db), threads);
     const artifacts = new ArtifactStore(db);
     const comments = new DatabaseComments(db);
     const thread = await threads.create(null, 'test', { title: 'Pangolin recipes' });
@@ -131,7 +132,7 @@ test('transfer between PostgreSQL and MySQL in both directions', { skip: !postgr
     ]) {
       const threads = new ThreadStore(source);
       const chat = await threads.create(null, 'test', { title: randomUUID() });
-      await new TranscriptStore(source, threads).appendUser(chat.id, 'Test transfer');
+      await new TranscriptStore(new DatabaseTranscripts(source), threads).appendUser(chat.id, 'Test transfer');
       const artifact = await new ArtifactStore(source).create(chat.id, 'Transferred', 'Saved content');
       await new DatabaseComments(source).add(chat.id, artifact.id, { author: 'user', quote: '', body: 'Keep this' });
       const out = join(dir, 'archive.zip');

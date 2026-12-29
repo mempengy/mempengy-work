@@ -11,6 +11,8 @@ import type { CoreData } from '@mempengy/core/data/types';
 import { NO_BLOCK } from '@mempengy/shared/block-ids';
 import { runAsOwner } from '@mempengy/core/ownership';
 import type { AppDb } from '@mempengy/core/domains';
+import { LeaseLostError, runWithLease } from '@mempengy/core/run-lease-context';
+import { RunLeases } from '@mempengy/core/run-leases';
 import { openTestDb } from '../support/db-fixture';
 
 const connections: Record<string, (db: AppDb) => CoreData> = {
@@ -36,7 +38,7 @@ async function setUp(connect: (db: AppDb) => CoreData) {
   const alices = await documentOf('alice');
   const bobs = await documentOf('bob');
 
-  return { kept: connect(appDb), alices, bobs };
+  return { kept: connect(appDb), leases: new RunLeases(appDb, { holderId: 'here' }), alices, bobs };
 }
 
 const asAlice = <Result>(work: () => Promise<Result>) => runAsOwner('alice', work);
@@ -140,6 +142,63 @@ for (const [name, connect] of Object.entries(connections)) {
 
     await asAlice(() => kept.comments.delete('alices-chat', comment.id));
     assert.deepEqual(await asAlice(() => kept.comments.list('alices-chat')), []);
+  });
+}
+
+const userItem = (text: string) => ({ kind: 'user' as const, json: JSON.stringify({ text, checkpointId: null }), at: 1 });
+
+for (const [name, connect] of Object.entries(connections)) {
+  test(`${name}: a transcript is read back, copied and cut for its owner alone`, async () => {
+    const { kept } = await setUp(connect);
+    const first = await asAlice(() => kept.transcripts.append('alices-chat', userItem('rename the harbour')));
+    await asAlice(() => kept.transcripts.append('alices-chat', { kind: 'event', json: '{"type":"token","ns":[],"text":"Done"}', at: 2 }));
+    await asAlice(() => kept.transcripts.setTurnTrees(first, { start: 'tree-1' }));
+    assert.deepEqual(await asAlice(() => kept.transcripts.turnOf(first)), { start: 'tree-1', end: null });
+    const items = await asAlice(() => kept.transcripts.load('alices-chat'));
+    assert.deepEqual(
+      items.map((item) => item.kind),
+      ['user', 'event']
+    );
+    assert.deepEqual(await asAlice(() => kept.transcripts.load('alices-chat')), items);
+
+    assert.deepEqual(await asBob(() => kept.transcripts.load('alices-chat')), []);
+    assert.equal(await asBob(() => kept.transcripts.turnOf(first)), null);
+    assert.equal(await asBob(() => kept.transcripts.userRow('alices-chat', 0)), null);
+    assert.equal(await asBob(() => kept.transcripts.has('alices-chat', 'harbour')), false);
+    assert.deepEqual(await asBob(() => kept.transcripts.search('harbour', 5)), []);
+    await assert.rejects(
+      asBob(() => kept.transcripts.append('alices-chat', userItem('mine now'))),
+      /Chat not found/
+    );
+    await assert.rejects(
+      asBob(() => kept.transcripts.copy('bobs-chat', 'alices-chat')),
+      /Chat not found/
+    );
+    await asBob(() => kept.transcripts.copy('alices-chat', 'bobs-chat'));
+    await asBob(() => kept.transcripts.rename('alices-chat', [['harbour', 'port']]));
+    await asBob(() => kept.transcripts.setTurnTrees(first, { start: 'other' }));
+    await asBob(() => kept.transcripts.truncateFromItem('alices-chat', first));
+    assert.deepEqual(await asBob(() => kept.transcripts.load('bobs-chat')), []);
+    assert.deepEqual(await asAlice(() => kept.transcripts.load('alices-chat')), items);
+    const hits = await asAlice(() => kept.transcripts.search('harbour', 5));
+    assert.equal(hits.length, 1);
+
+    await asAlice(() => kept.transcripts.truncateFromItem('alices-chat', first));
+    assert.deepEqual(await asAlice(() => kept.transcripts.load('alices-chat')), []);
+  });
+
+  test(`${name}: a run whose chat was taken over writes nothing more`, async () => {
+    const { kept, leases } = await setUp(connect);
+    const epoch = await asAlice(() => leases.acquire('alices-chat'));
+    const run = <Result>(work: () => Promise<Result>) => asAlice(() => runWithLease({ threadId: 'alices-chat', epoch }, work));
+    await run(() => kept.transcripts.append('alices-chat', userItem('first')));
+    await asAlice(() => leases.acquire('alices-chat'));
+    await assert.rejects(
+      run(() => kept.transcripts.append('alices-chat', userItem('late'))),
+      LeaseLostError
+    );
+    const items = await asAlice(() => kept.transcripts.load('alices-chat'));
+    assert.equal(items.length, 1);
   });
 }
 

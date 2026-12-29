@@ -70,9 +70,9 @@ export function createProcessModels(
   // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
   const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
-  const transcripts = new TranscriptStore(appDb, threads);
-  shutdown.add('transcripts', () => transcripts.flushAll());
   const appData = createDatabaseData(appDb);
+  const transcripts = new TranscriptStore(appData.transcripts, threads);
+  shutdown.add('transcripts', () => transcripts.flushAll());
   const { cipher } = platform;
 
   return { platform, cluster, cipher, sandbox, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, appData, leases };
