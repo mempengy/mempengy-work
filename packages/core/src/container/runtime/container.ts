@@ -96,17 +96,11 @@ const CHANGES_EXTENSIONS = new Set([
 
 /** The windows' calls the container answers, the features' among them. */
 function answerWindows(host: AgentHost, connection: ControlConnection): Record<string, Call> {
-  const sinks = new Map<string, Sink>();
-  const sinkFor = (sender: unknown) => {
-    const senderId = String(sender);
-    let sink = sinks.get(senderId);
-    if (!sink) {
-      sink = { send: (delta) => connection.sendEvent(senderId, 'chat:delta', delta), alive: () => true };
-      sinks.set(senderId, sink);
-    }
-
-    return sink;
-  };
+  // Every window of the user's is told what happens in their chats. A window may have asked to be told while no container was
+  // there, so one that attached is not something this container can know.
+  const sink: Sink = { send: (delta) => connection.sendEvent(null, 'chat:delta', delta), alive: () => true };
+  host.sessions.attach(sink);
+  const sinkFor = () => sink;
 
   const calls = createWorkingHandlers({ ...host.callDeps, sinkFor }, (handle) => host.features.registerIpc(handle, host.privilegedIpc));
 

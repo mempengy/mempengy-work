@@ -159,6 +159,8 @@ export class ContainerHub {
     const ping = setInterval(() => sendFrame(container, { type: 'ping' }), PING_MS);
     ping.unref();
 
+    // Messages are taken in the order they came: an event passed on after a later one would be taken for one already passed.
+    let taken: Promise<unknown> = Promise.resolve();
     socket.on('message', (message) => {
       let frame: ContainerFrame;
       try {
@@ -170,7 +172,7 @@ export class ContainerHub {
       }
 
       // A sign of life is anything it says; the lease also tells whether it is still the user's.
-      void sign()
+      taken = Promise.all([taken, sign()])
         .then(() => (container.socket === socket ? this.receive(container, frame, identity) : undefined))
         .catch((error: unknown) => console.warn('[containers] Could not take a message:', error));
     });

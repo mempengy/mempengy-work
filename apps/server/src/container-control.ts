@@ -72,9 +72,9 @@ function readSettings({ deployment, hubConfig }: { deployment: Deployment; hubCo
   return { databaseUrl, kind, addresses: readAddressPolicy(environment) };
 }
 
-/** How long a container with nothing to do is kept. 0 keeps it. */
+/** How long a container with nothing to do is kept. 0 keeps it. The variable says it over the Hub config, which always has a value. */
 function idleStopMs(settings: Partial<ComputeStartConfig>, environment = process.env): number {
-  const minutes = Number(settings.idleExitMinutes ?? environment.PENGY_IDLE_EXIT_MINUTES ?? DEFAULT_IDLE_MINUTES);
+  const minutes = Number(environment.PENGY_IDLE_EXIT_MINUTES || (settings.idleExitMinutes ?? DEFAULT_IDLE_MINUTES));
 
   return minutes > 0 ? minutes * 60_000 : Number.POSITIVE_INFINITY;
 }

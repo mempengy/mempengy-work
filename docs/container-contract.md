@@ -101,6 +101,8 @@ Events for windows are numbered and kept in the container until the control plan
 
 Notices tell the container that a copy it holds is old. It reads again.
 
+A container sends chat changes for all of the user's windows (`senderId` null), from the start of its life: a window attaches once, often while there is no container yet.
+
 ## The gateway
 
 `<gateway>/<kind>/<id>/<scheme>/<host>/<path>`: the address says which secret and which target. The methods are `GET`, `HEAD`,
@@ -147,7 +149,7 @@ that git shows it; a compressed push cannot be checked and is refused where push
 address in a batch answer, that are on the host itself are pointed back at `<git>/<host>/`, without the authorisation the host put
 in the answer. Storage elsewhere is reached directly. The credential is masked in every answer.
 
-A credential is used for a user's container when one of that user's running chats is allowed to use it. **Approvals are given only
+A credential the person is asked about is used for a user's container when one of that user's running chats was allowed it. One they need not be asked about (auto-approved, or a server that asks for none) is used whenever the container asks: a project is cloned before its chat runs and saved after it ended. A private project therefore needs such a credential to be cloned. **Approvals are given only
 by a window call.** `setup.read` names the credentials without their secrets (`gitCredentials`), and the container's
 `credential_access` asks the person each time one is marked `isAsked`; allowing does nothing in the container. The control plane
 notes the question as it passes to the window (and shows it without a description of the container's), and when `agent:resume`
