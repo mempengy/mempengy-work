@@ -38,6 +38,10 @@ The credential is an opaque random value, kept as a hash with the user, the cont
 - `RunLeases` are for the old design. In the new one the container's epoch is the fence, and a chat has at most one run because the user has one container.
 - **Control plane work stays out:** the lists over all users, recovery of runs that were cut off (done by the control plane when it raises the epoch), clearing, export and import.
 
+`ContainerData` is declared in `packages/core/src/container/operations.ts`, which both sides import. Its `setup.read` also names the
+hosts that git is pointed at. An archive is a zip of the folder's files; a plugin's also holds `pengy-record.json`. A `chat` notice
+carries the chat or null; other notices carry nothing.
+
 ## Events and window calls
 
 One WebSocket per container. `packages/core/src/container/placement.ts` says for every core window channel who answers it (`Placement`), and each feature's contract says it for its own methods (`placement`), since the core does not name features; the types fail the build when a channel is missing. [The sorted list](./spike-agent-in-container-calls.md) is where it starts from.
