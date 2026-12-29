@@ -1,10 +1,11 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseSkillMetadata } from 'deepagents';
 import { writeJson } from './json-file';
-import { copy, theme } from '@mempengy/themes/active';
+import { copy } from '@mempengy/themes/active';
 import { GithubSkills } from './skills-github';
-import { MAX_BYTES, MAX_FILES, isSkillName, measure, type SkillHost } from './skills-library';
+import { skillFromUpload } from './skills-file';
+import { assertSkillText, MAX_BYTES, MAX_FILES, isSkillName, measure, newSkillText, type SkillHost } from './skills-library';
 
 export { BUILTIN_SKILLS_ROUTE, USER_SKILLS_ROUTE, PROJECT_SKILLS_DIR, isSkillName } from './skills-library';
 
@@ -71,20 +72,7 @@ export class SkillStore extends GithubSkills {
   }
 
   create(name: string, description: string, body: string, place: SkillPlace = 'user') {
-    const trimmedName = name.trim();
-    if (!isSkillName(trimmedName)) {
-      throw new Error(copy.system.skills.nameRule);
-    }
-
-    const singleLine = description.trim().replace(/\s+/g, ' ');
-    if (!singleLine) {
-      throw new Error(copy.system.skills.describe);
-    }
-
-    if (singleLine.length > 1024) {
-      throw new Error(copy.system.skills.descriptionLimit);
-    }
-
+    const { name: trimmedName, text } = newSkillText(name, description, body);
     const where = place === 'user' ? 'user' : 'project';
     const ws = typeof place === 'string' ? this.getWorkspace() : place.folder;
     if (where === 'project' && !ws) {
@@ -97,14 +85,47 @@ export class SkillStore extends GithubSkills {
     }
 
     mkdirSync(dir, { recursive: true });
-    const quoted = JSON.stringify(singleLine); // a JSON string is a valid YAML string
-    writeFileSync(
-      join(dir, 'SKILL.md'),
-      `---\nname: ${trimmedName}\ndescription: ${quoted}\n---\n\n${body.trim() || `# ${trimmedName}\n\nSteps for ${theme.brand.shortName} to follow.`}\n`
-    );
+    writeFileSync(join(dir, 'SKILL.md'), text);
     this.changed.emit();
 
     return this.list(ws);
+  }
+
+  /** Replaces the file of one of the user's own skills. */
+  save(id: string, text: string) {
+    const [source] = id.split(':');
+    if (source !== 'user') {
+      throw new Error(copy.system.skills.unknown);
+    }
+
+    const file = join(this.pathOf(id), 'SKILL.md');
+    if (!existsSync(file)) {
+      throw new Error(copy.system.skills.unknown);
+    }
+
+    assertSkillText(text);
+    writeFileSync(file, text);
+    this.changed.emit();
+
+    return this.list();
+  }
+
+  /** A skill from a file the person chose: a zip of its folder, or its SKILL.md alone. */
+  async importFile(fileName: string, bytes: Uint8Array) {
+    const { name, files } = await skillFromUpload(fileName, bytes);
+    const to = join(this.userDir, name);
+    if (existsSync(to)) {
+      throw new Error(copy.system.skills.exists(name));
+    }
+
+    for (const [path, { content, isExecutable }] of files) {
+      mkdirSync(dirname(join(to, path)), { recursive: true });
+      writeFileSync(join(to, path), content, { mode: isExecutable ? 0o755 : 0o644 });
+    }
+
+    this.changed.emit();
+
+    return this.list();
   }
 
   remove(id: string, ws = this.getWorkspace()) {

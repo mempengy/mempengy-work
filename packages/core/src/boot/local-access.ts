@@ -5,7 +5,11 @@ import type { Services } from './services';
 import type { Stores } from './stores';
 
 /** What a chat's pages may reach on this machine: its jobs' ports and its folders' files. */
-export function localAccessOf({ settings, threads, sandbox }: Models, { projects, rootOfThread }: Stores, services: Services): LocalAccess {
+export function localAccessOf(
+  { settings, threads, sandbox }: Pick<Models, 'settings' | 'threads' | 'sandbox'>,
+  { projects, rootOfThread }: Pick<Stores, 'projects' | 'rootOfThread'>,
+  services: Pick<Services, 'jobs' | 'networkApprovals'>
+): LocalAccess {
   const sandboxOf = threadSandbox(settings, threads);
 
   return {

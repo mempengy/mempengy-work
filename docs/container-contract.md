@@ -52,8 +52,12 @@ Kept in the control plane as archives, one for each skill, installed plugin and 
   does not, the container fetches the repository again from the record's source before it installs from it.
 - **The container sends** what it made: `setup.putSkill`, `putPlugin`, `putMarketplace`, the matching removals, and
   `setBuiltinMarketplaces`. The control plane refuses a link, a path that leaves the folder, a name that is not the record's, or too much.
-- **Switched on or off** is the user's: a new plugin starts as its record says, and a later `putPlugin` changes nothing of it. The window
-  switches and uninstalls in the control plane, which tells the container with an `extensions` notice.
+- **Switched on or off** is the user's: a new plugin starts as its record says, and a later `putPlugin` changes nothing of it.
+- **The window** works on the archives in the control plane, with no container: it lists and reads skills, makes one, edits its
+  `SKILL.md`, adds one from a zip or a `SKILL.md`, removes and switches them, switches and uninstalls plugins, and adds, refreshes
+  and removes marketplaces. A marketplace added there holds its catalog only. Nothing is unpacked to the control plane's disk. Each
+  change tells the container with an `extensions` notice (a switched skill is a setting, so `settings`). What fetches a plugin's or a
+  GitHub skill's files (`plugins:inspect` and `install`, `skills:previewGithub` and `installGithub`) runs in the container.
 - **A new container** unpacks what `setup.read` lists, and builds the plugin manager's `state.json` from the records.
 
 ## Events and window calls
@@ -102,6 +106,14 @@ A credential is used for a user's container when one of that user's running chat
 ## Saved work
 
 As in the design: a bundle and the changed files, per repository, without touching the person's index. The container uploads the parts, then `savedWork.commit` makes them the current ones in one step, so a container that dies while saving leaves the last good copy. It saves after each run that changed something and before it stops. When a chat first uses a project, it clones and restores; the chat's first message waits for that, and the window is told.
+
+Clone and restore are one step. Both happen beside the project's folder, which gets the result only when all of it is there; a failure leaves nothing that could be taken for a whole copy, and the next use does it all again.
+
+**Saved work is never replaced or cleared blindly.** Its version is the name of its files part. `savedWork.commit` names the version it replaces (null for none) and `savedWork.clear` the version it drops; the control plane refuses any other. A container names only versions it restored whole or saved itself. A folder that holds a repository the container did not build from what is kept (a disk that outlived its container) is moved aside, and the person is told where.
+
+Every repository in the project's folder is saved, however deep, submodules among them; `node_modules` is not searched. A repository's linked worktrees are saved with it and made again at the same place, so **the container's home, workspace root and data folder are the same paths in every container of a user** (the image and the provisioner see to it). A bare repository, and a worktree of a repository outside the project, are not saved, and the person is told.
+
+A save that fails is told in the chat (a `notice` in the transcript) and tried again with growing pauses, up to five minutes, not only after the next run.
 
 The project's clone address is kept on the project (`remote_url`, `ProjectInfo.remoteUrl`), without a password in it. It is set:
 

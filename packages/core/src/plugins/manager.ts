@@ -11,8 +11,8 @@ import {
   installedPlugin,
   isCatalogEntry,
   marketplaceInfo,
-  NAME,
   parseSourceInput,
+  pluginFolderOf,
   validCatalog,
   type Catalog,
   type CatalogEntry
@@ -231,10 +231,11 @@ export class PluginManager {
     this.staged.sweep();
     this.staged.discard(key);
 
+    await this.fetchRepository(key.split('@')[1]);
     const stagedFiles = await this.stage(key);
     try {
       const record = this.state.installed.find((i) => i.key === key);
-      const contents = pluginContents(stagedFiles.dir, stagedFiles.entry, join(this.installedDir, this.folderOf(key)));
+      const contents = pluginContents(stagedFiles.dir, stagedFiles.entry, join(this.installedDir, pluginFolderOf(key)));
       const preview = previewOf(key, stagedFiles.entry, contents, record?.version);
       this.staged.set(key, { dir: stagedFiles.dir, preview, at: Date.now(), sha: stagedFiles.sha });
 
@@ -242,6 +243,14 @@ export class PluginManager {
     } catch (e) {
       stagedFiles.cleanup();
       throw e;
+    }
+  }
+
+  /** A marketplace that was kept without its repository, being too large, gets it from its source again. */
+  private async fetchRepository(name: string | undefined) {
+    const marketplace = this.state.marketplaces.find((candidate) => candidate.name === name);
+    if (marketplace?.source.type === 'github' && !existsSync(join(this.mpDir, marketplace.name, 'repo'))) {
+      await this.refreshMarketplace(marketplace.name);
     }
   }
 
@@ -271,7 +280,7 @@ export class PluginManager {
       throw new Error(copy.system.plugins.changed);
     }
 
-    const folder = this.folderOf(key);
+    const folder = pluginFolderOf(key);
     const to = join(this.installedDir, folder);
     const next = `${to}.new`;
     rmSync(next, { recursive: true, force: true });
@@ -342,15 +351,6 @@ export class PluginManager {
     this.changed.emit();
 
     return this.snapshot();
-  }
-
-  private folderOf(key: string) {
-    const [pluginName, marketplaceName] = key.split('@');
-    if (!NAME.test(pluginName) || !NAME.test(marketplaceName)) {
-      throw new Error(copy.system.plugins.badName);
-    }
-
-    return `${marketplaceName}__${pluginName}`;
   }
 
   private connectorsOf(record: InstalledRecord): Record<string, McpServerConfig> {

@@ -57,14 +57,14 @@ export function createContainerData({ documents, archives, savedWork, projects, 
     },
     savedWork: {
       list: (projectId) => savedWork.list(projectId),
-      async commit(projectId, work) {
-        await savedWork.commit(currentOwnerId(), projectId, work);
+      async commit(projectId, work, replaces) {
+        await savedWork.commit(currentOwnerId(), projectId, work, replaces);
         // A project made without an address has one once its repository was pushed somewhere.
         if (work.folder === '.' && isRemoteGitUrl(work.remoteUrl)) {
           await projects.recordRemoteUrl(projectId, withoutRemoteSignIn(work.remoteUrl));
         }
       },
-      clear: (projectId, saved) => savedWork.clear(projectId, saved)
+      clear: (projectId, folder, replaces) => savedWork.clear(projectId, folder, replaces)
     }
   };
 }

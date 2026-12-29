@@ -41,6 +41,8 @@ export interface ProviderRegistryOptions {
   providers?: ModelProvider[];
   fetch?: typeof fetch;
   usageTtlMs?: number;
+  /** How one provider's requests are sent, where not straight to it (see `ProviderRequestContext`). */
+  transport?: (providerId: string) => Pick<ProviderRequestContext, 'fetch' | 'through'>;
   /** Callbacks for every chat model this creates, such as the token usage recorder. */
   callbacksFor?: (providerId: string, modelId: string) => BaseCallbackHandler[];
 }
@@ -89,6 +91,7 @@ export class ProviderRegistry {
   private readonly defaultFetch: typeof fetch;
   private readonly usageTtlMs: number;
   private readonly callbacksFor?: ProviderRegistryOptions['callbacksFor'];
+  private readonly transport: NonNullable<ProviderRegistryOptions['transport']>;
 
   constructor(
     private readonly settings: Settings,
@@ -107,6 +110,7 @@ export class ProviderRegistry {
     this.defaultFetch = opts.fetch ?? fetch;
     this.usageTtlMs = opts.usageTtlMs ?? DEFAULT_USAGE_TTL_MS;
     this.callbacksFor = opts.callbacksFor;
+    this.transport = opts.transport ?? (() => ({}));
   }
 
   /** Ordered metadata for all built-in providers, supplied by their implementations. */
@@ -245,7 +249,9 @@ export class ProviderRegistry {
     return {
       apiKey: await this.resolveApiKey(providerId, provider, override?.apiKey),
       baseUrl,
-      fetch: override?.fetch ?? this.defaultFetch,
+      fetch: this.defaultFetch,
+      ...this.transport(providerId),
+      ...(override?.fetch ? { fetch: override.fetch } : {}),
       onUsage: (usage) => {
         this.emitUsage(usage);
         override?.onUsage?.(usage);

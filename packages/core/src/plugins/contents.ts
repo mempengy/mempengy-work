@@ -57,8 +57,12 @@ function skillsIn(dir: string, folders: string[]) {
   return skills;
 }
 
-/** Connectors: .mcp.json, the manifest, or the marketplace entry. */
-function rawConnectors(dir: string, entry: CatalogEntry | undefined, manifest: PluginManifest): Record<string, unknown> {
+/** Connectors: .mcp.json, the manifest, or the marketplace entry. `readJsonAt` reads a file of the plugin by its path in it. */
+export function declaredConnectors(
+  readJsonAt: (path: string) => Record<string, unknown> | undefined,
+  entry: CatalogEntry | undefined,
+  manifest: PluginManifest
+): Record<string, unknown> {
   const raw: Record<string, unknown> = {};
   const take = (source: unknown) => {
     const servers = serversIn(source);
@@ -69,17 +73,9 @@ function rawConnectors(dir: string, entry: CatalogEntry | undefined, manifest: P
     }
   };
 
-  take(readOptionalJson(join(dir, '.mcp.json')));
+  take(readJsonAt('.mcp.json'));
   for (const source of [manifest.mcpServers, entry?.mcpServers]) {
-    if (typeof source !== 'string') {
-      take(source);
-      continue;
-    }
-
-    const file = resolve(dir, source);
-    if (inside(dir, file)) {
-      take(readOptionalJson(file));
-    }
+    take(typeof source === 'string' ? readJsonAt(source) : source);
   }
 
   return raw;
@@ -108,11 +104,18 @@ function unsupportedParts(dir: string, entry: CatalogEntry | undefined, manifest
   return unsupported;
 }
 
+/** A JSON file of the plugin's, or nothing for a path that leads out of it. */
+function readWithin(dir: string, path: string) {
+  const file = resolve(dir, path);
+
+  return inside(dir, file) ? readOptionalJson(file) : undefined;
+}
+
 /** The skills and connectors inside a plugin folder, as the plugin and its marketplace entry describe them. */
 export function pluginContents(dir: string, entry: CatalogEntry | undefined, installRoot: string) {
   const manifest = readOptionalJson(join(dir, '.claude-plugin', 'plugin.json')) ?? {};
   const skills = skillsIn(dir, skillFolders(dir, entry, manifest));
-  const raw = rawConnectors(dir, entry, manifest);
+  const raw = declaredConnectors((path) => readWithin(dir, path), entry, manifest);
   const missing = new Set<string>();
   const text = expand(JSON.stringify({ mcpServers: raw }), installRoot.replace(/\\/g, '\\\\'), missing);
   const connectors = parseMcpConfig(text);

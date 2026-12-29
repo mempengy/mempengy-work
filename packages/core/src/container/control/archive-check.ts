@@ -1,54 +1,28 @@
 // What a container sends to be kept is unpacked again by its next one, so it is checked here: names, sizes, paths and links.
-import { posix } from 'node:path';
 import { isRecord } from '@mempengy/shared/guards';
-import yauzl from 'yauzl';
+import { placeInFolder, readArchive } from '../../archive-files';
 import { NAME as PLUGIN_NAME } from '../../plugins/catalog';
 import { isSkillName, MAX_BYTES } from '../../skills-library';
 import { ARCHIVE_LIMITS, PLUGIN_RECORD_FILE, type ContainerArchive } from '../protocol';
 
 /** A record is a few hundred bytes of names and dates. */
 const MAX_RECORD_BYTES = 256 * 1024;
-const LINK = 0o120000;
-const KIND_OF_FILE = 0o170000;
 
 const refuse = (reason: string): never => {
   throw new Error(`The archive cannot be kept: ${reason}.`);
 };
 
-const isOutside = (name: string) => name.includes('\\') || name.includes('\0') || posix.isAbsolute(name) || name.split('/').includes('..');
+const isOutside = (name: string) => placeInFolder(name) === undefined;
 
 /** Walks every entry, and gives back the record at the root when there is one. */
 async function readEntries(bytes: Uint8Array): Promise<{ names: Set<string>; record: string | undefined }> {
-  const zip = await yauzl.fromBufferPromise(Buffer.from(bytes), { lazyEntries: true, strictFileNames: true });
-  const names = new Set<string>();
-  let unpackedBytes = 0;
-  let record: string | undefined;
-  for await (const entry of zip.eachEntry()) {
-    if (isOutside(entry.fileName) || ((entry.externalFileAttributes >>> 16) & KIND_OF_FILE) === LINK) {
-      refuse(`${entry.fileName} is a link or leaves its folder`);
-    }
-
-    unpackedBytes += entry.uncompressedSize;
-    names.add(entry.fileName);
-    if (unpackedBytes > ARCHIVE_LIMITS.unpackedBytes || names.size > ARCHIVE_LIMITS.files) {
-      refuse('it holds too much');
-    }
-
-    if (entry.fileName === PLUGIN_RECORD_FILE) {
-      if (entry.uncompressedSize > MAX_RECORD_BYTES) {
-        refuse('its record is too large');
-      }
-
-      const chunks: Buffer[] = [];
-      for await (const chunk of await zip.openReadStreamPromise(entry)) {
-        chunks.push(chunk as Buffer);
-      }
-
-      record = Buffer.concat(chunks).toString('utf8');
-    }
+  const { files, names } = await readArchive(bytes, ARCHIVE_LIMITS, (path) => path === PLUGIN_RECORD_FILE);
+  const record = files.get(PLUGIN_RECORD_FILE)?.content;
+  if (record && record.length > MAX_RECORD_BYTES) {
+    refuse('its record is too large');
   }
 
-  return { names, record };
+  return { names, record: record?.toString('utf8') };
 }
 
 function parseRecord(text: string | undefined): Record<string, unknown> {

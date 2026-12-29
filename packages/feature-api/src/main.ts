@@ -16,22 +16,19 @@ export type {
   MainFeature,
   SandboxHandle
 } from '@mempengy/core/contrib-host/types';
+// By the files that declare them, not the storage layer's index: a feature's working half must not bring a database with it.
 export {
   col,
   defineSchema,
-  type BlobMeta,
-  type BlobRecord,
-  type BlobStore,
   type ColumnDef,
   type FullTextColumnDef,
   type FullTextIndexDef,
   type IndexDef,
-  type MigrationBuilder,
-  type MigrationFile,
-  type NamedMigrations,
   type SchemaDef,
   type TableDef
-} from '@mempengy/core/storage';
+} from '@mempengy/core/storage/contracts/schema';
+export type { BlobMeta, BlobRecord, BlobStore } from '@mempengy/core/storage/contracts/blob';
+export type { MigrationBuilder, MigrationFile, NamedMigrations } from '@mempengy/core/storage/contracts/migration';
 export type { CommentData, CoreData } from '@mempengy/core/data/types';
 
 // Declaring a feature's data half.
@@ -58,8 +55,8 @@ export { AS_CONFIGURED_ENV, gitExec, gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS }
 export type { GitExecOptions, GitExecResult } from '@mempengy/core/git';
 
 // Models.
-export { CustomOpenAIProvider } from '@mempengy/core/agent/providers';
-export type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '@mempengy/core/agent/providers';
+export { CustomOpenAIProvider } from '@mempengy/core/agent/providers/custom';
+export type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '@mempengy/core/agent/providers/types';
 export type { ModelInfo, ModelProfile, ProfileSettings } from '@mempengy/core/agent/profiles';
 
 // What the browser uses.

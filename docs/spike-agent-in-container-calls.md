@@ -2,7 +2,7 @@
 
 Part of [spike-agent-in-container.md](./spike-agent-in-container.md). Each call the server answers today, and who answers it in the new design. The tables in the code are what counts (`container/placement.ts` for the core's channels, each feature's contract for its own); this page lists them by group, and [the contract](./container-contract.md) says what each group means.
 
-## Control plane, from its data (87)
+## Control plane, from its data (92)
 
 No container is needed.
 
@@ -16,13 +16,13 @@ No container is needed.
 - **huddle:** `settings`, `updateSettings`
 - **instructions:** `setGlobal`
 - **memory:** `clear`, `list`, `remove`
-- **plugins:** `toggle`, `uninstall`
+- **plugins:** `addMarketplace`, `refreshMarketplace`, `removeMarketplace`, `toggle`, `uninstall`
 - **profile:** `set`
 - **projects:** `activate`, `create`, `delete`, `update`
 - **scratchpad:** `isEnabled`, `read`, `setEnabled`, `write`
 - **settings:** `finishOnboarding`, `get`, `restartOnboarding`, `selectModelVariant`, `setContextLimit`, `setVariant`, `update`
 - **sideChats:** `list`
-- **skills:** `create`, `list`, `read`, `remove`, `toggle`
+- **skills:** `create`, `importFile`, `list`, `read`, `remove`, `save`, `toggle`
 - **threads:** `create`, `createSideChat`, `exportMarkdown`, `list`, `load`, `move`, `moveWorkspace`, `page`, `rename`, `search`, `setMode`, `setPermission`, `setPlan`, `setSandbox`, `titles`
 - **usage:** `chat`, `daily`
 - **web:** `setSearch`
@@ -55,7 +55,7 @@ What runs, waits or is held in memory is the container's. At rest the answer com
 - **threads:** `delete`, `environment`
 - **worker:** `list`
 
-## Container (70)
+## Container (67)
 
 Needs the loop, project files or a program. Starts a container if none is running.
 
@@ -71,7 +71,7 @@ Needs the loop, project files or a program. Starts a container if none is runnin
 - **instructions:** `draft`, `project`, `saveProject`
 - **mcp:** `reload`
 - **office:** `reply`
-- **plugins:** `addMarketplace`, `inspect`, `install`, `refreshMarketplace`, `removeMarketplace`
+- **plugins:** `inspect`, `install`
 - **projects:** `missingFolders`
 - **queue:** `release`, `resume`, `sendNow`
 - **skills:** `installGithub`, `previewGithub`

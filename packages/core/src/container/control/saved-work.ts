@@ -72,7 +72,7 @@ export class SavedWorkStore {
     }));
   }
 
-  async commit(ownerId: string, projectId: string, work: Omit<SavedWork, 'savedAt'>): Promise<void> {
+  async commit(ownerId: string, projectId: string, work: Omit<SavedWork, 'savedAt'>, replaces: string | null): Promise<void> {
     await joined(this.db, async () => {
       await this.requireProject(projectId);
       for (const { part, bytes } of [work.bundle, work.files]) {
@@ -83,6 +83,10 @@ export class SavedWorkStore {
       }
 
       const earlier = await this.rowOf(projectId, work.folder);
+      if ((earlier?.files_part ?? null) !== replaces) {
+        throw new Error('Other work is saved for this folder than the one this computer knows, so it was not replaced.');
+      }
+
       const values = {
         remote_url: work.remoteUrl,
         branch: work.branch,
@@ -103,8 +107,8 @@ export class SavedWorkStore {
         .where('project_id', '=', projectId)
         .where('created_at', '<', this.now() - UNUSED_PART_MS)
         .execute();
-      const replaced = earlier ? [earlier.bundle_part, earlier.files_part] : [];
-      for (const part of new Set([...replaced, ...stale.map((row) => row.part)])) {
+      const superseded = earlier ? [earlier.bundle_part, earlier.files_part] : [];
+      for (const part of new Set([...superseded, ...stale.map((row) => row.part)])) {
         if (!(await this.isNamed(projectId, part))) {
           await this.dropPart(projectId, part);
         }
@@ -112,11 +116,15 @@ export class SavedWorkStore {
     });
   }
 
-  async clear(projectId: string, folder: string): Promise<void> {
+  async clear(projectId: string, folder: string, replaces: string): Promise<void> {
     await joined(this.db, async () => {
       const row = await this.rowOf(projectId, folder);
       if (!row) {
         return;
+      }
+
+      if (row.files_part !== replaces) {
+        throw new Error('Other work is saved for this folder than the one this computer knows, so it was not cleared.');
       }
 
       await this.db.deleteFrom('saved_work').where('project_id', '=', projectId).where('folder', '=', folder).execute();

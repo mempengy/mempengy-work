@@ -362,6 +362,10 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
     state.blocks.push({ id: addBlockId(state), kind: 'changes', ...ev.changes });
   },
   error: applyError,
+  notice: (state, event, at) => {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'notice', message: event.message });
+  },
   model_status: ignore, // where the model call is, shown on the thinking row, not a block
   workspace_status: ignore, // a line while a computer starts, shown under the transcript, not a block
   tool_draft: ignore, // a line under the transcript while the call is written, not a block

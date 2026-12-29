@@ -25,6 +25,11 @@ export interface ProviderRequestContext {
   apiKey?: string;
   baseUrl?: string;
   fetch?: typeof fetch;
+  /**
+   * In a user's container, where a request for `target` goes and what it must carry, for a client that takes no `fetch`. The
+   * provider's own address is used where this is left out.
+   */
+  through?: (target: string) => { baseUrl: string; headers: Record<string, string> };
   /** Called by header-based providers when a request response yields updated rate-limit / usage data. */
   onUsage?: (usage: ProviderUsage) => void;
   /** Given to the chat model's constructor, so they survive `bindTools` and `withConfig`, which rebuild the model. */

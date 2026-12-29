@@ -25,6 +25,7 @@ const ROW_HEIGHT: Record<Exclude<Block['kind'], 'text'>, number> = {
   plan: 140,
   approval: 140,
   ask: 140,
+  notice: 24,
   error: 140,
   chat_view: 220
 };

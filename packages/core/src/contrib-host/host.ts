@@ -9,7 +9,8 @@ import { ownerDirectory } from '../owned-stores';
 import { currentAudience, currentOwnerId, LOCAL_OWNER_ID, runAsOwner } from '../ownership';
 import { join } from 'node:path';
 import type { OpenFeatureDatabase } from './feature-database';
-import { storageRegistry, type BlobStore } from '../storage';
+import type { BlobStore } from '../storage';
+import { createScratchBlobs } from './scratch-blobs';
 import { mkdirSync } from 'node:fs';
 import { channelOf, type ContribChannel, type ContribEvent } from '@mempengy/shared/contrib';
 import type { ContentHit } from '@mempengy/shared/ipc/chats';
@@ -43,6 +44,11 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   dataDir: string;
   /** User-private OS cache root for disposable feature data, outside exports and OS backups. Defaults next to `dataDir` in tests. */
   cacheDir?: string;
+  /**
+   * The working half's client of a data half that is on another machine. With it no database is opened, and `databases` and
+   * `openDatabase` are not needed.
+   */
+  dataClientOf?: (featureId: string, operations: OperationTable<never>) => unknown;
   /** Needed only when `databases` is left out. */
   openDatabase?: OpenFeatureDatabase;
   /** Root blob store; each feature receives a scoped view (`blobs.scope('contrib:' + id)`). */
@@ -165,12 +171,12 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
   const ownerId = deps.ownerId ?? LOCAL_OWNER_ID;
   const run: RunAsHostOwner = (work) => runAsOwner(ownerId, work);
   const { openDatabase } = deps;
-  if (!deps.databases && !openDatabase) {
-    throw new Error('A feature host needs `databases` or `openDatabase`.');
+  if (!deps.databases && !openDatabase && !deps.dataClientOf) {
+    throw new Error('A feature host needs `databases`, `openDatabase` or `dataClientOf`.');
   }
 
-  const ownDatabases = deps.databases ? undefined : createClosableFeatureDatabases(openDatabase!);
-  const databases = deps.databases ?? ownDatabases!;
+  const ownDatabases = deps.databases || !openDatabase ? undefined : createClosableFeatureDatabases(openDatabase);
+  const databases = deps.databases ?? ownDatabases;
   const enterChat = deps.runForChat ?? ((_threadId, work) => work());
   /** Runs work about a chat, refusing one whose owner is someone else. */
   const enter: FeatureContext['runForChat'] = (threadId, work) =>
@@ -189,11 +195,25 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
     run,
     enterChat: enter,
     canSee,
-    openView: (id, migrations) => databases.viewFor(ownerId, id, migrations),
-    rootBlobs: deps.blobs ?? (await storageRegistry.openBlobStore('memory:')),
+    openView: (id, migrations) => databases!.viewFor(ownerId, id, migrations),
+    rootBlobs: deps.blobs ?? createScratchBlobs(),
     sender: { current: undefined }
   };
   registerFeatureStatics(features);
+
+  const connectHalf = async (id: string, dataHalf: NonNullable<MainFeature['dataHalf']>) => {
+    const operations = dataHalf.operations as OperationTable<never>;
+    if (deps.dataClientOf) {
+      return { operations, client: deps.dataClientOf(id, operations) };
+    }
+
+    return openDataHalf(id, dataHalf, {
+      ownerId,
+      openView: host.openView,
+      blobs: blobsOfOwner(run, host.rootBlobs.scope(`contrib:${id}`)),
+      connect: deps.connectData
+    });
+  };
 
   const running: (FeatureRuntime & { id: string })[] = [];
   for (const {
@@ -203,14 +223,7 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
   } of features) {
     try {
       const runtime = await run(async () => {
-        const connected = dataHalf
-          ? await openDataHalf(id, dataHalf, {
-              ownerId,
-              openView: host.openView,
-              blobs: blobsOfOwner(run, host.rootBlobs.scope(`contrib:${id}`)),
-              connect: deps.connectData
-            })
-          : undefined;
+        const connected = dataHalf ? await connectHalf(id, dataHalf) : undefined;
 
         return setup?.(contextFor(id, deps, host, { hasCoreStores: capabilities.includes('core-stores'), connected }));
       });

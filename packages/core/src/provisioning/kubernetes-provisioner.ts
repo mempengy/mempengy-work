@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { callApi, type ApiTarget } from './api-client';
-import { computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
+import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
 import type { LocationConfig, LocationService } from './locations';
 import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSource, type ResolvedSource, type RunAs } from './mounts';
 import { ProvisionRefused, type ComputeProvisioner, type ProvisionStart } from './types';
@@ -31,6 +31,8 @@ export interface KubernetesProvisionerOptions {
   homeLocation?: string;
   /** With a user and group id from the sign-in, the computer runs as them; lower ids are refused (default 1000). */
   minUid?: number;
+  /** Given to users' containers, which reach other hosts through it. */
+  outgoingProxy?: string;
 }
 
 /** What each kind of source needs from a pod. */
@@ -48,8 +50,17 @@ function securityContextOf(runAs: RunAs | undefined) {
   return { runAsUser: runAs.uid, runAsGroup: runAs.gid, runAsNonRoot: true };
 }
 
-function resourcesOf(profile: ComputeProfile | undefined) {
+function resourcesOf(profile: ComputeProfile | undefined, isAgent: boolean) {
   const limits = { ...(profile?.memoryMb ? { memory: `${profile.memoryMb}Mi` } : {}), ...(profile?.cpus ? { cpu: String(profile.cpus) } : {}) };
+  if (isAgent && Object.keys(limits).length === 0) {
+    // Much less is set aside than may be used, since most of the time a user's container waits.
+    return {
+      resources: {
+        limits: { memory: `${AGENT_LIMITS.memoryMb}Mi`, cpu: String(AGENT_LIMITS.cpus) },
+        requests: { memory: `${AGENT_LIMITS.idleMemoryMb}Mi`, cpu: String(AGENT_LIMITS.idleCpus) }
+      }
+    };
+  }
 
   return Object.keys(limits).length > 0 ? { resources: { limits, requests: limits } } : {};
 }
@@ -158,6 +169,8 @@ export class KubernetesProvisioner implements ComputeProvisioner {
     const name = resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
     const plan = planStart(request, this.options);
     const storage = this.storageFor(request, plan.root);
+    const isAgent = request.role === 'agent';
+    const environment = computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
 
     await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/pods`, {
       apiVersion: 'v1',
@@ -166,18 +179,19 @@ export class KubernetesProvisioner implements ComputeProvisioner {
       spec: {
         restartPolicy: 'Never',
         automountServiceAccountToken: false,
-        securityContext: securityContextOf(plan.runAs),
+        securityContext: { ...securityContextOf(plan.runAs), ...(isAgent ? { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } } : {}) },
         ...this.placement(),
         containers: [
           {
             name: 'compute',
             image: this.options.image,
             ...(this.options.imagePullPolicy ? { imagePullPolicy: this.options.imagePullPolicy } : {}),
-            env: Object.entries(computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home })).map(([variable, value]) => ({
+            ...(isAgent ? { command: AGENT_COMMAND } : {}),
+            env: Object.entries(environment).map(([variable, value]) => ({
               name: variable,
               value
             })),
-            ...resourcesOf(profile),
+            ...resourcesOf(profile, isAgent),
             securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } },
             volumeMounts: [{ name: 'data', mountPath: '/data' }, ...storage.mounts]
           }
