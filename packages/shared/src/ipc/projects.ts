@@ -41,6 +41,7 @@ export interface ProjectInfo {
   name: string;
   instructions: string;
   /** The main linked folder on disk. Without one, files live in app storage. */ folderPath: string | null;
+  /** Where the project is cloned from, where its files are not on this machine. */ remoteUrl?: string | null;
   /** Further folders the chats may read and edit, addressed by absolute path. */ extraFolders: string[];
   /** Which mode this project belongs to. */ mode: ThreadMode;
   /** Command prefixes that no longer ask for approval in this project. */ allowedCommands: string[];

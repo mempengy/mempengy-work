@@ -77,3 +77,46 @@ test('a call that needs the agent starts a container, and one for the desktop is
 
   assert.equal(startedBy(plane), 1);
 });
+
+interface Tree {
+  createdId: string;
+  projects: { id: string; folderPath: string | null; remoteUrl: string | null }[];
+}
+
+test('a repository named for a project is kept as its address, without the sign-in in it, and a folder of the server is refused', async () => {
+  const plane = await startControlPlane('windows');
+  const { createdId: workspace } = await ask<Tree>(plane, 'alice', 'workspaces:create', 'Code');
+  const made = await ask<Tree>(plane, 'alice', 'projects:create', workspace, 'App', '', 'https://ana:token@git.example/a/app.git', 'code', []);
+  const project = () => ask<Tree>(plane, 'alice', 'workspaces:list').then((tree) => tree.projects.find((each) => each.id === made.createdId)!);
+  const linked = await project();
+  assert.deepEqual([linked.folderPath, linked.remoteUrl], [null, 'https://git.example/a/app.git']);
+
+  // A form sends no folder for a linked repository, which must not unlink it; another address replaces it.
+  await ask(plane, 'alice', 'projects:update', made.createdId, { name: 'Renamed', folderPath: null, extraFolders: [] });
+  const renamed = await project();
+  assert.equal(renamed.remoteUrl, 'https://git.example/a/app.git');
+  await ask(plane, 'alice', 'projects:update', made.createdId, { folderPath: 'git@git.example:a/other.git' });
+  const relinked = await project();
+  assert.equal(relinked.remoteUrl, 'git@git.example:a/other.git');
+
+  await assert.rejects(ask(plane, 'alice', 'projects:create', workspace, 'Mine', '', '/etc', 'work', []), /etc/);
+  await assert.rejects(ask(plane, 'alice', 'projects:update', made.createdId, { extraFolders: ['/etc'] }), /etc/);
+  await ask(plane, 'alice', 'projects:create', workspace, 'Empty', '', null, 'code', []);
+  assert.equal(startedBy(plane), 0);
+});
+
+test('a container records where a project was first pushed to, and changes no address the person gave', async () => {
+  const plane = await startControlPlane('windows');
+  const { createdId: workspace } = await ask<Tree>(plane, 'alice', 'workspaces:create', 'Code');
+  const { createdId: id } = await ask<Tree>(plane, 'alice', 'projects:create', workspace, 'New', '', null, 'code', []);
+  const alice = await joinContainer(plane, 'alice');
+  const bob = await joinContainer(plane, 'bob');
+  const remoteUrl = () => alice.value<{ remoteUrl: string | null }>('projects.get', [id]).then((project) => project.remoteUrl);
+
+  await bob.value('projects.recordRemoteUrl', [id, 'https://git.example/bob/theirs'], randomUUID());
+  assert.equal(await remoteUrl(), null);
+  await alice.value('projects.recordRemoteUrl', [id, 'https://git.example/a/first'], randomUUID());
+  await alice.value('projects.recordRemoteUrl', [id, 'https://git.example/a/second'], randomUUID());
+  assert.equal(await remoteUrl(), 'https://git.example/a/first');
+  assert.ok(!(await alice.ask('projects.recordRemoteUrl', [id, '/etc'], randomUUID())).isOk);
+});

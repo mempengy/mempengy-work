@@ -17,7 +17,7 @@ export interface ControlFeatureParts {
   databases: FeatureDatabases;
   /** Where every user's files are, counted against their limit. */
   rootBlobs: BlobStore;
-  /** The user's documents as they were read for the call being answered. */
+  /** The user's documents, read again for each call. */
   files: TextFiles;
   core: NonNullable<ControlContext['core']>;
   skills: FeatureSkills;
@@ -32,6 +32,20 @@ interface Opened {
   id: string;
   half: ControlHalf;
   hasCoreStores: boolean;
+}
+
+/**
+ * Reads a chat and those it is under into the directory, which is what a feature asks without waiting. A chat of this user's that was
+ * not read counts as nobody's.
+ */
+async function readChat(threads: NonNullable<ControlContext['core']>['threads'], threadId: string): Promise<void> {
+  const seen = new Set<string>();
+  let current: string | null | undefined = threadId;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const chat = await threads.get(current);
+    current = chat?.parentId;
+  }
 }
 
 function contextFor(parts: ControlFeatureParts, id: string, connected: { operations: unknown; client: unknown } | undefined, hasCoreStores: boolean) {
@@ -109,10 +123,15 @@ export async function createControlFeatureHost(parts: ControlFeatureParts) {
         const { ipc } = half;
         for (const [method, handler] of Object.entries(ipc?.handlers ?? {})) {
           handle(channelOf(ipc!.id, method), (_senderId, ...args) =>
-            run(() => {
+            run(async () => {
               for (const position of ipc!.chats?.[method] ?? []) {
                 const threadId = args[position];
-                if (typeof threadId === 'string' && !parts.core.threads.isVisibleToCaller(threadId)) {
+                if (typeof threadId !== 'string') {
+                  continue;
+                }
+
+                await readChat(parts.core.threads, threadId);
+                if (!parts.core.threads.isVisibleToCaller(threadId)) {
                   throw new Error('Chat not found');
                 }
               }

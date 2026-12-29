@@ -34,6 +34,7 @@ const toProject = (row: Selectable<ProjectsTable>): ProjectInfo => ({
   name: row.name,
   instructions: row.instructions,
   folderPath: row.folder_path,
+  remoteUrl: row.remote_url ?? null,
   extraFolders: parseList(row.extra_folders),
   mode: row.mode,
   allowedCommands: parseList(row.allowed_commands),
@@ -225,22 +226,26 @@ export class DatabaseProjects implements ProjectData {
     });
   }
 
-  createProject({ extraFolders, ...project }: NewProject): Promise<ProjectInfo> {
+  createProject({ extraFolders, remoteUrl = null, ...project }: NewProject): Promise<ProjectInfo> {
     return this.db.transaction().execute(async (tx) => {
       await this.assertWorkspace(project.workspaceId, tx);
       const created = await this.insertProject(project, tx);
-      if (!extraFolders.length) {
+      if (!extraFolders.length && !remoteUrl) {
         return created;
       }
 
       await tx
         .updateTable('projects')
-        .set({ extra_folders: JSON.stringify(extraFolders) })
+        .set({ extra_folders: JSON.stringify(extraFolders), remote_url: remoteUrl })
         .where('id', '=', created.id)
         .execute();
 
-      return { ...created, extraFolders };
+      return { ...created, extraFolders, remoteUrl };
     });
+  }
+
+  async recordRemoteUrl(projectId: string, remoteUrl: string): Promise<void> {
+    await this.db.updateTable('projects').set({ remote_url: remoteUrl }).where('id', '=', projectId).where('remote_url', 'is', null).execute();
   }
 
   async updateProject(id: string, changes: ProjectChanges): Promise<void> {
@@ -262,6 +267,7 @@ export class DatabaseProjects implements ProjectData {
           name: changes.name !== undefined ? clean(changes.name, project.name) : project.name,
           instructions: changes.instructions ?? project.instructions,
           folder_path: changes.folderPath !== undefined ? changes.folderPath : project.folderPath,
+          remote_url: changes.remoteUrl !== undefined ? changes.remoteUrl : project.remoteUrl,
           extra_folders: JSON.stringify(changes.extraFolders ?? project.extraFolders),
           workspace_id: workspaceId,
           allowed_commands: JSON.stringify(

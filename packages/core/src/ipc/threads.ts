@@ -32,7 +32,7 @@ const setupHandlers = ({
       const project = projectId ? await projects.getProject(projectId) : undefined;
       const chosenMode = project?.mode ?? (mode === 'code' ? 'code' : 'work');
       // A new-chat draft may opt in to a brief projectless state while its folder-backed project is created.
-      if (chosenMode === 'code' && !project?.folderPath && !deferCodeProject) {
+      if (chosenMode === 'code' && !(project && projects.canHoldCode(project)) && !deferCodeProject) {
         throw new Error(copy.system.chats.needProject);
       }
 

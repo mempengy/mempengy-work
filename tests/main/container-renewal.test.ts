@@ -95,7 +95,7 @@ async function setUp(database: string, credential: Partial<OAuth> = {}, maxBuffe
   /** What another control-plane server on the same database would put on a request. */
   const otherServer = () => {
     const secrets = new ProviderSecrets({
-      stored: createStoredSecrets(new UserDocuments(plane.appDb), testCipher),
+      stored: createStoredSecrets(new UserDocuments(plane.appDb, testCipher), testCipher),
       renewals: new Renewals(plane.appDb),
       providers: [provider],
       signInFetch: vendor.signInFetch

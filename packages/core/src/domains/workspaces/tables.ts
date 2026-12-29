@@ -15,6 +15,7 @@ export interface ProjectsTable {
   name: string;
   instructions: Generated<string>;
   folder_path: string | null;
+  remote_url: Generated<string | null>;
   extra_folders: Generated<string>;
   mode: Generated<ThreadMode>;
   allowed_commands: Generated<string>;

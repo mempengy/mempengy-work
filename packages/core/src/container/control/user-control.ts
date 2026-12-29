@@ -1,5 +1,5 @@
-// One user's side of the control plane: what answers their windows from data alone. What holds something that goes on between calls
-// (a sign-in under way, what was last read of an account) lives as long as this; what mirrors rows is read again for each call.
+// One user's side of the control plane: what answers their windows from data alone. What goes on between calls (a sign-in under way,
+// what was last read of an account) lives as long as this; what mirrors rows is read again for each call.
 import { join } from 'node:path';
 import type { ContribEvent } from '@mempengy/shared/contrib';
 import { createBuiltinProviders, ProviderAuthManager, ProviderRegistry } from '../../agent/providers';
@@ -16,16 +16,25 @@ import type { GitApprovals } from '../../git-egress/approvals';
 import type { GitCredentials } from '../../git-credentials';
 import { createControlHandlers, type ControlDeps, type ControlHandlers } from '../../ipc/control';
 import { runAsOwner } from '../../ownership';
-import { ProjectStore } from '../../projects';
 import { ProviderConnections } from '../../provider-connections';
 import { SessionStore } from '../../sessions';
-import { Settings, type Cipher } from '../../settings';
+import type { Cipher } from '../../settings';
 import type { BlobStore } from '../../storage';
 import { ThreadStore } from '../../threads';
 import { TranscriptStore } from '../../transcript-store';
-import type { UserDocuments } from './documents';
+import { checkedFetch } from './checked-fetch';
+import { needsSignIn } from './connector-probe';
+import { DocumentCopy } from './document-copy';
+import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import { createControlFeatureHost } from './feature-host';
-import { UserFolder } from './user-folder';
+import { CallStores, type FeatureStores } from './feature-stores';
+import type { AddressPolicy } from './network';
+import { ControlProjectStore } from './projects';
+import { RowOAuthStore } from './row-oauth-store';
+import { RowSettings } from './row-settings';
+
+/** Names where the folders of projects would be, which the control plane never has: nothing can be made under it. */
+const NO_PROJECT_FOLDERS = '/dev/null/projects';
 
 export interface UserControlParts {
   appDb: AppDb;
@@ -37,62 +46,129 @@ export interface UserControlParts {
   rootBlobs: BlobStore;
   documents: UserDocuments;
   cipher: Cipher;
-  /** A folder of this server's own, for the copies of users' documents. */
-  scratchDir: string;
-  git: { credentials: GitCredentials; approvals: GitApprovals; policy?: EgressPolicy };
+  addresses: AddressPolicy;
+  /** How vendors and connectors are asked, when not by the checked `fetch`. */
+  fetch?: typeof fetch;
+  git: { credentials: GitCredentials; approvals: GitApprovals; policy?: EgressPolicy; changed: (ownerId: string) => void };
   runningChats: (ownerId: string) => readonly string[];
   sendToWindows: (ownerId: string, senderId: string | null, channel: string, payload: unknown) => void;
   /** Where a connector's sign-in comes back to, on a server that has a public address. */
   oauthCallback?: { url: string; hub: OAuthCallbackHub };
 }
 
-const notYet = (what: string) =>
-  new Proxy({}, { get: () => () => Promise.reject(new Error(`This server cannot yet change ${what} without a running container.`)) });
+const unavailable = (what: string) => (): never => {
+  throw new Error(`This server cannot yet change ${what} without a running container.`);
+};
+
+const NO_SKILLS: ControlDeps['skills'] = {
+  list: unavailable('skills'),
+  toggle: unavailable('skills'),
+  read: unavailable('skills'),
+  create: unavailable('skills'),
+  remove: unavailable('skills'),
+  discardGithub: unavailable('skills'),
+  stagedGithubSkill: unavailable('skills')
+};
+
+const NO_PLUGINS: ControlDeps['plugins'] = {
+  toggle: unavailable('plugins'),
+  uninstall: unavailable('plugins'),
+  prepareMarketplaces: unavailable('plugins'),
+  snapshot: unavailable('plugins'),
+  discard: unavailable('plugins'),
+  stagedPreview: unavailable('plugins')
+};
 
 /** What goes on between calls: settings as read, sign-ins under way, connectors. */
-function openServices(parts: UserControlParts, ownerId: string, folder: UserFolder) {
-  const { cipher } = parts;
+function openServices(parts: UserControlParts, ownerId: string, copy: DocumentCopy) {
+  const { cipher, documents } = parts;
+  const fetchFn = parts.fetch ?? checkedFetch(parts.addresses);
   const openExternal = (url: string) => parts.sendToWindows(ownerId, null, 'app:openExternal', url);
-  const saveLater = () => void folder.persist().catch((error: unknown) => console.warn('[control] Could not save a user’s documents:', error));
 
-  const settings = new Settings(folder.dir, cipher);
-  settings.persisted.on(saveLater);
+  const settings = RowSettings.open(documents, copy, ownerId, cipher);
   const providers = new ProviderRegistry(settings, {
-    providers: [...createBuiltinProviders(), ...parts.features.flatMap((feature) => feature.providers?.() ?? [])]
+    providers: [...createBuiltinProviders(), ...parts.features.flatMap((feature) => feature.providers?.() ?? [])],
+    fetch: fetchFn
   });
-  const providerAuth = new ProviderAuthManager(settings, providers, { openExternal });
-  providerAuth.onStateChange((state) => parts.sendToWindows(ownerId, null, 'providers:authState', state));
+  const providerAuth = new ProviderAuthManager(settings, providers, { openExternal, fetch: fetchFn });
+  let reported = 0;
+  providerAuth.onStateChange((state) => {
+    const since = reported;
+    reported = copy.mark();
+    // Nobody is told a sign-in worked before it is saved.
+    void copy.saved(since).then(
+      () => parts.sendToWindows(ownerId, null, 'providers:authState', state),
+      (error: unknown) => {
+        console.warn('[control] Could not save a sign-in:', error);
+        const message = 'The sign-in could not be saved. Try again.';
+        parts.sendToWindows(ownerId, null, 'providers:authState', { providerId: state.providerId, status: 'error', message });
+      }
+    );
+  });
   const connections = new ProviderConnections(settings, providers, providerAuth);
   // Commands run in the user's container, so the connectors that start one may be set up here. Nothing here ever starts them.
-  const mcp = new McpManager(join(folder.dir, 'mcp.json'), {
-    cipher,
+  const mcp = new McpManager(join(DOCUMENTS_DIR, 'mcp.json'), {
+    files: copy.files,
+    oauth: new RowOAuthStore(copy.files, cipher),
+    atRest: { fetch: fetchFn, needsSignIn: (url) => needsSignIn(url, fetchFn) },
     open: openExternal,
     callbackUrl: parts.oauthCallback?.url,
     callbackHub: parts.oauthCallback?.hub,
     canRunCommands: true
   });
-  mcp.changed.on(saveLater);
-  const atRestMcp = Object.assign(Object.create(mcp) as McpManager, { list: async () => mcp.configured() });
 
-  return { settings, providers, providerAuth, connections, mcp, atRestMcp, openExternal };
+  return { settings, providers, providerAuth, connections, mcp, openExternal };
 }
 
 type Services = ReturnType<typeof openServices>;
 
+/** The features' side, set up once: what they hold goes on between calls. */
+interface FeatureSide {
+  copy: DocumentCopy;
+  services: Services;
+  stores: CallStores;
+}
+
+async function openFeatures(parts: UserControlParts, ownerId: string, { copy, services: { settings, openExternal }, stores }: FeatureSide) {
+  return createControlFeatureHost({
+    ownerId,
+    features: parts.features,
+    databases: parts.featureDatabases,
+    rootBlobs: parts.rootBlobs,
+    files: copy.files,
+    core: {
+      appData: parts.core,
+      settings,
+      get threads() {
+        return stores.get().threads;
+      },
+      get artifacts() {
+        return stores.get().artifacts;
+      }
+    },
+    skills: { list: unavailable('skills'), read: unavailable('skills') },
+    secretsOf: (feature) => settings.featureSecrets(feature),
+    send: (event: ContribEvent) => {
+      parts.sendToWindows(ownerId, null, 'contrib:event', event);
+
+      return 1;
+    },
+    openExternal
+  });
+}
+
 /** The stores a call reads and writes, made new so that they hold nothing a container has changed since. */
-function storesOpener(parts: UserControlParts, ownerId: string, folder: UserFolder, { settings, openExternal }: Services) {
+function storesOpener(parts: UserControlParts) {
   const { records, rootBlobs } = parts;
-  const databases = parts.featureDatabases;
-  const projectFolders = join(parts.scratchDir, 'projects');
   let isSeeded = false;
   const openProjects = () => {
-    const projects = new ProjectStore(records.projects, projectFolders, [], { isSeeding: !isSeeded, mayUse: () => false });
+    const projects = new ControlProjectStore(records.projects, NO_PROJECT_FOLDERS, { isSeeding: !isSeeded });
     isSeeded = true;
 
     return projects;
   };
 
-  return async () => {
+  return () => {
     const threads = new ThreadStore(records.threads, records.threads);
     const transcripts = new TranscriptStore(records.transcripts, threads);
     const stores = createUserStores(
@@ -101,33 +177,24 @@ function storesOpener(parts: UserControlParts, ownerId: string, folder: UserFold
       { projects: openProjects(), frames: { serve: () => undefined } }
     );
     const sessions = new SessionStore(threads, transcripts);
-    const features = await createControlFeatureHost({
-      ownerId,
-      features: parts.features,
-      databases,
-      rootBlobs,
-      files: folder.files,
-      core: { appData: parts.core, threads, settings, artifacts: stores.artifacts },
-      skills: notYet('skills') as never,
-      secretsOf: (feature) => settings.featureSecrets(feature),
-      send: (event: ContribEvent) => {
-        parts.sendToWindows(ownerId, null, 'contrib:event', event);
 
-        return 1;
-      },
-      openExternal
-    });
-
-    return { threads, transcripts, sessions, stores, features };
+    return { threads, transcripts, sessions, stores };
   };
 }
 
-type Opened = Awaited<ReturnType<ReturnType<typeof storesOpener>>>;
+type Opened = ReturnType<ReturnType<typeof storesOpener>>;
+type FeatureHost = Awaited<ReturnType<typeof createControlFeatureHost>>;
 
-function controlDeps(parts: UserControlParts, ownerId: string, services: Services, opened: Opened): ControlDeps {
+interface CallSide {
+  services: Services;
+  opened: Opened;
+  features: FeatureHost;
+}
+
+function controlDeps(parts: UserControlParts, ownerId: string, { services, opened, features }: CallSide): ControlDeps {
   const { records, rootBlobs } = parts;
-  const { settings, providers, providerAuth, connections, atRestMcp } = services;
-  const { threads, transcripts, sessions, stores, features } = opened;
+  const { settings, providers, providerAuth, connections, mcp } = services;
+  const { threads, transcripts, sessions, stores } = opened;
 
   return {
     settings,
@@ -149,8 +216,8 @@ function controlDeps(parts: UserControlParts, ownerId: string, services: Service
       credentials: parts.git.credentials,
       approvals: parts.git.approvals,
       policy: parts.git.policy ?? DEFAULT_EGRESS_POLICY,
-      changed: async () => undefined
-    } as unknown as ControlDeps['gitCredentials'],
+      changed: async (user) => parts.git.changed(user)
+    },
     transfer: {
       usage: async () => {
         const chats = await threads.list();
@@ -158,40 +225,47 @@ function controlDeps(parts: UserControlParts, ownerId: string, services: Service
         return { history: await rootBlobs.size(), workspaces: 0, chats: chats.length };
       },
       status: () => null
-    } as unknown as ControlDeps['transfer'],
-    mcp: atRestMcp,
-    skills: notYet('skills') as ControlDeps['skills'],
-    plugins: notYet('plugins') as ControlDeps['plugins'],
+    },
+    mcp,
+    skills: NO_SKILLS,
+    plugins: NO_PLUGINS,
     sinkFor: () => ({ send: () => undefined, alive: () => false })
   };
 }
 
 export async function openUserControl(parts: UserControlParts, ownerId: string) {
-  const folder = new UserFolder(parts.documents, ownerId, join(parts.scratchDir, Buffer.from(ownerId).toString('base64url')));
-  await folder.hydrate();
-  const services = openServices(parts, ownerId, folder);
-  const open = storesOpener(parts, ownerId, folder, services);
+  const copy = new DocumentCopy(parts.documents, ownerId, parts.cipher);
+  await runAsOwner(ownerId, () => copy.load());
+  const services = openServices(parts, ownerId, copy);
+  const callStores = new CallStores();
+  const features = await runAsOwner(ownerId, () => openFeatures(parts, ownerId, { copy, services, stores: callStores }));
+  const open = storesOpener(parts);
   const { settings, providers, providerAuth, mcp } = services;
 
   return {
-    /** Runs `work` with handlers over the user's data as it is now, and saves what they changed. */
+    /** Runs `work` with handlers over the user's data as it is now. What it changed is saved before this returns. */
     use<Result>(work: (handlers: ControlHandlers) => Promise<Result>): Promise<Result> {
       return runAsOwner(ownerId, async () => {
-        await folder.hydrate();
+        const since = copy.mark();
+        await copy.load();
         settings.reload();
-        const opened = await open();
-        const handlers = createControlHandlers(controlDeps(parts, ownerId, services, opened));
-        opened.features.registerIpc((name, listener) => {
-          handlers.answers[name] = listener;
-          handlers.atRest[name] = listener;
+        const opened = open();
+        const stores: FeatureStores = { threads: opened.threads, artifacts: opened.stores.artifacts };
+
+        return callStores.run(stores, async () => {
+          const handlers = createControlHandlers(controlDeps(parts, ownerId, { services, opened, features }));
+          features.registerIpc((name, listener) => {
+            handlers.answers[name] = listener;
+            handlers.atRest[name] = listener;
+          });
+          try {
+            return await work(handlers);
+          } finally {
+            await opened.transcripts.flushAll();
+            await opened.sessions.flush();
+            await copy.saved(since);
+          }
         });
-        try {
-          return await work(handlers);
-        } finally {
-          await opened.transcripts.flushAll();
-          await opened.sessions.flush();
-          await folder.persist();
-        }
       });
     },
     close(): void {

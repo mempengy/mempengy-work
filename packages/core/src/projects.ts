@@ -117,6 +117,11 @@ export class ProjectStore {
     return (await this.computer.check(currentOwnerId(), workspaceId, { main, extra, known })) ?? this.checkFolders(main, extra, project.extraFolders);
   }
 
+  /** Whether a project has somewhere for its chats' code to be: here, a folder that was linked. */
+  canHoldCode(project: ProjectInfo): boolean {
+    return !!project.folderPath;
+  }
+
   async tree(): Promise<WorkspaceTree> {
     await this.ready();
 

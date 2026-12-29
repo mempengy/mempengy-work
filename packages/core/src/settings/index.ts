@@ -241,6 +241,16 @@ export class Settings {
     return provider;
   }
 
+  /** Adds a user provider as another copy of these settings made it, with the same id. */
+  putCustomProvider(provider: CustomProvider, key: string) {
+    this.secrets.setKey(provider.id, key);
+    if (!this.catalog.customProvider(provider.id)) {
+      this.catalog.addCustomProvider(provider);
+    }
+
+    return this.saveAndAnnounce();
+  }
+
   /** Removes a user provider: the entry, its key and its models. */
   removeCustomProvider(id: string) {
     this.secrets.remove(id);

@@ -1,8 +1,5 @@
 // The control plane's side of containers, put together: leases, the event connections, data operations, the gateway and the git
 // address. A server mounts `routes` and runs `sweep` every few seconds.
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Cluster } from '../../cluster';
 import type { FeatureDatabases } from '../../contrib-host/feature-databases';
 import type { MainFeature } from '../../contrib-host/types';
@@ -67,8 +64,8 @@ export interface ControlPlaneParts {
   signInFetch?: typeof fetch;
   /** How long a container may be idle, take to start or stop, or take over a call. Each has a default. */
   timing?: Pick<ContainerHubParts, 'idleStopMs' | 'readyTimeoutMs' | 'callTimeoutMs' | 'stopGraceMs' | 'now'>;
-  /** A folder of this server's own for copies of users' documents. Left out, one is made under the system's temporary folder. */
-  scratchDir?: string;
+  /** How the control side asks vendors and connectors, when not by the `fetch` that checks the address. */
+  fetch?: typeof fetch;
   oauthCallback?: UserControlParts['oauthCallback'];
 }
 
@@ -86,7 +83,6 @@ function openWindowSide(
   { records, core, documents, hub }: { records: DatabaseData; core: CoreData; documents: UserDocuments; hub: ContainerHub }
 ) {
   const { appDb, features, featureDatabases, rootBlobs, cipher } = parts;
-  const scratchDir = parts.scratchDir ?? mkdtempSync(join(tmpdir(), 'pengy-control-'));
   const controls = new Map<string, Promise<UserControl>>();
   const controlFor = (ownerId: string) => {
     let control = controls.get(ownerId);
@@ -101,8 +97,15 @@ function openWindowSide(
           rootBlobs,
           documents,
           cipher,
-          scratchDir,
-          git: { credentials: parts.gitCredentials, approvals: parts.gitApprovals, policy: parts.gitPolicy },
+          addresses: parts.addresses,
+          fetch: parts.fetch,
+          git: {
+            credentials: parts.gitCredentials,
+            approvals: parts.gitApprovals,
+            policy: parts.gitPolicy,
+            // The hosts a container may clone from follow the credentials, and are part of its settings.
+            changed: (user) => hub.notify(user, 'settings')
+          },
           runningChats: (user) => hub.runningChats(user),
           sendToWindows: parts.sendToWindows,
           oauthCallback: parts.oauthCallback
@@ -130,6 +133,17 @@ function openWindowSide(
   return { answer, close };
 }
 
+/** The rows a user's documents and archives are in. Their container is told of each change. */
+function openUserFiles({ appDb, cipher, rootBlobs }: Pick<ControlPlaneParts, 'appDb' | 'cipher' | 'rootBlobs'>, hub: ContainerHub) {
+  const documents = new UserDocuments(appDb, cipher, (ownerId, names) => {
+    const topics = new Set<NoticeTopic>(names.map((name) => (name.startsWith('mcp') ? 'connectors' : 'settings')));
+    topics.forEach((topic) => hub.notify(ownerId, topic));
+  });
+  const archives = new UserArchives(appDb, rootBlobs.scope('archives'), (ownerId) => hub.notify(ownerId, 'extensions'));
+
+  return { documents, archives };
+}
+
 export function createContainerControlPlane(parts: ControlPlaneParts) {
   const { appDb, features, featureDatabases, rootBlobs, cipher, server, addresses } = parts;
   const stores = createDatabaseData(appDb);
@@ -152,16 +166,19 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     ...parts.timing
   });
 
-  const documents = new UserDocuments(appDb, (ownerId, names) => {
-    const topics = new Set<NoticeTopic>(names.map((name) => (name.startsWith('mcp') ? 'connectors' : 'settings')));
-    topics.forEach((topic) => hub.notify(ownerId, topic));
-  });
-  const archives = new UserArchives(appDb, rootBlobs.scope('archives'), (ownerId) => hub.notify(ownerId, 'extensions'));
+  const { documents, archives } = openUserFiles(parts, hub);
   const savedWork = new SavedWorkStore(appDb, rootBlobs.scope('saved-work'), async (projectId) => !!(await stores.projects.get(projectId)));
 
   const own = {
     table: CONTAINER_OPERATIONS,
-    implementation: createContainerData({ documents, archives, savedWork, cipher, gitHosts: (ownerId) => gitHostsOf(parts, ownerId) })
+    implementation: createContainerData({
+      documents,
+      archives,
+      savedWork,
+      projects: stores.projects,
+      cipher,
+      gitHosts: (ownerId) => gitHostsOf(parts, ownerId)
+    })
   };
   const readers = new Map<string, Promise<OperationReader>>();
   const readerFor = (ownerId: string) => {

@@ -1,8 +1,9 @@
 // The stored keys and sign-ins, as the control plane reaches them: one is read, and replaced only if it is still the one that was
-// read. How they are kept is behind these four calls.
+// read. Each is a row of its own in the user's documents, so a replacement writes that row and no other.
 import { isDeepStrictEqual } from 'node:util';
 import type { Cipher, ProviderCredential } from '../../settings';
-import { DOCUMENTS_DIR, type UserDocuments } from './documents';
+import type { UserDocuments } from './documents';
+import { RowOAuthStore } from './row-oauth-store';
 import { openSettings } from './user-settings';
 import type { TextFiles } from '../../json-file';
 
@@ -20,26 +21,12 @@ export interface StoredSecrets {
   replaceConnectorSignIn(ownerId: string, name: string, expected: ConnectorSignIn, next: ConnectorSignIn): Promise<boolean>;
 }
 
-const SIGN_INS = `${DOCUMENTS_DIR}/mcp-oauth.json`;
+/** A connector's sign-in as it is kept, or nothing when there is none. */
+function signInOf(files: TextFiles, cipher: Cipher, name: string): ConnectorSignIn | undefined {
+  const signIn = new RowOAuthStore(files, cipher).get(name);
 
-function readSignIns(files: TextFiles, cipher: Cipher): Record<string, ConnectorSignIn> {
-  const sealed = files.read(SIGN_INS);
-  if (!sealed) {
-    return {};
-  }
-
-  try {
-    return JSON.parse(cipher.decrypt(sealed)) as Record<string, ConnectorSignIn>;
-  } catch {
-    return {};
-  }
+  return Object.keys(signIn).length ? signIn : undefined;
 }
-
-const signInOf = (files: TextFiles, cipher: Cipher, name: string) => {
-  const signIns = readSignIns(files, cipher);
-
-  return Object.hasOwn(signIns, name) ? signIns[name] : undefined;
-};
 
 export function createStoredSecrets(documents: UserDocuments, cipher: Cipher): StoredSecrets {
   return {
@@ -70,7 +57,9 @@ export function createStoredSecrets(documents: UserDocuments, cipher: Cipher): S
           return false;
         }
 
-        files.write(SIGN_INS, cipher.encrypt(JSON.stringify({ ...readSignIns(files, cipher), [name]: next })));
+        const signIns = new RowOAuthStore(files, cipher);
+        signIns.clear(name);
+        signIns.set(name, next);
 
         return true;
       });
