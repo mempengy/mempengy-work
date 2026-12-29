@@ -1,3 +1,9 @@
+/**
+ * For asking what a remote is set to in the repository and the user's files. In a container the environment rewrites every host to the
+ * control plane's git address, and that rewrite is left out.
+ */
+export const AS_CONFIGURED_ENV = { GIT_CONFIG_COUNT: '0' };
+
 /** Running `git` for the app's own reads and for the git tools: fixed arguments, never a shell, and the repository's own configuration kept from running programs. */
 import { execFile } from 'node:child_process';
 import { scrubbedEnv } from './sandbox';

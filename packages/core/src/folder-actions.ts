@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { FolderApp } from '@mempengy/shared/ipc';
-import { gitRaw } from './git';
+import { AS_CONFIGURED_ENV, gitExec } from './git';
 
 /** Applications that open a folder, offered when they are installed. */
 const APPS = [
@@ -63,7 +63,9 @@ export function webUrlOf(remote: string): string | null {
 
 export async function repositoryUrl(folder: string): Promise<string | null> {
   try {
-    return webUrlOf(await gitRaw(folder, ['remote', 'get-url', 'origin']));
+    const asked = await gitExec(folder, ['remote', 'get-url', 'origin'], { env: AS_CONFIGURED_ENV });
+
+    return webUrlOf(asked.stdout);
   } catch {
     return null;
   }
