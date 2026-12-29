@@ -107,6 +107,8 @@ Clone and restore are one step. Both happen beside the project's folder, which g
 
 **Saved work is never replaced or cleared blindly.** Its version is the name of its files part. `savedWork.commit` names the version it replaces (null for none) and `savedWork.clear` the version it drops; the control plane refuses any other. A container names only versions it restored whole or saved itself. A folder that holds a repository the container did not build from what is kept (a disk that outlived its container) is moved aside, and the person is told where.
 
+Every repository in the project's folder is saved, however deep, submodules among them; `node_modules` is not searched. A repository's linked worktrees are saved with it and made again at the same place, so **the container's home, workspace root and data folder are the same paths in every container of a user** (the image and the provisioner see to it). A bare repository, and a worktree of a repository outside the project, are not saved, and the person is told.
+
 The project's clone address is kept on the project (`remote_url`, `ProjectInfo.remoteUrl`), without a password in it. It is set:
 
 - **In a window**, where a folder would be named: `projects:create` and `projects:update` in the control plane take a repository's address there and keep it as the address. A folder of this server is refused, and a code project needs no folder.

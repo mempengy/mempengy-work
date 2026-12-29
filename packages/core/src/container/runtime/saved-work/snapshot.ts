@@ -1,13 +1,26 @@
 // What one repository holds that nowhere else does, written down without touching it: a temporary repository that borrows its objects
 // takes the new commits and refs, and a copy of its index takes the additions.
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { isWithin } from '../../../folder-access';
 import yazl from 'yazl';
 import { gitExec } from '../../../git';
 import { theme } from '@mempengy/themes/active';
 
-export const SAVE_LIMITS = { bytes: 200_000_000, depth: 4 };
+export const SAVE_LIMITS = { bytes: 200_000_000, folders: 200_000 };
 const GIT_TIMEOUT_MS = 300_000;
 const IDENTITY = {
   GIT_AUTHOR_NAME: theme.brand.shortName,
@@ -23,21 +36,34 @@ export class SaveRefused extends Error {
   override readonly name = 'SaveRefused';
 }
 
-/** What restoring needs beside the bundle. It travels in the part that holds the changed files. */
-export interface Manifest {
+/** One working tree as it is: the repository's own folder, or a linked worktree of it. */
+export interface TreeState {
   /** The branch checked out, or null when HEAD is detached. */
   branch: string | null;
   /** The commit checked out, or null before the first one. */
   head: string | null;
-  branches: Record<string, string>;
-  /** Stash entries, the newest first. */
-  stashes: { commit: string; message: string }[];
   /** Commits that hold what was staged and what was in the folder. */
   index: string;
   worktree: string;
   /** Paths that differ from what the remote already had: their content is in the part, or they were deleted. */
   changed: string[];
   deleted: string[];
+}
+
+/**
+ * A linked worktree. It is made again at the same place, since what works in it knows it by its path: relative to the repository's
+ * folder when it is inside it, else absolute.
+ */
+export interface WorktreeState extends TreeState {
+  path: string;
+}
+
+/** What restoring needs beside the bundle. It travels in the part that holds the changed files. */
+export interface Manifest extends TreeState {
+  worktrees: WorktreeState[];
+  branches: Record<string, string>;
+  /** Stash entries, the newest first. */
+  stashes: { commit: string; message: string }[];
 }
 
 export interface Snapshot {
@@ -55,30 +81,65 @@ type Run = (args: string[], options?: { env?: NodeJS.ProcessEnv; acceptExitCodes
 const lines = (text: string) => text.split('\n').filter(Boolean);
 const names = (text: string) => text.split('\0').filter(Boolean);
 
-/** The repositories in a project's folder, the folder itself first. Each path is relative, `.` for the folder. */
-export function findRepositories(root: string, depth = SAVE_LIMITS.depth): string[] {
-  const found: string[] = [];
-  const look = (dir: string, level: number) => {
-    if (existsSync(join(dir, '.git'))) {
-      found.push(relative(root, dir) || '.');
-    }
+export interface Found {
+  /** The repositories in the folder, the folder itself first. Each path is relative, `.` for the folder. */
+  repositories: string[];
+  /** What holds git data and is not saved, each in a sentence for the person. */
+  notSaved: string[];
+}
 
-    if (level >= depth) {
-      return;
-    }
-
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory() && entry.name !== '.git' && entry.name !== 'node_modules') {
-        look(join(dir, entry.name), level + 1);
-      }
-    }
-  };
-
-  if (existsSync(root)) {
-    look(root, 0);
+/** The repository a `.git` file of a linked worktree belongs to, or nothing for a submodule and the like. */
+function ownerOfWorktree(marker: string): string | undefined {
+  if (!lstatSync(marker).isFile()) {
+    return undefined;
   }
 
-  return found;
+  const gitDir = /^gitdir: (.+)$/m.exec(readFileSync(marker, 'utf8'))?.[1].trim();
+  const match = gitDir && /^(.+)[/\\]worktrees[/\\][^/\\]+$/.exec(resolve(marker, '..', gitDir));
+
+  return match ? match[1] : undefined;
+}
+
+const isBareRepository = (names: string[]) => ['HEAD', 'objects', 'refs', 'config'].every((name) => names.includes(name));
+
+/**
+ * The repositories in a project's folder, however deep. `node_modules` is not searched: it is ignored, and ignored files are not
+ * kept. A linked worktree is saved with the repository it belongs to.
+ */
+export function findRepositories(root: string, limit = SAVE_LIMITS.folders): Found {
+  const repositories: string[] = [];
+  const notSaved: string[] = [];
+  const pending = existsSync(root) ? [root] : [];
+  let searched = 0;
+  while (pending.length) {
+    if (++searched > limit) {
+      notSaved.push(`The project has more than ${limit} folders, so repositories beyond that were not looked for.`);
+      break;
+    }
+
+    const dir = pending.shift()!;
+    const entries = readdirSync(dir, { withFileTypes: true });
+    const marker = entries.find((entry) => entry.name === '.git');
+    if (marker) {
+      const owner = ownerOfWorktree(join(dir, '.git'));
+      if (!owner) {
+        repositories.push(relative(root, dir) || '.');
+      } else if (!isWithin(owner, root)) {
+        notSaved.push(`${relative(root, dir) || '.'} is a worktree of a repository outside the project, so its work is not saved.`);
+      }
+    } else if (isBareRepository(entries.map((entry) => entry.name))) {
+      notSaved.push(`${relative(root, dir) || '.'} is a bare repository, which is not saved.`);
+      continue;
+    }
+
+    for (const entry of entries) {
+      if (entry.isDirectory() && entry.name !== '.git' && entry.name !== 'node_modules') {
+        pending.push(join(dir, entry.name));
+      }
+    }
+  }
+
+  return { repositories, notSaved };
 }
 
 /** Git on the repository itself, only reading; and on the temporary one that stands beside it. */
@@ -87,20 +148,49 @@ interface Gits {
   apart: Run;
 }
 
-/** Makes the temporary repository: it borrows the real one's objects and configuration, and takes everything that is written. */
-async function openShadow(folder: string, nested: string[], scratch: string): Promise<Gits> {
-  const real: Run = async (args, options = {}) => {
+const runIn =
+  (folder: string): Run =>
+  async (args, options = {}) => {
     const { stdout } = await gitExec(folder, args, { timeoutMs: GIT_TIMEOUT_MS, ...options });
 
     return stdout;
   };
 
-  const gitDirOutput = await real(['rev-parse', '--git-dir']);
+/** The paths of the repository's linked worktrees that are there. The first entry git lists is the repository's own folder. */
+async function linkedWorktrees(folder: string): Promise<string[]> {
+  const output = await runIn(folder)(['worktree', 'list', '--porcelain']);
+  const own = realpathSync(folder);
+
+  return output
+    .split('\n\n')
+    .slice(1)
+    .flatMap((block) => {
+      const path = /^worktree (.+)$/m.exec(block)?.[1];
+
+      return path && !/^(bare|prunable)/m.test(block) && existsSync(join(path, '.git')) && realpathSync(path) !== own ? [path] : [];
+    });
+}
+
+/** Git on a working tree of the repository, writing into the temporary repository with a copy of that tree's index. */
+async function openTree(folder: string, shadow: string, index: string): Promise<Gits> {
+  const real = runIn(folder);
+  const gitDir = await real(['rev-parse', '--git-dir']);
+  const own = join(resolve(folder, gitDir.trim()), 'index');
+  if (existsSync(own)) {
+    copyFileSync(own, index);
+  }
+
+  const env = { ...IDENTITY, GIT_INDEX_FILE: index, GIT_DIR: shadow, GIT_WORK_TREE: folder };
+
+  return { real, apart: (args, options = {}) => real(args, { ...options, env: { ...env, ...options.env } }) };
+}
+
+/** Makes the temporary repository: it borrows the real one's objects and configuration, and takes everything that is written. */
+async function openShadow(folder: string, nested: string[], scratch: string): Promise<string> {
+  const real = runIn(folder);
   const commonDirOutput = await real(['rev-parse', '--git-common-dir']);
-  const gitDir = resolve(folder, gitDirOutput.trim());
   const commonDir = resolve(folder, commonDirOutput.trim());
   const shadow = join(scratch, 'repository');
-  const index = join(scratch, 'index');
   mkdirSync(scratch, { recursive: true });
   await real(['init', '-q', '--bare', shadow]);
   writeFileSync(join(shadow, 'objects', 'info', 'alternates'), `${join(commonDir, 'objects')}\n`);
@@ -109,13 +199,8 @@ async function openShadow(folder: string, nested: string[], scratch: string): Pr
   const excluded = existsSync(join(commonDir, 'info', 'exclude')) ? readFileSync(join(commonDir, 'info', 'exclude'), 'utf8') : '';
   const escaped = nested.map((path) => `/${path.replace(/[*?[\\]/g, '\\$&')}/`);
   writeFileSync(join(shadow, 'info', 'exclude'), `${excluded}\n${escaped.join('\n')}\n`);
-  if (existsSync(join(gitDir, 'index'))) {
-    copyFileSync(join(gitDir, 'index'), index);
-  }
 
-  const env = { ...IDENTITY, GIT_INDEX_FILE: index, GIT_DIR: shadow, GIT_WORK_TREE: folder };
-
-  return { real, apart: (args, options = {}) => real(args, { ...options, env: { ...env, ...options.env } }) };
+  return shadow;
 }
 
 /** What the repository points at now. */
@@ -128,8 +213,6 @@ async function readRefs({ real }: Gits) {
       return [ref.slice('refs/heads/'.length), sha];
     })
   );
-  const branchName = await real(['symbolic-ref', '--short', '-q', 'HEAD'], { acceptExitCodes: [0, 1] });
-  const headSha = await real(['rev-parse', '-q', '--verify', 'HEAD'], { acceptExitCodes: [0, 1] });
   const stashList = await real(['stash', 'list', '--format=%H %gs']);
   const stashes = lines(stashList).map((line) => ({ commit: line.slice(0, line.indexOf(' ')), message: line.slice(line.indexOf(' ') + 1) }));
   const remoteRefs = await real(['for-each-ref', '--format=%(objectname)', 'refs/remotes']);
@@ -137,8 +220,6 @@ async function readRefs({ real }: Gits) {
 
   return {
     branches,
-    branch: branchName.trim() || null,
-    head: headSha.trim() || null,
     stashes,
     onRemote: lines(remoteRefs).sort(),
     remoteUrl: remoteUrl.trim()
@@ -169,13 +250,32 @@ async function emptyTree({ apart }: Gits): Promise<string> {
   return tree.trim();
 }
 
-/** Whether anything here is nowhere else. */
-async function isUnsaved(gits: Gits, { branches, head, stashes }: Refs, trees: { staged: string; inFolder: string }): Promise<boolean> {
+/** A working tree with what it has checked out and holds. */
+interface Tree {
+  gits: Gits;
+  folder: string;
+  branch: string | null;
+  head: string | null;
+  staged: string;
+  inFolder: string;
+}
+
+async function lookAt(gits: Gits, folder: string): Promise<Tree> {
+  const branchName = await gits.real(['symbolic-ref', '--short', '-q', 'HEAD'], { acceptExitCodes: [0, 1] });
+  const headSha = await gits.real(['rev-parse', '-q', '--verify', 'HEAD'], { acceptExitCodes: [0, 1] });
+  const trees = await writeTrees(gits);
+
+  return { gits, folder, branch: branchName.trim() || null, head: headSha.trim() || null, ...trees };
+}
+
+/** Whether anything here is nowhere else. A linked worktree has to be made again, whatever it holds. */
+async function isUnsaved(main: Tree, { branches, stashes }: Refs, linked: Tree[]): Promise<boolean> {
+  const { gits, head } = main;
   const tips = [...new Set([...Object.values(branches), ...(head ? [head] : [])])];
   const unpushed = tips.length ? await gits.real(['rev-list', '--count', ...tips, '--not', '--remotes']) : '0';
   const committed = head ? await gits.real(['rev-parse', `${head}^{tree}`]) : await emptyTree(gits);
 
-  return unpushed.trim() !== '0' || stashes.length > 0 || trees.staged !== committed.trim() || trees.inFolder !== committed.trim();
+  return linked.length > 0 || unpushed.trim() !== '0' || stashes.length > 0 || main.staged !== committed.trim() || main.inFolder !== committed.trim();
 }
 
 /**
@@ -196,17 +296,17 @@ async function pushedBase(gits: Gits, head: string | null): Promise<string> {
   return emptyTree(gits);
 }
 
-async function makeManifest(gits: Gits, { branch, head, branches, stashes }: Refs, trees: { staged: string; inFolder: string }): Promise<Manifest> {
+async function stateOfTree({ gits, branch, head, staged, inFolder }: Tree): Promise<TreeState> {
   const commitOf = async (tree: string) => {
     const commit = await gits.apart(['commit-tree', tree, ...(head ? ['-p', head] : []), '-m', 'saved work']);
 
     return commit.trim();
   };
 
-  const index = await commitOf(trees.staged);
-  const worktree = await commitOf(trees.inFolder);
+  const index = await commitOf(staged);
+  const worktree = await commitOf(inFolder);
   const base = await pushedBase(gits, head);
-  const output = await gits.apart(['diff-tree', '-r', '-z', '--no-renames', '--name-status', base, trees.inFolder]);
+  const output = await gits.apart(['diff-tree', '-r', '-z', '--no-renames', '--name-status', base, inFolder]);
   const difference = names(output);
   const changed: string[] = [];
   const deleted: string[] = [];
@@ -214,29 +314,40 @@ async function makeManifest(gits: Gits, { branch, head, branches, stashes }: Ref
     (difference[i] === 'D' ? deleted : changed).push(difference[i + 1]);
   }
 
-  return { branch, head, branches, stashes, index, worktree, changed, deleted };
+  return { branch, head, index, worktree, changed, deleted };
 }
 
 interface Writing {
-  folder: string;
   scratch: string;
   limit: number;
 }
 
+/** Each working tree's folder with the prefix its files have in the part. */
+const filePlaces = (folder: string, manifest: Manifest) => [
+  { folder, prefix: 'files/', changed: manifest.changed },
+  ...manifest.worktrees.map((tree, i) => ({ folder: resolve(folder, tree.path), prefix: `worktrees/${i}/`, changed: tree.changed }))
+];
+
 /** The two parts: the bundle of what no remote has, and the changed files. */
-async function writeParts(gits: Gits, manifest: Manifest, onRemote: string[], { folder, scratch, limit }: Writing) {
-  const sizes = manifest.changed.map((path) => ({ path, bytes: sizeOf(join(folder, path)) }));
+async function writeParts(gits: Gits, manifest: Manifest, onRemote: string[], folder: string, { scratch, limit }: Writing) {
+  const sizes = filePlaces(folder, manifest).flatMap((place) =>
+    place.changed.map((path) => ({ path: join(relative(folder, place.folder), path), bytes: sizeOf(join(place.folder, path)) }))
+  );
   if (sizes.reduce((sum, file) => sum + file.bytes, 0) > limit) {
     throw tooLarge(sizes, limit);
   }
 
-  const { branches, stashes, head, index, worktree } = manifest;
+  const { branches, stashes } = manifest;
+  const tipsOf = (name: string, { head, index, worktree }: TreeState): [string, string][] => [
+    [`refs/saved/${name}index`, index],
+    [`refs/saved/${name}worktree`, worktree],
+    ...(head ? [[`refs/saved/${name}head`, head] as [string, string]] : [])
+  ];
   const tips: [string, string][] = [
     ...Object.entries(branches).map(([name, sha]): [string, string] => [`refs/heads/${name}`, sha]),
     ...stashes.map(({ commit }, i): [string, string] => [`refs/stashes/${i}`, commit]),
-    ['refs/saved/index', index],
-    ['refs/saved/worktree', worktree],
-    ...(head ? [['refs/saved/head', head] as [string, string]] : [])
+    ...tipsOf('', manifest),
+    ...manifest.worktrees.flatMap((tree, i) => tipsOf(`worktrees/${i}/`, tree))
   ];
   for (const [ref, sha] of tips) {
     await gits.apart(['update-ref', ref, sha]);
@@ -255,28 +366,43 @@ async function writeParts(gits: Gits, manifest: Manifest, onRemote: string[], { 
 }
 
 /**
- * Looks at one repository. Returns nothing when everything in it is on its remote. `nested` are the repositories inside it, which are
- * saved on their own. `scratch` is a folder that is not there yet and is removed by `dispose`.
+ * Looks at one repository, its linked worktrees with it. Returns nothing when everything in it is on its remote. `nested` are the
+ * repositories inside it, which are saved on their own. `scratch` is a folder that is not there yet and is removed by `dispose`.
  */
 export async function takeSnapshot(folder: string, nested: string[], scratch: string, limits = SAVE_LIMITS): Promise<Snapshot | undefined> {
   const dispose = () => rmSync(scratch, { recursive: true, force: true });
   try {
-    const gits = await openShadow(folder, nested, scratch);
-    const refs = await readRefs(gits);
-    const trees = await writeTrees(gits);
-    if (!(await isUnsaved(gits, refs, trees))) {
+    const paths = await linkedWorktrees(folder);
+    // A worktree inside the folder is not part of the folder's own files.
+    const inside = paths.filter((path) => isWithin(path, folder)).map((path) => relative(folder, path));
+    const shadow = await openShadow(folder, [...nested, ...inside], scratch);
+    const main = await lookAt(await openTree(folder, shadow, join(scratch, 'index')), folder);
+    const linked: Tree[] = [];
+    for (const [i, path] of paths.entries()) {
+      linked.push(await lookAt(await openTree(path, shadow, join(scratch, `index-${i}`)), path));
+    }
+
+    const refs = await readRefs(main.gits);
+    if (!(await isUnsaved(main, refs, linked))) {
       dispose();
 
       return undefined;
     }
 
-    const manifest = await makeManifest(gits, refs, trees);
-    const { branch, head, branches, stashes, onRemote, remoteUrl } = refs;
-    const fingerprint = createHash('sha256')
-      .update(JSON.stringify([branch, head, branches, stashes, trees, onRemote, remoteUrl]))
-      .digest('hex');
+    const { branches, stashes, onRemote, remoteUrl } = refs;
+    const worktrees: WorktreeState[] = [];
+    for (const tree of linked) {
+      worktrees.push({ path: isWithin(tree.folder, folder) ? relative(folder, tree.folder) : tree.folder, ...(await stateOfTree(tree)) });
+    }
 
-    return { manifest, remoteUrl, fingerprint, dispose, write: () => writeParts(gits, manifest, onRemote, { folder, scratch, limit: limits.bytes }) };
+    const manifest: Manifest = { ...(await stateOfTree(main)), branches, stashes, worktrees };
+    const contents = [main, ...linked].map((tree) => [tree.folder, tree.branch, tree.head, tree.staged, tree.inFolder]);
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify([contents, branches, stashes, onRemote, remoteUrl]))
+      .digest('hex');
+    const write = () => writeParts(main.gits, manifest, onRemote, folder, { scratch, limit: limits.bytes });
+
+    return { manifest, remoteUrl, fingerprint, dispose, write };
   } catch (error) {
     dispose();
     throw error;
@@ -303,17 +429,19 @@ function tooLarge(sizes: { path: string; bytes: number }[], limit: number): Save
 async function zipFiles(folder: string, manifest: Manifest): Promise<Buffer> {
   const zip = new yazl.ZipFile();
   zip.addBuffer(Buffer.from(JSON.stringify(manifest)), 'manifest.json');
-  for (const path of manifest.changed) {
-    const file = join(folder, path);
-    if (!existsSync(file) && !isLink(file)) {
-      continue;
-    }
+  for (const { folder: from, prefix, changed } of filePlaces(folder, manifest)) {
+    for (const path of changed) {
+      const file = join(from, path);
+      if (!existsSync(file) && !isLink(file)) {
+        continue;
+      }
 
-    const stat = lstatSync(file);
-    if (stat.isSymbolicLink()) {
-      zip.addBuffer(Buffer.from(readlinkSync(file)), `files/${path}`, { mode: 0o120000 });
-    } else if (statSync(file).isFile()) {
-      zip.addBuffer(readFileSync(file), `files/${path}`, { mode: stat.mode & 0o111 ? 0o100755 : 0o100644 });
+      const stat = lstatSync(file);
+      if (stat.isSymbolicLink()) {
+        zip.addBuffer(Buffer.from(readlinkSync(file)), `${prefix}${path}`, { mode: 0o120000 });
+      } else if (statSync(file).isFile()) {
+        zip.addBuffer(readFileSync(file), `${prefix}${path}`, { mode: stat.mode & 0o111 ? 0o100755 : 0o100644 });
+      }
     }
   }
 

@@ -147,7 +147,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
     },
     savedWork: {
       list: async (projectId) => saved.get(`${ownerId}/${projectId}`) ?? [],
-      commit: async (projectId, work) => {
+      commit: async (projectId, work, replaces) => {
         for (const part of [work.bundle, work.files]) {
           if (parts.get(`${ownerId}/${projectId}/${part.part}`)?.byteLength !== part.bytes) {
             throw new Error(`The part ${part.part} is not there as described.`);
@@ -155,10 +155,20 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
         }
 
         const key = `${ownerId}/${projectId}`;
+        const earlier = saved.get(key)?.find((entry) => entry.folder === work.folder);
+        if ((earlier?.files.part ?? null) !== replaces) {
+          throw new Error('Other work is saved for this folder, so it was not replaced.');
+        }
+
         saved.set(key, [{ ...work, savedAt: Date.now() }, ...(saved.get(key) ?? []).filter((entry) => entry.folder !== work.folder)]);
       },
-      clear: async (projectId, folder) => {
+      clear: async (projectId, folder, replaces) => {
         const key = `${ownerId}/${projectId}`;
+        const earlier = saved.get(key)?.find((entry) => entry.folder === folder);
+        if (earlier && earlier.files.part !== replaces) {
+          throw new Error('Other work is saved for this folder, so it was not cleared.');
+        }
+
         saved.set(
           key,
           (saved.get(key) ?? []).filter((entry) => entry.folder !== folder)
@@ -377,6 +387,8 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
       response.writeHead(status ? Number(status[1].split(' ')[0]) : 200, Object.fromEntries(fields.filter(([name]) => name.toLowerCase() !== 'status')));
       response.end(raw.subarray(split + 4));
     });
+    // It may have answered and gone before it was given all of the request.
+    backend.stdin.on('error', () => undefined);
     backend.stdin.end(content);
   };
 

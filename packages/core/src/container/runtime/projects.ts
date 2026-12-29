@@ -8,7 +8,7 @@ import type { ProjectData } from '../../data/types';
 import type { SavedWorkKeeper } from './saved-work';
 
 /** Where the project is cloned from. The control plane keeps it on the project (`remote_url`). */
-export const remoteUrlOf = (project: ProjectInfo): string => (project as ProjectInfo & { remoteUrl?: string | null }).remoteUrl ?? '';
+export const remoteUrlOf = (project: ProjectInfo): string => project.remoteUrl ?? '';
 
 export interface ProjectProgress {
   starting(chatId: string): void;
@@ -34,12 +34,10 @@ export class ContainerProjects extends ProjectStore {
 
   override async rootOf(threadId: string): Promise<string> {
     const { taskId, project } = await this.kept.placeOf(threadId);
-    const worktree = this.worktreeOf(taskId);
-    if (worktree) {
-      return worktree;
-    }
+    // The project first: a chat that works in a worktree of its own has it only once the saved work is back.
+    const folder = project ? await this.openProject(taskId, project) : undefined;
 
-    return project ? this.openProject(taskId, project) : super.rootOf(threadId);
+    return this.worktreeOf(taskId) ?? folder ?? super.rootOf(threadId);
   }
 
   private async openProject(chatId: string, project: ProjectInfo): Promise<string> {
