@@ -89,8 +89,11 @@ export type NoticeTopic = 'settings' | 'connectors' | 'extensions' | 'projects' 
 export const containerFrame = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('hello'), protocolVersion: z.number().int(), workspaceRoot: z.string().max(10_000) }),
   z.strictObject({ type: z.literal('ready') }),
-  z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(true), value: z.unknown().optional() }),
-  z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(false), error: failure }),
+  // Nested, so that `type` picks the answer and `isOk` picks which kind: two members with one `type` cannot be told apart.
+  z.discriminatedUnion('isOk', [
+    z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(true), value: z.unknown().optional() }),
+    z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(false), error: failure })
+  ]),
   // To one window, or to all of the user's. Numbered from 1; kept and sent again until received.
   z.strictObject({ type: z.literal('event'), sequence: z.number().int().positive(), senderId: id.nullable(), channel: id, payload: z.unknown() }),
   z.strictObject({
