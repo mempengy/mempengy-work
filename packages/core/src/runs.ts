@@ -476,7 +476,7 @@ export class RunCoordinator extends RunSteering {
   }
 
   /** Where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
-  private async optionsFor(threadId: string, captured?: ReturnType<RunCoordinator['snapshotHooked']>, prep?: { cancelled: boolean }) {
+  private async optionsFor(threadId: string, captured?: ReturnType<RunCoordinator['snapshotHooked']>, preparation?: { cancelled: boolean }) {
     const { projects, settings } = this.deps;
     try {
       const hookState = captured ?? this.snapshotHooked(threadId);
@@ -494,11 +494,11 @@ export class RunCoordinator extends RunSteering {
         sandbox: threadSandbox(settings, this.deps.threads)(threadId),
         steer: (task?: string) => (task ? this.steerSubagent(threadId, task) : this.steer(threadId, folders))
       };
-    } catch (err) {
-      if (prep) {
-        this.failPreparing(threadId, prep, err);
+    } catch (error) {
+      if (preparation) {
+        this.failPreparing(threadId, preparation, error);
       } else {
-        this.fail(threadId, errorMessage(err));
+        this.fail(threadId, errorMessage(error));
       }
 
       return null;
@@ -579,8 +579,8 @@ export class RunCoordinator extends RunSteering {
   }
 
   /** A run could not be got ready. The chat is free again; a run stopped meanwhile has already ended, and a newer one may be getting ready. */
-  private failPreparing(threadId: string, prep: { cancelled: boolean }, error: unknown) {
-    if (prep.cancelled) {
+  private failPreparing(threadId: string, preparation: { cancelled: boolean }, error: unknown) {
+    if (preparation.cancelled) {
       return;
     }
 
