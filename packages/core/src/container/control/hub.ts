@@ -140,6 +140,8 @@ export class ContainerHub {
         .then(() => (container.socket === socket ? this.receive(container, frame, identity) : undefined))
         .catch((error: unknown) => console.warn('[containers] Could not take a message:', error));
     });
+    // A frame that is too large or broken. The socket closes itself; unheard, the error would end the server.
+    socket.on('error', (error) => console.warn('[containers] A connection failed:', error.message));
     socket.on('close', () => {
       clearInterval(ping);
       if (container.socket === socket) {

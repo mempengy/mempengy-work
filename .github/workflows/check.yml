@@ -85,6 +85,7 @@ jobs:
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_documents OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_documents_second OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_extensions OWNER pengy_app"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_every_operation OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_streaming OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_gateway_usage OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_renewal OWNER pengy_app"
@@ -92,7 +93,7 @@ jobs:
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_lent OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_git OWNER pengy_app"
           psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE rls_gateway_hostile OWNER pengy_app"
-      - run: node --import tsx --test tests/main/row-security.test.ts tests/main/remote-database.test.ts tests/main/shared-state.test.ts tests/main/cluster.test.ts tests/main/server-replicas.test.ts tests/main/data-contract.test.ts tests/main/feature-data-contract.test.ts tests/main/transaction-joining.test.ts tests/main/container-leases.test.ts tests/main/container-control-plane.test.ts tests/main/container-gateway.test.ts tests/main/container-user-control.test.ts tests/main/container-user-documents.test.ts tests/main/container-user-extensions.test.ts tests/main/container-events.test.ts tests/main/container-servers.test.ts tests/main/container-control-side.test.ts tests/main/container-streaming.test.ts tests/main/container-gateway-usage.test.ts tests/main/container-renewal.test.ts tests/main/container-connectors.test.ts tests/main/container-lent-managed.test.ts tests/main/container-git.test.ts tests/main/container-gateway-hostile.test.ts
+      - run: node --import tsx --test tests/main/row-security.test.ts tests/main/remote-database.test.ts tests/main/shared-state.test.ts tests/main/cluster.test.ts tests/main/server-replicas.test.ts tests/main/data-contract.test.ts tests/main/feature-data-contract.test.ts tests/main/transaction-joining.test.ts tests/main/container-leases.test.ts tests/main/container-control-plane.test.ts tests/main/container-gateway.test.ts tests/main/container-user-control.test.ts tests/main/container-user-documents.test.ts tests/main/container-user-extensions.test.ts tests/main/container-events.test.ts tests/main/container-servers.test.ts tests/main/container-control-side.test.ts tests/main/container-streaming.test.ts tests/main/container-gateway-usage.test.ts tests/main/container-renewal.test.ts tests/main/container-connectors.test.ts tests/main/container-lent-managed.test.ts tests/main/container-git.test.ts tests/main/container-gateway-hostile.test.ts tests/main/container-hostile.test.ts
         env:
           PENGY_TEST_POSTGRES: postgres://pengy_app:app@127.0.0.1:5432/rls_test
           PENGY_TEST_POSTGRES_SUPER: postgres://postgres:admin@127.0.0.1:5432/rls_super

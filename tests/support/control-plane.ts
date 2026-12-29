@@ -104,7 +104,7 @@ async function prepare(database: string, overrides: Partial<ControlPlaneParts>) 
     ...overrides
   };
 
-  return { shared, appDb, openFeature, gitCredentials, gitApprovals, notifications: backend.notifications };
+  return { shared, appDb, openFeature, featureDatabases: shared.featureDatabases, gitCredentials, gitApprovals, notifications: backend.notifications };
 }
 
 export async function startControlPlane(database: string, overrides: Partial<ControlPlaneParts> = {}) {

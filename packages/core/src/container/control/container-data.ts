@@ -9,6 +9,7 @@ import type { Cipher } from '../../settings';
 import type { ContainerData, ContainerGitCredential, NewConnector } from '../protocol';
 import type { UserArchives } from './archives';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
+import { RowOAuthStore } from './row-oauth-store';
 import { applyDocumentChanges } from './document-changes';
 import type { SavedWorkStore } from './saved-work';
 import type { ManagedProvider } from './managed-secrets';
@@ -30,13 +31,12 @@ function featureDocuments(rows: ReadonlyMap<string, string>, files: TextFiles): 
 const MCP_DOCUMENT = `${DOCUMENTS_DIR}/mcp.json`;
 const serversIn = (files: TextFiles) => readJson<{ mcpServers?: Record<string, unknown> }>(MCP_DOCUMENT, {}, files.read).mcpServers ?? {};
 
-async function addConnector(documents: UserDocuments, name: string, connector: NewConnector): Promise<void> {
-  const ownerId = currentOwnerId();
-  // A sign-in still kept for a name would be sent to whatever address now has it.
-  const rows = await documents.rows(ownerId);
-  const hasSignIn = rows.has(`mcp-oauth.json/${name}`);
-  await documents.update(ownerId, (files) => {
+async function addConnector(documents: UserDocuments, cipher: Cipher, name: string, connector: NewConnector): Promise<void> {
+  await documents.update(currentOwnerId(), (files) => {
     const servers = serversIn(files);
+    // A sign-in still kept for a name would be sent to whatever address now has it. Read under the same lock as the change, so that
+    // none arrives in between.
+    const hasSignIn = Object.keys(new RowOAuthStore(files, cipher).get(name)).length > 0;
     if (hasSignIn || Object.hasOwn(servers, name)) {
       throw new Error(`There is already a connector named ${name}.`);
     }
@@ -45,15 +45,18 @@ async function addConnector(documents: UserDocuments, name: string, connector: N
   });
 }
 
-async function removeConnector(documents: UserDocuments, name: string): Promise<void> {
-  const ownerId = currentOwnerId();
-  await documents.update(ownerId, (files) => {
+async function removeConnector(documents: UserDocuments, cipher: Cipher, name: string): Promise<void> {
+  await documents.update(currentOwnerId(), (files) => {
     const { [name]: removed, ...servers } = serversIn(files);
     if (removed) {
       files.write(MCP_DOCUMENT, JSON.stringify({ mcpServers: servers }, null, 2));
     }
+
+    const signIns = new RowOAuthStore(files, cipher);
+    if (Object.keys(signIns.get(name)).length) {
+      signIns.clear(name);
+    }
   });
-  await documents.write(ownerId, new Map([[`mcp-oauth.json/${name}`, null]]));
 }
 
 export interface ContainerDataParts {
@@ -102,8 +105,8 @@ function agentChanges({
       });
     },
     setPluginEnabled: (folder, isEnabled) => archives.setEnabled(currentOwnerId(), 'plugin', folder, isEnabled),
-    addConnector: (name, connector) => addConnector(documents, name, connector),
-    removeConnector: (name) => removeConnector(documents, name)
+    addConnector: (name, connector) => addConnector(documents, cipher, name, connector),
+    removeConnector: (name) => removeConnector(documents, cipher, name)
   };
 }
 

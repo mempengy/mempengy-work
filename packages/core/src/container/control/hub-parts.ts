@@ -11,6 +11,7 @@ export interface ContainerSocket {
   close(): void;
   on(event: 'message', listener: (message: Buffer | string) => void): unknown;
   on(event: 'close', listener: () => void): unknown;
+  on(event: 'error', listener: (error: Error) => void): unknown;
 }
 
 export interface WindowCall {
