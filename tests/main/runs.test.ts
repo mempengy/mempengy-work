@@ -4,9 +4,18 @@ import { openStores } from '../support/stores';
 import { RunCoordinator, type RunDeps } from '@mempengy/core/runs';
 import { SessionStore } from '@mempengy/core/sessions';
 import type { AgentEvent } from '@mempengy/shared/events';
+import { RunLeases, runWithLease } from '@mempengy/core/run-leases';
 import type { AgentDecision } from '@mempengy/core/agent/service';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+async function eventually(isDone: () => boolean) {
+  for (let i = 0; i < 400 && !isDone(); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+
+  assert.ok(isDone(), 'it did not happen in time');
+}
 
 async function setup(
   script: (turn: number, emit: (e: AgentEvent) => void) => void = (_n, emit) => {
@@ -16,7 +25,7 @@ async function setup(
   },
   model = 'p:m'
 ) {
-  const { threads, transcripts } = openStores();
+  const { threads, transcripts, appDb } = openStores();
   const sessions = new SessionStore(threads, transcripts);
   const id = (await threads.create(null, model)).id;
   const calls: string[] = [];
@@ -69,7 +78,7 @@ async function setup(
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) }
   };
 
-  return { runs: new RunCoordinator(deps), threads, transcripts, sessions, id, calls, settings, snapshots, deps, permissions };
+  return { runs: new RunCoordinator(deps), threads, transcripts, sessions, id, calls, settings, snapshots, deps, permissions, appDb };
 }
 
 test('a message is recorded, the run streams into the chat, and the chat ends idle', async () => {
@@ -672,5 +681,62 @@ for (const [what, breakIt] of [
     runs.start(id, 'second', []);
     await tick();
     assert.deepEqual(calls, ['send:second']);
+  });
+}
+
+for (const next of ['message', 'compaction'] as const) {
+  test(`what a turn changed is saved when a ${next} follows while it is still being recorded`, async () => {
+    const { deps, transcripts, sessions, id, appDb } = await setup();
+    const leases = new RunLeases(appDb, { holderId: 'this-server' });
+    // Each run takes the chat's lease, as the agent does: the writes of the run before it are refused from then on.
+    const run = async (emit: (e: AgentEvent) => void) => {
+      const held = await leases.hold(id, () => undefined);
+      await runWithLease(held, async () => {
+        emit({ type: 'run_start', threadId: id });
+        emit({ type: 'run_end', threadId: id, reason: 'done' });
+      });
+      await held.release();
+    };
+
+    let finishDiff = () => {};
+    const diffing = new Promise<void>((resolve) => {
+      finishDiff = resolve;
+    });
+    let trees = 0;
+    let diffs = 0;
+
+    deps.agent.send = async (_options, _content, emit) => run(emit);
+    deps.agent.compact = async (_options, emit) => run(emit);
+    deps.projects.foldersOf = async () => ({ folders: ['/tmp/added'], missing: [], readOnly: false });
+    deps.snapshots.track = async () => `tree-${++trees}`;
+    deps.snapshots.diff = async () => {
+      if (++diffs === 1) {
+        await diffing;
+      }
+
+      return { files: [{ path: 'notes.md', status: 'M', additions: 1, deletions: 0 }], additions: 1, deletions: 0, truncated: false };
+    };
+
+    const runs = new RunCoordinator(deps);
+
+    runs.start(id, 'first', []);
+    await eventually(() => diffs === 1);
+    if (next === 'message') {
+      runs.start(id, 'second', []);
+    } else {
+      runs.compact(id);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    finishDiff();
+    await eventually(() => !runs.hasPendingWork() && sessions.snapshot(id).state.status === 'idle');
+    await sessions.flush();
+
+    const items = await transcripts.load(id);
+    const kinds = items.map((item) => (item.kind === 'event' ? item.event.type : item.kind));
+    assert.ok(kinds.includes('turn_changes'), kinds.join(', '));
+    if (next === 'message') {
+      assert.ok(kinds.indexOf('turn_changes') < kinds.lastIndexOf('user'), 'the changes stand with their own turn');
+    }
   });
 }
