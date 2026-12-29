@@ -118,5 +118,6 @@ test('a container records where a project was first pushed to, and changes no ad
   await alice.value('projects.recordRemoteUrl', [id, 'https://git.example/a/first'], randomUUID());
   await alice.value('projects.recordRemoteUrl', [id, 'https://git.example/a/second'], randomUUID());
   assert.equal(await remoteUrl(), 'https://git.example/a/first');
-  assert.ok(!(await alice.ask('projects.recordRemoteUrl', [id, '/etc'], randomUUID())).isOk);
+  const refused = await alice.ask('projects.recordRemoteUrl', [id, '/etc'], randomUUID());
+  assert.ok(!refused.isOk);
 });

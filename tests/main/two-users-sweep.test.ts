@@ -317,6 +317,8 @@ const EXCLUDED: Record<string, string> = {
     'skills:read',
     'skills:create',
     'skills:remove',
+    'skills:save',
+    'skills:importFile',
     'skills:previewGithub',
     'skills:installGithub',
     'skills:discardGithub',

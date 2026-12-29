@@ -5,10 +5,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { parseSkillMetadata } from 'deepagents';
+import { parse as parseYaml } from 'yaml';
 import type { GithubSkillPreview, SkillInfo } from '@mempengy/shared/ipc';
 import { PLUGIN_SKILLS_ROUTE, realNet, type Net, type PluginSkill } from './plugins';
 import { readJson } from './json-file';
-import { copy } from '@mempengy/themes/active';
+import { copy, theme } from '@mempengy/themes/active';
 import { isRecord } from '@mempengy/shared/guards';
 
 /** Where the agent sees skills: user ones through a route into app data, project ones inside the workspace. */
@@ -69,6 +70,59 @@ export function fingerprint(dir: string): string {
 }
 
 export const isSkillName = (name: string) => name.length <= 64 && NAME.test(name);
+
+/** How much of a skill file is shown. */
+export const MAX_SKILL_READ = 20_000;
+
+/** The name and description in a skill file's header, or nothing when it has none. As the agent reads them. */
+export function parseSkillText(text: string): { name: string; description: string } | null {
+  const header = /^---\s*\n([\s\S]*?)\n---\s*\n/.exec(text);
+  let fields: unknown;
+  try {
+    fields = header ? parseYaml(header[1]) : null;
+  } catch {
+    return null;
+  }
+
+  if (!isRecord(fields) || !fields.name || !fields.description) {
+    return null;
+  }
+
+  return { name: String(fields.name), description: String(fields.description).slice(0, 1024) };
+}
+
+/** A new skill's name and file, checked. */
+export function newSkillText(name: string, description: string, body: string): { name: string; text: string } {
+  const trimmedName = name.trim();
+  if (!isSkillName(trimmedName)) {
+    throw new Error(copy.system.skills.nameRule);
+  }
+
+  const singleLine = description.trim().replace(/\s+/g, ' ');
+  if (!singleLine) {
+    throw new Error(copy.system.skills.describe);
+  }
+
+  if (singleLine.length > 1024) {
+    throw new Error(copy.system.skills.descriptionLimit);
+  }
+
+  const quoted = JSON.stringify(singleLine); // a JSON string is a valid YAML string
+  const content = body.trim() || `# ${trimmedName}\n\nSteps for ${theme.brand.shortName} to follow.`;
+
+  return { name: trimmedName, text: `---\nname: ${trimmedName}\ndescription: ${quoted}\n---\n\n${content}\n` };
+}
+
+/** Refuses text that would not read as a skill. */
+export function assertSkillText(text: string): void {
+  if (!parseSkillText(text)) {
+    throw new Error(copy.system.skills.needsHeader);
+  }
+
+  if (Buffer.byteLength(text) > MAX_BYTES) {
+    throw new Error(copy.system.skills.folderTooLarge(MAX_FILES));
+  }
+}
 
 /** Total size and file count of a folder, refusing symlinks (a skill must not point outside itself). */
 export function measure(dir: string): { bytes: number; files: number } {
@@ -318,11 +372,11 @@ export class SkillLibrary {
     if (id.startsWith('plugin:')) {
       const plugin = this.plugins().items.find((candidate) => `plugin:${candidate.folder}:${candidate.dir}` === id);
 
-      return plugin && existsSync(plugin.file) ? readFileSync(plugin.file, 'utf8').slice(0, 20_000) : '';
+      return plugin && existsSync(plugin.file) ? readFileSync(plugin.file, 'utf8').slice(0, MAX_SKILL_READ) : '';
     }
 
     const skillFile = join(this.pathOf(id, ws), 'SKILL.md');
 
-    return existsSync(skillFile) ? readFileSync(skillFile, 'utf8').slice(0, 20_000) : '';
+    return existsSync(skillFile) ? readFileSync(skillFile, 'utf8').slice(0, MAX_SKILL_READ) : '';
   }
 }

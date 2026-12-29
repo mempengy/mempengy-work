@@ -10,8 +10,8 @@ export interface Net {
   download(url: string, dest: string, maxBytes: number): Promise<void>;
 }
 
-async function get(url: string): Promise<Response> {
-  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(90_000), headers: { 'user-agent': theme.brand.shortName } });
+async function get(fetchFn: typeof fetch, url: string): Promise<Response> {
+  const response = await fetchFn(url, { redirect: 'follow', signal: AbortSignal.timeout(90_000), headers: { 'user-agent': theme.brand.shortName } });
   if (!response.ok) {
     throw new Error(copy.system.plugins.answered(new URL(url).host, response.status));
   }
@@ -46,18 +46,23 @@ async function limited(response: Response, max: number): Promise<NodeWebStream<U
   ) as unknown as NodeWebStream<Uint8Array>; // the same stream; Node's types are the ones that know it can be iterated and piped
 }
 
-export const realNet: Net = {
-  async text(url, max) {
-    const response = await get(url);
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of await limited(response, max)) {
-      chunks.push(chunk);
-    }
+/** Downloads made with `fetchFn`, for a server that checks what it asks. */
+export function netOver(fetchFn: typeof fetch): Net {
+  return {
+    async text(url, max) {
+      const response = await get(fetchFn, url);
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of await limited(response, max)) {
+        chunks.push(chunk);
+      }
 
-    return Buffer.concat(chunks).toString('utf8');
-  },
-  async download(url, dest, max) {
-    const response = await get(url);
-    await pipeline(Readable.fromWeb(await limited(response, max)), createWriteStream(dest));
-  }
-};
+      return Buffer.concat(chunks).toString('utf8');
+    },
+    async download(url, dest, max) {
+      const response = await get(fetchFn, url);
+      await pipeline(Readable.fromWeb(await limited(response, max)), createWriteStream(dest));
+    }
+  };
+}
+
+export const realNet: Net = netOver((input, init) => fetch(input, init));

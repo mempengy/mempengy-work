@@ -29,6 +29,7 @@ import type { AddressPolicy } from './network';
 import { containerOperationSet, readerOf } from './operation-set';
 import { recoverCutOffRuns } from './recovery';
 import { SavedWorkStore } from './saved-work';
+import { readBuiltinSkills } from './skills';
 import { openUserControl, type UserControl, type UserControlParts } from './user-control';
 import { openFeatureData } from './user-data';
 import { answerWindowCall } from './window-calls';
@@ -60,6 +61,8 @@ export interface ControlPlaneParts {
   /** How the control side asks vendors and connectors, when not by the `fetch` that checks the address. */
   fetch?: typeof fetch;
   oauthCallback?: UserControlParts['oauthCallback'];
+  /** The folder of the skills that ship with the app, so that a window lists them. */
+  builtinSkillsDir?: string;
 }
 
 /** The public hosts anyone may clone from, and those the user keeps a credential for, within what the server allows. */
@@ -73,9 +76,10 @@ async function gitHostsOf({ gitCredentials, gitPolicy }: Pick<ControlPlaneParts,
 /** Who answers windows: each user's control side, opened when first asked, and the containers. */
 function openWindowSide(
   parts: ControlPlaneParts,
-  { records, core, documents, hub }: { records: DatabaseData; core: CoreData; documents: UserDocuments; hub: ContainerHub }
+  { records, core, documents, archives, hub }: { records: DatabaseData; core: CoreData; documents: UserDocuments; archives: UserArchives; hub: ContainerHub }
 ) {
   const { appDb, features, featureDatabases, rootBlobs, cipher } = parts;
+  const builtinSkills = readBuiltinSkills(parts.builtinSkillsDir);
   const controls = new Map<string, Promise<UserControl>>();
   const controlFor = (ownerId: string) => {
     let control = controls.get(ownerId);
@@ -89,6 +93,8 @@ function openWindowSide(
           featureDatabases,
           rootBlobs,
           documents,
+          archives,
+          builtinSkills,
           cipher,
           addresses: parts.addresses,
           fetch: parts.fetch,
@@ -137,8 +143,27 @@ function openUserFiles({ appDb, cipher, rootBlobs }: Pick<ControlPlaneParts, 'ap
   return { documents, archives };
 }
 
+/** One reader of the operations for each user, over their features' data. */
+function readersOf({ features, featureDatabases, rootBlobs }: ControlPlaneParts, core: CoreData, own: Parameters<typeof containerOperationSet>[2]) {
+  const readers = new Map<string, Promise<OperationReader>>();
+
+  return (ownerId: string) => {
+    let reader = readers.get(ownerId);
+    if (!reader) {
+      reader = openFeatureData({ features, databases: featureDatabases, rootBlobs }, ownerId).then((opened) =>
+        readerOf(containerOperationSet(core, opened, own))
+      );
+      // A failed opening is tried again at the next request.
+      reader.catch(() => readers.delete(ownerId));
+      readers.set(ownerId, reader);
+    }
+
+    return reader;
+  };
+}
+
 export function createContainerControlPlane(parts: ControlPlaneParts) {
-  const { appDb, features, featureDatabases, rootBlobs, cipher, server, addresses } = parts;
+  const { appDb, features, rootBlobs, cipher, server, addresses } = parts;
   const stores = createDatabaseData(appDb);
   const core: CoreData = {
     ...stores,
@@ -173,20 +198,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
       gitHosts: (ownerId) => gitHostsOf(parts, ownerId)
     })
   };
-  const readers = new Map<string, Promise<OperationReader>>();
-  const readerFor = (ownerId: string) => {
-    let reader = readers.get(ownerId);
-    if (!reader) {
-      reader = openFeatureData({ features, databases: featureDatabases, rootBlobs }, ownerId).then((opened) =>
-        readerOf(containerOperationSet(core, opened, own))
-      );
-      // A failed opening is tried again at the next request.
-      reader.catch(() => readers.delete(ownerId));
-      readers.set(ownerId, reader);
-    }
-
-    return reader;
-  };
+  const readerFor = readersOf(parts, core, own);
 
   const gateway = createGateway({
     addresses,
@@ -218,7 +230,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     hub
   });
 
-  return { leases, hub, routes, documents, archives, savedWork, stores, core, ...openWindowSide(parts, { records: stores, core, documents, hub }) };
+  return { leases, hub, routes, documents, archives, savedWork, stores, core, ...openWindowSide(parts, { records: stores, core, documents, archives, hub }) };
 }
 
 export type ContainerControlPlane = ReturnType<typeof createContainerControlPlane>;

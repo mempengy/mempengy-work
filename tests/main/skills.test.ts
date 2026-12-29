@@ -79,3 +79,14 @@ test("a run has the skills of its own chat's folder, whichever project is open",
   assert.match(prompts[1], /only-a/);
   assert.doesNotMatch(prompts[1], /only-b/);
 });
+
+test("a skill is added from its file and edited, and only the user's own can be", async () => {
+  const { store } = setup();
+  await store.importFile('SKILL.md', Buffer.from('---\nname: given\ndescription: From a file\n---\n\nDo it.\n'));
+  await assert.rejects(store.importFile('SKILL.md', Buffer.from('no header')), /name and a description/);
+  store.save('user:given', '---\nname: given\ndescription: Edited\n---\n\nDo it well.\n');
+  assert.match(store.read('user:given'), /Do it well/);
+  assert.equal(store.list().find((entry) => entry.id === 'user:given')?.description, 'Edited');
+  assert.throws(() => store.save('project:only-a', 'text'), /Unknown skill/);
+  assert.throws(() => store.save('user:..', 'text'), /Unknown skill/);
+});

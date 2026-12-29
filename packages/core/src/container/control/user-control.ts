@@ -22,16 +22,21 @@ import type { Cipher } from '../../settings';
 import type { BlobStore } from '../../storage';
 import { ThreadStore } from '../../threads';
 import { TranscriptStore } from '../../transcript-store';
+import { netOver } from '../../plugins/net';
+import type { UserArchives } from './archives';
 import { checkedFetch } from './checked-fetch';
 import { needsSignIn } from './connector-probe';
 import { DocumentCopy } from './document-copy';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
+import { ExtensionReader } from './extension-index';
 import { createControlFeatureHost } from './feature-host';
 import { CallStores, type FeatureStores } from './feature-stores';
 import type { AddressPolicy } from './network';
 import { ControlProjectStore } from './projects';
 import { RowOAuthStore } from './row-oauth-store';
+import { ControlPlugins } from './plugins';
 import { RowSettings } from './row-settings';
+import { ControlSkills, type BuiltinSkill } from './skills';
 
 /** Names where the folders of projects would be, which the control plane never has: nothing can be made under it. */
 const NO_PROJECT_FOLDERS = '/dev/null/projects';
@@ -45,6 +50,8 @@ export interface UserControlParts {
   featureDatabases: FeatureDatabases;
   rootBlobs: BlobStore;
   documents: UserDocuments;
+  archives: UserArchives;
+  builtinSkills: readonly BuiltinSkill[];
   cipher: Cipher;
   addresses: AddressPolicy;
   /** How vendors and connectors are asked, when not by the checked `fetch`. */
@@ -55,29 +62,6 @@ export interface UserControlParts {
   /** Where a connector's sign-in comes back to, on a server that has a public address. */
   oauthCallback?: { url: string; hub: OAuthCallbackHub };
 }
-
-const unavailable = (what: string) => (): never => {
-  throw new Error(`This server cannot yet change ${what} without a running container.`);
-};
-
-const NO_SKILLS: ControlDeps['skills'] = {
-  list: unavailable('skills'),
-  toggle: unavailable('skills'),
-  read: unavailable('skills'),
-  create: unavailable('skills'),
-  remove: unavailable('skills'),
-  discardGithub: unavailable('skills'),
-  stagedGithubSkill: unavailable('skills')
-};
-
-const NO_PLUGINS: ControlDeps['plugins'] = {
-  toggle: unavailable('plugins'),
-  uninstall: unavailable('plugins'),
-  prepareMarketplaces: unavailable('plugins'),
-  snapshot: unavailable('plugins'),
-  discard: unavailable('plugins'),
-  stagedPreview: unavailable('plugins')
-};
 
 /** What goes on between calls: settings as read, sign-ins under way, connectors. */
 function openServices(parts: UserControlParts, ownerId: string, copy: DocumentCopy) {
@@ -106,6 +90,9 @@ function openServices(parts: UserControlParts, ownerId: string, copy: DocumentCo
     );
   });
   const connections = new ProviderConnections(settings, providers, providerAuth);
+  const reader = new ExtensionReader(parts.archives, ownerId);
+  const skills = new ControlSkills({ ownerId, archives: parts.archives, reader, settings, builtins: parts.builtinSkills });
+  const plugins = new ControlPlugins({ ownerId, archives: parts.archives, reader, net: netOver(fetchFn), files: copy.files });
   // Commands run in the user's container, so the connectors that start one may be set up here. Nothing here ever starts them.
   const mcp = new McpManager(join(DOCUMENTS_DIR, 'mcp.json'), {
     files: copy.files,
@@ -114,10 +101,11 @@ function openServices(parts: UserControlParts, ownerId: string, copy: DocumentCo
     open: openExternal,
     callbackUrl: parts.oauthCallback?.url,
     callbackHub: parts.oauthCallback?.hub,
-    canRunCommands: true
+    canRunCommands: true,
+    extra: () => plugins.connectors()
   });
 
-  return { settings, providers, providerAuth, connections, mcp, openExternal };
+  return { settings, providers, providerAuth, connections, mcp, openExternal, reader, skills, plugins };
 }
 
 type Services = ReturnType<typeof openServices>;
@@ -129,7 +117,7 @@ interface FeatureSide {
   stores: CallStores;
 }
 
-async function openFeatures(parts: UserControlParts, ownerId: string, { copy, services: { settings, openExternal }, stores }: FeatureSide) {
+async function openFeatures(parts: UserControlParts, ownerId: string, { copy, services: { settings, openExternal, skills }, stores }: FeatureSide) {
   return createControlFeatureHost({
     ownerId,
     features: parts.features,
@@ -146,7 +134,7 @@ async function openFeatures(parts: UserControlParts, ownerId: string, { copy, se
         return stores.get().artifacts;
       }
     },
-    skills: { list: unavailable('skills'), read: unavailable('skills') },
+    skills,
     secretsOf: (feature) => settings.featureSecrets(feature),
     send: (event: ContribEvent) => {
       parts.sendToWindows(ownerId, null, 'contrib:event', event);
@@ -193,7 +181,7 @@ interface CallSide {
 
 function controlDeps(parts: UserControlParts, ownerId: string, { services, opened, features }: CallSide): ControlDeps {
   const { records, rootBlobs } = parts;
-  const { settings, providers, providerAuth, connections, mcp } = services;
+  const { settings, providers, providerAuth, connections, mcp, skills, plugins } = services;
   const { threads, transcripts, sessions, stores } = opened;
 
   return {
@@ -227,8 +215,8 @@ function controlDeps(parts: UserControlParts, ownerId: string, { services, opene
       status: () => null
     },
     mcp,
-    skills: NO_SKILLS,
-    plugins: NO_PLUGINS,
+    skills,
+    plugins,
     sinkFor: () => ({ send: () => undefined, alive: () => false })
   };
 }
@@ -249,6 +237,7 @@ export async function openUserControl(parts: UserControlParts, ownerId: string) 
         const since = copy.mark();
         await copy.load();
         settings.reload();
+        await services.reader.load();
         const opened = open();
         const stores: FeatureStores = { threads: opened.threads, artifacts: opened.stores.artifacts };
 
