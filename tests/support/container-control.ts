@@ -22,6 +22,7 @@ import type { CoreData } from '@mempengy/core/data/types';
 import { decodeMessage, encodeMessage } from '@mempengy/core/data/wire';
 import { createFeatureDatabases } from '@mempengy/core/contrib-host/feature-databases';
 import { CONTAINER_OPERATIONS } from '@mempengy/core/container/operations';
+import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
 import {
   CONTAINER_PATHS,
   CONTAINER_PROTOCOL_VERSION,
@@ -188,7 +189,12 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
       }
     }
 
-    return createDispatcher(table as unknown as OperationTable<Record<string, unknown>>, implementation);
+    // What the control plane does not let a container ask.
+    const allowed = Object.fromEntries(
+      Object.entries(table).filter(([name]) => !REFUSED_OPERATIONS.has(name) && !REFUSED_FEATURE_OPERATIONS.has(name.slice(name.indexOf('/') + 1)))
+    );
+
+    return createDispatcher(allowed as unknown as OperationTable<Record<string, unknown>>, implementation);
   };
 
   const dispatcherOf = (ownerId: string) => {
@@ -265,7 +271,8 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
     } else {
       log.operations.push({ ownerId, operation });
       answer = await (await dispatcherOf(ownerId))(text, { ownerId });
-      if (writeId) {
+      // A write that failed was undone, so its ID is not kept: the same write may be tried again.
+      if (writeId && (decodeMessage(answer) as { isOk: boolean }).isOk) {
         writes.set(writeId, { request: text, response: answer });
       }
     }

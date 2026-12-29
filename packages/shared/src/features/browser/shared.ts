@@ -33,6 +33,18 @@ const scopeTab = <Tab extends BrowserTabInfo>(tab: Tab, scope: (id: string) => s
 });
 
 export const browserContract = defineContract<BrowserApi, BrowserEvents>('browser', {
+  placement: {
+    open: 'container',
+    close: 'container',
+    bounds: 'container',
+    screenshot: 'container',
+    still: 'container',
+    navigate: 'container',
+    control: 'container',
+    working: 'container',
+    nav: 'container',
+    input: 'container'
+  },
   scoped: {
     open: [0, 1],
     close: [0],

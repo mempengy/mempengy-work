@@ -109,20 +109,7 @@ export const containerFrame = z.discriminatedUnion('type', [
 /** Container to control plane. Checked with `containerFrame` on arrival. */
 export type ContainerFrame = z.infer<typeof containerFrame>;
 
-/** Who answers a window's call. */
-export type Placement =
-  /** The control plane, from its data. */
-  | 'data'
-  /** The control plane, with a stored secret. */
-  | 'secret'
-  /** The container if one is running, else the control plane from its data. Never starts one. */
-  | 'live'
-  /** The container. Starts one. */
-  | 'container'
-  /** First a data part in the control plane, then a working part in the container with what the first gives it. */
-  | 'split'
-  /** Nobody on a server: Desktop's own. */
-  | 'desktop';
+export type { Placement } from '@mempengy/shared/contrib';
 
 /** A model provider as a container knows it: whether it can be used, never with what. */
 export interface ContainerProvider {

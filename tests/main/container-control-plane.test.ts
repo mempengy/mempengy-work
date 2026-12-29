@@ -1,0 +1,225 @@
+// The control plane as a container reaches it, over HTTP and the event connection: what it keeps for a user, what a container may ask,
+// and that nothing of one user's is another's.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { WebSocket } from 'ws';
+import { DOCUMENTS_DIR } from '@mempengy/core/container/control/documents';
+import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
+import { openSettings } from '@mempengy/core/container/control/user-settings';
+import { CONTAINER_PATHS, type ControlFrame, type SavedWork } from '@mempengy/core/container/protocol';
+import { placementOf } from '@mempengy/core/container/placement';
+import { CORE_OPERATIONS } from '@mempengy/core/data/operations';
+import { runAsOwner } from '@mempengy/core/ownership';
+import { mainFeatures } from '@mempengy/features/main';
+import { manifests } from '@mempengy/shared/features/registry';
+import { channelOf } from '@mempengy/shared/contrib';
+import { joinContainer, startControlPlane, testCipher, containerWith } from '../support/control-plane';
+
+const archivesOf = <Value>(value: Promise<{ archives: Value }>) => value.then(({ archives }) => archives);
+const isOkOf = <Value>(value: Promise<{ isOk: Value }>) => value.then(({ isOk }) => isOk);
+const lengthOf = <Value>(value: Promise<{ length: Value }>) => value.then(({ length }) => length);
+const statusOf = <Value>(value: Promise<{ status: Value }>) => value.then(({ status }) => status);
+
+const until = async (isDone: () => boolean) => {
+  for (let tries = 0; !isDone(); tries++) {
+    assert.ok(tries < 500, 'waited too long');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+};
+
+test('two first changes of a user’s settings at once are both kept', async () => {
+  const plane = await startControlPlane('hostile');
+  await Promise.all(
+    ['one', 'two', 'three'].map((name) =>
+      plane.documents.update('alice', (files) => void openSettings(files, testCipher).addCustomProvider(name, `https://${name}.example`, `key-${name}`))
+    )
+  );
+  const settings = openSettings(await plane.documents.read('alice'), testCipher);
+  assert.deepEqual(settings.customProviders.map((provider) => provider.name).sort(), ['one', 'three', 'two']);
+});
+
+test('setup.read gives the settings, providers and connectors without any secret', async () => {
+  const plane = await startControlPlane('hostile');
+  await plane.documents.update('alice', (files) => {
+    openSettings(files, testCipher).setKey('openai', 'sk-very-secret');
+    files.write(
+      `${DOCUMENTS_DIR}/mcp.json`,
+      JSON.stringify({
+        mcpServers: { tracker: { url: 'https://user:pass@tracker.example/mcp', headers: { authorization: 'Bearer hidden-header' } } }
+      })
+    );
+  });
+  const alice = await joinContainer(plane, 'alice');
+  const setup = await alice.value<{ providers: { id: string; isConnected: boolean }[]; connectors: { url: string }[] }>('setup.read', []);
+  assert.ok(setup.providers.find((provider) => provider.id === 'openai')?.isConnected);
+  assert.equal(setup.connectors[0].url, 'https://tracker.example/mcp');
+  assert.doesNotMatch(JSON.stringify(setup), /sk-very-secret|hidden-header|pass@|c2VhbGVk/);
+});
+
+test('a skill is kept as an archive that only its owner can fetch', async () => {
+  const plane = await startControlPlane('hostile');
+  const alice = await joinContainer(plane, 'alice');
+  const bob = await joinContainer(plane, 'bob');
+  const bytes = new TextEncoder().encode('packed skill');
+  const { hash } = await alice.value<{ hash: string }>('setup.putSkill', ['notes', bytes], randomUUID());
+
+  const mine = await alice.request(`${CONTAINER_PATHS.archives}/${hash}`);
+  assert.equal(await mine.text(), 'packed skill');
+  assert.equal(await statusOf(bob.request(`${CONTAINER_PATHS.archives}/${hash}`)), 404);
+  assert.deepEqual(await archivesOf(bob.value<{ archives: unknown[] }>('setup.read', [])), []);
+
+  await alice.value('setup.removeSkill', ['notes'], randomUUID());
+  assert.equal(await statusOf(alice.request(`${CONTAINER_PATHS.archives}/${hash}`)), 404);
+});
+
+test('saved work is replaced in one step, and another user reaches none of it', async () => {
+  const plane = await startControlPlane('hostile');
+  const alice = await joinContainer(plane, 'alice');
+  const bob = await joinContainer(plane, 'bob');
+  const project = await runAsOwner('alice', async () => {
+    const workspace = await plane.stores.projects.createWorkspace('Plans');
+
+    return plane.stores.projects.createProject({ workspaceId: workspace.id, name: 'P', instructions: '', folderPath: null, mode: 'work', extraFolders: [] });
+  });
+  const put = (container: typeof alice, part: string, text: string) =>
+    container.request(`${CONTAINER_PATHS.savedWork}/${project.id}/${part}`, { method: 'PUT', body: text });
+  const work = (bundle: string, files: string) => ({
+    folder: '.',
+    remoteUrl: 'https://git.example/a/b',
+    branch: 'main',
+    head: 'abc',
+    bundle: { part: bundle, bytes: 3 },
+    files: { part: files, bytes: 3 }
+  });
+
+  assert.equal(await statusOf(put(alice, 'b1', 'one')), 200);
+  assert.equal(await statusOf(put(alice, 'f1', 'two')), 200);
+  await alice.value('savedWork.commit', [project.id, work('b1', 'f1')], randomUUID());
+  assert.equal(await statusOf(put(alice, 'b1', 'bad')), 500, 'a part of saved work cannot be written over');
+
+  assert.equal(await isOkOf(alice.ask('savedWork.commit', [project.id, work('b2', 'f1')], randomUUID())), false);
+  const [kept] = await alice.value<SavedWork[]>('savedWork.list', [project.id]);
+  assert.equal(kept.bundle.part, 'b1');
+
+  assert.deepEqual(await bob.value('savedWork.list', [project.id]), []);
+  assert.equal(await statusOf(bob.request(`${CONTAINER_PATHS.savedWork}/${project.id}/b1`)), 404);
+  assert.equal(await statusOf(put(bob, 'x', 'bad')), 500);
+  assert.equal(await isOkOf(bob.ask('savedWork.commit', [project.id, work('b1', 'f1')], randomUUID())), false);
+  await bob.value('savedWork.clear', [project.id, '.'], randomUUID());
+  assert.equal(await lengthOf(alice.value<SavedWork[]>('savedWork.list', [project.id])), 1);
+
+  assert.equal(await statusOf(put(alice, 'b2', 'new')), 200);
+  await alice.value('savedWork.commit', [project.id, work('b2', 'f1')], randomUUID());
+  assert.equal(await statusOf(alice.request(`${CONTAINER_PATHS.savedWork}/${project.id}/b1`)), 404);
+  await alice.value('savedWork.clear', [project.id, '.'], randomUUID());
+  assert.deepEqual(await alice.value('savedWork.list', [project.id]), []);
+});
+
+test('what only a window or the control plane may do is not in the table, and every name refused exists', async () => {
+  const plane = await startControlPlane('hostile');
+  const alice = await joinContainer(plane, 'alice');
+  for (const operation of REFUSED_OPERATIONS) {
+    const answer = await alice.ask(operation, [], randomUUID());
+    assert.ok(!answer.isOk, operation);
+    assert.match(answer.error.message, /operation/i, operation);
+  }
+
+  for (const operation of REFUSED_OPERATIONS) {
+    assert.ok(Object.hasOwn(CORE_OPERATIONS, operation), `${operation} is not an operation`);
+  }
+});
+
+test('no feature’s import or export of a library is in a container’s table', async () => {
+  const plane = await startControlPlane('hostile');
+  const alice = await joinContainer(plane, 'alice');
+  const names = mainFeatures.flatMap(({ manifest, dataHalf }) =>
+    Object.keys((dataHalf as unknown as { operations?: object } | undefined)?.operations ?? {}).map((name) => `${manifest.id}/${name}`)
+  );
+  const moving = names.filter((name) => REFUSED_FEATURE_OPERATIONS.has(name.slice(name.indexOf('/') + 1)));
+  assert.equal(moving.length, REFUSED_FEATURE_OPERATIONS.size);
+  for (const operation of moving) {
+    const answer = await alice.ask(operation, [], randomUUID());
+    assert.ok(!answer.isOk && /operation/i.test(answer.error.message), operation);
+  }
+});
+
+test('requests without a current credential are refused', async () => {
+  const plane = await startControlPlane('hostile');
+  const first = await joinContainer(plane, 'alice');
+  for (const path of [
+    CONTAINER_PATHS.operations,
+    `${CONTAINER_PATHS.gateway}/provider/openai/https/api.openai.com/v1`,
+    `${CONTAINER_PATHS.git}/h/a/info/refs`
+  ]) {
+    assert.equal(await statusOf(fetch(`${plane.url}${path}`, { method: 'POST' })), 401, path);
+    assert.equal(await statusOf(fetch(`${plane.url}${path}`, { method: 'POST', headers: { authorization: 'Bearer made-up' } })), 401, path);
+  }
+
+  await plane.leases.end('alice', first.epoch);
+  await joinContainer(plane, 'alice');
+  const late = await first.request(CONTAINER_PATHS.operations, { method: 'POST', body: '{}' });
+  assert.equal(late.status, 409);
+  assert.equal(((await late.json()) as { code: string }).code, 'replaced');
+});
+
+test('a window’s call starts a container, waits for it, is sent again after a reconnect, and only allowed events reach the user', async () => {
+  const plane = await startControlPlane('hostile');
+  const answered = plane.hub.call({ ownerId: 'alice', senderId: 'window-1', channel: 'files:tree', args: ['chat'] });
+  await until(() => plane.started.length === 1);
+  const second = plane.hub.call({ ownerId: 'alice', senderId: 'window-1', channel: 'files:read', args: ['chat', 'a.txt'] });
+  const container = await containerWith(plane.url, plane.started[0].joinToken);
+  assert.equal(plane.started.length, 1, 'one container for both calls');
+
+  const connect = () => {
+    const socket = new WebSocket(`${plane.url.replace('http', 'ws')}${CONTAINER_PATHS.events}`, { headers: container.headers });
+    const frames: ControlFrame[] = [];
+    socket.on('message', (message) => frames.push(JSON.parse(String(message)) as ControlFrame));
+    socket.on('open', () => {
+      socket.send(JSON.stringify({ type: 'hello', protocolVersion: 1, workspaceRoot: '/workspace' }));
+      socket.send(JSON.stringify({ type: 'ready' }));
+    });
+
+    return { socket, frames, calls: () => frames.filter((frame) => frame.type === 'call') };
+  };
+
+  const first = connect();
+  await until(() => first.calls().length === 2);
+  first.socket.close();
+  await new Promise((resolve) => first.socket.on('close', resolve));
+
+  const again = connect();
+  await until(() => again.calls().length === 2);
+  assert.deepEqual(
+    again.calls().map((call) => call.id),
+    first.calls().map((call) => call.id)
+  );
+  for (const call of again.calls()) {
+    again.socket.send(JSON.stringify({ type: 'answer', id: call.id, isOk: true, value: call.channel }));
+  }
+
+  assert.deepEqual(await Promise.all([answered, second]), ['files:tree', 'files:read']);
+
+  again.socket.send(JSON.stringify({ type: 'event', sequence: 1, senderId: null, channel: 'places:changed', payload: null }));
+  again.socket.send(JSON.stringify({ type: 'event', sequence: 2, senderId: null, channel: 'library:changed', payload: null }));
+  again.socket.send(JSON.stringify({ type: 'event', sequence: 2, senderId: null, channel: 'library:changed', payload: null }));
+  await until(() => again.frames.filter((frame) => frame.type === 'received').length === 3);
+  assert.deepEqual(plane.sent, [{ ownerId: 'alice', senderId: null, channel: 'library:changed', payload: null }]);
+
+  again.socket.send('not a frame');
+  await new Promise((resolve) => again.socket.on('close', resolve));
+});
+
+test('every window channel and every feature’s method has a placement', () => {
+  for (const manifest of manifests) {
+    if (manifest.ipc) {
+      for (const method of Object.keys(manifest.ipc.placement)) {
+        assert.ok(placementOf(channelOf(manifest.ipc.id, method)), `${manifest.ipc.id}.${method}`);
+      }
+    }
+  }
+
+  assert.equal(placementOf('agent:send'), 'container');
+  assert.equal(placementOf('contrib:scratchpad:read'), 'data');
+  assert.equal(placementOf('made:up'), undefined);
+});

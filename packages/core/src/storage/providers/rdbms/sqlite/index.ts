@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { joiningDialect, runJoined } from '../../../transactions';
 import type { LibraryBackend, RdbmsOpenOptions, RdbmsProvider } from '../../../contracts/rdbms';
 import { sqliteCompiler, sqlitePrimitives } from './capabilities';
 import { NodeSqliteDialect } from './dialect';
@@ -31,7 +32,8 @@ export class SqliteProvider implements RdbmsProvider {
       raw.exec('PRAGMA foreign_keys = OFF');
 
       return {
-        dialect: new NodeSqliteDialect(raw),
+        dialect: joiningDialect(new NodeSqliteDialect(raw), { key: raw }),
+        runJoined: (db, work) => runJoined(db, raw, work),
         primitives: sqlitePrimitives,
         compiler: sqliteCompiler,
         estimateDatabaseBytes: () => {

@@ -28,9 +28,9 @@ The credential is an opaque random value, kept as a hash with the user, the cont
 
 ## Data calls
 
-`POST /api/container/operations` carries one request as `data/wire.ts` writes it and answers one response. The table is the core's, every feature's (`<feature>/<family>.<method>`) and `ContainerData`. An operation that a window may use and a container may not is not in it.
+`POST /api/container/operations` carries one request as `data/wire.ts` writes it and answers one response. The table is the core's, every feature's (`<feature>/<family>.<method>`) and `ContainerData`. An operation that a window may use and a container may not is not in it. Left out, as `REFUSED_OPERATIONS` in `container/control/operation-set.ts` lists them: `usage.record` (the gateway counts); `threads.setPermission`, `threads.setSandbox`, `threads.move`, `threads.moveWorkspace`; `attachments.add`, `attachments.remove`, `artifacts.remove`; creating, renaming, updating and deleting workspaces and projects (`projects.createWorkspace`, `renameWorkspace`, `deleteWorkspace`, `createProject`, `updateProject`, `deleteProject`); every feature's `rows.import` and `backup.export`.
 
-- **In one transaction, for every write:** the user's lease row is read with a lock and its epoch compared; the write's ID is recorded; the operation runs; its answer is kept with the ID. A lower epoch is refused with `replaced`. An ID seen before gives the kept answer and does nothing. The same ID with a different request is refused.
+- **In one transaction, for every write:** the user's lease row is read with a lock and its epoch compared; the write's ID is recorded; the operation runs; its answer is kept with the ID. A lower epoch is refused with `replaced`. An ID seen before gives the kept answer and does nothing. The same ID with a different request is refused. A write that fails is undone whole and its ID is not kept, so the client, which got an answer, may make it again as a new write.
 - To make that possible, a transaction started inside another joins it. That is a property of the storage layer and does not change the operations.
 - Answers are kept until the container's lease ends, and at least an hour.
 - A read may be repeated freely.
@@ -44,7 +44,7 @@ carries the chat or null; other notices carry nothing.
 
 ## Events and window calls
 
-One WebSocket per container. `packages/core/src/container/placement.ts` says for every window channel who answers it (`Placement`); the type fails the build when a channel is missing. [The sorted list](./spike-agent-in-container-calls.md) is where it starts from.
+One WebSocket per container. `packages/core/src/container/placement.ts` says for every core window channel who answers it (`Placement`), and each feature's contract says it for its own methods (`placement`), since the core does not name features; the types fail the build when a channel is missing. [The sorted list](./spike-agent-in-container-calls.md) is where it starts from.
 
 - **`data`, `secret`:** handled in the control plane, by handlers that hold no agent, no project files and no feature's working half.
 - **`live`:** what is running right now belongs to the container (the text being written, jobs, questions waiting for an answer). If one is ready it answers; else the control plane answers from its data as for a chat at rest.

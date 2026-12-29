@@ -77,6 +77,11 @@ export interface DatabaseBackend {
   /** What carries messages between processes on this database. Engines that are one process's own leave it out. */
   readonly notifications?: Notifications;
   readonly dialect: Dialect;
+  /**
+   * Runs `work` in one transaction of `db`, a handle on `dialect`, that all it does on this database joins (`storage/transactions.ts`).
+   * An engine that cannot do this leaves it out.
+   */
+  readonly runJoined?: <Result>(db: Kysely<never>, work: () => Promise<Result>) => Promise<Result>;
   readonly primitives: QueryPrimitives;
   readonly compiler: SchemaCompiler;
   estimateDatabaseBytes?: () => number | Promise<number>;

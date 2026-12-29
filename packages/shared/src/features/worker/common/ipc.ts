@@ -7,6 +7,9 @@ export interface WorkerApi {
 }
 
 export const workerContract = defineContract<WorkerApi>('worker', {
+  placement: {
+    list: 'container'
+  },
   scoped: { list: [0] },
   chats: { list: [0] },
   results: { list: (workers, scope) => workers.map((worker) => ({ ...worker, threadId: scope(worker.threadId) })) }

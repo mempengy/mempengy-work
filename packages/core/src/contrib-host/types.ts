@@ -227,6 +227,19 @@ export interface DevBench {
   destroy: () => void;
 }
 
+/** What a feature kept for the user, as the gateway reads it. */
+export interface KeptByFeature {
+  secret(name: string): string | undefined;
+  /** A file of the settings folder, whole. */
+  file(name: string): string | undefined;
+}
+
+export interface GatewaySecretRule {
+  kind: 'feature' | 'git-account';
+  /** The headers to add and the origins they may be sent to, for the secret `id` names. Nothing when the user has none. */
+  find(request: { id: string; target: URL }, kept: KeptByFeature): { origins: readonly string[]; headers: Record<string, string> } | undefined;
+}
+
 export interface MainFeature {
   manifest: FeatureManifest;
   /** Asked before anything else is made, because settings need to know every provider. */
@@ -239,6 +252,8 @@ export interface MainFeature {
    * state, registered once per process.
    */
   partRules?: Record<string, PartRules>;
+  /** Which of the feature's secrets the gateway may add to a container's request, on a server whose users have containers. */
+  gatewaySecrets?: GatewaySecretRule;
   /** What the feature keeps and the operations on it: `packages/features/src/<id>/data/`. Its database is opened before `setup`. */
   dataHalf?: DeclaredDataHalf;
   /**

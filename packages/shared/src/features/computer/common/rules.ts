@@ -84,6 +84,14 @@ export interface ComputerEvents {
 const scopeSession = (session: ComputerSessionState | null, scope: (id: string) => string) => session && { ...session, threadId: scope(session.threadId) };
 
 export const computerContract = defineContract<ComputerApi, ComputerEvents>('computer', {
+  placement: {
+    status: 'desktop',
+    session: 'desktop',
+    showApp: 'desktop',
+    openPermission: 'desktop',
+    mode: 'desktop',
+    setMode: 'desktop'
+  },
   results: { session: scopeSession },
   events: { session: scopeSession }
 });

@@ -53,4 +53,8 @@ export interface OfficeEvents {
   live: OfficeLiveRequest;
 }
 
-export const officeContract = defineContract<OfficeApi, OfficeEvents>('office');
+export const officeContract = defineContract<OfficeApi, OfficeEvents>('office', {
+  placement: {
+    reply: 'container'
+  }
+});

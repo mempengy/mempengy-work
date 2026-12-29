@@ -1,0 +1,150 @@
+{
+  "tables": {
+    "user_documents": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "name": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "content": {
+          "type": "text",
+          "notNull": true
+        },
+        "updated_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "primaryKey": ["owner_id", "name"]
+    },
+    "user_archives": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "kind": {
+          "type": "string",
+          "length": 16,
+          "notNull": true
+        },
+        "name": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "hash": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "blob_key": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "size": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "is_enabled": {
+          "type": "integer",
+          "notNull": true
+        },
+        "updated_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "primaryKey": ["owner_id", "kind", "name"]
+    },
+    "saved_work_parts": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "project_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "part": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "blob_key": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "size": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "primaryKey": ["owner_id", "project_id", "part"]
+    },
+    "saved_work": {
+      "columns": {
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "project_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "folder": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "remote_url": {
+          "type": "text",
+          "notNull": true
+        },
+        "branch": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "head": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "bundle_part": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "files_part": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "saved_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "primaryKey": ["owner_id", "project_id", "folder"]
+    }
+  }
+}

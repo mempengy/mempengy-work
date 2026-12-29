@@ -123,4 +123,41 @@ export interface CodeReviewEvents {
   reviewPullHint: { sessionId: string; hint: MatchedRemotePull };
 }
 
-export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents>(codeReview.id);
+export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents>(codeReview.id, {
+  placement: {
+    getConfig: 'data',
+    setPreferences: 'data',
+    listSkills: 'data',
+    openUrl: 'data',
+    listRecentSessions: 'data',
+    setFileViewed: 'data',
+    dismissPrivateNote: 'data',
+    startGitHubSignIn: 'secret',
+    signInGitHubWithToken: 'secret',
+    cancelSignIn: 'secret',
+    signOutGitHub: 'secret',
+    saveGitLabServer: 'secret',
+    removeGitLabServer: 'secret',
+    startGitLabSignIn: 'secret',
+    signInGitLabWithToken: 'secret',
+    signOutGitLab: 'secret',
+    listGitHubRepos: 'secret',
+    listGitHubPrs: 'secret',
+    listGitLabProjects: 'secret',
+    listGitLabMrs: 'secret',
+    listGitRefs: 'container',
+    detectRemote: 'container',
+    detectLocalPull: 'container',
+    loadGitDiff: 'container',
+    readFileLines: 'container',
+    startFullDiffReview: 'container',
+    cancelReviewRun: 'container',
+    loadGitHubPr: 'split',
+    loadGitLabMr: 'split',
+    askPrivateNote: 'split',
+    createComment: 'split',
+    replyComment: 'split',
+    setThreadResolved: 'split',
+    deleteComment: 'split'
+  }
+});

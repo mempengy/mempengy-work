@@ -39,7 +39,8 @@ export { printHtmlToPdf } from '@mempengy/core/export/print-html';
 
 // Keeping files, and running git.
 export { readJson, readText, writeAtomic, writeJson } from '@mempengy/core/json-file';
-export { gitExec, gitRaw, remoteUrlArgs, runGit, SAFE as SAFE_GIT_COMMANDS } from '@mempengy/core/git';
+export type { GatewaySecretRule, KeptByFeature } from '@mempengy/core/contrib-host/types';
+export { AS_CONFIGURED_ENV, gitExec, gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS } from '@mempengy/core/git';
 export type { GitExecOptions, GitExecResult } from '@mempengy/core/git';
 
 // Models.

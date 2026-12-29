@@ -20,4 +20,10 @@ export interface MemoryApi {
   clear: () => MemoryNote[];
 }
 
-export const memoryContract = defineContract<MemoryApi, Record<string, never>>(memory.id);
+export const memoryContract = defineContract<MemoryApi, Record<string, never>>(memory.id, {
+  placement: {
+    list: 'data',
+    remove: 'data',
+    clear: 'data'
+  }
+});

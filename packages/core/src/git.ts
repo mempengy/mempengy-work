@@ -1,3 +1,9 @@
+/**
+ * For asking what a remote is set to in the repository and the user's files. In a container the environment rewrites every host to the
+ * control plane's git address, and that rewrite is left out.
+ */
+export const AS_CONFIGURED_ENV = { GIT_CONFIG_COUNT: '0' };
+
 /** Running `git` for the app's own reads and for the git tools: fixed arguments, never a shell, and the repository's own configuration kept from running programs. */
 import { execFile } from 'node:child_process';
 import { GIT_ADDRESS, scrubbedEnv } from './sandbox';
@@ -72,14 +78,6 @@ export function gitExec(cwd: string, args: string[], options: GitExecOptions = {
       }
     );
   });
-}
-
-/**
- * The arguments that print a remote's address. In a container `get-url` would show the control plane's git address, so the address is
- * read as the repository has it.
- */
-export function remoteUrlArgs(name: string): string[] {
-  return process.env[GIT_ADDRESS] ? ['config', '--get', `remote.${name}.url`] : ['remote', 'get-url', name];
 }
 
 /** Runs `git` with fixed arguments, never through a shell. Resolves to the output, or an `Error: ...` string the model can act on. */

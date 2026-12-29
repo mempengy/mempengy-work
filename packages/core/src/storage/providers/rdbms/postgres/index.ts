@@ -4,6 +4,7 @@ import { createFeatureDb, type LibraryBackend, type RdbmsProvider } from '../../
 import type { NamedMigrations } from '../../../contracts/migration';
 import { runNamedMigrations } from '../../../migrator';
 import { runUnscoped, scopeSettings } from '../../../../ownership';
+import { joiningDialect, runJoined } from '../../../transactions';
 import { postgresCompiler, postgresPrimitives } from './capabilities';
 import { PostgresNotifications } from './notifications';
 import { enforcePostgresRowSecurity } from './row-security';
@@ -49,7 +50,11 @@ export class PostgresProvider implements RdbmsProvider {
     }
 
     const { Pool, types } = await import('pg');
-    const makeDialect = (schema?: string) =>
+    // Every dialect of this database joins the others' transactions, the features' among them, which only look in another schema.
+    const key = {};
+    const makeDialect = (schema?: string) => joiningDialect(makeOwnDialect(schema), { key, schema: schema ?? null });
+    /** A dialect whose connections are never anyone else's. */
+    const makeOwnDialect = (schema?: string) =>
       new PostgresDialect({
         pool: async () =>
           withRequestScope(
@@ -65,7 +70,8 @@ export class PostgresProvider implements RdbmsProvider {
 
     return {
       dialect: makeDialect(),
-      notifications: new PostgresNotifications(url, () => makeDialect()),
+      runJoined: (db, work) => runJoined(db, key, work),
+      notifications: new PostgresNotifications(url, () => makeOwnDialect()),
       primitives: postgresPrimitives,
       compiler: postgresCompiler,
       enforceRowSecurity: enforcePostgresRowSecurity,

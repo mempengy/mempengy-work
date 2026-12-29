@@ -33,6 +33,8 @@ const DATABASE_LAYERS = [
 const CONTROL_PLANE = [
   // Sessions, pairing codes and the server's own routes.
   /^apps\/server\/src\/(?:state\/|http-server\.ts$)/,
+  // Containers' leases, their writes and everything else the control plane answers them from.
+  /^packages\/core\/src\/container\/control\//,
   // Messages and chat changes shared between servers.
   /^packages\/core\/src\/cluster\//,
   // Who runs a chat, the computers, git credentials and what each user may store.
