@@ -1,3 +1,4 @@
+import { DatabaseProjects } from '@mempengy/core/data/database/projects';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +28,7 @@ const setup = () => {
 test('a project keeps added folders, and refuses ones that overlap or are private', async () => {
   const { dir, make, web, api, data: dataDir } = setup();
   const { appDb, threads } = openStores(join(dir, 'a.db'));
-  const projects = new ProjectStore(appDb, dataDir);
+  const projects = new ProjectStore(new DatabaseProjects(appDb), dataDir);
   const ws = (await projects.tree()).workspaces[0].id;
   const project = await projects.createProject(ws, 'Shop', { instructions: '', folderPath: web, mode: 'code', extraFolders: [api, api] });
   assert.deepEqual((await projects.getProject(project.id))!.extraFolders, [api]);

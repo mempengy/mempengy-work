@@ -1,3 +1,4 @@
+import { DatabaseProjects } from '@mempengy/core/data/database/projects';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -202,7 +203,7 @@ describe('a project whose files are on the person’s computer', () => {
   async function remoteStores(options: { exists?: (path: string) => boolean | undefined } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'on-computer-'));
     const { appDb, threads } = openStores(join(dir, 'app.db'));
-    const projects = new ProjectStore(appDb, dir);
+    const projects = new ProjectStore(new DatabaseProjects(appDb), dir);
     projects.computer.rootOf = () => '/workspace';
     const asked: string[] = [];
     projects.computer.folderExistsOn = async (_owner, _workspace, path) => {

@@ -1,3 +1,4 @@
+import { DatabaseProjects } from '@mempengy/core/data/database/projects';
 import assert from 'node:assert/strict';
 import { mkdtempSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,7 @@ const { appDb, threads } = openStores(join(dir, 'a.db'));
 const old1 = await threads.create(folder, 'm', { title: 'old one' });
 const old2 = await threads.create(folder, 'm', { title: 'old two' });
 const old3 = await threads.create(null, 'm', { title: 'no folder' });
-const ps = new ProjectStore(appDb, dir);
+const ps = new ProjectStore(new DatabaseProjects(appDb), dir);
 await ps.ready();
 let tree = await ps.tree();
 assert.equal(tree.workspaces.length, 1);
@@ -33,7 +34,7 @@ assert.equal(wsOf[old2.id], tree.workspaces[0].id);
 assert.equal(wsOf[old3.id], tree.workspaces[0].id);
 assert.equal(await ps.rootOf(old1.id), folder);
 // Running the migration again changes nothing.
-await new ProjectStore(appDb, dir).ready();
+await new ProjectStore(new DatabaseProjects(appDb), dir).ready();
 assert.equal((await ps.tree()).projects.length, 1);
 
 // A project with no folder works out of app storage.

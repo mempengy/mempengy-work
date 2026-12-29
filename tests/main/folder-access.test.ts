@@ -1,3 +1,4 @@
+import { DatabaseProjects } from '@mempengy/core/data/database/projects';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from 'node:fs';
@@ -38,7 +39,7 @@ test('a folder made before users had their own area belongs to whoever made the 
   mkdirSync(join(hers, 'inside'), { recursive: true });
   const makeProject = (ownerId: string, folderPath: string) =>
     runAsOwner(ownerId, async () => {
-      const projects = new ProjectStore(db, root, [], { isSeeding: false });
+      const projects = new ProjectStore(new DatabaseProjects(db), root, [], { isSeeding: false });
       const workspace = await projects.createWorkspace('Workspace');
       const project = await projects.createProject(workspace.id, 'Project', { folderPath });
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -66,7 +67,7 @@ test('a project saved before the rule is refused when it is used', async () => {
 
   const db = await openAppDatabase(await storageRegistry.openDatabase(undefined, { defaultPath: join(root, 'test.db'), featureDir: join(root, 'features') }));
   await runAsOwner('hub:bob', async () => {
-    const earlier = new ProjectStore(db, join(root, 'data'), [], { isSeeding: false });
+    const earlier = new ProjectStore(new DatabaseProjects(db), join(root, 'data'), [], { isSeeding: false });
     const workspace = await earlier.createWorkspace('Workspace');
     const project = await earlier.createProject(workspace.id, 'Project', { folderPath: outside, extraFolders: [extra] });
     await db
@@ -74,7 +75,7 @@ test('a project saved before the rule is refused when it is used', async () => {
       .values({ id: 'chat-1', title: 'Chat', model: '', created_at: 1, updated_at: 1, project_id: project.id, workspace_id: workspace.id })
       .execute();
 
-    const projects = new ProjectStore(db, join(root, 'data'), [], { isSeeding: false, ownDir: own, mayUse: onlyFoldersIn([own]) });
+    const projects = new ProjectStore(new DatabaseProjects(db), join(root, 'data'), [], { isSeeding: false, ownDir: own, mayUse: onlyFoldersIn([own]) });
     await assert.rejects(projects.rootOf('chat-1'), /not a folder you can use/);
     assert.deepEqual(await projects.foldersOf('chat-1'), { folders: [], missing: [extra], readOnly: false });
     assert.deepEqual(await projects.missingFolders(project.id), [outside, extra]);

@@ -39,6 +39,10 @@ const transcriptSearch = z.strictObject({
   limit: z.number().int().positive().max(1000).optional()
 });
 
+const name = z.string().max(10_000);
+const path = z.string().max(10_000);
+const paths = z.array(path).max(100);
+
 const usageCall = z.strictObject({
   threadId: id.nullable(),
   provider: id,
@@ -96,5 +100,42 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'transcripts.search': read(z.tuple([words, rowId])),
   'transcripts.searchScoped': read(z.tuple([words, transcriptSearch])),
   'transcripts.mentions': read(z.tuple([id])),
-  'transcripts.copy': write(z.tuple([id, id, rowId.optional()]))
+  'transcripts.copy': write(z.tuple([id, id, rowId.optional()])),
+
+  'projects.seed': write(z.tuple([])),
+  'projects.tree': read(z.tuple([])),
+  'projects.get': read(z.tuple([id])),
+  'projects.createWorkspace': write(z.tuple([name])),
+  'projects.renameWorkspace': write(z.tuple([id, name])),
+  'projects.deleteWorkspace': write(z.tuple([id])),
+  'projects.createProject': write(
+    z.tuple([
+      z.strictObject({
+        workspaceId: id,
+        name,
+        instructions: words,
+        folderPath: path.nullable(),
+        mode: z.enum(['work', 'code']),
+        extraFolders: paths
+      })
+    ]),
+    3_000_000
+  ),
+  'projects.updateProject': write(
+    z.tuple([
+      id,
+      z.strictObject({
+        name: name.optional(),
+        instructions: words.optional(),
+        folderPath: path.nullable().optional(),
+        extraFolders: paths.optional(),
+        workspaceId: id.optional(),
+        allowedCommands: z.array(z.string().max(10_000)).max(1000).optional()
+      })
+    ]),
+    3_000_000
+  ),
+  'projects.deleteProject': write(z.tuple([id])),
+  'projects.allowCommand': write(z.tuple([id, z.string().max(10_000)])),
+  'projects.placeOf': read(z.tuple([id]))
 };

@@ -1,3 +1,4 @@
+import { DatabaseProjects } from '@mempengy/core/data/database/projects';
 import { localPanel, localSearch } from '@mempengy/core/workspace';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ async function setup() {
   };
 
   const { appDb, threads } = openStores(join(dir, 'a.db'));
-  const projects = new ProjectStore(appDb, join(dir, 'data'));
+  const projects = new ProjectStore(new DatabaseProjects(appDb), join(dir, 'data'));
   const workspaceId = (await projects.tree()).workspaces[0].id;
   const chat = async (projectId: string | null, mode: 'work' | 'code' = 'work') =>
     (await threads.create(null, 'm', { title: 'x', projectId, parentId: null, workspaceId, mode })).id;

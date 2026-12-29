@@ -1,3 +1,4 @@
+import { DatabaseProjects } from '@mempengy/core/data/database/projects';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -161,7 +162,7 @@ test('the tools refuse from inside a worker, cap running workers, and wait for a
 test('a worker chat works in its worktree, and goes back to its project folder once merged', async () => {
   const { root, store, spawn, data: dataDir, db, appDb } = await setup();
   const { ProjectStore } = await import('@mempengy/core/projects');
-  const projects = new ProjectStore(appDb, dataDir);
+  const projects = new ProjectStore(new DatabaseProjects(appDb), dataDir);
   const ws = (await projects.tree()).workspaces[0].id;
   const project = await projects.createProject(ws, 'App', { instructions: '', folderPath: root, mode: 'code' });
   projects.worktreeOf = (id) => store.pathOf(id);

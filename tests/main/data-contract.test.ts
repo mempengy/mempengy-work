@@ -252,3 +252,35 @@ test('arguments of the wrong shape or size do not reach the data', async () => {
     DataRequestError
   );
 });
+
+for (const [name, connect] of Object.entries(connections)) {
+  test(`${name}: workspaces and projects are their owner's alone`, async () => {
+    const { kept } = await setUp(connect);
+    await asAlice(() => kept.projects.seed());
+    const workspace = await asAlice(() => kept.projects.createWorkspace('Harbour'));
+    const made = { workspaceId: workspace.id, name: 'Pier', instructions: '', folderPath: null, mode: 'work' as const, extraFolders: [] };
+    const project = await asAlice(() => kept.projects.createProject(made));
+    assert.deepEqual(await asAlice(() => kept.projects.get(project.id)), await asAlice(() => kept.projects.get(project.id)));
+
+    await asBob(() => kept.projects.seed());
+    const bobsTree = await asBob(() => kept.projects.tree());
+    assert.equal(bobsTree.projects.length, 0);
+    assert.equal(await asBob(() => kept.projects.get(project.id)), null);
+    await assert.rejects(asBob(() => kept.projects.createProject(made)));
+    await assert.rejects(asBob(() => kept.projects.updateProject(project.id, { name: 'Mine' })));
+    await assert.rejects(asBob(() => kept.projects.renameWorkspace(workspace.id, 'Mine')));
+    await assert.rejects(asBob(() => kept.projects.updateProject(project.id, { workspaceId: bobsTree.workspaces[0]!.id })));
+    await asBob(() => kept.projects.deleteProject(project.id));
+    await asBob(() => kept.projects.allowCommand('alices-chat', 'rm'));
+    const placed = await asBob(() => kept.projects.placeOf('alices-chat'));
+    assert.equal(placed.chat, null);
+
+    const after = await asAlice(() => kept.projects.get(project.id));
+    assert.deepEqual(after, project);
+
+    await asAlice(() => kept.projects.updateProject(project.id, { allowedCommands: ['ls', 'ls '] }));
+    const updated = await asAlice(() => kept.projects.get(project.id));
+    assert.deepEqual(updated?.allowedCommands, ['ls']);
+    assert.deepEqual(await asAlice(() => kept.projects.deleteWorkspace(workspace.id)), [project.id]);
+  });
+}

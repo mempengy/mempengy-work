@@ -1,3 +1,4 @@
+import { DatabaseProjects } from '../data/database/projects';
 import { join } from 'node:path';
 import { ThreadStore } from '../db';
 import { openAppDatabase } from '../domains';
@@ -32,7 +33,7 @@ export async function openLibrary(paths: AppPaths, shutdown: Shutdown, backend?:
 
   shutdown.add('database', () => appDb.destroy());
   const threads = new ThreadStore(appDb);
-  const projects = new ProjectStore(appDb, paths.workspaces, [paths.root, paths.cache]);
+  const projects = new ProjectStore(new DatabaseProjects(appDb), paths.workspaces, [paths.root, paths.cache]);
   const onboarded = readStored(join(paths.config, 'settings.json')).onboarded;
 
   return {

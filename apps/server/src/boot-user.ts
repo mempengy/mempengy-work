@@ -249,7 +249,7 @@ export async function openServerUser(server: ServerUserParts, ownerId: string): 
   const frames = createHeadlessFrameServer();
   const scope = await openUserScope(processScope, ownerId, {
     // `openLibrary` has seeded the database already, as the local user.
-    projects: new ProjectStore(models.appDb, paths.workspaces, [paths.root, paths.cache], {
+    projects: new ProjectStore(models.appData.projects, paths.workspaces, [paths.root, paths.cache], {
       isSeeding: false,
       ownDir,
       mayUse: allowed && onlyFoldersIn(allowed)

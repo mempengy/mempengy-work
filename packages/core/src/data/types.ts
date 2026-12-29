@@ -3,7 +3,7 @@
 import type { Actor } from '@mempengy/shared/actor';
 import type { Attachment } from '@mempengy/shared/attachments';
 import type { ThreadMode } from '@mempengy/shared/events';
-import type { Comment, ContentHit, FileAnchor, ThreadItem, TokenTotals, UsageReport } from '@mempengy/shared/ipc';
+import type { Comment, ContentHit, FileAnchor, ProjectInfo, ThreadItem, TokenTotals, UsageReport, WorkspaceInfo, WorkspaceTree } from '@mempengy/shared/ipc';
 import type { ThreadKind } from '@mempengy/shared/thread-kinds';
 import type { TurnRecord } from '../snapshots';
 import type { QuoteAnchor } from '@mempengy/shared/quote-anchor';
@@ -191,10 +191,55 @@ export interface TranscriptData {
   copy(fromThreadId: string, toThreadId: string, beforeItemId?: number): Promise<void>;
 }
 
+/** A project to be made, its folders already checked where the files are. */
+export interface NewProject {
+  workspaceId: string;
+  name: string;
+  instructions: string;
+  folderPath: string | null;
+  mode: ThreadMode;
+  extraFolders: string[];
+}
+
+/** What changes about a project: a field left out stays as it is. */
+export interface ProjectChanges {
+  name?: string;
+  instructions?: string;
+  folderPath?: string | null;
+  extraFolders?: string[];
+  workspaceId?: string;
+  allowedCommands?: string[];
+}
+
+/** Where a chat belongs: the chat it works for (itself, unless it was spawned), what is kept of that chat, and its project. */
+export interface ChatPlace {
+  taskId: string;
+  chat: { mode: ThreadMode; ownerId: string; workspaceId: string | null } | null;
+  project: ProjectInfo | null;
+}
+
+export interface ProjectData {
+  /** Sets up a library that has no workspace yet, and gives every chat without one a workspace. */
+  seed(): Promise<void>;
+  tree(): Promise<WorkspaceTree>;
+  get(id: string): Promise<ProjectInfo | null>;
+  createWorkspace(name: string): Promise<WorkspaceInfo>;
+  renameWorkspace(id: string, name: string): Promise<void>;
+  deleteWorkspace(id: string): Promise<string[]>;
+  createProject(project: NewProject): Promise<ProjectInfo>;
+  updateProject(id: string, changes: ProjectChanges): Promise<void>;
+  /** Its chats stay, outside any project. Refused for a code project that still has chats. */
+  deleteProject(id: string): Promise<void>;
+  /** Adds a command prefix to those always allowed in the chat's project. */
+  allowCommand(threadId: string, prefix: string): Promise<void>;
+  placeOf(threadId: string): Promise<ChatPlace>;
+}
+
 /** The families of the core's data. */
 export interface CoreData {
   usage: UsageData;
   claims: ClaimData;
   comments: CommentData;
   transcripts: TranscriptData;
+  projects: ProjectData;
 }

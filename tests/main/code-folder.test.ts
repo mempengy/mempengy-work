@@ -1,3 +1,4 @@
+import { DatabaseProjects } from '@mempengy/core/data/database/projects';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -9,7 +10,7 @@ import { ProjectStore } from '@mempengy/core/projects';
 async function stores() {
   const dir = mkdtempSync(join(tmpdir(), 'code-folder-'));
   const { appDb, threads } = openStores(join(dir, 'app.db'));
-  const projects = new ProjectStore(appDb, dir);
+  const projects = new ProjectStore(new DatabaseProjects(appDb), dir);
   const ws = (await projects.tree()).workspaces[0].id;
 
   return { dir, threads, projects, ws };

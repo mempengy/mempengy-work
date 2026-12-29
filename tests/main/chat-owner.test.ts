@@ -1,3 +1,4 @@
+import { DatabaseProjects } from '@mempengy/core/data/database/projects';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync } from 'node:fs';
@@ -11,7 +12,7 @@ const HAT = { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: ''
 
 async function setup() {
   const { db, threads, appDb } = openStores();
-  const projects = new ProjectStore(appDb, mkdtempSync(join(tmpdir(), 'pengy-owner-')));
+  const projects = new ProjectStore(new DatabaseProjects(appDb), mkdtempSync(join(tmpdir(), 'pengy-owner-')));
   const huddles = newHuddleStore(db);
   const chat = (await threads.create(null, 'm')).id;
   const member = (await threads.create(null, 'm', { title: 'H', projectId: null, parentId: chat })).id;
