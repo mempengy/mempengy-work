@@ -15,10 +15,9 @@ import { browserMain, partitionOf } from '@mempengy/features/browser/main';
 import { codeReviewMain } from '@mempengy/features/code-review/main';
 import { GITLAB_LOOPBACK_PORT, ReviewAuthManager } from '@mempengy/features/code-review/server/auth';
 import { CodeGraphService, type GraphLib } from '@mempengy/features/codegraph/service';
-import type { ComputerDatabase } from '@mempengy/features/computer/server/chat-access';
 import type { ComputerDriver } from '@mempengy/features/computer/server/driver';
 import { createComputer } from '@mempengy/features/computer/server/feature';
-import { migrations as computerMigrations } from '@mempengy/features/computer/data/migrations';
+import { computerData } from '@mempengy/features/computer/data';
 import { LspService } from '@mempengy/features/lsp/service';
 import { memoryMain } from '@mempengy/features/memory/main';
 import { OfficeLive } from '@mempengy/features/office/server/live';
@@ -239,10 +238,11 @@ test('computer: a set-up gives back only its own shortcut, is busy while a chat 
   const driver: ComputerDriver = { apps: async () => [], windows: async () => [], call: async () => assert.fail('nothing is done') };
   const feature: MainFeature = {
     manifest: computer,
+    dataHalf: computerData,
     setup: async (context) =>
       createComputer({
         context,
-        database: await context.database<ComputerDatabase>(computerMigrations),
+        kept: context.dataClient(computerData.operations),
         worksAlone: () => false,
         personaName: () => 'Pengy',
         electron,

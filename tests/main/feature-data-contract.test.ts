@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { createLoopbackData } from '@mempengy/core/data/loopback';
 import type { HostDeps } from '@mempengy/core/contrib-host/host';
 import type { MainFeature } from '@mempengy/core/contrib-host/types';
+import { computerData } from '@mempengy/features/computer/data';
 import { visualsData } from '@mempengy/features/visuals/data';
+import { computerMain } from '@mempengy/features/computer/main';
 import { visualsMain } from '@mempengy/features/visuals/main';
 import { installation } from '../support/feature-setup';
 
@@ -47,5 +49,25 @@ test('visuals: what one user showed is nobody else’s to read, list or remove',
   assert.deepEqual(await alice.run(() => hers.shown.file(id, 'a.png')), bytes);
   await alice.run(() => hers.shown.remove([id]));
   assert.equal(await alice.run(() => hers.shown.file(id, 'a.png')), null);
+  await close();
+});
+
+test('computer: what one user allowed a chat is nobody else’s', async () => {
+  // Only the data is in question, so the working half is left out.
+  const feature: MainFeature = { manifest: computerMain.manifest, dataHalf: computerData, setup: () => ({}) };
+  const { alice, bob, close } = await setUpBoth(feature);
+  const hers = alice.context.dataClient(computerData.operations);
+  const his = bob.context.dataClient(computerData.operations);
+  await alice.run(() => hers.access.allow('chat'));
+  await alice.run(() => hers.access.allowApps('chat', ['terminal']));
+
+  assert.deepEqual(await bob.run(() => his.access.list()), []);
+  await bob.run(() => his.access.forget(['chat']));
+  // The same chat ID is another row of his, or refused: never hers.
+  await bob.run(() => his.access.allowApps('chat', ['finder'])).catch(() => undefined);
+
+  assert.deepEqual(await alice.run(() => hers.access.list()), [{ threadId: 'chat', isAllowed: true, apps: ['terminal'] }]);
+  await alice.run(() => hers.access.forget(['chat']));
+  assert.deepEqual(await alice.run(() => hers.access.list()), []);
   await close();
 });

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import type * as Electron from 'electron';
-import type { FeatureContext, FeatureDb, FeatureRuntime, FirstPartyStartDeps } from '@mempengy/feature-api/main';
+import type { FeatureContext, FeatureRuntime, FirstPartyStartDeps } from '@mempengy/feature-api/main';
 import {
   COMPUTER_MODES,
   computerContract,
@@ -14,7 +14,8 @@ import {
 } from '@mempengy/shared/features/computer/common/rules';
 import { implement, thumbnail } from '@mempengy/feature-api/main';
 import { ComputerAccess, recordAccessAnswers } from './access';
-import { ChatAccessStore, type ComputerDatabase } from './chat-access';
+import type { ComputerData } from '../data/operations';
+import { ChatAccessStore } from './chat-access';
 import { cuaDriver, type ComputerDriver } from './driver';
 import { ControlLock } from './guard';
 import { LiveComputer } from './live';
@@ -46,7 +47,7 @@ const PERMISSION_PANES: Record<ComputerPermission, string> = {
 
 interface ComputerDeps {
   context: FeatureContext;
-  database: FeatureDb<ComputerDatabase>;
+  kept: ComputerData;
   /** What the app's own settings said before this feature kept the mode itself. */
   worksAlone: (threadId: string) => boolean;
   personaName: () => string;
@@ -58,7 +59,7 @@ interface ComputerDeps {
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
 export async function createComputer({
   context,
-  database,
+  kept,
   worksAlone,
   personaName,
   electron: givenElectron,
@@ -82,7 +83,7 @@ export async function createComputer({
     return mode();
   };
 
-  const chats = new ChatAccessStore(database);
+  const chats = new ChatAccessStore(kept);
   await chats.whenReady();
   const access = new ComputerAccess({
     mode,
