@@ -174,7 +174,8 @@ test('a connector sign-in that comes back to another server is finished by the o
   assert.equal(shown.status, 200);
   await signedIn;
   assert.deepEqual(connector.codes, ['the-code']);
-  assert.ok((await one.documents.rows('alice')).has('mcp-oauth.json/docs'));
+  const rows = await one.documents.rows('alice');
+  assert.ok(rows.has('mcp-oauth.json/docs'));
   const stored = await runAsOwner('alice', () => one.appDb.selectFrom('user_documents').select('content').execute());
   assert.ok(!stored.some((row) => row.content.includes('connector-token')), 'a token is kept unsealed');
   connector.close();
