@@ -7,7 +7,10 @@ function jobHandlers({ jobs, sessions }: Deps) {
   const assertOwnedJob = async (jobId: string) => {
     const job = jobs.get(jobId);
     if (job) {
-      await sessions.assertOwned(job.threadId);
+      // Answered as for a job that does not exist, so that an id says nothing of another user's.
+      await sessions.assertOwned(job.threadId).catch(() => {
+        throw new Error('No such job.');
+      });
     }
   };
 
@@ -33,34 +36,34 @@ function jobHandlers({ jobs, sessions }: Deps) {
   } satisfies Partial<Handlers>;
 }
 
-/** What steers a chat's waiting messages and sub-agents. The queue is kept in memory, so the owner is asked for before it is touched. */
+/** What steers a chat's waiting messages and sub-agents. The queue is kept in memory, so the chat is loaded, which only its owner can do, before it is touched. */
 function queueHandlers({ sessions, runs }: Deps) {
   return {
     'queue:remove': async (_e, threadId, id) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
       sessions.unqueue(threadId, id);
     },
     'queue:sendNow': async (_e, threadId, id) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return runs.sendNow(threadId, id);
     },
     'queue:clear': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
       sessions.clearQueue(threadId);
     },
     'queue:release': async (_e, threadId, id) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return runs.releaseToChat(threadId, id);
     },
     'subagent:steer': async (_e, threadId, task, text) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
 
       return runs.messageSubagent(threadId, task, text);
     },
     'queue:resume': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
+      await sessions.ensure(threadId);
       sessions.resumeQueue(threadId);
       runs.resumeQueue(threadId);
     }

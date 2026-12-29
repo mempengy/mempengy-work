@@ -80,7 +80,7 @@ it('refuses another user every channel that names a chat or a job, for a chat in
       }
 
       for (const channel of ['jobs:output', 'jobs:kill']) {
-        await assert.rejects(call(core, BOB, channel, job.id), /Chat not found/, channel);
+        await assert.rejects(call(core, BOB, channel, job.id), /No such job/, channel);
       }
 
       await call(core, ALICE, 'jobs:kill', job.id);

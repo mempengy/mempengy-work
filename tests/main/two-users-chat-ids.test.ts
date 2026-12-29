@@ -143,14 +143,13 @@ describe('a chat id or job id of Alice’s, named by another user just after a r
     }
   }
 
-  // Jobs are not kept over a restart, so these only say that an old id is still refused and harms nothing.
-  for (const channel of ['jobs:output', 'jobs:kill']) {
-    it(`refuses ${channel} with a job id from before`, async () => {
-      for (const user of OTHERS) {
-        await assertRefused(server, user, channel, jobId, ...(channel === 'jobs:output' ? [0] : []));
-      }
+  // Jobs are not kept over a restart, so these only say that an old id reads nothing and harms nothing.
+  it('does nothing for a job id from before', async () => {
+    for (const user of OTHERS) {
+      await assertRefused(server, user, 'jobs:output', jobId, 0);
+      await server.attempt(user, 'jobs:kill', jobId);
+    }
 
-      await assertOpensAndHolds(server, chats.get('jobs')!);
-    });
-  }
+    await assertOpensAndHolds(server, chats.get('jobs')!);
+  });
 });

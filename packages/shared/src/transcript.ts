@@ -207,14 +207,14 @@ export function applyUser(prev: TState, text: string, attachments?: Attachment[]
   return state;
 }
 
-/** Rebuild a transcript from persisted items. A run that never finished (app quit mid-run) reads as stopped. */
-export function fromItems(items: ThreadItem[]): TState {
+/** Rebuild a transcript from persisted items. A run that never finished (app quit mid-run) reads as stopped, unless the chat is known to be running now. */
+export function fromItems(items: ThreadItem[], { isRunning = false }: { isRunning?: boolean } = {}): TState {
   let state = emptyState();
   for (const it of items) {
     state = it.kind === 'user' ? applyUser(state, it.text, it.attachments, it.at, it.quiet, it.replyTo) : applyEvent(state, it.event, it.at);
   }
 
-  if (state.status === 'running') {
+  if (state.status === 'running' && !isRunning) {
     const stop = (target: TState): TState => ({
       ...target,
       blocks: target.blocks.map((block) => (block.kind === 'tool' && block.state === 'running' ? { ...block, state: 'stopped' as const } : block))

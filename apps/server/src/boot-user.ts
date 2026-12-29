@@ -77,9 +77,9 @@ async function offerManagedModels(settings: Settings, managedProviders: ManagedP
 function wrapDesktopKeySettingsHandlers(handlers: Handlers, desktopKeys: DesktopKeys, settings: Settings) {
   const wrap = (channel: 'settings:update' | 'settings:setVariant' | 'settings:selectModelVariant', handle: (...args: unknown[]) => boolean) => {
     const base = handlers[channel];
-    handlers[channel] = (senderId, ...args) => {
+    handlers[channel] = async (senderId, ...args) => {
       if (!handle(...args)) {
-        base(senderId, ...args);
+        await base(senderId, ...args);
       }
 
       return desktopKeys.publicSettings(settings.public());
@@ -178,12 +178,26 @@ function wrapCloudProjectHandlers(handlers: Handlers, { parts: { paths, stores }
   };
 }
 
+/** Clearing and resetting delete everyone's data at the next start: only the one user of a server that has one may ask for it. */
+function refuseWipesByOneOfMany(handlers: Handlers, ownerId: string) {
+  if (ownerId === LOCAL_OWNER_ID) {
+    return;
+  }
+
+  for (const channel of ['data:clear', 'data:reset']) {
+    handlers[channel] = () => {
+      throw new Error('This would delete the data of everyone on this server.');
+    };
+  }
+}
+
 async function buildServerContainer(server: ServerUserParts, scope: UserScope, frames: HeadlessFrameServer): Promise<ServerUserContainer> {
   const { models, stores, agent, runs } = scope.parts;
   const remoteAnswers: RemoteAnswer[] = [];
   const handlers = await createHeadlessHandlers(scope.parts, { sinkFor: server.sinkFor, remoteAnswers });
   wrapSettingsHandlers(handlers, models.settings, server);
   wrapCloudProjectHandlers(handlers, scope);
+  refuseWipesByOneOfMany(handlers, scope.ownerId);
   handlers['app:library'] = async () => ({ tree: await stores.projects.tree(), page: await models.threads.page(0, 50) });
   const workspaceFiles = new WorkspaceFiles({
     projects: stores.projects,

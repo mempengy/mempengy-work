@@ -31,6 +31,8 @@ export const isMoment = (event: AgentEvent): boolean => event.type === 'feature'
 /** One chat's live state, owned by the main process. Windows only ever see copies of it. */
 export class ChatSession {
   lastUsed = Date.now();
+  /** False for a chat that something happened in before its history was read: its state holds only what came since. */
+  hasHistory = true;
   constructor(
     public state: TState,
     public seq: number,

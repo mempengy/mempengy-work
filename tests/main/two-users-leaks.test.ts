@@ -157,9 +157,9 @@ describe('one user’s things, against another user', () => {
     await server.attempt('bob', 'artifacts:new', threadId, 'doc');
 
     assert.equal(comment.isOk, false, 'Bob’s comment on Alice’s document is taken');
-    const found = await server.call<{ threadId: string; id: number }[]>('alice', 'artifacts:search', '', 'work');
+    const found = await server.call<{ id: number }[]>('alice', 'artifacts:list', threadId);
     assert.deepEqual(
-      found.filter((hit) => hit.threadId === threadId).map((hit) => hit.id),
+      found.map((document) => document.id),
       [docId],
       'documents found in Alice’s chat'
     );

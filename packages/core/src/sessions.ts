@@ -1,6 +1,7 @@
 import { liveChatFrom, SEQ_PER_EPOCH, type Cluster } from './cluster';
 import { LeaseLostError, type RunLeases } from './run-leases';
 import { recoverLostRuns } from './session-recovery';
+import { readHistory } from './session-history';
 import type { Attachment } from '@mempengy/shared/attachments';
 import { currentOwnerId, isUnscopedNow } from './ownership';
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, release, resume, take, type Queue, type Queued } from '@mempengy/shared/queue';
@@ -154,6 +155,10 @@ export class SessionStore {
       }
     }
 
+    if (!session.hasHistory) {
+      await readHistory(threadId, session, { threads: this.threads, transcripts: this.transcripts, flush: () => this.flush(threadId) });
+    }
+
     session.lastUsed = Date.now();
 
     return { state: session.state, seq: session.seq };
@@ -243,6 +248,7 @@ export class SessionStore {
     await this.threads.setUsage(threadId, null);
     await this.threads.setQueue(threadId, emptyQueue());
     session.state = fromItems(await this.transcripts.load(threadId));
+    session.hasHistory = true;
     this.apply(threadId, session, { kind: 'reset', state: session.state });
   }
 
@@ -344,6 +350,7 @@ export class SessionStore {
 
     if (!session) {
       session = this.adopt(threadId, fromItems([]), this.highest);
+      session.hasHistory = false;
       if (!this.canSee(session)) {
         this.sessions.delete(threadId);
         throw new Error('Chat not found');
