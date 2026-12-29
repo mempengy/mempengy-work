@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodeRpcValue } from '@mempengy/shared/transport';
-import type { ChatDelta } from '@mempengy/shared/session';
 import { bootCore } from '@mempengy/server/boot-core';
+import { getUser, runAsUser } from '@mempengy/server/identity';
 import { startHttpServer } from '@mempengy/server/http-server';
 import { Cluster } from '@mempengy/core/cluster';
 import { ThreadStore } from '@mempengy/core/db';
@@ -24,14 +24,6 @@ const NO_USER = /No user is behind this work/;
 const openDatabase = async () => openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
 
 const threadRow = (id: string, title: string) => ({ id, title, model: 'm', created_at: 1, updated_at: 1 });
-
-async function waitFor(isDone: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 200 && !isDone(); attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-
-  assert.ok(isDone(), 'it did not happen in time');
-}
 
 afterEach(() => {
   setMissingOwnerPolicy('single-user');
@@ -91,12 +83,13 @@ describe('a database bound to one owner', () => {
     await alices.deleteFrom('threads').where('id', '=', 't-bob').execute();
     assert.deepEqual(await bobs.selectFrom('threads').select('title').execute(), [{ title: 'Bob chat' }]);
 
-    for (const query of [
+    const queries: (() => Promise<unknown>)[] = [
       () => alices.selectFrom('threads').selectAll().execute(),
       () => alices.insertInto('threads').values(threadRow('t-other', 'Planted')).execute(),
       () => alices.updateTable('threads').set({ title: 'Taken' }).execute(),
       () => alices.deleteFrom('threads').execute()
-    ]) {
+    ];
+    for (const query of queries) {
       await assert.rejects(async () => runAsOwner('bob', query), /belongs to another user/);
     }
 
@@ -146,6 +139,26 @@ describe('a chat brought up by work that has no user', () => {
     assert.throws(() => runAsOwner('bob', () => sessions.snapshot(chat.id)), /Chat not found/);
     assert.equal(sessions.loaded, 0);
     await db.destroy();
+  });
+});
+
+describe('who a model authorizer is asked as', () => {
+  const alice = { issuer: 'company', id: 'company:alice', sessionGeneration: '1', claims: { team: 'a' } };
+
+  it('is the signed-in user, or the local user when nobody is acting', () => {
+    assert.equal(getUser().id, 'local');
+    assert.equal(runAsOwner('local', getUser).id, 'local');
+    assert.equal(runAsUser(alice, getUser), alice);
+  });
+
+  it('is never the local user, or someone else, for work that is another owner’s', () => {
+    const bare = { issuer: 'company', id: 'company:bob', sessionGeneration: 'no-session', claims: {} };
+    assert.deepEqual(runAsOwner('company:bob', getUser), bare);
+    // Another user's request is under way: their sign-in does not vouch for Bob's work.
+    assert.deepEqual(
+      runAsUser(alice, () => runAsOwner('company:bob', getUser)),
+      bare
+    );
   });
 });
 

@@ -35,7 +35,8 @@ export class PostgresNotifications implements Notifications {
       throw new Error(`A notification is at most ${this.maxPayloadBytes} bytes.`);
     }
 
-    const publisher = (this.publisher ??= new Kysely<unknown>({ dialect: this.makeDialect() }));
+    this.publisher ??= new Kysely<unknown>({ dialect: this.makeDialect() });
+    const publisher = this.publisher;
     // A message between servers touches no table, and may be sent by work that has no user.
     await runUnscoped(() => sql`SELECT pg_notify(${channel}, ${payload})`.execute(publisher));
   }
