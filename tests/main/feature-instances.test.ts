@@ -59,14 +59,16 @@ test('memory: each user keeps notes of their own, and finds them when set up aga
   const alice = await app.setUp(ALICE, memoryMain);
   const bob = await app.setUp(BOB, memoryMain);
   alice.run(() => alice.runtime.importData!([{ text: 'Likes tea' }], new Set(), {} as never));
-  assert.equal((await alice.call<unknown[]>('list')).length, 1);
+  const notes = await alice.call<unknown[]>('list');
+  assert.equal(notes.length, 1);
   assert.deepEqual(await bob.call('list'), []);
 
   await alice.close();
   bob.run(() => bob.runtime.importData!([{ text: 'Likes coffee' }], new Set(), {} as never));
   const again = await app.setUp(ALICE, memoryMain);
+  const kept = await again.call<{ text: string }[]>('list');
   assert.deepEqual(
-    (await again.call<{ text: string }[]>('list')).map((note) => note.text),
+    kept.map((note) => note.text),
     ['Likes tea']
   );
   await again.close();
@@ -88,6 +90,13 @@ test('scratchpad: the same chat id holds a note of each user’s own', async () 
   await bob.close();
 });
 
+/** The status of an answer. */
+async function statusOf(answer: Response | Promise<Response>): Promise<number> {
+  const response = await answer;
+
+  return response.status;
+}
+
 test('visuals: a user’s frames are answered by their own set-up, and not once it has closed', async () => {
   const app = installation();
   const serving: ((url: string) => Response | Promise<Response>)[] = [];
@@ -103,6 +112,7 @@ test('visuals: a user’s frames are answered by their own set-up, and not once 
         return made;
       });
   };
+
   const alice = await setUp(ALICE);
   const bob = await setUp(BOB);
   const picture = join(app.directory, 'picture.html');
@@ -113,11 +123,11 @@ test('visuals: a user’s frames are answered by their own set-up, and not once 
     return store.add('chat', {} as never, [[picture, 'index.html']]);
   });
   const address = `frame://${shown.id}/index.html`;
-  assert.equal((await serving[0](address)).status, 200);
-  assert.equal((await serving[1](address)).status, 404);
+  assert.equal(await statusOf(serving[0](address)), 200);
+  assert.equal(await statusOf(serving[1](address)), 404);
   await alice.close();
-  assert.equal((await serving[0](address)).status, 404);
-  assert.equal((await serving[1](address)).status, 404, 'the other set-up still answers');
+  assert.equal(await statusOf(serving[0](address)), 404);
+  assert.equal(await statusOf(serving[1](address)), 404, 'the other set-up still answers');
   await bob.close();
 });
 

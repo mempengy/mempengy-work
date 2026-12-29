@@ -15,6 +15,9 @@ export function partitionOf(cacheDir: string): string | undefined {
   return basename(dirname(cacheDir)) === 'users' ? `persist:pengy-browser-${basename(cacheDir)}` : undefined;
 }
 
+/** For work nobody waits for: Chrome going away under it, as it does when the feature closes, must not be an unhandled rejection. */
+function ignoreGone(): void {}
+
 /**
  * The in-app browser as a feature: on Desktop, one BrowserManager owns native WebContentsViews;
  * on headless `mempengy-server`, HeadlessBrowserManager drives Chromium over CDP and livestreams frames.
@@ -135,7 +138,7 @@ export const browserMain: MainFeature = {
       },
       onThreadDeleted: (threadId) => {
         manager?.closeThread(threadId);
-        void headless?.closeThread(threadId);
+        void headless?.closeThread(threadId).catch(ignoreGone);
       },
       onQuit: async () => {
         isClosed = true;
@@ -152,13 +155,13 @@ export const browserMain: MainFeature = {
             isDesktop ? (await managerOrThrow()).open(threadId, tabId, url) : (await ensureHeadless()).open(threadId, tabId, url),
           close: (tabId) => {
             manager?.close(tabId);
-            void headless?.close(tabId);
+            void headless?.close(tabId).catch(ignoreGone);
           },
           bounds: (tabId, rect) => {
             if (isDesktop) {
               manager?.setBounds(tabId, rect, context.senderWindow());
             } else {
-              void headless?.setBounds(tabId, rect);
+              void headless?.setBounds(tabId, rect).catch(ignoreGone);
             }
           },
           screenshot: async (tabId) => (isDesktop ? (manager?.service(tabId)?.screenshot() ?? '') : ((await headless?.service(tabId)?.screenshot()) ?? '')),
@@ -185,12 +188,12 @@ export const browserMain: MainFeature = {
             if (isDesktop) {
               manager?.service(tabId)?.nav(action);
             } else {
-              void headless?.service(tabId)?.nav(action);
+              void headless?.service(tabId)?.nav(action).catch(ignoreGone);
             }
           },
           input: (tabId, event) => {
             if (!isDesktop && headless?.isControlled(tabId)) {
-              void headless.service(tabId)?.dispatchInput(event);
+              void headless.service(tabId)?.dispatchInput(event).catch(ignoreGone);
             }
           }
         })

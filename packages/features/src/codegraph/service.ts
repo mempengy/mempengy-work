@@ -57,7 +57,7 @@ export function loadGraphLib(dirName?: string): GraphLib {
   // The library takes the folder's name from the process's environment, which every user of this process shares. So it is set again
   // before each call that works out where a project's index is, in case another user's name was set since.
   const customDir = dirName?.trim();
-  const useDirName = () => {
+  const applyDirName = () => {
     if (customDir && customDir !== '.codegraph') {
       process.env.CODEGRAPH_DIR = customDir;
     } else {
@@ -65,7 +65,7 @@ export function loadGraphLib(dirName?: string): GraphLib {
     }
   };
 
-  useDirName();
+  applyDirName();
 
   const req = createRequire(import.meta.url);
   const base = `@colbymchenry/codegraph-${process.platform}-${process.arch}/lib/dist`;
@@ -80,11 +80,23 @@ export function loadGraphLib(dirName?: string): GraphLib {
   const { ToolHandler } = req(path('mcp/tools.js'));
 
   return {
-    open: (root, options) => (useDirName(), CodeGraph.open(root, options)),
-    init: (root, options) => (useDirName(), CodeGraph.init(root, options)),
-    isInitialized: (root) => (useDirName(), CodeGraph.isInitialized(root)),
+    open: (root, options) => {
+      applyDirName();
+
+      return CodeGraph.open(root, options);
+    },
+    init: (root, options) => {
+      applyDirName();
+
+      return CodeGraph.init(root, options);
+    },
+    isInitialized: (root) => {
+      applyDirName();
+
+      return CodeGraph.isInitialized(root);
+    },
     explore: async (cg, query) => {
-      useDirName();
+      applyDirName();
       const result = await new ToolHandler(cg).execute('codegraph_explore', { query });
 
       return { text: (result.content as { text?: string }[]).map((part) => part.text ?? '').join('\n'), isError: !!result.isError };

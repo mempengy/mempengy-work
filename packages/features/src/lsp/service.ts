@@ -364,7 +364,6 @@ export class LspService {
       return;
     }
 
-
     session.client.close();
   }
 

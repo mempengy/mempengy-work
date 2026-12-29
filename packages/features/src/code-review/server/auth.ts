@@ -385,47 +385,58 @@ export class ReviewAuthManager {
     const authorizeUrl = buildPkceAuthorizeUrl(flowConfig, listener.callbackUrl, pkce.challenge, state);
     this.context.openExternal(authorizeUrl);
 
-    void listener.result
-      .then(async (code) => {
-        const result = await exchangePkceCode(flowConfig, code, pkce.verifier, {
-          callbackUrl: listener.callbackUrl,
-          fetchFn: this.fetchFn,
-          signal: controller.signal
-        });
-        if (result.scope && !hasGitLabApiReadScope(result.scope)) {
-          throw new Error(
-            `${server.label} granted insufficient OAuth scopes (${result.scope}). Sign in with a Personal Access Token or an OAuth app that grants api access.`
-          );
-        }
+    void this.finishGitLabSignIn({ server, clientId, flowConfig, verifier: pkce.verifier, listener, controller }).finally(() => {
+      listener.close();
+      this.activeFlows.delete(flowId);
+    });
 
-        const account = await this.fetchGitLabAccount(server.baseUrl, result.accessToken, controller.signal);
-        if (controller.signal.aborted) {
-          return;
-        }
+    return { flowId, kind: 'pkce', verificationUri: authorizeUrl };
+  }
 
-        this.saveCredential(gitlabSecretKey(server.id), { ...result, account }, clientId);
+  /** Waits for the browser to come back from GitLab, then saves what it grants and tells the window how it went. */
+  private async finishGitLabSignIn(flow: {
+    server: GitLabServerConfig;
+    clientId: string;
+    flowConfig: PkceFlowConfig;
+    verifier: string;
+    listener: Awaited<ReturnType<typeof listenForPkceCallback>>;
+    controller: AbortController;
+  }): Promise<void> {
+    const { server, clientId, flowConfig, verifier, listener, controller } = flow;
+    try {
+      const code = await listener.result;
+      const result = await exchangePkceCode(flowConfig, code, verifier, {
+        callbackUrl: listener.callbackUrl,
+        fetchFn: this.fetchFn,
+        signal: controller.signal
+      });
+      if (result.scope && !hasGitLabApiReadScope(result.scope)) {
+        throw new Error(
+          `${server.label} granted insufficient OAuth scopes (${result.scope}). Sign in with a Personal Access Token or an OAuth app that grants api access.`
+        );
+      }
+
+      const account = await this.fetchGitLabAccount(server.baseUrl, result.accessToken, controller.signal);
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      this.saveCredential(gitlabSecretKey(server.id), { ...result, account }, clientId);
+      this.context.push(codeReviewContract, 'authState', {
+        provider: 'gitlab',
+        serverId: server.id,
+        status: toAuthStatus(this.getGitLabCredential(server.id))
+      });
+    } catch (e) {
+      if (!controller.signal.aborted) {
         this.context.push(codeReviewContract, 'authState', {
           provider: 'gitlab',
           serverId: server.id,
-          status: toAuthStatus(this.getGitLabCredential(server.id))
+          status: toAuthStatus(this.getGitLabCredential(server.id)),
+          error: e instanceof Error ? e.message : String(e)
         });
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) {
-          this.context.push(codeReviewContract, 'authState', {
-            provider: 'gitlab',
-            serverId: server.id,
-            status: toAuthStatus(this.getGitLabCredential(server.id)),
-            error: e instanceof Error ? e.message : String(e)
-          });
-        }
-      })
-      .finally(() => {
-        listener.close();
-        this.activeFlows.delete(flowId);
-      });
-
-    return { flowId, kind: 'pkce', verificationUri: authorizeUrl };
+      }
+    }
   }
 
   /** Signs in to a GitLab server using a Personal Access Token (PAT) verified against `/api/v4/user`. */
