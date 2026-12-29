@@ -1,22 +1,25 @@
 /** Every feature's manifest. The core's tool tables are built from this list: add a feature's line here. */
 import { channelOf, type FeatureManifest, type ContractRouting } from '../contrib';
 import { a2ui } from './a2ui/shared';
-import { browser } from './browser/shared';
-import { web } from './web/shared';
+import { browser, browserContract } from './browser/shared';
+import { web, webContract } from './web/shared';
 import { visuals } from './visuals/shared';
-import { memory } from './memory/shared';
+import { memory, memoryContract } from './memory/shared';
 import { html } from './html/shared';
 import { flow } from './flow/shared';
-import { office } from './office/shared';
+import { office, officeContract } from './office/shared';
 import { git } from './git/shared';
 import { computer } from './computer/shared';
+import { computerContract } from './computer/common/rules';
 import { huddle } from './huddle/shared';
-import { codegraph } from './codegraph/shared';
+import { huddleContract } from './huddle/common/ipc';
+import { codegraph, codegraphContract } from './codegraph/shared';
 import { lsp } from './lsp/shared';
 import { meeting } from './meeting/shared';
 import { worker } from './worker/shared';
-import { scratchpad } from './scratchpad/shared';
-import { codeReview } from './code-review/shared';
+import { workerContract } from './worker/common/ipc';
+import { scratchpad, scratchpadContract } from './scratchpad/shared';
+import { codeReview, codeReviewContract } from './code-review/shared';
 
 export const manifests: FeatureManifest[] = [
   scratchpad,
@@ -36,6 +39,20 @@ export const manifests: FeatureManifest[] = [
   visuals,
   memory,
   codeReview
+];
+
+/** Every feature's window calls, whether or not its manifest needs them for routing. */
+export const contracts: ContractRouting[] = [
+  browserContract,
+  codegraphContract,
+  codeReviewContract,
+  computerContract,
+  huddleContract,
+  memoryContract,
+  officeContract,
+  scratchpadContract,
+  webContract,
+  workerContract
 ];
 
 // Derive routing from the same manifests that register the features.

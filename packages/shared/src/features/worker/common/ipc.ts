@@ -8,7 +8,7 @@ export interface WorkerApi {
 
 export const workerContract = defineContract<WorkerApi>('worker', {
   placement: {
-    list: 'container'
+    list: 'live'
   },
   scoped: { list: [0] },
   chats: { list: [0] },

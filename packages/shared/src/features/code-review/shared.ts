@@ -128,7 +128,7 @@ export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents
     getConfig: 'data',
     setPreferences: 'data',
     listSkills: 'data',
-    openUrl: 'data',
+    openUrl: 'container',
     listRecentSessions: 'data',
     setFileViewed: 'data',
     dismissPrivateNote: 'data',
@@ -152,12 +152,12 @@ export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents
     readFileLines: 'container',
     startFullDiffReview: 'container',
     cancelReviewRun: 'container',
-    loadGitHubPr: 'split',
-    loadGitLabMr: 'split',
-    askPrivateNote: 'split',
-    createComment: 'split',
-    replyComment: 'split',
-    setThreadResolved: 'split',
-    deleteComment: 'split'
+    loadGitHubPr: 'container',
+    loadGitLabMr: 'container',
+    askPrivateNote: 'container',
+    createComment: 'container',
+    replyComment: 'container',
+    setThreadResolved: 'container',
+    deleteComment: 'container'
   }
 });
