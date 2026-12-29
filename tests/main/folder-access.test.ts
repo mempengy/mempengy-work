@@ -81,8 +81,8 @@ test('a project saved before the rule is refused when it is used', async () => {
     assert.equal(projects.usableFolder(outside), null);
     await assert.rejects(projects.updateProject(project.id, { folderPath: extra }), /not a folder you can use/);
     await projects.updateProject(project.id, { folderPath: null, extraFolders: [] });
-    const root = await projects.rootOf('chat-1');
-    assert.ok(root.startsWith(own), 'with no folder of its own it gets one in the user’s area');
+    const chatFolder = await projects.rootOf('chat-1');
+    assert.ok(chatFolder.startsWith(own), 'with no folder of its own it gets one in the user’s area');
   });
   await db.destroy();
 });
