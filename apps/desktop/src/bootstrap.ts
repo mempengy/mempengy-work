@@ -17,7 +17,7 @@ import { createSessions } from '@mempengy/core/boot/runs';
 import { createServices } from '@mempengy/core/boot/services';
 import { createAppFrames, createProcessStores } from '@mempengy/core/boot/stores';
 import { createUserContainer, openUserScope, type AppUserContainer, type ProcessScope } from '@mempengy/core/boot/user';
-import { UserContainers } from '@mempengy/core/boot/user-containers';
+import { CLOSE_USERS_TIMEOUT_MS, UserContainers } from '@mempengy/core/boot/user-containers';
 import { electronSinkRegistry, type WindowHandler } from '@mempengy/core/ipc';
 import { LOCAL_OWNER_ID, runAsOwner } from '@mempengy/core/ownership';
 import { mainFeatures } from '@mempengy/features/main';
@@ -128,7 +128,7 @@ export async function boot(paths: AppPaths, library: Library, shutdown: Shutdown
     runAsOwner(ownerId, () => openDesktopUser(processScope, ownerId, { library, remote, sinkFor }))
   );
   routeToUsers(processScope, containers, shutdown);
-  shutdown.add('users', () => containers.closeAll());
+  shutdown.add('users', () => containers.closeAll(), CLOSE_USERS_TIMEOUT_MS);
   const local = await containers.of(LOCAL_OWNER_ID);
   for (const channel of Object.keys(local.handlers)) {
     ipcMain.handle(channel, (e, ...args) =>

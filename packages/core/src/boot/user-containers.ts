@@ -181,3 +181,6 @@ export class UserContainers<Container extends UserContainer = UserContainer> {
     return entry.closing;
   }
 }
+
+/** Longer than a shutdown step's own: it covers every step of every user's closing, and what they use closes next. */
+export const CLOSE_USERS_TIMEOUT_MS = 10_000;

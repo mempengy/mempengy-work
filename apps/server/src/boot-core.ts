@@ -13,7 +13,7 @@ import { openLibrary, type LibraryBackend } from '@mempengy/core/boot/library';
 import { createProcessModels } from '@mempengy/core/boot/models';
 import { createUserSync, routeToUsers } from '@mempengy/core/boot/routing';
 import { createSessions } from '@mempengy/core/boot/runs';
-import { UserContainers } from '@mempengy/core/boot/user-containers';
+import { CLOSE_USERS_TIMEOUT_MS, UserContainers } from '@mempengy/core/boot/user-containers';
 import type { ProcessScope } from '@mempengy/core/boot/user';
 import type { ComputeEndpoint } from '@mempengy/core/workspace/remote';
 import type { ComputeProvisioning } from '@mempengy/core/provisioning/service';
@@ -259,7 +259,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
   });
   routeToUsers(processScope, containers, shutdown);
   // Added last, so that users close first: what they are built on is still there.
-  shutdown.add('users', () => containers.closeAll());
+  shutdown.add('users', () => containers.closeAll(), CLOSE_USERS_TIMEOUT_MS);
   // The local user's is opened now: it gives the list of channels, and a broken set-up is heard of at start.
   const local = await containers.of(LOCAL_OWNER_ID);
 

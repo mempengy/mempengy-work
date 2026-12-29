@@ -13,6 +13,12 @@ import { ownerDirectory } from '@mempengy/core/owned-stores';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { appPaths } from '@mempengy/core/paths';
 import { Settings } from '@mempengy/core/settings';
+import { openOwnedFeatureDatabase } from '@mempengy/core/contrib-host/feature-ownership';
+import { openLibrary } from '@mempengy/core/boot/library';
+import { RunLeases } from '@mempengy/core/run-leases';
+import { Shutdown } from '@mempengy/core/shutdown';
+import { migrations as workerMigrations } from '@mempengy/features/worker/server/migrations';
+import type { WorkerDatabase } from '@mempengy/features/worker/server/store';
 import { createComputeRuntime, createLinkPair, type RuntimeRegistry } from '@mempengy/core/workspace/remote';
 import { UNSANDBOXED } from '../support/workspace-suite';
 
@@ -293,6 +299,63 @@ describe('two users of one server', () => {
     } finally {
       await core.shutdown();
       mock.restoreAll();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves a worker another server is running as it is when the user’s container opens', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pengy-users-'));
+    /** The worker records, read and written beside the server, which is down. */
+    const withWorkerDatabase = async <Result>(
+      work: (database: Awaited<ReturnType<typeof openOwnedFeatureDatabase<WorkerDatabase>>>, leases: RunLeases) => Promise<Result>
+    ) => {
+      const shutdown = new Shutdown();
+      const library = await openLibrary(appPaths(dir, join(dir, 'cache')), shutdown);
+      try {
+        return await runAsOwner(ALICE, async () => {
+          const database = await openOwnedFeatureDatabase<WorkerDatabase>(library.openFeature, 'worker', workerMigrations);
+          try {
+            return await work(database, new RunLeases(library.appDb, { holderId: 'server-a' }));
+          } finally {
+            await database.close();
+          }
+        });
+      } finally {
+        await shutdown.run();
+      }
+    };
+
+    let server = await startServer(dir);
+    try {
+      const chats: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const thread = await call<{ id: string }>(server.core, ALICE, 'threads:create');
+        chats.push(thread.id);
+      }
+
+      const [parent, held, abandoned] = chats;
+      await server.core.shutdown();
+      await withWorkerDatabase(async (database, leases) => {
+        for (const threadId of [held, abandoned]) {
+          const worker = { thread_id: threadId, parent_thread_id: parent, name: threadId, branch: 'b', path: dir, base_commit: 'c' };
+          await database.kysely
+            .insertInto('workers')
+            .values({ ...worker, status: 'running', summary: '', notified: 0, created_at: 1 })
+            .execute();
+        }
+
+        await leases.acquire(held);
+      });
+
+      server = await startServer(dir);
+      await call(server.core, ALICE, 'settings:get');
+      await server.core.shutdown();
+
+      const rows = await withWorkerDatabase((database) => database.kysely.selectFrom('workers').select(['thread_id', 'status']).execute());
+      const statuses = Object.fromEntries(rows.map((row) => [row.thread_id, row.status]));
+      assert.deepEqual(statuses, { [held]: 'running', [abandoned]: 'interrupted' });
+    } finally {
+      await server.core.shutdown();
       rmSync(dir, { recursive: true, force: true });
     }
   });

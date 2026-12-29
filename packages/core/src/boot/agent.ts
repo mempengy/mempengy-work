@@ -135,6 +135,8 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     resourceIdOf: (id) => threads.cachedResourceThreadId(id),
     runForChat: (id, work) => threads.runForChat(id, work),
     canSeeChat: (id) => threads.isVisibleToCaller(id),
+    // A container that opens here must not take over what another server on this database is running.
+    isRunningElsewhere: (id) => models.leases.isHeldElsewhere(id),
     rootOf: stores.rootOfThread,
     // Language servers and the like run where shell commands do, with no network.
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
