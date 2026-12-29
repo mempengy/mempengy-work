@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { AgentService } from '@mempengy/core/agent/service';
 import { ProviderRegistry, createBuiltinProviders } from '@mempengy/core/agent/providers';
 import { Settings } from '@mempengy/core/settings';
+import { DatabaseArtifacts } from '@mempengy/core/data/database/artifacts';
 import { createDatabaseData } from '@mempengy/core/data/database';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
@@ -60,7 +61,7 @@ async function createWorkbench(providers: ProviderRegistry, model: string, mainF
     permission: null,
     sandbox: null
   });
-  const store = new ArtifactStore(appDb);
+  const store = new ArtifactStore(new DatabaseArtifacts(appDb, storageRegistry.createLazyBlobStore('memory:')));
   const cs = new DatabaseComments(appDb);
   const win = new BrowserWindow({ width: 900, height: 700, show: false });
   const benches = await Promise.all(mainFeatures.flatMap((feature) => (feature.devBench ? [feature.devBench(win)] : [])));
@@ -85,7 +86,9 @@ async function contentFor(prompt: string): Promise<string | unknown[]> {
   }
 
   const { AttachmentStore } = await import('@mempengy/core/attachments');
-  const st = new AttachmentStore(mkdtempSync(join(tmpdir(), 'pengy-att-')));
+  const { DatabaseAttachments } = await import('@mempengy/core/data/database/attachments');
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-att-'));
+  const st = new AttachmentStore(new DatabaseAttachments(storageRegistry.createLazyBlobStore(`file:${dir}`)));
   const bytes = readFileSync(att);
   const attachment = await st.add(att.split('/').pop()!, att.endsWith('.png') ? 'image/png' : 'text/plain', bytes);
 

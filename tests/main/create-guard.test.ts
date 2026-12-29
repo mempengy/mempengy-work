@@ -3,16 +3,16 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { BLANK_DOC } from '@mempengy/shared/blank-doc';
+import { artifactsOn } from '../support/stores';
 
 test('a create with a title in use changes nothing unless replace is passed', async () => {
   const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapTestDb(db));
+  const store = artifactsOn(wrapTestDb(db));
   const create = artifactTools(store, new DatabaseComments(wrapTestDb(db))).find((tool) => tool.name === 'artifact_create')!;
   const call = async (args: { title: string; markdown: string; replace?: boolean }) => String(await create.invoke(args, { configurable: { thread_id: 't1' } }));
   await store.create('t1', 'Untitled document', '');
@@ -26,7 +26,7 @@ test('a new doc with only the empty title and body can be filled without replace
   const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapTestDb(db));
+  const store = artifactsOn(wrapTestDb(db));
   const create = artifactTools(store, new DatabaseComments(wrapTestDb(db))).find((tool) => tool.name === 'artifact_create')!;
   const call = async (args: { title: string; markdown: string; replace?: boolean }) => String(await create.invoke(args, { configurable: { thread_id: 't1' } }));
   await store.create('t1', 'Untitled document', BLANK_DOC);

@@ -1,10 +1,20 @@
-import type { Artifact, ArtifactKind } from '@mempengy/shared/ipc';
+import type { Artifact } from '@mempengy/shared/ipc';
 import { agentIdOf, type Actor } from '@mempengy/shared/actor';
 import type { BlockWrite } from '@mempengy/shared/block-write';
-import { ArtifactReader } from './artifact-reads';
+import { ArtifactReader, toWholeArtifact } from './artifact-reads';
 import { nameAfterEdit, type WriteOpts } from './artifact-rows';
-import { followComments } from './comment-follow';
-import { renderBlocks } from './doc-blocks';
+import type { LostComment } from './comment-follow';
+import type { ArtifactChange, StoredArtifact } from './data/types';
+import { applyBlockWrites, blocksOfPieces, renderBlocks } from './doc-blocks';
+
+/** A change that was saved: the artifact as it was, as it is now, and the open comments whose words it took away. */
+export interface Committed {
+  before: StoredArtifact;
+  saved: { artifact: StoredArtifact; lost: LostComment[] } | null;
+}
+
+/** Saves that may be overtaken by another save before this one gives up. */
+const SAVE_ATTEMPTS = 50;
 
 /** The parts of writing a document that every kind of write shares, and the two writes that name blocks by ID. */
 export class ArtifactWriter extends ArtifactReader {
@@ -27,18 +37,17 @@ export class ArtifactWriter extends ArtifactReader {
     return (agentIdOf(actor) && this.people?.nameOf(actor)) || null;
   }
 
-  /** The columns that say a change was made now, and by whom. */
+  /** What says a change was made now, and by whom. */
   protected edited(actor: Actor) {
-    return { updated_at: Date.now(), editor: actor, editor_name: this.nameFor(actor) };
+    return { updatedAt: Date.now(), editor: actor, editorName: this.nameFor(actor) };
   }
 
-  /** The columns of a new artifact. */
+  /** Who a new artifact is by. */
   protected born(opts: WriteOpts) {
     const actor = opts.actor ?? 'persona';
     const author = opts.author ?? actor;
-    const edited = this.edited(actor);
 
-    return { actor, author, author_name: this.nameFor(author), created_at: edited.updated_at, ...edited };
+    return { actor, author, authorName: this.nameFor(author), ...this.edited(actor) };
   }
 
   protected reauthored(opts: WriteOpts) {
@@ -48,28 +57,52 @@ export class ArtifactWriter extends ArtifactReader {
 
     const author = opts.author ?? opts.actor ?? 'persona';
 
-    return { author, author_name: this.nameFor(author) };
+    return { author, authorName: this.nameFor(author) };
   }
 
   protected changed(threadId: string, artifactId: number, version: number, actor: Actor) {
     this.onChange?.(threadId, artifactId, version, actor);
   }
 
-  /** Moves what hangs on the blocks with them: the parts agents hold, and a document's comments. A failure with the comments never fails the write, which has been made. */
-  protected async keepUp(threadId: string, document: { id: number; kind: ArtifactKind }, opts: WriteOpts = {}): Promise<void> {
-    if (document.kind !== 'doc') {
+  /**
+   * Works out a change from the artifact as it is now and saves it, working it out again when someone else saved first. A plan
+   * that returns null leaves the artifact as it is. Null when the chat has no such artifact.
+   */
+  protected async commit(
+    threadId: string,
+    docId: number,
+    plan: (current: StoredArtifact) => ArtifactChange | null | Promise<ArtifactChange | null>
+  ): Promise<Committed | null> {
+    for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+      const before = await this.stored(threadId, docId);
+      if (!before) {
+        return null;
+      }
+
+      const change = await plan(before);
+      if (!change) {
+        return { before, saved: null };
+      }
+
+      const { version, revision } = before.artifact;
+      const outcome = await this.kept.save(threadId, docId, { version, revision, fileKey: before.fileKey }, change);
+      if (outcome.isSaved) {
+        return { before, saved: outcome };
+      }
+    }
+
+    throw new Error(`#${docId} kept changing while it was being saved. Read it again and make your change again.`);
+  }
+
+  /** Moves the parts agents hold with a document's blocks, and tells the writer of the comments that lost their words. */
+  protected async keepUp(threadId: string, { before, saved }: Committed, opts: WriteOpts = {}): Promise<void> {
+    if (before.artifact.kind !== 'doc') {
       return;
     }
 
-    await this.locks?.follow(threadId, document.id);
-
-    try {
-      const lost = await followComments(this.db, { threadId, docId: document.id }, await this.blocks.list(document.id));
-      if (lost.length) {
-        opts.onLost?.(lost);
-      }
-    } catch (e) {
-      console.error('Could not move the comments with the text', e);
+    await this.locks?.follow(threadId, before.artifact.id);
+    if (saved?.lost.length) {
+      opts.onLost?.(saved.lost);
     }
   }
 
@@ -83,28 +116,28 @@ export class ArtifactWriter extends ArtifactReader {
     }
 
     return this.serialWrite(docId, async () => {
-      const cur = await this.get(threadId, docId);
-      if (!cur || cur.kind !== 'doc') {
+      const committed = await this.commit(threadId, docId, ({ artifact, blocks: before, isUserEdited }) => {
+        if (artifact.kind !== 'doc') {
+          return null;
+        }
+
+        const revision = artifact.revision + 1;
+        const blocks = applyBlockWrites(before, operations, { revision, isLenient: true });
+
+        return {
+          set: { title: nameAfterEdit(artifact, renderBlocks(blocks)), revision, ...this.edited('user'), isUserEdited: true, actor: 'user' },
+          blocks,
+          isSnapshot: !isUserEdited
+        };
+      });
+      if (!committed?.saved) {
         return null;
       }
 
-      const revision = cur.revision + 1;
-      const row = await this.db.selectFrom('artifacts').select('user_edited').where('id', '=', cur.id).executeTakeFirst();
-      if (row?.user_edited === 0) {
-        await this.snapshot(cur);
-      }
+      await this.keepUp(threadId, committed);
+      this.changed(threadId, docId, committed.before.artifact.version, 'user');
 
-      const markdown = renderBlocks(await this.blocks.apply(cur.id, operations, { revision, isLenient: true }));
-      const title = nameAfterEdit(cur, markdown);
-      await this.db
-        .updateTable('artifacts')
-        .set({ markdown, title, revision, ...this.edited('user'), user_edited: 1, actor: 'user' })
-        .where('id', '=', cur.id)
-        .execute();
-      await this.keepUp(threadId, cur);
-      this.changed(threadId, cur.id, cur.version, 'user');
-
-      return this.get(threadId, docId);
+      return toWholeArtifact(committed.saved.artifact);
     });
   }
 
@@ -113,77 +146,75 @@ export class ArtifactWriter extends ArtifactReader {
    * refuses the whole write, as does a block that changed after `baseRevision`. Other blocks may have changed freely.
    */
   async applyBlocks(threadId: string, docId: number | undefined, operations: BlockWrite[], opts: WriteOpts = {}): Promise<Artifact> {
-    return this.applyOperations(threadId, await this.need(threadId, docId), { operations }, opts);
-  }
+    const { artifact } = await this.needStored(threadId, docId);
 
-  /** `applyBlocks` for a change the store makes itself, which may also set the name or be a rename. */
-  protected async applyOperations(
-    threadId: string,
-    cur: Artifact,
-    { operations, title, isRename }: { operations: BlockWrite[]; title?: string; isRename?: boolean },
-    opts: WriteOpts
-  ): Promise<Artifact> {
-    return this.serialWrite(cur.id, async () => {
-      const fresh = (await this.get(threadId, cur.id)) ?? cur;
-      if (fresh.kind !== 'doc') {
-        throw new Error(`#${fresh.id} is not a document, so it has no blocks.`);
-      }
+    return this.serialWrite(artifact.id, async () => {
+      const committed = await this.commit(threadId, artifact.id, async (current) => {
+        const { artifact: fresh, blocks: before } = current;
+        if (fresh.kind !== 'doc') {
+          throw new Error(`#${fresh.id} is not a document, so it has no blocks.`);
+        }
 
-      if (opts.baseRevision !== undefined && opts.baseRevision > fresh.revision) {
-        throw new Error(`Revision ${opts.baseRevision} of #${fresh.id} does not exist; it is at revision ${fresh.revision}. Call artifact_read.`);
-      }
+        if (opts.baseRevision !== undefined && opts.baseRevision > fresh.revision) {
+          throw new Error(`Revision ${opts.baseRevision} of #${fresh.id} does not exist; it is at revision ${fresh.revision}. Call artifact_read.`);
+        }
 
-      const next = { version: fresh.version + 1, revision: fresh.revision + 1, actor: opts.actor ?? 'persona' };
-      await this.snapshot(fresh);
-      const before = await this.blocks.list(fresh.id);
-      const blocks = await this.blocks.apply(fresh.id, operations, { baseRevision: opts.baseRevision, revision: next.revision });
-      const text = renderBlocks(blocks);
-      try {
-        await this.assertFree(fresh, text, opts, { isRename, blocks: { before, after: blocks } });
-      } catch (err) {
-        // Restore previous blocks if lock/cursor guard rejects the change.
-        await this.blocks.replaceWith(fresh.id, before, fresh.revision);
-        throw err;
-      }
+        const next = { version: fresh.version + 1, revision: fresh.revision + 1, actor: opts.actor ?? 'persona' };
+        const blocks = applyBlockWrites(before, operations, { baseRevision: opts.baseRevision, revision: next.revision });
+        const text = renderBlocks(blocks);
+        await this.assertFree(fresh, text, opts, { blocks: { before, after: blocks } });
 
-      await this.db
-        .updateTable('artifacts')
-        .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, title: title ?? nameAfterEdit(fresh, text), user_edited: 0 })
-        .where('id', '=', fresh.id)
-        .execute();
-      await this.keepUp(threadId, fresh, opts);
-      this.changed(threadId, fresh.id, next.version, next.actor);
+        return {
+          set: { ...next, ...this.edited(next.actor), ...this.reauthored(opts), title: nameAfterEdit(fresh, text), isUserEdited: false },
+          blocks,
+          isSnapshot: true
+        };
+      });
 
-      return (await this.get(threadId, fresh.id))!;
+      return this.written(threadId, artifact.id, committed, opts);
     });
   }
 
+  /** What follows an agent's write that made a new version. */
+  protected async written(threadId: string, docId: number, committed: Committed | null, opts: WriteOpts): Promise<Artifact> {
+    if (!committed?.saved) {
+      return this.need(threadId, docId);
+    }
+
+    await this.keepUp(threadId, committed, opts);
+    const { artifact } = committed.saved.artifact;
+    this.changed(threadId, docId, artifact.version, artifact.actor);
+
+    return toWholeArtifact(committed.saved.artifact);
+  }
+
   /**
-   * Swaps every block of a document for `pieces`, as one new version: a whole text written, or a version brought back (its pieces
+   * Swaps every block of a document for new pieces, as one new version: a whole text written, or a version brought back (its pieces
    * carry the IDs they had). Pieces without an ID are new blocks. Nothing is matched with the old blocks, so holding any of them refuses it.
    */
   protected async swapBlocks(
     threadId: string,
-    cur: Artifact,
-    { pieces, title }: { pieces: { id?: string; text: string; tight: boolean }[]; title?: string },
+    docId: number,
+    plan: (current: StoredArtifact) => { pieces: { id?: string; text: string; tight: boolean }[]; title?: string },
     opts: WriteOpts
   ): Promise<Artifact> {
-    const next = { version: cur.version + 1, revision: cur.revision + 1, actor: opts.actor ?? 'persona' };
-    const text = renderBlocks(pieces);
-    const name = title ?? nameAfterEdit(cur, text);
-    await this.assertFree(cur, text, opts, {
-      blocks: { before: await this.blocks.list(cur.id), after: pieces.map((piece, i) => ({ id: piece.id ?? `new:${i}`, text: piece.text })) }
-    });
-    await this.snapshot(cur);
-    await this.blocks.replaceWith(cur.id, pieces, next.revision);
-    await this.db
-      .updateTable('artifacts')
-      .set({ ...next, title: name, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, user_edited: 0 })
-      .where('id', '=', cur.id)
-      .execute();
-    await this.keepUp(threadId, cur, opts);
-    this.changed(threadId, cur.id, next.version, next.actor);
+    const committed = await this.commit(threadId, docId, async (current) => {
+      const { artifact } = current;
+      const { pieces, title } = plan(current);
+      const next = { version: artifact.version + 1, revision: artifact.revision + 1, actor: opts.actor ?? 'persona' };
+      const blocks = blocksOfPieces(pieces, next.revision);
+      const text = renderBlocks(blocks);
+      await this.assertFree(artifact, text, opts, {
+        blocks: { before: current.blocks, after: pieces.map((piece, i) => ({ id: piece.id ?? `new:${i}`, text: piece.text })) }
+      });
 
-    return (await this.get(threadId, cur.id))!;
+      return {
+        set: { ...next, title: title ?? nameAfterEdit(artifact, text), ...this.edited(next.actor), ...this.reauthored(opts), isUserEdited: false },
+        blocks,
+        isSnapshot: true
+      };
+    });
+
+    return this.written(threadId, docId, committed, opts);
   }
 }

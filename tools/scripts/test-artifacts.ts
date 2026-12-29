@@ -1,9 +1,8 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert';
-import { openStores } from '../../tests/support/stores';
+import { openStores, artifactsOn } from '../../tests/support/stores';
 import { saveText } from '../../tests/main/save-text';
 import { editText } from '../../tests/main/edit-text';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';
@@ -15,7 +14,7 @@ import { docLinkMarker, parseDocLink } from '@mempengy/shared/doc-link';
 const { appDb, threads } = openStores();
 const thread = await threads.create('/w', 'm', { title: 'x' });
 const t2 = await threads.create('/w', 'm', { title: 'y' });
-const store = new ArtifactStore(appDb);
+const store = artifactsOn(appDb);
 assert.equal(await store.get(thread.id), null);
 await assert.rejects(() => store.edit(thread.id, undefined, { edits: [{ oldText: 'a', newText: 'b' }] }), /no artifact yet/);
 

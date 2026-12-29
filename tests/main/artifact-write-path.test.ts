@@ -5,8 +5,9 @@ import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore, headingOf } from '@mempengy/core/artifacts';
+import { headingOf } from '@mempengy/core/artifacts';
 import { refuseAmbiguous, renameNote } from '@mempengy/core/agent/tools/artifact-session';
+import { artifactsOn } from '../support/stores';
 
 async function setup() {
   const db = createTestDb();
@@ -14,7 +15,7 @@ async function setup() {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
 
-  return new ArtifactStore(wrapTestDb(db));
+  return artifactsOn(wrapTestDb(db));
 }
 
 const THREE = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';

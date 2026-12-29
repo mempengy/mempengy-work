@@ -4,9 +4,9 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { ClaimStore } from '@mempengy/core/claims';
 import type { Actor } from '@mempengy/shared/actor';
+import { artifactsOn } from '../support/stores';
 
 const TTL = 600_000;
 
@@ -15,7 +15,7 @@ async function setup() {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const artifacts = new ArtifactStore(wrapTestDb(db));
+  const artifacts = artifactsOn(wrapTestDb(db));
   const doc = await artifacts.create('t1', 'Brief', '# Pricing\n\nText.\n');
   const clock = { now: Date.parse('2026-12-21T14:00:00') };
   const names: Record<string, string> = { 'agent:m1': 'Critic', 'agent:m2': 'Legal' };

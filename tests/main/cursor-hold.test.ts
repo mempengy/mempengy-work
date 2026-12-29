@@ -1,9 +1,8 @@
 // The block the user is typing in is theirs for that moment: an agent's write to it is refused, everything else stays open.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { CURSOR_HOLD_MS } from '@mempengy/core/cursor-hold';
-import { openStores } from '../support/stores';
+import { openStores, artifactsOn } from '../support/stores';
 import { saveText } from './save-text';
 import { editText } from './edit-text';
 
@@ -13,7 +12,7 @@ const HELD = /user is editing/;
 async function setup() {
   const { appDb, threads } = openStores();
   let now = 1_000;
-  const store = new ArtifactStore(appDb, () => now);
+  const store = artifactsOn(appDb, () => now);
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const { id } = await store.create(chat, 'Brief', DOC);
   /** An agent's edit: each pair is the words and what they become. */

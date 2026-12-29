@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { a2uiLinkMarker, getAtPath, parseA2UI, parseA2UILink, resolveBinding, serializeA2UI, setAtPath } from '@mempengy/shared/features/a2ui/common/surface';
 import { buildMockupSrcDoc, htmlLinkMarker, MOCKUP_CSP, parseHtmlLink, validateHtml } from '@mempengy/shared/features/html/common/html';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { migrateDatabase, wrapTestDb } from '../../tests/support/db-fixture';
+import { artifactsOn } from '../../tests/support/stores';
 
 let pass = 0;
 const ok = (name: string, fn: () => void) => {
@@ -140,7 +140,7 @@ ok('html validateHtml rejects blank input', () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
   db.exec("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 't', 'm', 1, 1)");
-  const store = new ArtifactStore(wrapTestDb(db));
+  const store = artifactsOn(wrapTestDb(db));
   const ui = await store.create('t1', 'Signup', JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] }), {
     kind: 'a2ui'
   });

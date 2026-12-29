@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sql } from 'kysely';
-import { openStores } from '../support/stores';
-import { ArtifactStore } from '@mempengy/core/artifacts';
+import { openStores, artifactsOn } from '../support/stores';
 import { runAsOwner, runUnscoped } from '@mempengy/core/ownership';
 
 test('searching what was said finds only the chats of whoever searches', async () => {
@@ -33,7 +32,7 @@ test('searching what was said finds only the chats of whoever searches', async (
 
 test('searching documents finds only the documents of whoever searches', async () => {
   const { appDb, threads } = openStores();
-  const artifacts = new ArtifactStore(appDb);
+  const artifacts = artifactsOn(appDb);
   const chatOf = (ownerId: string) =>
     runAsOwner(ownerId, async () => {
       const thread = await threads.create(null, 'm');

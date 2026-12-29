@@ -1,7 +1,6 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert/strict';
-import { openStores } from '../../tests/support/stores';
-import { ArtifactStore } from '@mempengy/core/artifacts';
+import { openStores, artifactsOn } from '../../tests/support/stores';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { buildOutline, fillSection, pendingCount, PENDING } from '@mempengy/shared/outline';
@@ -43,7 +42,7 @@ assert.throws(() => fillSection(code, 'comment', 'x'), /There is no heading/);
 // through the tools
 const { appDb, threads } = openStores();
 const outlineThreadId = (await threads.create('/w', 'm', { title: 'x' })).id;
-const store = new ArtifactStore(appDb);
+const store = artifactsOn(appDb);
 const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new DatabaseComments(appDb)).map((tool) => [tool.name, tool]));
 const run = (toolName: string, args: object) => tools[toolName].invoke(args, { configurable: { thread_id: outlineThreadId } }) as Promise<string>;
 const made = await run('artifact_create', { title: 'Brief', outline: [{ heading: 'One', intent: 'a' }, { heading: 'Two' }] });

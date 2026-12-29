@@ -1,14 +1,10 @@
-import type { Selectable } from 'kysely';
-import type { ArtifactsTable } from './domains';
-import type { Artifact, ArtifactKind, Authorship, FileFormat } from '@mempengy/shared/ipc';
-import { isArtifactKind } from '@mempengy/shared/artifact-kinds';
-import { toActor, type Actor } from '@mempengy/shared/actor';
+import type { Actor } from '@mempengy/shared/actor';
 import { splitTitle } from '@mempengy/shared/doc-title';
 import { copy } from '@mempengy/themes/active';
 import type { LostComment } from './comment-follow';
 import type { Identified } from '@mempengy/shared/block-ids';
 
-/** The columns of an artifact row and how they are read. */
+/** What a write of an artifact may say, and the rules of its name and its file. */
 
 /**
  * Who a write is by, and (later) the text it was based on. Every agent write takes one; the default is the persona.
@@ -51,10 +47,6 @@ export interface People {
   names: (threadId: string) => string[];
 }
 
-export const KEEP_VERSIONS = 50;
-/** Office files are whole copies, not text, so fewer are kept. */
-export const KEEP_FILE_VERSIONS = 15;
-
 /** Same ceiling as opening a file from the workspace. */
 export const MAX_OFFICE_BYTES = 30 * 1024 * 1024;
 
@@ -80,61 +72,6 @@ export function nameAfterEdit(before: { markdown: string; title: string }, markd
   return splitTitle(before.markdown).title.text === before.title ? copy.system.artifacts.untitled : before.title;
 }
 
-/** The kind a stored row names; a value no kind goes by is read as a document. */
-export const toKind = (kind: unknown): ArtifactKind => (isArtifactKind(kind) ? kind : 'doc');
-export const toFormat = (format: unknown): FileFormat | undefined => (typeof format === 'string' && format ? format : undefined);
-
-type AuthorColumns = Pick<Selectable<ArtifactsTable>, 'actor' | 'created_at' | 'author' | 'author_name' | 'editor' | 'editor_name'>;
-
-export const authorship = (row: AuthorColumns): Authorship => ({
-  createdAt: row.created_at,
-  author: row.author ? toActor(row.author) : null,
-  editor: toActor(row.editor ?? row.actor),
-  ...(row.author_name ? { authorName: row.author_name } : {}),
-  ...(row.editor_name ? { editorName: row.editor_name } : {})
-});
-
-export const toArtifact = (
-  row: Pick<Selectable<ArtifactsTable>, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'revision' | 'updated_at'> & AuthorColumns
-): Artifact => {
-  const kind = toKind(row.kind);
-
-  return {
-    id: row.id,
-    kind,
-    title: row.title,
-    markdown: row.markdown,
-    version: row.version,
-    revision: row.revision,
-    updatedAt: row.updated_at,
-    actor: toActor(row.actor),
-    ...authorship(row),
-    ...(kind === 'file' ? { format: toFormat(row.format) } : {})
-  };
-};
-
-export const META_COLUMNS = [
-  'id',
-  'thread_id',
-  'kind',
-  'format',
-  'title',
-  'markdown',
-  'version',
-  'revision',
-  'updated_at',
-  'user_edited',
-  'actor',
-  'created_at',
-  'author',
-  'author_name',
-  'editor',
-  'editor_name'
-] as const;
-
-export const toBytes = (bytes: Uint8Array | null | undefined): Uint8Array | null =>
-  bytes ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : null;
-
 /** Refuses an Office file that is empty or too large to keep. */
 export function checkBytes(bytes: Uint8Array) {
   if (!bytes.byteLength) {
@@ -145,3 +82,7 @@ export function checkBytes(bytes: Uint8Array) {
     throw new Error(copy.system.files.tooLarge);
   }
 }
+
+/** A plain view of the bytes: a store may hand back a Buffer. */
+export const toBytes = (bytes: Uint8Array | null | undefined): Uint8Array | null =>
+  bytes ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : null;

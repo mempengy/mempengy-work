@@ -2,6 +2,8 @@ import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AttachmentStore } from '@mempengy/core/attachments';
+import { DatabaseAttachments } from '@mempengy/core/data/database/attachments';
+import { storageRegistry } from '@mempengy/core/storage';
 import { classify } from '@mempengy/shared/attachments';
 
 let bad = 0;
@@ -17,7 +19,7 @@ const throws = async (action: () => unknown) => {
 };
 
 const dir = mkdtempSync(join(tmpdir(), 'att-'));
-const st = new AttachmentStore(dir);
+const st = new AttachmentStore(new DatabaseAttachments(storageRegistry.createLazyBlobStore(`file:${dir}`)));
 const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]);
 const txt = new TextEncoder().encode('# Notes\nhello');
 

@@ -5,11 +5,11 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ClaimStore, locksOf } from '@mempengy/core/claims';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import type { Actor } from '@mempengy/shared/actor';
+import { artifactsOn } from '../support/stores';
 
 const DOC = '# Brief\n\n## Pricing\n\nTen.\n\n## Risks\n\nChurn.\n';
 
@@ -18,7 +18,7 @@ async function setup() {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapTestDb(db));
+  const store = artifactsOn(wrapTestDb(db));
   const claims = new ClaimStore(new DatabaseClaims(wrapTestDb(db)), () => 'Member');
   store.locks = locksOf(claims, () => undefined);
   const tools = Object.fromEntries(

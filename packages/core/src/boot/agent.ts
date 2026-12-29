@@ -121,7 +121,7 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     settingsDir: join(paths.config, 'contrib'),
     secretsOf: (feature) => settings.featureSecrets(feature),
     core: {
-      appData: models.appData,
+      appData: { ...models.appData, ...stores.files },
       threads,
       transcripts: models.transcripts,
       settings,

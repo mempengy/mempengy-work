@@ -5,9 +5,9 @@ import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { officeTools } from '@mempengy/features/office/server/tools';
 import { blankOffice, textOf } from '@mempengy/shared/features/office/common/engine/office';
+import { artifactsOn } from '../support/stores';
 
 async function setup() {
   const db = createTestDb();
@@ -17,7 +17,7 @@ async function setup() {
     db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES (?, 'T', 'm', 1, 1)").run(id);
   }
 
-  return { db, store: new ArtifactStore(wrapTestDb(db)) };
+  return { db, store: artifactsOn(wrapTestDb(db)) };
 }
 
 const file = (...bytes: number[]) => new Uint8Array(bytes);

@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { scopeBlobsToOwner } from '../owned-stores';
 import { ArtifactStore } from '../artifacts';
 import { AttachmentStore } from '../attachments';
+import { createDatabaseFiles } from '../data/database';
 import { EventBus } from '../event-bus';
 import { BlobLedger, storageUsageOf, trackBlobs, type StorageLimits } from '../blob-quota';
 import type { StorageUsage } from '@mempengy/shared/storage-limits';
@@ -53,7 +54,8 @@ export function createUserStores(
   { appDb, appData }: Pick<Models, 'appDb' | 'appData'>,
   { projects, frames }: { projects: ProjectStore; frames: FrameServer }
 ) {
-  const artifacts = new ArtifactStore(appDb, Date.now, blobs);
+  const files = createDatabaseFiles(appDb, { artifacts: blobs, attachments: rootBlobs.scope('attachments') });
+  const artifacts = new ArtifactStore(files.artifacts);
   const { comments } = appData;
   artifacts.anchors = new AnchorFollower(comments, async (threadId, docId) => {
     const moved = await artifacts.get(threadId, docId);
@@ -62,7 +64,7 @@ export function createUserStores(
     }
   });
   const bus = new EventBus();
-  const attachments = new AttachmentStore(rootBlobs.scope('attachments'));
+  const attachments = new AttachmentStore(files.attachments);
   const rootOfThread = async (threadId: string) => {
     try {
       return await projects.rootOf(threadId);
@@ -71,7 +73,7 @@ export function createUserStores(
     }
   };
 
-  return { artifacts, comments, projects, bus, attachments, frames, rootOfThread };
+  return { files, artifacts, comments, projects, bus, attachments, frames, rootOfThread };
 }
 
 /** The frame server of an app with one user: Electron's, or nothing outside it. */

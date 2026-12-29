@@ -1,33 +1,27 @@
-import type { AppDb } from './domains';
-import type { Artifact } from '@mempengy/shared/ipc';
+import type { ArtifactData, StoredArtifact } from './data/types';
 
 /**
  * A write that says which version it was based on must not silently overwrite a newer one. A document is not written this way. Anything else is refused, so the agent reads the text again.
  */
-export async function reconcileWrite(db: AppDb, cur: Artifact, base: number, incoming: string): Promise<string> {
-  if (base > cur.version) {
-    throw new Error(`Version ${base} of #${cur.id} does not exist; it is at version ${cur.version}. Call artifact_read.`);
+export async function reconcileWrite(
+  kept: Pick<ArtifactData, 'textAt'>,
+  threadId: string,
+  { artifact: current, isUserEdited }: StoredArtifact,
+  { base, incoming }: { base: number; incoming: string }
+): Promise<string> {
+  if (base > current.version) {
+    throw new Error(`Version ${base} of #${current.id} does not exist; it is at version ${current.version}. Call artifact_read.`);
   }
 
-  const row = await db.selectFrom('artifacts').select('user_edited').where('id', '=', cur.id).executeTakeFirst();
-  const userEdited = row?.user_edited === 1;
-  if (base === cur.version && !userEdited) {
+  if (base === current.version && !isUserEdited) {
     return incoming;
   }
 
-  const baseRow = await db
-    .selectFrom('artifact_versions')
-    .select('markdown')
-    .where('doc_id', '=', cur.id)
-    .where('version', '=', base)
-    .orderBy('id', 'asc')
-    .limit(1)
-    .executeTakeFirst();
-  if (base === cur.version && !baseRow) {
+  if (base === current.version && (await kept.textAt(threadId, current.id, base)) === null) {
     return incoming;
   }
 
   throw new Error(
-    `#${cur.id} changed since you read it (you read version ${base}, it is now version ${cur.version}). Call artifact_read and make your change again on the current text.`
+    `#${current.id} changed since you read it (you read version ${base}, it is now version ${current.version}). Call artifact_read and make your change again on the current text.`
   );
 }

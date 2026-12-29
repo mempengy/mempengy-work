@@ -3,10 +3,10 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { lintDoc, type LinkTarget } from '@mempengy/core/agent/documents/doc-lint';
+import { artifactsOn } from '../support/stores';
 
 type Invokable = { invoke: (input: object, config: object) => Promise<unknown> };
 
@@ -102,7 +102,7 @@ test('writes report broken syntax, and artifact_lint checks what is there', asyn
   const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const tools = artifactTools(new ArtifactStore(wrapTestDb(db)), new DatabaseComments(wrapTestDb(db)));
+  const tools = artifactTools(artifactsOn(wrapTestDb(db)), new DatabaseComments(wrapTestDb(db)));
   const call = async (name: string, args: object) =>
     String(await (tools.find((tool) => tool.name === name) as unknown as Invokable).invoke(args, { configurable: { thread_id: 't1' } }));
   const broken = fence('mermaid', 'flowchart LR\n  A[Start --> B');

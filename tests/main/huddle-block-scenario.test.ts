@@ -5,11 +5,11 @@ import { wrapTestDb } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ClaimStore, locksOf } from '@mempengy/core/claims';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import type { Actor } from '@mempengy/shared/actor';
+import { artifactsOn } from '../support/stores';
 
 const BRIEF = '# Brief\n\n## Pricing\n\nTen a seat.\n\n## Risks\n\nChurn.\n\n## Next steps\n\n[[pending: what happens next]]\n';
 const HELD = /user is editing/;
@@ -19,7 +19,7 @@ async function setup() {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapTestDb(db));
+  const store = artifactsOn(wrapTestDb(db));
   const comments = new DatabaseComments(wrapTestDb(db));
   const names: Record<string, string> = { 'agent:m1': 'Writer', 'agent:m2': 'Critic' };
   const claims = new ClaimStore(new DatabaseClaims(wrapTestDb(db)), (actor) => names[actor] ?? 'Member');

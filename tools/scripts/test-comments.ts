@@ -1,7 +1,6 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert';
-import { openStores } from '../../tests/support/stores';
-import { ArtifactStore } from '@mempengy/core/artifacts';
+import { openStores, artifactsOn } from '../../tests/support/stores';
 import { describeOpenComments } from '@mempengy/core/comment-text';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
@@ -10,7 +9,7 @@ const { appDb, threads: th } = openStores();
 const first = await th.create('/w', 'm', { title: 'a' }),
   second = await th.create('/w', 'm', { title: 'b' });
 const comments = new DatabaseComments(appDb);
-const arts = new ArtifactStore(appDb);
+const arts = artifactsOn(appDb);
 const docA = await arts.create(first.id, 'Doc A', 'x'),
   docA2 = await arts.create(first.id, 'Doc A2', 'y');
 const t1 = await comments.add(first.id, docA.id, { quote: '  the price  ', body: 'Is this right?', author: 'user' });

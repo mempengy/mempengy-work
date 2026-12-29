@@ -5,9 +5,9 @@ import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import type { LostComment } from '@mempengy/core/comment-follow';
+import { artifactsOn } from '../support/stores';
 
 const TEXT = '# Plan\n\nWe estimate 1,340 engineering hours.\n\nThe rollout takes two quarters.\n';
 
@@ -16,7 +16,7 @@ async function setup() {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const artifacts = new ArtifactStore(wrapTestDb(db));
+  const artifacts = artifactsOn(wrapTestDb(db));
   const comments = new DatabaseComments(wrapTestDb(db));
   const doc = await artifacts.create('t1', 'Plan', TEXT);
   const comment = await comments.add('t1', doc.id, { quote: '1,340 engineering hours', body: 'Is this right?', author: 'user' });

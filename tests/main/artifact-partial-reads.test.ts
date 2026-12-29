@@ -12,13 +12,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { AgentService } from '@mempengy/core/agent/service';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { KEEP_RECENT } from '@mempengy/core/agent/clear-results';
 import { withoutRepeatedText } from '@mempengy/core/agent/read-dedup';
 import type { AgentEvent } from '@mempengy/shared/events';
+import { artifactsOn } from '../support/stores';
 
 const LONG = 'Prices rise in spring. '.repeat(40).trim();
 const BRIEF = `# Brief\n\nIntro.\n\n## Pricing\n\n${LONG}\n\n### Tiers\n\nThree tiers.\n\n## Risks\n\nChurn.\n\n## Later\n\n[[pending: next steps]]\n`;
@@ -27,7 +27,7 @@ async function setup() {
   const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapTestDb(db));
+  const store = artifactsOn(wrapTestDb(db));
   const tools = artifactTools(store, new DatabaseComments(wrapTestDb(db))) as unknown as StructuredToolInterface[];
   const document = await store.create('t1', 'Brief', BRIEF);
   const call = async (name: string, args: object) =>

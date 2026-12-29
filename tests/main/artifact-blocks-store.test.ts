@@ -1,9 +1,8 @@
 // A document's blocks are stored beside its text: their IDs hold across writes, and an agent can change one block by ID.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ArtifactStore } from '@mempengy/core/artifacts';
-import { DocBlockStore } from '@mempengy/core/doc-blocks';
-import { openStores } from '../support/stores';
+import { DocBlockStore } from '@mempengy/core/data/database/doc-blocks';
+import { openStores, artifactsOn } from '../support/stores';
 import { saveText } from './save-text';
 import { editText } from './edit-text';
 
@@ -11,7 +10,7 @@ const DOC = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
 
 async function setup() {
   const { appDb, threads } = openStores();
-  const store = new ArtifactStore(appDb);
+  const store = artifactsOn(appDb);
   const blocks = new DocBlockStore(appDb);
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const { id } = await store.create(chat, 'Plan', DOC);

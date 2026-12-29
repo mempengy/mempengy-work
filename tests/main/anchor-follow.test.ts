@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openStores } from '../support/stores';
-import { ArtifactStore } from '@mempengy/core/artifacts';
+import { openStores, artifactsOn } from '../support/stores';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { AnchorFollower, anchorFor } from '@mempengy/core/anchor-follow';
 import { registerFileEngine } from '@mempengy/core/file-engine';
@@ -25,7 +24,7 @@ async function setup() {
   const { appDb, threads } = openStores();
   const chat = (await threads.create(null, 'm')).id;
   const comments = new DatabaseComments(appDb);
-  const files = new ArtifactStore(appDb);
+  const files = artifactsOn(appDb);
   const bytes = await buildDeck({
     slides: [
       { layout: 'bullets', title: 'First', bullets: ['alpha point'] },

@@ -2,6 +2,8 @@
 // left behind after its method is removed.
 import { z } from 'zod';
 import { PERMISSION_MODES, type PermissionMode } from '@mempengy/shared/events';
+import { isArtifactKind } from '@mempengy/shared/artifact-kinds';
+import type { ArtifactKind } from '@mempengy/shared/ipc';
 import { DEFAULT_REQUEST_LENGTH, read, write, type OperationTable } from './operation-table';
 import type { CoreData } from './types';
 
@@ -10,6 +12,8 @@ import type { CoreData } from './types';
  * server is at most 16 MiB): a limit that is reached loses somebody's work.
  */
 const MESSAGE_LENGTH = 100_000_000;
+/** One file, far above the 30 MB the app takes. */
+const MAX_FILE_BYTES = 150_000_000;
 const PERMISSION_MODE_IDS = PERMISSION_MODES.map((mode) => mode.id) as [PermissionMode, ...PermissionMode[]];
 
 /** Lengths that are far above anything the app makes, and far below what would hurt the database. */
@@ -91,7 +95,70 @@ const chatFilter = z.strictObject({
   limit: z.number().int().positive().max(10_000).optional()
 });
 
+/** A document or file's text, in characters. */
+const documentText = z.string().max(MESSAGE_LENGTH);
+/** The bytes of a file: far above what is taken, which is checked where it is taken (30 MB for Office files and documents). */
+const bytes = z.custom<Uint8Array>((value) => value instanceof Uint8Array && value.byteLength <= MAX_FILE_BYTES);
+const storedBlock = z.strictObject({ id, position: z.string().max(100_000), text: documentText, tight: z.boolean(), changedIn: count });
+const blocks = z.array(storedBlock).max(1_000_000);
+const file = z.strictObject({ bytes, filename: name, contentType: name });
+const nullableName = name.nullable();
+const artifactKind = z.custom<ArtifactKind>(isArtifactKind);
+const editStamp = { updatedAt: time, editor: actor, editorName: nullableName };
+const newArtifact = z.strictObject({
+  ...editStamp,
+  title: name,
+  kind: artifactKind,
+  format: id.optional(),
+  markdown: documentText,
+  blocks,
+  file: file.optional(),
+  actor,
+  author: actor,
+  authorName: nullableName
+});
+const artifactBase = z.strictObject({ version: count, revision: count, fileKey: name.nullable() });
+const artifactChange = z.strictObject({
+  set: z.strictObject({
+    updatedAt: time.optional(),
+    editor: actor.optional(),
+    editorName: nullableName.optional(),
+    title: name.optional(),
+    markdown: documentText.optional(),
+    kind: artifactKind.optional(),
+    version: count.optional(),
+    revision: count.optional(),
+    actor: actor.optional(),
+    author: actor.optional(),
+    authorName: nullableName.optional(),
+    isUserEdited: z.boolean().optional()
+  }),
+  blocks: blocks.optional(),
+  file: file.optional(),
+  isSnapshot: z.boolean().optional()
+});
+/** A whole document with its blocks, or a file, as a request carries it. */
+const ARTIFACT_LENGTH = 3 * MESSAGE_LENGTH;
+
 export const CORE_OPERATIONS: OperationTable<CoreData> = {
+  'artifacts.list': read(z.tuple([id])),
+  'artifacts.read': read(z.tuple([id, rowId.optional()])),
+  'artifacts.create': write(z.tuple([id, newArtifact]), ARTIFACT_LENGTH),
+  'artifacts.save': write(z.tuple([id, rowId, artifactBase, artifactChange]), ARTIFACT_LENGTH),
+  'artifacts.remove': write(z.tuple([id, rowId])),
+  'artifacts.versions': read(z.tuple([id, rowId])),
+  'artifacts.version': read(z.tuple([id, rowId, rowId])),
+  'artifacts.textAt': read(z.tuple([id, rowId, count])),
+  'artifacts.bytes': read(z.tuple([id, rowId, rowId.optional()])),
+  'artifacts.search': read(z.tuple([words, threadMode, z.number().int().positive().max(1000)])),
+  'artifacts.allDocuments': read(z.tuple([])),
+  'artifacts.copyThread': write(z.tuple([id, id])),
+
+  'attachments.add': write(z.tuple([name, name, bytes]), 2 * MAX_FILE_BYTES),
+  'attachments.meta': read(z.tuple([id])),
+  'attachments.bytes': read(z.tuple([id])),
+  'attachments.remove': write(z.tuple([id])),
+
   'threads.get': read(z.tuple([id])),
   'threads.create': write(z.tuple([newChat])),
   'threads.list': read(z.tuple([])),

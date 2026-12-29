@@ -4,8 +4,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataProgress } from '@mempengy/shared/ipc';
-import { ArtifactStore } from '@mempengy/core/artifacts';
-import { openStores } from '../support/stores';
+import { openStores, artifactsOn } from '../support/stores';
 import { appPaths } from '@mempengy/core/paths';
 import { DataTransfer } from '@mempengy/core/transfer/service';
 
@@ -13,7 +12,7 @@ function library() {
   const top = mkdtempSync(join(tmpdir(), 'pengy-transfer-'));
   const paths = appPaths(join(top, 'data'), join(top, 'cache'));
   const { appDb, threads, transcripts } = openStores(join(top, 'pengy.db'));
-  const artifacts = new ArtifactStore(appDb);
+  const artifacts = artifactsOn(appDb);
   const seen: DataProgress[] = [];
   const transfer = new DataTransfer({
     db: appDb,

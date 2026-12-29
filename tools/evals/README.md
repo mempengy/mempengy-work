@@ -110,10 +110,10 @@ How to read it:
 Defined in `tools/evals/code/tasks.ts`, `feature-tasks.ts` and `repair-tasks.ts`. Each has the project files, the prompt, a check, and a reference solution.
 Held-out scenarios live in `tools/evals/code/held-out.ts` and never run as part of the default task list.
 
-| Held-out id | Toolchain and fixture |
-| --- | --- |
+| Held-out id             | Toolchain and fixture                                                             |
+| ----------------------- | --------------------------------------------------------------------------------- |
 | `d4a-package-signature` | Node's built-in test runner with TypeScript stripping; local two-package fixture. |
-| `d4b-python-duration` | `python3` 3.15.3 and standard-library `unittest`; a plain non-Git folder. |
+| `d4b-python-duration`   | `python3` 3.15.3 and standard-library `unittest`; a plain non-Git folder.         |
 
 Select one explicitly with `--held-out <id>`. The runner initializes Git for tasks by default; D4b opts out so the scenario covers a folder without repository metadata.
 

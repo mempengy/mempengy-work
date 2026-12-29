@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import type { AppDb } from '@mempengy/core/domains';
 import type { ThreadStore } from '@mempengy/core/db';
 import type { TranscriptStore } from '@mempengy/core/transcript-store';
-import { openStores } from '../../tests/support/stores';
-import { ArtifactStore } from '@mempengy/core/artifacts';
+import { openStores, artifactsOn } from '../../tests/support/stores';
+import type { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 
@@ -190,7 +190,7 @@ async function main() {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-rf-'));
   const dbPath = join(dir, 'test.db');
   const { db, appDb, threads, transcripts } = openStores(dbPath);
-  const artifacts = new ArtifactStore(appDb);
+  const artifacts = artifactsOn(appDb);
   const comments = new DatabaseComments(appDb);
   const saver = await DatabaseSaver.open(appDb);
 

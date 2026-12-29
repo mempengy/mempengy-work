@@ -1,8 +1,6 @@
-import type { Selectable } from 'kysely';
 import { followQuotes } from '@mempengy/shared/follow-quote';
 import { joinBlocks } from '@mempengy/shared/block-merge';
 import { anchorAt, placeQuote, type QuoteAnchor, type Span } from '@mempengy/shared/quote-anchor';
-import type { AppDb, CommentsTable } from './domains';
 
 /** A comment whose words an edit took away. */
 export interface LostComment {
@@ -10,10 +8,21 @@ export interface LostComment {
   quote: string;
 }
 
-type Row = Selectable<CommentsTable>;
+/** What is kept of a comment thread's place in a document. */
+export interface CommentPlace {
+  id: number;
+  quote: string;
+  originalQuote: string | null;
+  /** The text around the quote, as JSON. */
+  anchor: string | null;
+  /** The IDs of the blocks the words are in, as JSON, and the text of those blocks when they were last placed. */
+  blockIds: string | null;
+  blockText: string | null;
+  isResolved: boolean;
+}
 
 /** A block of a document, as the comments see it. */
-interface CommentBlock {
+export interface CommentBlock {
   id: string;
   text: string;
   tight: boolean;
@@ -41,12 +50,12 @@ export function blocksOfSpan(blocks: CommentBlock[], [start, end]: Span): { bloc
 }
 
 /** Where a comment is now: inside the blocks it was on, wherever they have gone. 'lost' when they are gone, or apart, or its words are no longer in them. */
-function locate(row: Row, blocks: CommentBlock[]): { quote: string; span: Span } | 'lost' {
-  if (!row.block_ids || row.block_text === null) {
+function locate(row: CommentPlace, blocks: CommentBlock[]): { quote: string; span: Span } | 'lost' {
+  if (!row.blockIds || row.blockText === null) {
     return 'lost';
   }
 
-  const ids: string[] = JSON.parse(row.block_ids);
+  const ids: string[] = JSON.parse(row.blockIds);
   const present = blocks.map((block, i) => ({ block, i })).filter(({ block }) => ids.includes(block.id));
   const isContiguous = present.length > 0 && present.every(({ i }, at) => at === 0 || i === present[at - 1].i + 1);
   if (!isContiguous) {
@@ -56,7 +65,7 @@ function locate(row: Row, blocks: CommentBlock[]): { quote: string; span: Span }
   const run = joinBlocks(present.map(({ block }) => block));
   const { starts } = layOut(blocks);
   const offset = starts[present[0].i];
-  const outcome = followQuotes(row.block_text, run, [{ quote: row.quote, originalQuote: row.original_quote, anchor: null }])[0];
+  const outcome = followQuotes(row.blockText, run, [{ quote: row.quote, originalQuote: row.originalQuote, anchor: null }])[0];
   if (outcome === 'lost') {
     return 'lost';
   }
@@ -67,56 +76,46 @@ function locate(row: Row, blocks: CommentBlock[]): { quote: string; span: Span }
   return inRun ? { quote, span: [offset + inRun[0][0], offset + inRun[inRun.length - 1][1]] } : 'lost';
 }
 
+/** What moving the comments of a document comes to: where each one that moved is now, and the open ones that lost their words. */
+export interface FollowedComments {
+  moved: { id: number; quote: string; anchor: string; originalQuote: string | null; blockIds?: string; blockText?: string }[];
+  lost: LostComment[];
+}
+
 /**
  * Keeps each comment of a document on its words when the document changes, whoever changed it. A comment knows the blocks its words
- * are in, so it is followed inside them however they move, and an edit elsewhere does not touch it. Returns the open comments that
- * have just lost their words; those are left as they were, so that the words coming back finds them.
+ * are in, so it is followed inside them however they move, and an edit elsewhere does not touch it. The open comments that have just
+ * lost their words are left as they were, so that the words coming back finds them.
  */
-export async function followComments(db: AppDb, { threadId, docId }: { threadId: string; docId: number }, blocks: CommentBlock[]): Promise<LostComment[]> {
-  const rows = await db
-    .selectFrom('comments')
-    .selectAll()
-    .where('thread_id', '=', threadId)
-    .where('doc_id', '=', docId)
-    .where('parent_id', 'is', null)
-    .execute();
-  if (!rows.length) {
-    return [];
+export function followPlaces(comments: CommentPlace[], blocks: CommentBlock[]): FollowedComments {
+  const { text: documentText } = layOut(blocks);
+  const followed: FollowedComments = { moved: [], lost: [] };
+  for (const row of comments) {
+    const where = locate(row, blocks);
+    if (where === 'lost') {
+      if (!row.isResolved) {
+        followed.lost.push({ id: row.id, quote: row.quote });
+      }
+
+      continue;
+    }
+
+    const first = row.originalQuote ?? row.quote;
+    const anchor = anchorAt(documentText, where.span, where.quote);
+    const placed = blocksOfSpan(blocks, where.span);
+    const before = row.anchor ? (JSON.parse(row.anchor) as QuoteAnchor) : null;
+    if (where.quote === row.quote && JSON.stringify(before) === JSON.stringify(anchor) && placed?.blockText === row.blockText) {
+      continue;
+    }
+
+    followed.moved.push({
+      id: row.id,
+      quote: where.quote,
+      anchor: JSON.stringify(anchor),
+      originalQuote: where.quote === first ? null : first,
+      ...placed
+    });
   }
 
-  const { text: documentText } = layOut(blocks);
-  const lost: LostComment[] = [];
-  await db.transaction().execute(async (tx) => {
-    for (const row of rows) {
-      const where = locate(row, blocks);
-      if (where === 'lost') {
-        if (!row.resolved) {
-          lost.push({ id: row.id, quote: row.quote });
-        }
-
-        continue;
-      }
-
-      const first = row.original_quote ?? row.quote;
-      const anchor = anchorAt(documentText, where.span, where.quote);
-      const placed = blocksOfSpan(blocks, where.span);
-      const before = row.anchor ? (JSON.parse(row.anchor) as QuoteAnchor) : null;
-      if (where.quote === row.quote && JSON.stringify(before) === JSON.stringify(anchor) && placed?.blockText === row.block_text) {
-        continue;
-      }
-
-      await tx
-        .updateTable('comments')
-        .set({
-          quote: where.quote,
-          anchor: JSON.stringify(anchor),
-          original_quote: where.quote === first ? null : first,
-          ...(placed ? { block_ids: placed.blockIds, block_text: placed.blockText } : {})
-        })
-        .where('id', '=', row.id)
-        .execute();
-    }
-  });
-
-  return lost;
+  return followed;
 }

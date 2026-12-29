@@ -5,8 +5,8 @@ import { editText } from './edit-text';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
+import { artifactsOn } from '../support/stores';
 
 async function setup() {
   const db = createTestDb();
@@ -14,12 +14,12 @@ async function setup() {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
 
-  return { db, store: new ArtifactStore(wrapTestDb(db)), comments: new DatabaseComments(wrapTestDb(db)) };
+  return { db, store: artifactsOn(wrapTestDb(db)), comments: new DatabaseComments(wrapTestDb(db)) };
 }
 
 test('a comment stored with the old author agent reads back as the persona', async () => {
   const { db, comments } = await setup();
-  const doc = await new ArtifactStore(wrapTestDb(db)).create('t1', 'Plan', '# Plan\n\nText');
+  const doc = await artifactsOn(wrapTestDb(db)).create('t1', 'Plan', '# Plan\n\nText');
   db.prepare("INSERT INTO comments (thread_id, doc_id, body, author, created_at) VALUES ('t1', ?, 'old', 'agent', 1)").run(doc.id);
   assert.equal((await comments.list('t1', doc.id))[0].author, 'persona');
 });

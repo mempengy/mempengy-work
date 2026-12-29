@@ -2,8 +2,7 @@ import { whatWasDone } from '@mempengy/features/huddle/server/run-hooks';
 import { isHuddleLine } from '@mempengy/shared/features/huddle/common/lines';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openStores } from '../support/stores';
-import { ArtifactStore } from '@mempengy/core/artifacts';
+import { openStores, artifactsOn } from '../support/stores';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { CommentAsks } from '@mempengy/core/comment-asks';
 import { officeEngines } from '@mempengy/features/office/server/engine';
@@ -14,7 +13,7 @@ async function setup() {
   const { appDb, threads } = openStores();
   const chat = (await threads.create(null, 'm')).id;
   const comments = new DatabaseComments(appDb);
-  const document = await new ArtifactStore(appDb).create(chat, 'Brief', '# Pricing\n\nHigh.\n');
+  const document = await artifactsOn(appDb).create(chat, 'Brief', '# Pricing\n\nHigh.\n');
   const blocks: Block[] = [];
   const commentAsks = new CommentAsks({
     comments,

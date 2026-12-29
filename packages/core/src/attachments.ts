@@ -1,19 +1,14 @@
 import { extractText, kindOf } from './agent/documents/documents';
-import { currentOwnerId } from './ownership';
-import { storageRegistry, type BlobStore } from './storage';
+import type { AttachmentData } from './data/types';
 import { classify, MAX_PER_MESSAGE, type Attachment } from '@mempengy/shared/attachments';
 import { errorMessage } from '@mempengy/shared/errors';
 
 const DOC_CHARS = 50_000;
 const ID = /^[0-9a-f-]{36}$/;
 
-/** Attached files live in BlobStore, never in the workspace. */
+/** Attached files are kept with the owner's data, never in the workspace. */
 export class AttachmentStore {
-  private readonly blobs: BlobStore;
-
-  constructor(storeOrDir: BlobStore | string) {
-    this.blobs = typeof storeOrDir === 'string' ? storageRegistry.createLazyBlobStore(`file:${storeOrDir}`) : storeOrDir;
-  }
+  constructor(private readonly files: AttachmentData) {}
 
   async add(name: string, mime: string, bytes: Uint8Array): Promise<Attachment> {
     const name1 = name.replace(/[\\/]/g, '_').slice(0, 120) || 'file';
@@ -22,29 +17,29 @@ export class AttachmentStore {
       throw new Error(verdict.reason);
     }
 
-    const id = await this.blobs.put(bytes, { ownerId: currentOwnerId(), contentType: verdict.mime, filename: name1 });
+    const id = await this.files.add(name1, verdict.mime, bytes);
 
     return { id, name: name1, kind: verdict.kind, mime: verdict.mime, size: bytes.byteLength };
   }
 
-  /** Metadata from BlobStore, so a message can only reference files this store made. */
+  /** Metadata as stored, so a message can only reference files this store made. */
   async get(id: string): Promise<Attachment | undefined> {
     if (!ID.test(id)) {
       return undefined;
     }
 
-    const record = await this.blobs.meta(id);
+    const record = await this.files.meta(id);
     if (!record) {
       return undefined;
     }
 
-    const name = record.filename ?? 'file';
-    const verdict = classify(name, record.contentType, record.size, new Uint8Array(0));
+    const { name, mime, size } = record;
+    const verdict = classify(name, mime, size, new Uint8Array(0));
     if (!verdict.ok) {
       return undefined;
     }
 
-    return { id: record.key, name, kind: verdict.kind, mime: record.contentType, size: record.size };
+    return { id: record.id, name, kind: verdict.kind, mime, size };
   }
 
   async bytes(id: string): Promise<Buffer | undefined> {
@@ -52,7 +47,7 @@ export class AttachmentStore {
       return undefined;
     }
 
-    const data = await this.blobs.get(id);
+    const data = await this.files.bytes(id);
 
     return data ? Buffer.from(data.buffer, data.byteOffset, data.byteLength) : undefined;
   }
@@ -69,7 +64,7 @@ export class AttachmentStore {
       return;
     }
 
-    await this.blobs.delete(id);
+    await this.files.remove(id);
   }
 
   /** Check the ids a message claims, and return the stored metadata. */

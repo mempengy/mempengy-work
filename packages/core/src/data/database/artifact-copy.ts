@@ -1,6 +1,7 @@
-import { insertReturningId } from './storage';
-import { newBlockId } from './doc-blocks';
-import type { AppDb } from './domains';
+import { copy } from '@mempengy/themes/active';
+import { insertReturningId } from '../../storage';
+import { newBlockId } from '../../doc-blocks';
+import type { AppDb } from '../../domains';
 
 /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */
 export async function copyArtifacts(db: AppDb, fromThreadId: string, toThreadId: string): Promise<Map<number, number>> {
@@ -11,6 +12,11 @@ export async function copyArtifacts(db: AppDb, fromThreadId: string, toThreadId:
   }
 
   await db.transaction().execute(async (tx) => {
+    const target = await tx.selectFrom('threads').select('id').where('id', '=', toThreadId).executeTakeFirst();
+    if (!target) {
+      throw new Error(copy.system.chats.conversationNotFound);
+    }
+
     for (const { id, ...document } of docs) {
       const newId = await insertReturningId(tx, tx.insertInto('artifacts').values({ ...document, thread_id: toThreadId }));
       docMap.set(id, newId);

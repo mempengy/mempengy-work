@@ -13,7 +13,6 @@ import { migrations as huddle } from '@mempengy/features/huddle/server/migration
 import { HuddleRecords } from '@mempengy/features/huddle/server/records';
 import { HuddleStore } from '@mempengy/features/huddle/server/store';
 import type { HuddleDatabase } from '@mempengy/features/huddle/server/db-types';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
@@ -22,7 +21,7 @@ import { applyImport } from '@mempengy/core/transfer/import';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from '@mempengy/server/boot-core';
 import { runAsLocalUser } from '../support/as-user';
-import { storesOn } from '../support/stores';
+import { storesOn, artifactsOn } from '../support/stores';
 
 const postgres = process.env.PENGY_TEST_POSTGRES;
 const mysql = process.env.PENGY_TEST_MYSQL;
@@ -36,7 +35,7 @@ for (const [name, make] of Object.entries(backends)) {
     const backend = await make!();
     const db = await openAppDatabase(backend);
     const { threads, transcripts } = storesOn(db);
-    const artifacts = new ArtifactStore(db);
+    const artifacts = artifactsOn(db);
     const comments = new DatabaseComments(db);
     const thread = await threads.create(null, 'test', { title: 'Pangolin recipes' });
     try {
@@ -130,7 +129,7 @@ test('transfer between PostgreSQL and MySQL in both directions', { skip: !postgr
       const { threads, transcripts } = storesOn(source);
       const chat = await threads.create(null, 'test', { title: randomUUID() });
       await transcripts.appendUser(chat.id, 'Test transfer');
-      const artifact = await new ArtifactStore(source).create(chat.id, 'Transferred', 'Saved content');
+      const artifact = await artifactsOn(source).create(chat.id, 'Transferred', 'Saved content');
       await new DatabaseComments(source).add(chat.id, artifact.id, { author: 'user', quote: '', body: 'Keep this' });
       const out = join(dir, 'archive.zip');
       const options = { dir, workspaceRoot: join(dir, 'workspaces') };
@@ -139,10 +138,10 @@ test('transfer between PostgreSQL and MySQL in both directions', { skip: !postgr
       assert.ok(imported.chats > 0);
       assert.equal((await storesOn(target).threads.get(chat.id))?.title, chat.title);
       assert.equal((await applyImport({ db: target, path: out, ...options })).chats, 0);
-      const [copied] = await new ArtifactStore(target).list(chat.id);
+      const [copied] = await artifactsOn(target).list(chat.id);
       assert.equal(copied.title, 'Transferred');
       assert.equal((await new DatabaseComments(target).list(chat.id))[0].docId, copied.id);
-      const next = await new ArtifactStore(target).create(chat.id, 'After import', 'Next');
+      const next = await artifactsOn(target).create(chat.id, 'After import', 'Next');
       assert.ok(next.id > copied.id);
       for (const db of [source, target]) {
         await db.deleteFrom('threads').where('id', '=', chat.id).execute();

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openStores } from '../support/stores';
-import { ArtifactStore } from '@mempengy/core/artifacts';
+import { openStores, artifactsOn } from '../support/stores';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { HuddleAddressing } from '@mempengy/features/huddle/server/addressing';
 import { HuddleService } from '@mempengy/features/huddle/server/service';
@@ -22,7 +21,7 @@ async function setup() {
   const sessions = new SessionStore(threads, transcripts);
   const chat = (await threads.create(null, 'm', { title: 'Chat' })).id;
   const huddles = newHuddleStore(db);
-  const artifacts = new ArtifactStore(appDb);
+  const artifacts = artifactsOn(appDb);
   const comments = new DatabaseComments(appDb);
   const busy = new Set<string>();
   const log: { to: string; text: string }[] = [];

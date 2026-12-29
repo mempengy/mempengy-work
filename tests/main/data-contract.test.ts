@@ -2,8 +2,7 @@
 // interface.
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ArtifactStore } from '@mempengy/core/artifacts';
-import { createDatabaseData } from '@mempengy/core/data/database';
+import { createDatabaseData, createDatabaseFiles } from '@mempengy/core/data/database';
 import { DataRequestError } from '@mempengy/core/data/errors';
 import { createLoopbackData, createLoopbackNotices } from '@mempengy/core/data/loopback';
 import { CORE_OPERATIONS } from '@mempengy/core/data/operations';
@@ -16,17 +15,24 @@ import { LeaseLostError, runWithLease } from '@mempengy/core/run-lease-context';
 import { RunLeases } from '@mempengy/core/run-leases';
 import { openTestDb } from '../support/db-fixture';
 import { databaseFor } from '../support/postgres';
+import { artifactsOn } from '../support/stores';
 
 type Connection = CoreData & { notices: ChatNotices };
 
+const filesOn = (db: AppDb) =>
+  createDatabaseFiles(db, {
+    artifacts: storageRegistry.createLazyBlobStore('memory:'),
+    attachments: storageRegistry.createLazyBlobStore('memory:')
+  });
+
 const connections: Record<string, (db: AppDb) => Connection> = {
   database: (db) => {
-    const database = createDatabaseData(db);
+    const database = { ...createDatabaseData(db), ...filesOn(db) };
 
     return { ...database, notices: database.threads };
   },
   loopback: (db) => {
-    const database = createDatabaseData(db);
+    const database = { ...createDatabaseData(db), ...filesOn(db) };
 
     return { ...createLoopbackData(CORE_OPERATIONS, database), notices: createLoopbackNotices(database.threads) };
   }
@@ -61,7 +67,7 @@ afterEach(async () => {
 /** Alice's and Bob's chats, each with a document. */
 async function setUp(connect: (db: AppDb) => Connection) {
   const appDb = await openDatabase();
-  const artifacts = new ArtifactStore(appDb);
+  const artifacts = artifactsOn(appDb);
   const documentOf = async (ownerId: string) => {
     const chat = `${ownerId}s-chat`;
 

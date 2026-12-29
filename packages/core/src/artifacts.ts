@@ -1,6 +1,3 @@
-import { assertHeld } from './run-leases';
-import { insertReturningId } from './storage';
-import { currentOwnerId } from './ownership';
 import type { Artifact, ArtifactKind, FileFormat } from '@mempengy/shared/ipc';
 import type { Actor } from '@mempengy/shared/actor';
 import { splitBlocks } from '@mempengy/shared/block-merge';
@@ -8,14 +5,22 @@ import { headingOf as blockHeading } from '@mempengy/shared/block-ids';
 import type { BlockWrite } from '@mempengy/shared/block-write';
 import { decodeReferences, retitle } from '@mempengy/shared/doc-title';
 import { copy } from '@mempengy/themes/active';
-import { copyArtifacts } from './artifact-copy';
+import { toWholeArtifact } from './artifact-reads';
 import { ArtifactWriter } from './artifact-writer';
 import { reconcileWrite } from './artifact-reconcile';
 import { checkBytes, headingOf, MIME_OF_FORMAT, type WriteOpts } from './artifact-rows';
 import { applyTextEdits, type TextEdit } from './artifact-text-edits';
-import { renderBlocks } from './doc-blocks';
+import type { NewFile, StoredArtifact } from './data/types';
+import { applyBlockWrites, blocksOfPieces, renderBlocks } from './doc-blocks';
 
 export { headingOf, MAX_OFFICE_BYTES, type People, type WriteOpts } from './artifact-rows';
+
+/** A file as it is stored under a title. */
+const toFile = (bytes: Uint8Array, format: string | undefined, title: string): NewFile => ({
+  bytes,
+  filename: `${title}.${format ?? 'bin'}`,
+  contentType: (format && MIME_OF_FORMAT[format]) || 'application/octet-stream'
+});
 
 /**
  * The documents of a chat. The agent writes them through tools; the user edits them in BlockNote and the editor
@@ -52,30 +57,18 @@ export class ArtifactStore extends ArtifactWriter {
       throw new Error('Office files are made with createFile.');
     }
 
-    await assertHeld(this.db, threadId);
-
     const name = decodeReferences(title).trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || copy.system.artifacts.untitled;
     const same = (await this.list(threadId)).find((document) => document.kind === kind && document.title.toLowerCase() === name.toLowerCase());
     if (same) {
       return this.write(threadId, same.id, { title: same.title, markdown, kind, ...opts });
     }
 
-    const born = this.born(opts);
     // A document's text comes in once, as the blocks it is made of; what is stored of it is what those blocks render to.
-    const pieces = kind === 'doc' ? splitBlocks(markdown) : [];
-    const id = await insertReturningId(
-      this.db,
-      this.db
-        .insertInto('artifacts')
-        .values({ thread_id: threadId, title: name, markdown: kind === 'doc' ? renderBlocks(pieces) : markdown, version: 1, kind, ...born })
-    );
-    if (pieces.length) {
-      await this.blocks.replaceWith(id, pieces, 1);
-    }
+    const blocks = kind === 'doc' ? blocksOfPieces(splitBlocks(markdown), 1) : [];
+    const created = await this.kept.create(threadId, { title: name, kind, markdown, blocks, ...this.born(opts) });
+    this.changed(threadId, created.artifact.id, 1, created.artifact.actor);
 
-    this.changed(threadId, id, 1, born.actor);
-
-    return this.need(threadId, id);
+    return toWholeArtifact(created);
   }
 
   /** Agent write to an existing document: replaces the whole text and records the old text as a version. */
@@ -84,94 +77,104 @@ export class ArtifactStore extends ArtifactWriter {
     docId: number | undefined,
     { title, markdown, kind, ...opts }: { title?: string; markdown: string; kind?: ArtifactKind } & WriteOpts
   ): Promise<Artifact> {
-    await assertHeld(this.db, threadId);
-    const cur = await this.need(threadId, docId);
-    if (cur.kind === 'file' || kind === 'file') {
-      throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`);
+    const { artifact } = await this.needStored(threadId, docId);
+    if (artifact.kind === 'file' || kind === 'file') {
+      throw new Error(`#${artifact.id} is an Office file; its text cannot be rewritten as markdown.`);
     }
 
-    if (cur.kind === 'doc' && (kind ?? 'doc') === 'doc') {
-      return this.replaceDocument(threadId, cur, { markdown, title }, opts);
+    if (artifact.kind === 'doc' && (kind ?? 'doc') === 'doc') {
+      return this.replaceDocument(threadId, artifact.id, { markdown, title }, opts);
     }
 
-    const text = opts.baseVersion === undefined ? markdown : await reconcileWrite(this.db, cur, opts.baseVersion, markdown);
-    await this.assertFree(cur, text, opts);
-    await this.snapshot(cur);
-    const nextKind = kind ?? cur.kind;
-    const next = {
-      kind: nextKind,
-      title: decodeReferences(title ?? '').trim() || (nextKind === 'doc' ? headingOf(text) : undefined) || cur.title,
-      version: cur.version + 1,
-      actor: opts.actor ?? 'persona'
-    };
-    await this.db
-      .updateTable('artifacts')
-      .set({ ...next, revision: cur.revision + 1, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, user_edited: 0 })
-      .where('id', '=', cur.id)
-      .execute();
-    if (cur.kind === 'doc') {
-      await this.blocks.clear(cur.id);
-    }
+    return this.rewrite(
+      threadId,
+      artifact.id,
+      async (current) => ({
+        text: opts.baseVersion === undefined ? markdown : await reconcileWrite(this.kept, threadId, current, { base: opts.baseVersion, incoming: markdown }),
+        title,
+        kind
+      }),
+      opts
+    );
+  }
 
-    if (nextKind === 'doc') {
+  /** A new version of an artifact's text, for one that is not a document or stops or starts being one. */
+  private async rewrite(
+    threadId: string,
+    docId: number,
+    plan: (current: StoredArtifact) => Promise<{ text: string; title?: string; kind?: ArtifactKind }>,
+    options: WriteOpts
+  ): Promise<Artifact> {
+    const committed = await this.commit(threadId, docId, async (current) => {
+      const { artifact } = current;
+      const { text, title, kind = artifact.kind } = await plan(current);
+      await this.assertFree(artifact, text, options);
+      const actor = options.actor ?? 'persona';
+      const revision = artifact.revision + 1;
       // A file of another kind becoming a document: its text is split into blocks, once.
-      const pieces = splitBlocks(text);
-      await this.blocks.replaceWith(cur.id, pieces, cur.revision + 1);
-      await this.db
-        .updateTable('artifacts')
-        .set({ markdown: renderBlocks(pieces) })
-        .where('id', '=', cur.id)
-        .execute();
-    }
+      const pieces = kind === 'doc' ? splitBlocks(text) : [];
+      const name = decodeReferences(title ?? '').trim() || (kind === 'doc' ? headingOf(text) : undefined) || artifact.title;
 
-    await this.keepUp(threadId, cur, opts);
-    this.changed(threadId, cur.id, next.version, next.actor);
+      return {
+        set: {
+          kind,
+          title: name,
+          version: artifact.version + 1,
+          revision,
+          actor,
+          ...this.edited(actor),
+          ...this.reauthored(options),
+          ...(kind === 'doc' ? {} : { markdown: text }),
+          isUserEdited: false
+        },
+        ...(kind === 'doc' || artifact.kind === 'doc' ? { blocks: blocksOfPieces(pieces, revision) } : {}),
+        isSnapshot: true
+      };
+    });
 
-    return (await this.get(threadId, cur.id))!;
+    return this.written(threadId, docId, committed, options);
   }
 
   /**
    * A whole text written over a document. Its blocks are all new: nothing is matched with the old ones, so a lock or an open comment of
    * the old ones is gone with them. A write that says the version it was made on is refused when the document has moved on since.
    */
-  private async replaceDocument(
-    threadId: string,
-    cur: Artifact,
-    { markdown, title }: { markdown: string; title?: string },
-    opts: WriteOpts
-  ): Promise<Artifact> {
-    if (opts.baseVersion !== undefined) {
-      if (opts.baseVersion > cur.version) {
-        throw new Error(`Version ${opts.baseVersion} of #${cur.id} does not exist; it is at version ${cur.version}. Call artifact_read.`);
-      }
-
-      const row = await this.db.selectFrom('artifacts').select('user_edited').where('id', '=', cur.id).executeTakeFirst();
-      const isUserEdited = row?.user_edited === 1;
-      if (opts.baseVersion < cur.version || isUserEdited) {
-        throw new Error(
-          `#${cur.id} changed since you read it (you read version ${opts.baseVersion}, it is now version ${cur.version}${isUserEdited ? ", with the user's edits" : ''}). Call artifact_read and change it with artifact_edit or artifact_block, which keep what others wrote.`
-        );
-      }
-    }
-
+  private replaceDocument(threadId: string, docId: number, { markdown, title }: { markdown: string; title?: string }, opts: WriteOpts): Promise<Artifact> {
     const pieces = splitBlocks(markdown);
-    const name = decodeReferences(title ?? '').trim() || headingOf(renderBlocks(pieces)) || cur.title;
 
-    return this.swapBlocks(threadId, cur, { pieces, title: name }, opts);
+    return this.swapBlocks(
+      threadId,
+      docId,
+      ({ artifact, isUserEdited }) => {
+        const { baseVersion } = opts;
+        if (baseVersion !== undefined && baseVersion > artifact.version) {
+          throw new Error(`Version ${baseVersion} of #${artifact.id} does not exist; it is at version ${artifact.version}. Call artifact_read.`);
+        }
+
+        if (baseVersion !== undefined && (baseVersion < artifact.version || isUserEdited)) {
+          throw new Error(
+            `#${artifact.id} changed since you read it (you read version ${baseVersion}, it is now version ${artifact.version}${isUserEdited ? ", with the user's edits" : ''}). Call artifact_read and change it with artifact_edit or artifact_block, which keep what others wrote.`
+          );
+        }
+
+        return { pieces, title: decodeReferences(title ?? '').trim() || headingOf(renderBlocks(pieces)) || artifact.title };
+      },
+      opts
+    );
   }
 
   /** Agent edit: replaces exact pieces of text as one new version, or changes nothing. Throws a message the model can act on. */
   async edit(threadId: string, docId: number | undefined, { edits, ...opts }: { edits: TextEdit[] } & WriteOpts): Promise<Artifact> {
-    const cur = await this.need(threadId, docId);
-    if (cur.kind === 'file') {
-      throw new Error(`#${cur.id} is an Office file. Change it with the Office tools, not artifact_edit.`);
+    const { artifact } = await this.needStored(threadId, docId);
+    if (artifact.kind === 'file') {
+      throw new Error(`#${artifact.id} is an Office file. Change it with the Office tools, not artifact_edit.`);
     }
 
-    if (cur.kind === 'doc') {
-      throw new Error(`#${cur.id} is a document: change it with artifact_block, by block ID.`);
+    if (artifact.kind === 'doc') {
+      throw new Error(`#${artifact.id} is a document: change it with artifact_block, by block ID.`);
     }
 
-    return this.write(threadId, cur.id, { markdown: applyTextEdits(cur.markdown, edits), ...opts });
+    return this.rewrite(threadId, artifact.id, async (current) => ({ text: applyTextEdits(current.artifact.markdown, edits) }), opts);
   }
 
   /**
@@ -180,36 +183,31 @@ export class ArtifactStore extends ArtifactWriter {
    * A document is saved by `saveBlocks`, and a file by `saveBytes`.
    */
   async save(threadId: string, docId: number, edited: string, base?: string): Promise<Artifact | null> {
-    const cur = await this.get(threadId, docId);
-    if (!cur || cur.kind === 'file') {
+    const committed = await this.commit(threadId, docId, ({ artifact, isUserEdited }) => {
+      if (artifact.kind === 'file' || (base !== undefined && base !== artifact.markdown) || edited === artifact.markdown) {
+        return null;
+      }
+
+      if (artifact.kind === 'doc') {
+        throw new Error(`#${artifact.id} is a document: it is saved as operations on its blocks.`);
+      }
+
+      return {
+        set: { markdown: edited, revision: artifact.revision + 1, ...this.edited('user'), isUserEdited: true, actor: 'user' },
+        isSnapshot: !isUserEdited
+      };
+    });
+    if (!committed || committed.before.artifact.kind === 'file') {
       return null;
     }
 
-    if (base !== undefined && base !== cur.markdown) {
-      return cur;
+    if (!committed.saved) {
+      return toWholeArtifact(committed.before);
     }
 
-    if (edited === cur.markdown) {
-      return cur;
-    }
+    this.changed(threadId, docId, committed.before.artifact.version, 'user');
 
-    if (cur.kind === 'doc') {
-      throw new Error(`#${cur.id} is a document: it is saved as operations on its blocks.`);
-    }
-
-    const row = await this.db.selectFrom('artifacts').select('user_edited').where('id', '=', cur.id).executeTakeFirst();
-    if (row?.user_edited === 0) {
-      await this.snapshot(cur);
-    }
-
-    await this.db
-      .updateTable('artifacts')
-      .set({ markdown: edited, revision: cur.revision + 1, ...this.edited('user'), user_edited: 1, actor: 'user' })
-      .where('id', '=', cur.id)
-      .execute();
-    this.changed(threadId, cur.id, cur.version, 'user');
-
-    return this.get(threadId, docId);
+    return toWholeArtifact(committed.saved.artifact);
   }
 
   /**
@@ -222,7 +220,6 @@ export class ArtifactStore extends ArtifactWriter {
     { format, bytes, markdown, ...opts }: { format: FileFormat; bytes: Uint8Array; markdown: string } & WriteOpts
   ): Promise<Artifact> {
     checkBytes(bytes);
-    await assertHeld(this.db, threadId);
     const name = decodeReferences(title).trim() || copy.system.artifacts.untitled;
     const same = (await this.list(threadId)).find(
       (document) => document.kind === 'file' && document.format === format && document.title.toLowerCase() === name.toLowerCase()
@@ -231,19 +228,11 @@ export class ArtifactStore extends ArtifactWriter {
       return this.writeOffice(threadId, same.id, { bytes, markdown, ...opts });
     }
 
-    const born = this.born(opts);
-    const blobKey = await this.blobs.put(bytes, {
-      contentType: MIME_OF_FORMAT[format] ?? 'application/octet-stream',
-      ownerId: currentOwnerId(),
-      filename: `${name}.${format}`
-    });
-    const id = await insertReturningId(
-      this.db,
-      this.db.insertInto('artifacts').values({ thread_id: threadId, title: name, markdown, version: 1, kind: 'file', format, blob_key: blobKey, ...born })
-    );
-    this.changed(threadId, id, 1, born.actor);
+    const file = toFile(bytes, format, name);
+    const created = await this.kept.create(threadId, { title: name, kind: 'file', format, markdown, blocks: [], file, ...this.born(opts) });
+    this.changed(threadId, created.artifact.id, 1, created.artifact.actor);
 
-    return this.need(threadId, id);
+    return toWholeArtifact(created);
   }
 
   /**
@@ -251,7 +240,7 @@ export class ArtifactStore extends ArtifactWriter {
    * so that line is renamed with it.
    */
   async rename(threadId: string, docId: number, title: string, opts: WriteOpts = {}): Promise<Artifact> {
-    const cur = await this.need(threadId, docId);
+    const { artifact } = await this.needStored(threadId, docId);
     const name = title.replace(/\s+/g, ' ').trim();
     if (!name) {
       throw new Error(copy.system.artifacts.needName);
@@ -261,54 +250,31 @@ export class ArtifactStore extends ArtifactWriter {
       throw new Error(copy.system.artifacts.nameTooLong);
     }
 
-    if (cur.kind === 'doc') {
-      return this.renameDocument(threadId, cur, name, opts);
-    }
+    const committed = await this.commit(threadId, artifact.id, async (current) => {
+      const revision = current.artifact.revision + 1;
+      const set = { title: name, revision, ...this.edited(opts.actor ?? 'persona') };
+      if (current.artifact.kind !== 'doc') {
+        await this.assertFree(current.artifact, current.artifact.markdown, opts, { isRename: true });
 
-    await this.assertFree(cur, cur.markdown, opts, { isRename: true });
-    await this.db
-      .updateTable('artifacts')
-      .set({ title: name, revision: cur.revision + 1, ...this.edited(opts.actor ?? 'persona') })
-      .where('id', '=', cur.id)
-      .execute();
+        return { set };
+      }
+
+      const blocks = retitleBlocks(current, name, revision);
+      await this.assertFree(current.artifact, renderBlocks(blocks), opts, { isRename: true, blocks: { before: current.blocks, after: blocks } });
+
+      return { set, blocks };
+    });
+    if (committed) {
+      await this.keepUp(threadId, committed, opts);
+    }
 
     return this.need(threadId, docId);
   }
 
-  /** A document is named by its first block, a level one heading: renaming it changes that block, or adds one. It is no new version. */
-  private async renameDocument(threadId: string, cur: Artifact, name: string, opts: WriteOpts): Promise<Artifact> {
-    const [first] = await this.blocks.list(cur.id);
-    const isTitled = Boolean(first && blockHeading(first.text)?.level === 1);
-    const titled = retitle(isTitled ? first.text : '', name).trim();
-    const operations: BlockWrite[] = isTitled
-      ? [{ kind: 'update', id: first.id, text: titled }]
-      : [{ kind: 'insert', after: null, text: titled, tight: false }];
-    const revision = cur.revision + 1;
-    const before = await this.blocks.list(cur.id);
-    const blocks = await this.blocks.apply(cur.id, operations, { revision, isLenient: true });
-    const markdown = renderBlocks(blocks);
-    try {
-      await this.assertFree(cur, markdown, opts, { isRename: true, blocks: { before, after: blocks } });
-    } catch (err) {
-      await this.blocks.replaceWith(cur.id, before, cur.revision);
-      throw err;
-    }
-
-    await this.db
-      .updateTable('artifacts')
-      .set({ title: name, markdown, revision, ...this.edited(opts.actor ?? 'persona') })
-      .where('id', '=', cur.id)
-      .execute();
-    await this.keepUp(threadId, cur, opts);
-
-    return this.need(threadId, cur.id);
-  }
-
   /** The user deletes an artifact, with its history and comments. The agent cannot do this. */
   async remove(threadId: string, docId: number): Promise<void> {
-    const cur = await this.need(threadId, docId);
-    await this.db.deleteFrom('comments').where('thread_id', '=', threadId).where('doc_id', '=', cur.id).execute();
-    await this.db.deleteFrom('artifacts').where('id', '=', cur.id).execute(); // versions go with it
+    const { artifact } = await this.needStored(threadId, docId);
+    await this.kept.remove(threadId, artifact.id);
   }
 
   /** Agent write to an Office file: replaces the file and records the old one as a version. */
@@ -318,28 +284,36 @@ export class ArtifactStore extends ArtifactWriter {
     { bytes, markdown, title, ...opts }: { bytes: Uint8Array; markdown: string; title?: string } & WriteOpts
   ): Promise<Artifact> {
     checkBytes(bytes);
-    await assertHeld(this.db, threadId);
-    const cur = await this.need(threadId, docId);
-    if (cur.kind !== 'file') {
-      throw new Error(`#${cur.id} is not an Office file.`);
+    const { artifact } = await this.needStored(threadId, docId);
+    if (artifact.kind !== 'file') {
+      throw new Error(`#${artifact.id} is not an Office file.`);
     }
 
-    await this.snapshot(cur);
-    await this.followAnchors(threadId, cur, bytes);
-    const next = { title: decodeReferences(title ?? '').trim() || cur.title, version: cur.version + 1, actor: opts.actor ?? 'persona' };
-    const blobKey = await this.blobs.put(bytes, {
-      contentType: (cur.format && MIME_OF_FORMAT[cur.format]) || 'application/octet-stream',
-      ownerId: currentOwnerId(),
-      filename: `${next.title}.${cur.format ?? 'bin'}`
-    });
-    await this.db
-      .updateTable('artifacts')
-      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown, blob_key: blobKey, user_edited: 0 })
-      .where('id', '=', cur.id)
-      .execute();
-    this.changed(threadId, cur.id, next.version, next.actor);
+    let before: Uint8Array | null = null;
+    const committed = await this.commit(threadId, artifact.id, async ({ artifact: current }) => {
+      before = await this.bytesToFollow(threadId, current);
+      const next = { title: decodeReferences(title ?? '').trim() || current.title, version: current.version + 1, actor: opts.actor ?? 'persona' };
 
-    return (await this.get(threadId, cur.id))!;
+      return {
+        set: { ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown, isUserEdited: false },
+        file: toFile(bytes, current.format, next.title),
+        isSnapshot: true
+      };
+    });
+    this.followAnchors(threadId, artifact, before, bytes);
+
+    return this.written(threadId, artifact.id, committed, opts);
+  }
+
+  /** The file as it is, when its comments are to be moved by the write about to be made. */
+  private async bytesToFollow(threadId: string, file: { id: number; format?: FileFormat }): Promise<Uint8Array | null> {
+    return file.format && this.anchors?.canFollow(file.format) ? this.getBytes(threadId, file.id) : null;
+  }
+
+  private followAnchors(threadId: string, file: { id: number; format?: FileFormat }, before: Uint8Array | null, after: Uint8Array) {
+    if (before && file.format) {
+      this.anchors?.follow({ threadId, docId: file.id, format: file.format, before, after });
+    }
   }
 
   /**
@@ -352,70 +326,63 @@ export class ArtifactStore extends ArtifactWriter {
     { bytes, markdown, byUser = true }: { bytes: Uint8Array; markdown?: string; byUser?: boolean }
   ): Promise<void> {
     checkBytes(bytes);
-    const cur = await this.get(threadId, docId);
-    if (!cur || cur.kind !== 'file') {
-      return;
-    }
+    let before: Uint8Array | null = null;
+    const committed = await this.commit(threadId, docId, async ({ artifact, isUserEdited }) => {
+      if (artifact.kind !== 'file') {
+        return null;
+      }
 
-    const blobKey = await this.blobs.put(bytes, {
-      contentType: (cur.format && MIME_OF_FORMAT[cur.format]) || 'application/octet-stream',
-      ownerId: currentOwnerId(),
-      filename: `${cur.title}.${cur.format ?? 'bin'}`
+      before = await this.bytesToFollow(threadId, artifact);
+      const content = { set: markdown === undefined ? {} : { markdown }, file: toFile(bytes, artifact.format, artifact.title) };
+
+      return byUser
+        ? { ...content, set: { ...content.set, ...this.edited('user'), isUserEdited: true, actor: 'user' as const }, isSnapshot: !isUserEdited }
+        : content;
     });
-    const content = { blob_key: blobKey, ...(markdown === undefined ? {} : { markdown }) };
-    await this.followAnchors(threadId, cur, bytes);
-    if (!byUser) {
-      await this.db.updateTable('artifacts').set(content).where('id', '=', cur.id).execute();
-
+    if (!committed?.saved) {
       return;
     }
 
-    const row = await this.db.selectFrom('artifacts').select('user_edited').where('id', '=', cur.id).executeTakeFirst();
-    if (row?.user_edited === 0) {
-      await this.snapshot(cur);
+    this.followAnchors(threadId, committed.before.artifact, before, bytes);
+    if (byUser) {
+      this.changed(threadId, docId, committed.before.artifact.version, 'user');
     }
-
-    await this.db
-      .updateTable('artifacts')
-      .set({ ...content, ...this.edited('user'), user_edited: 1, actor: 'user' })
-      .where('id', '=', cur.id)
-      .execute();
-    this.changed(threadId, cur.id, cur.version, 'user');
   }
 
   /** Restoring is itself a write, so it can be undone. */
   async restore(threadId: string, docId: number, versionId: number, opts: WriteOpts = {}): Promise<Artifact | null> {
-    const row = await this.db
-      .selectFrom('artifact_versions')
-      .select(['title', 'markdown', 'blob_key'])
-      .where('id', '=', versionId)
-      .where('doc_id', '=', docId)
-      .executeTakeFirst();
-    if (!row) {
+    const version = await this.kept.version(threadId, docId, versionId);
+    if (!version) {
       return this.get(threadId, docId);
     }
 
-    const cur = await this.get(threadId, docId);
-    if (cur?.kind === 'file') {
-      if (!row.blob_key) {
-        return cur;
-      }
+    const current = await this.get(threadId, docId);
+    if (current?.kind === 'file') {
+      const bytes = version.hasFile ? await this.getBytes(threadId, docId, versionId) : null;
 
-      const bytes = await this.blobs.get(row.blob_key);
-
-      return bytes ? this.writeOffice(threadId, docId, { bytes, markdown: row.markdown, title: row.title, ...opts }) : cur;
+      return bytes ? this.writeOffice(threadId, docId, { bytes, markdown: version.markdown, title: version.title, ...opts }) : current;
     }
 
-    if (cur?.kind === 'doc') {
+    if (current?.kind === 'doc') {
       // The version's own blocks come back with the IDs they had, so what hangs on them (locks, comments) is on the same blocks again.
-      return this.swapBlocks(threadId, cur, { pieces: await this.blocks.versionBlocks(versionId), title: row.title }, opts);
+      return this.swapBlocks(threadId, docId, () => ({ pieces: version.blocks, title: version.title }), opts);
     }
 
-    return this.write(threadId, docId, { title: row.title, markdown: row.markdown, ...opts });
+    return this.write(threadId, docId, { title: version.title, markdown: version.markdown, ...opts });
   }
 
   /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */
   async copyThread(fromThreadId: string, toThreadId: string): Promise<Map<number, number>> {
-    return copyArtifacts(this.db, fromThreadId, toThreadId);
+    return new Map(await this.kept.copyThread(fromThreadId, toThreadId));
   }
+}
+
+/** A document is named by its first block, a level one heading: renaming it changes that block, or adds one. It is no new version. */
+function retitleBlocks({ blocks }: StoredArtifact, name: string, revision: number) {
+  const [first] = blocks;
+  const isTitled = Boolean(first && blockHeading(first.text)?.level === 1);
+  const titled = retitle(isTitled ? first.text : '', name).trim();
+  const operations: BlockWrite[] = isTitled ? [{ kind: 'update', id: first.id, text: titled }] : [{ kind: 'insert', after: null, text: titled, tight: false }];
+
+  return applyBlockWrites(blocks, operations, { revision, isLenient: true });
 }

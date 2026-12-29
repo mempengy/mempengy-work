@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { CLAIM_TTL_MS, ClaimStore, locksOf } from '@mempengy/core/claims';
 import { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';
@@ -18,6 +17,7 @@ import { artifactHtmlTools } from '@mempengy/features/html/server/tools';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { officeTools } from '@mempengy/features/office/server/tools';
 import type { Actor } from '@mempengy/shared/actor';
+import { artifactsOn } from '../support/stores';
 
 const DOC = '# Brief\n\n## Pricing\n\nTen.\n\n## Risks\n\nChurn.\n\n## Notes\n\nA.\n\n## Notes\n\nB.\n';
 const HTML = '<!doctype html><html><body><p>Hi</p></body></html>';
@@ -31,7 +31,7 @@ async function setup({ isHuddle = true } = {}) {
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapTestDb(db));
+  const store = artifactsOn(wrapTestDb(db));
   const clock = { now: 1_000_000 };
   const waiting = new Set<Actor>();
   const claims = new ClaimStore(

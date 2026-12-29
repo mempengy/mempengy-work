@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import { saveText } from './save-text';
 import assert from 'node:assert/strict';
-import { ArtifactStore } from '@mempengy/core/artifacts';
 import { HIT_START } from '@mempengy/shared/search';
-import { openStores } from '../support/stores';
+import { openStores, artifactsOn } from '../support/stores';
 
 async function setup() {
   const stores = openStores();
-  const artifacts = new ArtifactStore(stores.appDb);
+  const artifacts = artifactsOn(stores.appDb);
 
   const chat = async (mode: 'work' | 'code' = 'work') =>
     (await stores.threads.create(null, 'm', { title: 'Chat', projectId: null, parentId: null, workspaceId: null, mode })).id;

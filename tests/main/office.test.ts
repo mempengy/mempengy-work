@@ -7,10 +7,11 @@ import { join } from 'node:path';
 import { createTestDb } from '../support/db-fixture';
 import JSZip from 'jszip';
 import { migrateDatabase } from '../support/db-fixture';
-import { ArtifactStore } from '@mempengy/core/artifacts';
+import type { ArtifactStore } from '@mempengy/core/artifacts';
 import { officeTools } from '@mempengy/features/office/server/tools';
 import { buildDeck, numberFormat } from '@mempengy/shared/features/office/common/engine/pptx';
 import { blankOffice, stripAnchors, textOf } from '@mempengy/shared/features/office/common/engine/office';
+import { artifactsOn } from '../support/stores';
 
 async function setup(workspace = '') {
   const db = createTestDb();
@@ -20,7 +21,7 @@ async function setup(workspace = '') {
     db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES (?, 'T', 'm', 1, 1)").run(id);
   }
 
-  const store = new ArtifactStore(wrapTestDb(db));
+  const store = artifactsOn(wrapTestDb(db));
   const tools = Object.fromEntries(officeTools(store).map((tool) => [tool.name, tool]));
   /** Calls a tool as the agent would, in chat `thread`. */
   const call = async (name: string, args: Record<string, unknown>, thread = 't1') =>
@@ -418,7 +419,7 @@ test('office_create fills a blank file the user started without being asked to r
   const db = createTestDb();
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
-  const store = new ArtifactStore(wrapTestDb(db));
+  const store = artifactsOn(wrapTestDb(db));
   const create = officeTools(store).find((tool) => tool.name === 'office_create')!;
   for (const format of ['pptx', 'xlsx'] as const) {
     const bytes = await blankOffice(format);

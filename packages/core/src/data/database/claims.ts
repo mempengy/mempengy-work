@@ -3,7 +3,7 @@ import type { Actor } from '@mempengy/shared/actor';
 import { NO_BLOCK } from '@mempengy/shared/block-ids';
 import { doPartsOverlap, partOfBlock } from '../../agent/tools/claim-rules';
 import type { AppDb } from '../../domains';
-import { DocBlockStore, type DbTransaction } from '../../doc-blocks';
+import { DocBlockStore, type DbTransaction } from './doc-blocks';
 import { CLAIM_TTL_MS, RESERVE_TTL_MS } from '../claim-terms';
 import type { ClaimData, ClaimOutcome, ClaimRequest, ClaimRow, Grant, ReleaseRequest, Wait } from '../types';
 

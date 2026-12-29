@@ -11,7 +11,7 @@ import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { AgentService } from '@mempengy/core/agent/service';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { publishedPathOf } from '@mempengy/core/agent/tools/artifact-publish-tool';
-import { ArtifactStore } from '@mempengy/core/artifacts';
+import type { ArtifactStore } from '@mempengy/core/artifacts';
 import {
   formatOf,
   freshComputerCommand,
@@ -27,6 +27,7 @@ import {
   type OutputsPublisher
 } from '@mempengy/core/outputs-sync';
 import { createTestDb, migrateDatabase, wrapTestDb } from '../support/db-fixture';
+import { artifactsOn } from '../support/stores';
 
 async function setup() {
   const db = createTestDb();
@@ -34,7 +35,7 @@ async function setup() {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
 
-  return new ArtifactStore(wrapTestDb(db));
+  return artifactsOn(wrapTestDb(db));
 }
 
 const encode = (text: string) => new TextEncoder().encode(text);

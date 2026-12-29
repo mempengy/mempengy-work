@@ -3,7 +3,7 @@ import type { Comment, FileAnchor } from '@mempengy/shared/ipc';
 import { toActor, type Actor } from '@mempengy/shared/actor';
 import type { AppDb, CommentsTable } from '../../domains';
 import { insertReturningId } from '../../storage';
-import { DocBlockStore } from '../../doc-blocks';
+import { DocBlockStore } from './doc-blocks';
 import { blocksOfSpan } from '../../comment-follow';
 import type { CommentData, NewComment } from '../types';
 import { anchorAt, matchQuote, placeQuote, type QuoteAnchor } from '@mempengy/shared/quote-anchor';
