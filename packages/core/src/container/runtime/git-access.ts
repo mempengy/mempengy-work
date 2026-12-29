@@ -1,7 +1,7 @@
 // The `credential_access` tool in a container. The control plane holds the credentials and decides what a chat may use; the container
 // asks, and shows the card a person answers.
 import type { GitAccess } from '../../agent/tools/git-tools';
-import { bestMatch, normalizeGitHost } from '../../git-credentials';
+import { bestMatch, normalizeGitHost } from '../../git-match';
 import type { ContainerData, ContainerGitCredential } from '../protocol';
 
 export class ContainerGitAccess implements GitAccess {

@@ -351,8 +351,7 @@ test('a chat may use a git credential only after a window said yes to the card t
     threadId: 'chat-1',
     item: { kind: 'event', event: { type: 'interrupt', requests: [{ call: { id: 'call-1', name, args: { host: 'git.example' } }, allowed: ['approve'] }] } }
   });
-  const answer = (ownerId: string, type: 'approve' | 'reject') =>
-    approvals.takeCall(ownerId, 'agent:resume', ['chat-1', [{ type }]]);
+  const answer = (ownerId: string, type: 'approve' | 'reject') => approvals.takeCall(ownerId, 'agent:resume', ['chat-1', [{ type }]]);
 
   // A yes to another card, a no, and another user's yes grant nothing.
   approvals.takeEvent('alice', 'chat:delta', card('bash'));
@@ -361,6 +360,7 @@ test('a chat may use a git credential only after a window said yes to the card t
   await answer('alice', 'reject');
   await answer('bob', 'approve');
   assert.equal(await isAllowed(), false);
+  approvals.takeEvent('alice', 'chat:delta', card('credential_access'));
   await answer('alice', 'approve');
   assert.equal(await isAllowed(), true);
 });

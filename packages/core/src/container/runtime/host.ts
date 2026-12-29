@@ -201,15 +201,18 @@ async function openGitAccess(controlData: ContainerClients['container'], network
   return gitAccess;
 }
 
+function makeFolders(paths: AppPaths, workspaceRoot: string): void {
+  for (const dir of [paths.config, paths.history, paths.user, paths.cache, workspaceRoot]) {
+    mkdirSync(dir, { recursive: true });
+  }
+}
+
 export async function openAgentHost(options: HostOptions) {
   const { session, clients, paths, workspaceRoot } = options;
   const { core, container } = clients;
   const ownerId = session.ownerId;
   const cleanup = new Shutdown();
-  for (const dir of [paths.config, paths.history, paths.user, paths.cache, workspaceRoot]) {
-    mkdirSync(dir, { recursive: true });
-  }
-
+  makeFolders(paths, workspaceRoot);
   let setup: ContainerSetup = await container.setup.read();
   const { settings, providers, threads, transcripts } = await openModels(options, setup, cleanup);
 
