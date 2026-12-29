@@ -1,0 +1,100 @@
+# Contract between the control plane and a user's container
+
+Status: **the agreement Phases 2 and 3 of [the design](./spike-agent-in-container.md) are built against.** Both sides import `packages/core/src/container/protocol.ts`. When code shows a rule here to be wrong, change this page and that file first.
+
+## Switching it on
+
+The new design is off unless `PENGY_AGENT_IN_CONTAINER=1`. Without it a server behaves exactly as before. With it, the server needs Postgres and a provisioner and says so at start if one is missing. No code path of the old design is changed in what it does.
+
+## Who does what
+
+| Control plane (`packages/core/src/container/control/`) | Container (`packages/core/src/container/runtime/`)                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------ |
+| Windows, sign-in, and every window call's first answer | The agent loop, tools, project files, jobs, features' working half |
+| All kept data, features' data halves                   | Copies in memory of what it needs, read again after a reconnect    |
+| Secrets, the gateway, git credentials                  | Never sees one, apart from what a command connector is given       |
+| Leases, starting and stopping, deciding who is idle    | Saying what is running, saving work, exiting when told             |
+
+There is one container per user and one user per container.
+
+## Joining
+
+1. The control plane raises the user's epoch in `container_leases`, makes a one-use join token (hash kept, 2 minutes) and asks the provisioner for a container with `PENGY_CONTAINER_HUB_URL` and `PENGY_JOIN_TOKEN`.
+2. The container posts the token, its protocol version and its image version. It gets a credential, its epoch and the address of the server that holds it. It takes the token out of its environment and keeps the credential in memory, outside project folders. The agent can still get at it; everything below assumes so.
+3. It opens the event connection, says `hello`, reads `setup.read`, restores nothing yet, and says `ready`. Calls wait in the control plane until then.
+4. Wrong version: refused with `version`. The control plane starts one with the configured image, once, and otherwise tells the person that the image does not fit the server.
+
+The credential is an opaque random value, kept as a hash with the user, the container and the epoch. Every request is looked up by it. **The owner never comes from a message.**
+
+## Data calls
+
+`POST /api/container/operations` carries one request as `data/wire.ts` writes it and answers one response. The table is the core's, every feature's (`<feature>/<family>.<method>`) and `ContainerData`. An operation that a window may use and a container may not is not in it.
+
+- **In one transaction, for every write:** the user's lease row is read with a lock and its epoch compared; the write's ID is recorded; the operation runs; its answer is kept with the ID. A lower epoch is refused with `replaced`. An ID seen before gives the kept answer and does nothing. The same ID with a different request is refused.
+- To make that possible, a transaction started inside another joins it. That is a property of the storage layer and does not change the operations.
+- Answers are kept until the container's lease ends, and at least an hour.
+- A read may be repeated freely.
+- **The client** repeats a request that got no answer, with the same ID, with growing pauses up to 10 s, until it is answered, the run is stopped, or the server says `replaced`. A run waits meanwhile: it never goes on unsaved.
+- `RunLeases` are for the old design. In the new one the container's epoch is the fence, and a chat has at most one run because the user has one container.
+- **Control plane work stays out:** the lists over all users, recovery of runs that were cut off (done by the control plane when it raises the epoch), clearing, export and import.
+
+## Events and window calls
+
+One WebSocket per container. `packages/core/src/container/placement.ts` says for every window channel who answers it (`Placement`); the type fails the build when a channel is missing. [The sorted list](./spike-agent-in-container-calls.md) is where it starts from.
+
+- **`data`, `secret`:** handled in the control plane, by handlers that hold no agent, no project files and no feature's working half.
+- **`live`:** what is running right now belongs to the container (the text being written, jobs, questions waiting for an answer). If one is ready it answers; else the control plane answers from its data as for a chat at rest.
+- **`container`:** starts a container if there is none, waits for `ready`, and passes the call on.
+- **`split`:** two functions. The first runs in the control plane and returns plain values; the second gets them, in the container. The first must leave a sound state if the second never runs. Where only the first matters when no container is running (deleting a chat, say), none is started.
+- **Desktop** runs both parts one after the other in one process, from the same functions.
+
+An answer that is lost is asked for again with the same call ID, so the container remembers the answers of its last calls and does not do them twice.
+
+Events for windows are numbered and kept in the container until the control plane says `received`, up to a limit, after which the oldest streamed text is dropped; a window that missed something attaches again, as today. The control plane passes an event on only to windows of that user, and only on channels that a container may use.
+
+Notices tell the container that a copy it holds is old. It reads again.
+
+## The gateway
+
+`<gateway>/<kind>/<id>/<scheme>/<host>/<path>`: the address says which secret and which target.
+
+- **The target's origin has to be one the secret was saved for:** the provider's own hosts, the address of a custom provider, the connector's address. Otherwise `not_allowed`. A redirect is not followed; it is given back.
+- **An internal address is refused** after looking the name up, and the connection goes to the address that was checked. The operator can allow addresses (`PENGY_ALLOWED_INTERNAL_HOSTS`), such as an Ollama server's.
+- **Headers:** those that carry credentials are dropped from the request and replaced; cookies are dropped both ways. The rest pass.
+- Requests and answers are streamed, and a closed connection on one side closes the other.
+- **Sign-ins are refreshed here**, once for several requests at a time.
+- **Usage** is read from the answer here and recorded here. What the container reports is not used for limits. `usage.record` is not in a container's table.
+- **Lent Desktop keys** are used by the chat header, for the turn they were lent for, from memory.
+- **Managed models** go the same way; whether a person may use one is checked here, for each request.
+
+In the container each provider's `fetch` rewrites addresses with `gatewayUrl`, and Google, which does not take a `fetch`, is given such an address as its base.
+
+## Git
+
+The container's git is configured, through the environment, so that `https://<host>/`, `git@<host>:` and `ssh://git@<host>/` of every host the control plane serves become `<git>/<host>/`. The bearer credential is sent only there.
+
+The control plane allows only git's own requests (`info/refs`, `git-upload-pack`, `git-receive-pack`, LFS batch and locks), looks into a push for the refs it changes before passing it on, and keeps today's rules: allowed hosts, push prefix, approval, audit. A refused push is answered in git's own format, with the reason, so that git shows it.
+
+A credential is used for a user's container when one of that user's running chats is allowed to use it. Approvals are given only by a window call.
+
+`gh` is configured to use a local socket (`http_unix_socket`); a relay in the container passes its requests to `<gateway>/git-account/<host>/`.
+
+## Saved work
+
+As in the design: a bundle and the changed files, per repository, without touching the person's index. The container uploads the parts, then `savedWork.commit` makes them the current ones in one step, so a container that dies while saving leaves the last good copy. It saves after each run that changed something and before it stops. When a chat first uses a project, it clones and restores; the chat's first message waits for that, and the window is told.
+
+The project's clone address is kept on the project (`remote_url`).
+
+## Stopping
+
+The control plane decides. It knows what people do in windows, and `status` tells it what runs. After 30 minutes (configurable) with no run, job, timer or action of the person it sends `stop`. The container finishes, saves and exits; calls that arrive meanwhile wait and get a new one.
+
+- `replaced`: exits at once and saves nothing, as its epoch is over.
+- `upgrade`: busy ones have until the deadline, then stop at the last saved step.
+- The credential ends with the container. A container that cannot reach the control plane exits after `orphanExitMs` when nothing runs.
+- If the container is gone without a word, the control plane ends its lease after 30 s, tells windows that running turns were cut off, and starts a new one only for a new call.
+
+## What each side tests against
+
+- **Control plane:** a hostile client written from this page. Another user's IDs in every operation, an old epoch, a write repeated and repeated with other content, malformed and oversized messages, a changed target, internal addresses by name, number and IPv6 form, calls that only a window may make.
+- **Container:** the in-process stand-in `tests/support/container-control.ts`, made of the real dispatcher and data, which can drop connections, lose answers and refuse.
