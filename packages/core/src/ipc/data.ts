@@ -1,3 +1,4 @@
+import type { DataTransfer } from '../transfer/service';
 import type { Deps, Handlers } from './types';
 import { copy } from '@mempengy/themes/active';
 import { requireDesktop, tryElectron } from './electron-ui';
@@ -16,7 +17,7 @@ const restart = () => {
 };
 
 /** The `data` channels that only read: sizes and how an export or import stands. */
-export const dataDataHandlers = ({ transfer }: Pick<Deps, 'transfer'>) =>
+export const dataDataHandlers = ({ transfer }: { transfer: Pick<DataTransfer, 'usage' | 'status'> }) =>
   ({
     'data:usage': () => transfer.usage(),
     'data:status': () => transfer.status()

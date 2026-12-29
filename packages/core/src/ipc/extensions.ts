@@ -1,9 +1,19 @@
+import type { McpManager } from '../agent/mcp';
+import type { PluginManager } from '../plugins/manager';
+import type { SkillStore } from '../skills';
 import type { Deps, Handlers } from './types';
 import { copy } from '@mempengy/themes/active';
 import { requireDesktop, tryElectron } from './electron-ui';
 
+/** What is used of the connectors, plugins and skills by what runs nothing. */
+export interface ExtensionsAtRest {
+  mcp: Pick<McpManager, 'configured' | 'save' | 'remove' | 'signIn' | 'cancelSignIn' | 'signOut' | 'waitingFor' | 'list'>;
+  plugins: Pick<PluginManager, 'toggle' | 'uninstall' | 'prepareMarketplaces' | 'snapshot' | 'discard' | 'stagedPreview'>;
+  skills: Pick<SkillStore, 'list' | 'toggle' | 'read' | 'create' | 'remove' | 'discardGithub' | 'stagedGithubSkill'>;
+}
+
 /** The `extensions` channels that change what the user has: connectors with their sign-ins, and which plugins and skills are on. */
-export const extensionsDataHandlers = ({ mcp, skills, plugins, rootIfAny }: Pick<Deps, 'mcp' | 'skills' | 'plugins' | 'rootIfAny'>) =>
+export const extensionsDataHandlers = ({ mcp, skills, plugins, rootIfAny }: ExtensionsAtRest & Pick<Deps, 'rootIfAny'>) =>
   ({
     'mcp:configured': () => mcp.configured(),
     'mcp:add': (_e, name, input) => mcp.save(name, input),
@@ -21,7 +31,7 @@ export const extensionsDataHandlers = ({ mcp, skills, plugins, rootIfAny }: Pick
   }) satisfies Partial<Handlers>;
 
 /** What is waiting where the agent is: what was fetched and not yet installed, and what the connectors report. */
-export const extensionsLiveHandlers = ({ mcp, skills, plugins }: Pick<Deps, 'mcp' | 'skills' | 'plugins'>) =>
+export const extensionsLiveHandlers = ({ mcp, skills, plugins }: ExtensionsAtRest) =>
   ({
     'mcp:pending': (_e, threadId) => mcp.waitingFor(threadId),
     'mcp:list': () => mcp.list(),

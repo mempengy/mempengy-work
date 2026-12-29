@@ -1,5 +1,4 @@
 import { ConnectorSignIn } from './mcp-reauth';
-import { existsSync, readFileSync } from 'node:fs';
 import { Changed } from '../changes';
 import { dirname, join } from 'node:path';
 import { auth, ClientCredentialsProvider } from '@modelcontextprotocol/client';
@@ -9,7 +8,7 @@ import type { McpServerInfo, McpServerInput } from '@mempengy/shared/ipc';
 import type { Cipher } from '../settings';
 import { listenForCallback, offersSignIn, OAUTH_PORT, OAuthStore, PengyOAuthProvider, type OAuthCallbackHub } from './mcp-auth';
 import { newServer, parseMcpConfig, type McpServerConfig } from './mcp-config';
-import { writeJson } from '../json-file';
+import { DISK_FILES, type TextFiles } from '../json-file';
 import { copy } from '@mempengy/themes/active';
 
 export { parseMcpConfig, splitCommand, type McpServerConfig } from './mcp-config';
@@ -25,6 +24,14 @@ export interface McpStatus {
 
 /** A connector an installed plugin brings. `revision` changes when the plugin's files do, so its server is started again. */
 type PluginConnector = McpServerConfig & { plugin: string; revision?: number };
+
+/** For a manager that only sets connectors up and signs in to them: it starts and connects to none. */
+export interface McpAtRest {
+  /** Every request of a sign-in is made with this. */
+  fetch: typeof fetch;
+  /** Whether a server at this address turns a request without a key away and offers a browser sign-in. */
+  needsSignIn: (url: string) => Promise<boolean>;
+}
 
 /** What a live connection was made from, so a reload can tell whether it still holds. */
 interface Connected {
@@ -89,6 +96,8 @@ export class McpManager {
   private canRunCommands: boolean;
   private extra: () => Record<string, PluginConnector>;
   private readonly servers?: () => Record<string, McpServerConfig>;
+  private readonly files: TextFiles;
+  private readonly atRest?: McpAtRest;
   private readonly signIns = new ConnectorSignIn();
   private flows = new Map<string, () => void>();
 
@@ -106,12 +115,16 @@ export class McpManager {
       /** The servers to use instead of those in the file, where they are not the file's to say (a user's container). */
       servers?: () => Record<string, McpServerConfig>;
       /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, PluginConnector>;
+      /** Where `mcp.json` is read and written, when that is not the disk. */ files?: TextFiles;
+      /** Where sign-ins are kept, when that is not beside `mcp.json`. */ oauth?: OAuthStore;
+      atRest?: McpAtRest;
     } = {}
   ) {
-    this.oauth = new OAuthStore(
-      join(dirname(file), 'mcp-oauth.json'),
-      opts.cipher ?? { available: () => false, encrypt: (plain) => plain, decrypt: (sealed) => sealed }
-    );
+    this.files = opts.files ?? DISK_FILES;
+    this.atRest = opts.atRest;
+    this.oauth =
+      opts.oauth ??
+      new OAuthStore(join(dirname(file), 'mcp-oauth.json'), opts.cipher ?? { available: () => false, encrypt: (plain) => plain, decrypt: (sealed) => sealed });
     this.open = opts.open ?? (() => {});
     this.port = opts.port ?? OAUTH_PORT;
     this.callbackUrl = opts.callbackUrl;
@@ -167,7 +180,7 @@ export class McpManager {
   }
 
   tools(): Promise<StructuredToolInterface[]> {
-    return (this.loaded ??= this.load());
+    return this.atRest ? Promise.resolve([]) : (this.loaded ??= this.load());
   }
 
   private async load(): Promise<StructuredToolInterface[]> {
@@ -278,13 +291,14 @@ export class McpManager {
 
   /** False while mcp.json is half written, or gone after having been there: what it holds then says nothing about what is wanted. */
   private isFileWhole(): boolean {
-    if (!existsSync(this.file)) {
+    const text = this.files.read(this.file);
+    if (text === undefined) {
       return !this.hasSeenFile;
     }
 
     this.hasSeenFile = true;
     try {
-      JSON.parse(readFileSync(this.file, 'utf8'));
+      JSON.parse(text);
 
       return true;
     } catch {
@@ -298,13 +312,14 @@ export class McpManager {
       return this.servers();
     }
 
-    if (!existsSync(this.file)) {
+    const text = this.files.read(this.file);
+    if (text === undefined) {
       return {};
     }
 
     this.hasSeenFile = true;
 
-    return parseMcpConfig(readFileSync(this.file, 'utf8'));
+    return parseMcpConfig(text);
   }
 
   /** Everything in use: the user's own, then those from enabled plugins (a plugin never replaces one of the user's). */
@@ -317,7 +332,7 @@ export class McpManager {
   }
 
   private write(servers: Record<string, McpServerConfig>) {
-    writeJson(this.file, { mcpServers: servers }, { pretty: true, mode: 0o600 }); // may hold tokens
+    this.files.write(this.file, JSON.stringify({ mcpServers: servers }, null, 2), 0o600); // may hold tokens
   }
 
   /** What the interface may show: where each server points, and which env/header names are set, never their values. */
@@ -385,15 +400,24 @@ export class McpManager {
       return;
     }
 
-    await this.tools();
-    const error = this.status.find((entry) => entry.server === name)?.error;
-    if (!error || !/\b40[13]\b|unauthori[sz]ed|forbidden|refused access/i.test(error) || !(await offersSignIn(server.url))) {
+    if (!(await this.asksForSignIn(name, server.url))) {
       return;
     }
 
     servers[name] = { ...server, auth: { type: 'oauth' } };
     this.write(servers);
     await this.reload();
+  }
+
+  private async asksForSignIn(name: string, url: string): Promise<boolean> {
+    if (this.atRest) {
+      return this.atRest.needsSignIn(url);
+    }
+
+    await this.tools();
+    const error = this.status.find((entry) => entry.server === name)?.error;
+
+    return !!error && /\b40[13]\b|unauthori[sz]ed|forbidden|refused access/i.test(error) && offersSignIn(url);
   }
 
   async remove(name: string): Promise<McpServerInfo[]> {
@@ -458,10 +482,11 @@ export class McpManager {
     try {
       await listener.ready;
       this.oauth.clearTokens(name);
-      const first = await auth(provider, { serverUrl: cfg.url, scope: cfg.auth.scope });
+      const fetchFn = this.atRest?.fetch;
+      const first = await auth(provider, { serverUrl: cfg.url, scope: cfg.auth.scope, fetchFn });
       if (first === 'REDIRECT') {
         const cb = await listener.result;
-        const second = await auth(provider, { serverUrl: cfg.url, authorizationCode: cb.code, iss: cb.iss, scope: cfg.auth.scope });
+        const second = await auth(provider, { serverUrl: cfg.url, authorizationCode: cb.code, iss: cb.iss, scope: cfg.auth.scope, fetchFn });
         if (second !== 'AUTHORIZED') {
           throw new Error(copy.system.connectors.incomplete);
         }

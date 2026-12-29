@@ -1,8 +1,19 @@
+import type { GitCredentials } from '../git-credentials';
+import type { GitApprovals } from '../git-egress/approvals';
+import type { EgressPolicy } from '../git-egress/egress';
 import { currentOwnerId } from '../ownership';
-import type { Deps, Handlers } from './types';
+import type { Handlers } from './types';
+
+/** What these channels use of the server's git services. */
+export interface GitCredentialAccess {
+  credentials: Pick<GitCredentials, 'canStore' | 'recentUses' | 'list' | 'add' | 'remove' | 'setAutoApproved'>;
+  approvals: Pick<GitApprovals, 'forgetCredential'>;
+  policy: EgressPolicy;
+  changed(ownerId: string): Promise<void>;
+}
 
 /** The `gitCredentials` channels: the signed-in person's saved credentials. The server holds the secret; none of these returns it. */
-export const gitCredentialHandlers = ({ gitCredentials: git }: Pick<Deps, 'gitCredentials'>) =>
+export const gitCredentialHandlers = ({ gitCredentials: git }: { gitCredentials: GitCredentialAccess }) =>
   ({
     'gitCredentials:list': async () => {
       const ownerId = currentOwnerId();
