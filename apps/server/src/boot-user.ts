@@ -1,5 +1,6 @@
 // What the server gives one user: their services, and the channels and pages that answer for them (docs/user-scopes.md).
 import { CONTRIB_EVENT } from '@mempengy/shared/contrib';
+import type { DataUsage } from '@mempengy/shared/ipc';
 import type { MainFeature } from '@mempengy/core/contrib-host/types';
 import { createHeadlessHandlers } from '@mempengy/core/boot/handlers';
 import { createUserContainer, openUserScope, type AppUserContainer, type ProcessScope, type UserScope } from '@mempengy/core/boot/user';
@@ -178,11 +179,21 @@ function wrapCloudProjectHandlers(handlers: Handlers, { parts: { paths, stores }
   };
 }
 
-/** Clearing and resetting delete everyone's data at the next start: only the one user of a server that has one may ask for it. */
-function refuseWipesByOneOfMany(handlers: Handlers, ownerId: string) {
+/**
+ * Clearing and resetting delete everyone's data at the next start, and the data readout measures everyone's folders: only the one user
+ * of a server that has one may do that. Anyone else is told what they have stored themselves.
+ */
+function keepToOwnData(handlers: Handlers, { ownerId, parts: { stores } }: UserScope) {
   if (ownerId === LOCAL_OWNER_ID) {
     return;
   }
+
+  const readUsage = handlers['data:usage'];
+  handlers['data:usage'] = async (senderId, ...args) => {
+    const usage = (await readUsage(senderId, ...args)) as DataUsage;
+
+    return { ...usage, history: await stores.rootBlobs.size(), workspaces: 0 };
+  };
 
   for (const channel of ['data:clear', 'data:reset']) {
     handlers[channel] = () => {
@@ -197,7 +208,7 @@ async function buildServerContainer(server: ServerUserParts, scope: UserScope, f
   const handlers = await createHeadlessHandlers(scope.parts, { sinkFor: server.sinkFor, remoteAnswers });
   wrapSettingsHandlers(handlers, models.settings, server);
   wrapCloudProjectHandlers(handlers, scope);
-  refuseWipesByOneOfMany(handlers, scope.ownerId);
+  keepToOwnData(handlers, scope);
   handlers['app:library'] = async () => ({ tree: await stores.projects.tree(), page: await models.threads.page(0, 50) });
   const workspaceFiles = new WorkspaceFiles({
     projects: stores.projects,

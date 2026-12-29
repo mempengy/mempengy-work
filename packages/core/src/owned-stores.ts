@@ -5,7 +5,8 @@ import type { BlobRecord, BlobStore } from './storage/contracts/blob';
 
 /**
  * A blob store where every object belongs to whoever stored it. Reads, streams, metadata and deletes of someone else's key answer as if
- * the key did not exist, so a guessed or leaked key opens nothing. Namespaced views inherit the rule.
+ * the key did not exist, so a guessed or leaked key opens nothing. Namespaced views inherit the rule. `size` and `clear` are passed on:
+ * the store beneath must keep them to the asking user, as the ledger-keeping one does (`trackBlobs`), which every app puts there.
  */
 export function scopeBlobsToOwner(store: BlobStore): BlobStore {
   const isMine = (record: BlobRecord | null): record is BlobRecord => Boolean(record) && (isUnscopedNow() || record!.ownerId === currentOwnerId());
