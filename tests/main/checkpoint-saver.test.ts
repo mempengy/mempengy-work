@@ -17,6 +17,7 @@ async function setUp(idleMs?: number) {
   const sent: number[] = [];
   const counted: CheckpointData = {
     load: (threadId) => kept.load(threadId),
+    head: (threadId) => kept.head(threadId),
     save: (threadId, checkpoint, messages: StoredMessage[]) => {
       sent.push(messages.length);
 
@@ -68,4 +69,74 @@ test('an idle chat is let go and read again when asked for, and a held one stays
   await sleep(100);
   assert.equal(saver.isLoaded('T'), false);
   assert.deepEqual(await textsOf(saver, '1'), ['one', 'two']);
+});
+
+/** Two savers on one database, as two servers have. */
+async function twoServers() {
+  const { appDb } = openTestDb();
+  await addChats(appDb, 'T');
+  const kept = new DatabaseCheckpoints(appDb);
+
+  return { kept, one: new DatabaseSaver(kept), two: new DatabaseSaver(kept) };
+}
+
+const saveAfter = (saver: DatabaseSaver, id: string, length: number, parent?: string) =>
+  saver.put(
+    { configurable: { thread_id: 'T', checkpoint_ns: '', checkpoint_id: parent } },
+    { ...emptyCheckpoint(), id, channel_values: { messages: talk.slice(0, length) } },
+    { source: 'loop', step: 1, parents: {} }
+  );
+const latestTexts = async (saver: DatabaseSaver) => textsOf(saver, (await saver.latestCheckpointId('T'))!);
+
+test('a chat continued on another server is read again, and what that one added is seen', async () => {
+  const { one, two } = await twoServers();
+  await saveAfter(one, '1', 1);
+  await saveAfter(two, '2', 2, '1');
+  await one.refresh('T');
+  assert.deepEqual(await latestTexts(one), ['one', 'two']);
+  await saveAfter(two, '3', 3, '2');
+  assert.equal(await one.latestCheckpointId('T'), '3');
+});
+
+test('a chat rewound or cleared on another server is not continued from what was dropped', async () => {
+  const { kept, one, two } = await twoServers();
+  await saveAfter(one, '1', 1);
+  await saveAfter(one, '2', 2, '1');
+  await two.truncateTo('T', '1');
+  await one.refresh('T');
+  assert.deepEqual(await latestTexts(one), ['one']);
+
+  await kept.delete('T');
+  assert.equal(await one.latestCheckpointId('T'), null);
+});
+
+test("a task's writes that another server added are seen too", async () => {
+  const { one, two } = await twoServers();
+  const step = { configurable: { thread_id: 'T', checkpoint_ns: '', checkpoint_id: '1' } };
+  await saveAfter(one, '1', 1);
+  await two.putWrites(step, [['messages', talk.slice(1, 2)]], 'task');
+  await one.refresh('T');
+  assert.equal((await one.getTuple(step))?.pendingWrites?.length, 1);
+});
+
+test('a save that failed is not continued from', async () => {
+  const { appDb } = openTestDb();
+  await addChats(appDb, 'T');
+  const kept = new DatabaseCheckpoints(appDb);
+  let isFailing = false;
+  const saver = new DatabaseSaver({
+    load: (threadId) => kept.load(threadId),
+    head: (threadId) => kept.head(threadId),
+    save: (threadId, checkpoint, messages) => (isFailing ? Promise.reject(new Error('the connection was lost')) : kept.save(threadId, checkpoint, messages)),
+    saveWrites: (threadId, writes, messages) => kept.saveWrites(threadId, writes, messages),
+    truncate: (threadId, keep) => kept.truncate(threadId, keep),
+    copy: (from, to, keep) => kept.copy(from, to, keep),
+    delete: (threadId) => kept.delete(threadId)
+  });
+  await saveAfter(saver, '1', 1);
+  isFailing = true;
+  await assert.rejects(saveAfter(saver, '2', 2, '1'), /connection was lost/);
+  isFailing = false;
+  assert.equal(await saver.latestCheckpointId('T'), '1');
+  assert.deepEqual(await latestTexts(saver), ['one']);
 });

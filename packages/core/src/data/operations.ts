@@ -174,6 +174,7 @@ const STATE_LENGTH = 5 * MESSAGE_LENGTH;
 
 export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'checkpoints.load': read(z.tuple([id])),
+  'checkpoints.head': read(z.tuple([id])),
   'checkpoints.save': write(z.tuple([id, storedCheckpoint, storedMessages]), STATE_LENGTH),
   'checkpoints.saveWrites': write(z.tuple([id, z.array(storedWrite).max(10_000), storedMessages]), STATE_LENGTH),
   'checkpoints.truncate': write(z.tuple([id, checkpointIds])),

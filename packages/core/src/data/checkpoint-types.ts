@@ -37,6 +37,18 @@ export interface CheckpointState {
   messages: StoredMessage[];
 }
 
+/**
+ * What tells one state of a chat from another without loading it: a chat that was continued, rewound or cleared elsewhere answers
+ * differently.
+ */
+export interface CheckpointHead {
+  /** The newest checkpoint of the root graph, or null when there is none. */
+  latest: string | null;
+  /** How many checkpoints and writes are kept, in every namespace. */
+  checkpoints: number;
+  writes: number;
+}
+
 /** The messages a save named but neither sent nor found kept. Nothing was saved unless it is empty. */
 export interface SaveMissing {
   missing: string[];
@@ -45,6 +57,7 @@ export interface SaveMissing {
 /** The saved graph state of chats. Every method finds only the caller's chats. */
 export interface CheckpointData {
   load(threadId: string): Promise<CheckpointState>;
+  head(threadId: string): Promise<CheckpointHead>;
   /**
    * Saves a checkpoint with the messages it holds that are not kept yet. Messages it holds and are neither sent nor kept are named, and
    * nothing is saved: send them too. Refused when the caller's run lost the chat.

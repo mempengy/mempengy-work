@@ -53,6 +53,7 @@ export class AgentService {
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new InMemoryCheckpointer();
     this.leases = deps.leases;
+    this.checkpointer.onReread?.((threadId) => this.streams.delete(threadId));
     const contextOverrides = deps.contextOverrides ?? (() => ({}));
     this.deps = {
       resolveModel: deps.resolveModel ?? ((id) => initChatModel(id) as Promise<BaseLanguageModel>),
@@ -322,6 +323,9 @@ export class AgentService {
     const release = this.deps.holdExternalTools?.();
     const letGo = this.checkpointer.hold?.(options.threadId);
     try {
+      // The chat is this run's now, and what another server did to it since it was last in memory is not yet seen here.
+      await this.checkpointer.refresh?.(options.threadId);
+
       const { agent, limit, buildFallback } = await this.agentFor(options, compactNow);
       if (buildFallback && !this.toldBuildFallback.has(options.threadId)) {
         this.toldBuildFallback.add(options.threadId);

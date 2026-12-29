@@ -4,7 +4,7 @@ import { copy } from '@mempengy/themes/active';
 import type { AppDb, LgCheckpointsTable, LgWritesTable } from '../../domains';
 import { runUnscoped } from '../../ownership';
 import { fenced } from '../../run-leases';
-import type { CheckpointData, CheckpointState, SaveMissing, StoredCheckpoint, StoredMessage, StoredWrite } from '../checkpoint-types';
+import type { CheckpointData, CheckpointHead, CheckpointState, SaveMissing, StoredCheckpoint, StoredMessage, StoredWrite } from '../checkpoint-types';
 import type { DbTransaction } from './doc-blocks';
 
 /** How many rows one statement names, far below what any engine takes. */
@@ -82,6 +82,33 @@ export class DatabaseCheckpoints implements CheckpointData {
       writes: writes.map(toWrite),
       messages: messages.map((row) => ({ hash: row.hash, message: toBytes(row.message) }))
     };
+  }
+
+  async head(threadId: string): Promise<CheckpointHead> {
+    if (!(await this.isOwnChat(this.db, threadId))) {
+      return { latest: null, checkpoints: 0, writes: 0 };
+    }
+
+    const checkpoints = await this.db
+      .selectFrom('lg_checkpoints')
+      .select((eb) => eb.fn.countAll().as('count'))
+      .where('thread', '=', threadId)
+      .executeTakeFirst();
+    const writes = await this.db
+      .selectFrom('lg_writes')
+      .select((eb) => eb.fn.countAll().as('count'))
+      .where('thread', '=', threadId)
+      .executeTakeFirst();
+    const latest = await this.db
+      .selectFrom('lg_checkpoints')
+      .select('id')
+      .where('thread', '=', threadId)
+      .where('ns', '=', '')
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+
+    return { latest: latest?.id ?? null, checkpoints: Number(checkpoints?.count ?? 0), writes: Number(writes?.count ?? 0) };
   }
 
   /** Keeps the messages sent, and says which of those held are not kept. */
