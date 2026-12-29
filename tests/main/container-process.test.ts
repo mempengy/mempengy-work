@@ -13,15 +13,15 @@ const HOST = 'git.example.test';
 const VENDOR_ORIGIN = 'https://models.example.test';
 const MODEL = 'custom-fake:fake-model';
 
-async function setUp(context: { after(hook: () => unknown): void }) {
-  const control = await startControl();
+async function setUp(context: { after(hook: () => unknown): void }, options: Parameters<typeof startControl>[0] = {}) {
+  const control = await startControl(options);
   const vendor = await startVendor();
   const home = mkdtempSync(join(tmpdir(), 'container-home-'));
   const processes: ChildProcess[] = [];
   context.after(async () => {
     processes.forEach((child) => child.kill('SIGKILL'));
     vendor.close();
-    await control.close();
+    await control.close().catch(() => undefined);
     rmSync(home, { recursive: true, force: true });
   });
   control.upstreams.set(VENDOR_ORIGIN, { target: vendor.url, headers: { authorization: 'Bearer the-real-key' } });
@@ -226,4 +226,27 @@ test('a container that is replaced stops at once and saves nothing', { timeout: 
   control.stop('ada', 'replaced');
   const code = await first.exited;
   assert.equal(code, 10, first.output());
+});
+
+test('a run is cut off at the deadline of a stop, and a container that lost the control plane leaves', { timeout: 90_000 }, async (context) => {
+  const { control, vendor, start, ready } = await setUp(context, { orphanExitMs: 1500 });
+  const chat = await createChat(control);
+  const first = start();
+  await ready(first);
+  await send(control, chat.id, 'HOLD for ever');
+  await control.until(() => vendor.held.length > 0, 'the model to be asked');
+  control.stop('ada', 'upgrade', 4000);
+  const code = await first.exited;
+  assert.equal(code, 0, first.output());
+  assert.match(await transcriptOf(control, chat.id), /HOLD for ever/);
+
+  const second = start();
+  await ready(second);
+  second.child.kill('SIGTERM');
+  assert.equal(await second.exited, 0, second.output());
+
+  const third = start();
+  await ready(third);
+  await control.close();
+  assert.equal(await third.exited, 11, third.output());
 });
