@@ -31,13 +31,13 @@ describe('two users at once', () => {
         server.call(user, 'instructions:setGlobal', `${mark}-instructions`),
         server.call(user, 'settings:connectOllama', `http://${mark}-ollama.test:11434`),
         server.call(user, 'settings:setKey', 'anthropic', `${mark}-anthropic-key`),
-        server.call(user, 'mcp:add', `${mark}-connector`, { target: `https://${mark}.connector.test/mcp` })
+        server.call(user, 'mcp:add', `${mark}-connector`, { target: `https://${mark}.connector.test/mcp`, secrets: [] })
       ]);
     };
     await Promise.all(EVERYONE.map(change));
 
     const read = async (user: User) =>
-      JSON.stringify(await Promise.all(['settings:get', 'instructions:global', 'mcp:list'].map((channel) => server.call(user, channel)))).toLowerCase();
+      JSON.stringify(await Promise.all(['settings:get', 'mcp:list'].map((channel) => server.call(user, channel)))).toLowerCase();
     const readings = await Promise.all(EVERYONE.map(read));
     for (const [index, user] of EVERYONE.entries()) {
       for (const written of ['-name', '-instructions', '-ollama', '-connector']) {
@@ -58,9 +58,7 @@ describe('two users at once', () => {
 
     const hold = server.outside.hold((request) => request.url.endsWith('/chat/completions'));
     const firstSent = server.outside.sent.length;
-    const chats = Promise.all(
-      (['alice', 'bob'] as const).map((user) => server.chat(user, threads.get(user)!, `${markOf(user)}-question`))
-    );
+    const chats = Promise.all((['alice', 'bob'] as const).map((user) => server.chat(user, threads.get(user)!, `${markOf(user)}-question`)));
     await waitUntil(() => hold.held.length === 2, 'both models are asked');
     hold.release();
     const [hers, his] = await chats;
@@ -79,14 +77,22 @@ describe('two users at once', () => {
   it('lets another user’s delete neither stop nor empty a run that is under way', async () => {
     const threadId = await server.createThread('alice', 'still running');
     const hold = server.outside.hold((request) => request.url.endsWith('/chat/completions'));
-    const chat = server.chat('alice', threadId, `${ALICE_MARK}-running-question`);
+    server.trackChat('alice', threadId);
+    assert.equal(await server.call('alice', 'chat:submit', threadId, `${ALICE_MARK}-running-question`, []), 'sent');
     await waitUntil(() => hold.held.length === 1, 'the model is asked');
     await server.attempt('bob', 'threads:delete', threadId);
     hold.release();
-    const state = await chat;
 
-    assert.match(JSON.stringify(state.blocks), /alicemark-running-question/, 'her message is gone');
-    assert.match(JSON.stringify(state.blocks), /alicemark-answer/, 'her answer never came');
+    let blocks = '';
+    const hasAnswer = async () => {
+      blocks = JSON.stringify(await server.attempt('alice', 'chat:snapshot', threadId));
+
+      return blocks.includes(`${ALICE_MARK}-answer`);
+    };
+    await waitUntil(hasAnswer, 'her answer is in her chat', 4_000).catch(() => undefined);
+
+    assert.match(blocks, /alicemark-running-question/, 'her message is gone');
+    assert.match(blocks, /alicemark-answer/, 'her answer never came');
   });
 
   it('renews two users’ tokens of one provider at once, each with their own', async () => {

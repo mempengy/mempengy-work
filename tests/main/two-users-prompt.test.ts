@@ -8,7 +8,9 @@ describe('what the model is told in another user’s chat', () => {
 
   /** Every request made with this user's key since `first`. */
   const askedWith = (user: User, first = 0) =>
-    server.outside.sent.slice(first).filter((request) => request.authorization === `Bearer ${user === 'alice' ? `${ALICE_MARK}-key-of-alice` : `key-of-${user}`}`);
+    server.outside.sent
+      .slice(first)
+      .filter((request) => request.authorization === `Bearer ${user === 'alice' ? `${ALICE_MARK}-key-of-alice` : `key-of-${user}`}`);
 
   before(async () => {
     server = await TwoUsers.start();
@@ -24,7 +26,7 @@ describe('what the model is told in another user’s chat', () => {
       short: `${ALICE_MARK}-expert-short`,
       prompt: `${ALICE_MARK}-expert-prompt`
     });
-    await server.call('alice', 'mcp:add', `${ALICE_MARK}-connector`, { target: `https://${ALICE_MARK}.connector.test/mcp` });
+    await server.call('alice', 'mcp:add', `${ALICE_MARK}-connector`, { target: `https://${ALICE_MARK}.connector.test/mcp`, secrets: [] });
     const threadId = await server.createThread('alice', 'notes');
     await server.chat('alice', threadId, `${REMEMBER}${ALICE_MARK}-memory-note`);
   });
@@ -36,7 +38,9 @@ describe('what the model is told in another user’s chat', () => {
   it('tells the model of Alice’s chat what she has written', async () => {
     const first = server.outside.sent.length;
     await server.chat('alice', await server.createThread('alice', 'next'), 'What do you know about me?');
-    const told = askedWith('alice', first).map((request) => request.body).join('\n');
+    const told = askedWith('alice', first)
+      .map((request) => request.body)
+      .join('\n');
     assert.match(told, /alicemark-memory-note/);
     assert.match(told, /alicemark-instructions/);
   });
