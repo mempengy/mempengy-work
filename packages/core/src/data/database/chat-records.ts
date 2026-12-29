@@ -61,3 +61,10 @@ export async function modesByChat(db: Pick<AppDb, 'selectFrom'>, ids?: string[])
 
   return modes;
 }
+
+/** Every chat the query rule lets through, listed or not: the caller's own, or everyone's when nothing narrows it. */
+export async function readChats(db: Pick<AppDb, 'selectFrom'>): Promise<ChatRecord[]> {
+  const [rows, modes] = await Promise.all([db.selectFrom('threads').selectAll().execute(), modesByChat(db)]);
+
+  return rows.map((row) => toChatRecord(row, modes.get(row.id) ?? []));
+}

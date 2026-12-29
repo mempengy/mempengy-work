@@ -68,6 +68,11 @@ export interface ChatNotices {
 export interface ThreadData {
   get(id: string): Promise<ChatRecord | null>;
   create(chat: NewChat): Promise<ChatRecord>;
+  /**
+   * Every chat of the caller's, listed or not: what a process that works for one user fills its directory of chats from. One that
+   * serves them all fills it from the control plane.
+   */
+  directory(): Promise<ChatRecord[]>;
   /** The chats shown in the chat list, the latest first. */
   list(): Promise<ChatRecord[]>;
   page(offset: number, size: number): Promise<{ rows: ChatRecord[]; more: boolean }>;

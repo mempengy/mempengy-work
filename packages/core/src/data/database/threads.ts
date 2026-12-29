@@ -13,7 +13,7 @@ import { OWNED_KINDS } from '../../chat-owner';
 import { ownerChatOf } from './chat-owner';
 import { listedSql, userChatsOnlySql } from './chat-kinds';
 import { deleteChat, forkChat, rewindChat } from './chat-cuts';
-import { modesByChat, SUMMARY_COLUMNS, toChatRecord, toSummaryRow } from './chat-records';
+import { modesByChat, readChats, SUMMARY_COLUMNS, toChatRecord, toSummaryRow } from './chat-records';
 import type {
   ChatChange,
   ChatCut,
@@ -133,6 +133,10 @@ export class DatabaseThreads implements ThreadData, ChatNotices {
 
   private listed() {
     return this.db.selectFrom('threads').selectAll().where(listedSql('kind')).orderBy('updated_at', 'desc').orderBy('created_at', 'desc').orderBy('id', 'desc');
+  }
+
+  directory(): Promise<ChatRecord[]> {
+    return readChats(this.db);
   }
 
   async list(): Promise<ChatRecord[]> {

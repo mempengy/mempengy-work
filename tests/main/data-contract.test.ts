@@ -504,3 +504,21 @@ for (const [name, connect] of Object.entries(connections)) {
     assert.deepEqual([left.checkpoints.length, left.messages.length], [1, 1]);
   });
 }
+
+for (const [name, connect] of Object.entries(connections)) {
+  test(`${name}: the directory holds every chat of the caller's, the unlisted too, and nobody else's`, async () => {
+    const { kept } = await setUp(connect);
+    const hidden = await asAlice(() => kept.threads.create({ ...newChat, parentId: 'alices-chat' }));
+    await asAlice(() => kept.threads.setKind(hidden.id, 'agent'));
+    await asAlice(() => kept.threads.setMode(hidden.id, 'huddle', true));
+
+    const directory = await asAlice(() => kept.threads.directory());
+    assert.deepEqual(directory.map((chat) => chat.id).sort(), ['alices-chat', hidden.id].sort());
+    assert.deepEqual(directory.find((chat) => chat.id === hidden.id)?.modes, ['huddle']);
+    const bobs = await asBob(() => kept.threads.directory());
+    assert.deepEqual(
+      bobs.map((chat) => chat.id),
+      ['bobs-chat']
+    );
+  });
+}

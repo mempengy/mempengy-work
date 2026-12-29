@@ -206,6 +206,7 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
 
   'threads.get': read(z.tuple([id])),
   'threads.create': write(z.tuple([newChat])),
+  'threads.directory': read(z.tuple([])),
   'threads.list': read(z.tuple([])),
   'threads.page': read(z.tuple([z.number(), z.number()])),
   'threads.searchTitles': read(z.tuple([words, searchedMode])),

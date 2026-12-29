@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import type { AppDb } from '../../domains';
 import { runUnscoped } from '../../ownership';
 import type { ChatRecord } from '../types';
-import { modesByChat, toChatRecord } from './chat-records';
+import { readChats } from './chat-records';
 
 export interface OrphanedRun {
   threadId: string;
@@ -13,11 +13,7 @@ export interface OrphanedRun {
 
 /** Everyone's chats, for a process that answers for all of them. */
 export function readEveryChat(db: AppDb): Promise<ChatRecord[]> {
-  return runUnscoped(async () => {
-    const [rows, modes] = await Promise.all([db.selectFrom('threads').selectAll().execute(), modesByChat(db)]);
-
-    return rows.map((row) => toChatRecord(row, modes.get(row.id) ?? []));
-  });
+  return runUnscoped(() => readChats(db));
 }
 
 /**
