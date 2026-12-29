@@ -1,129 +1,134 @@
 # Design spike: one container per user, with the agent loop inside
 
-Status: **proposal, nothing built.** Written 2026-12-29 against `dev-b17mh5`. Items marked **Measured** were tried for this spike; "Not verified" lists what was not.
+Status: **decided, nothing built.** The decisions were taken on 2026-12-29 and are listed at the end. "Follows from this" marks what the author derived from them. "Not verified" lists what was not tried.
 
-## The proposal
+## The design in short
 
-On a server with several users, each user gets one container. The agent loop, its tools, features and files all run there, the same way they run on Desktop. The control plane signs people in, keeps their data and secrets, starts and stops containers, and passes messages between windows and containers.
+On a server, **the control plane owns everything that must last, and a container does the work.**
 
-What was asked for:
+- Each user gets one container. The agent loop, its tools and the user's files are in it, as on Desktop.
+- The control plane signs people in, keeps all data in Postgres and blob storage, holds all secrets, and starts and stops containers.
+- A container is disposable. It can be killed at any moment without losing a completed step.
+- The container reaches its data and secrets only through the control plane, and only those of its own user.
+- `solo` and `team` go. Docker is the smallest server setup.
 
-1. The agent loop runs in the user's container, as on Desktop.
-2. Conversation history, settings and installed plugins are kept in the database or blob storage, managed by the control plane. Skills and plugins are copied in at start.
-3. A container lives until it is stopped for inactivity.
-4. Full access means the whole container.
-5. The loop's code is read-only to the agent.
-6. The `solo` and `team` deployments go. Every multi-user setup uses at least the Docker provisioner.
-
-**Recommendation: go ahead**, after a prototype that settles the open risks (Phase 0). The idea holds up, with one correction to point 5: read-only code does not stop the agent from acting as the loop. The design below therefore trusts the container only as far as its own user.
+Desktop keeps working as it does, on local SQLite, with no control plane.
 
 ## Why change
 
-Today the loop runs in the shared server and only commands and file work go to the user's computer (decision 1 of [stage-3-roles-and-topology.md](./stage-3-roles-and-topology.md)). Everything in the server must therefore keep users apart by itself: owner rules on every query, containers of objects per user, hidden folders, refused command connectors, `isHere` checks. Each new feature has to get this right, and past leaks came from places that did not. With several servers, skills, plugins and settings also need a shared disk or code that merges changes.
+Today the loop of every user runs in the shared server, and only commands and file work go to the user's computer (decision 1 of [stage-3-roles-and-topology.md](./stage-3-roles-and-topology.md)). Everything in that process has to keep users apart by itself, and each new feature has to get it right. With several servers, skills, plugins and settings also need a shared disk.
 
-With a container per user, the operating system does the separating, and one process at a time writes a user's data.
+With a container per user, the operating system separates the loops. What stays shared is one well-defined place, the control plane's data, with owner checks and row security behind it.
 
-What we give up: that Stage 3 decision kept every credential and the database away from the machine that runs the user's commands. The new design keeps the credentials away too, but the loop's own access token now sits next to the user's shell. That is acceptable only if the token can do nothing beyond that one user's data. This is the rule the rest of the design follows.
+What we give up: the Stage 3 decision kept every credential and the database away from the machine that runs the user's commands. They stay away here too, but the loop's own access token now sits next to the user's shell. So the rule is: **the token can do nothing beyond that one user's data and services.**
 
 ## What runs where
 
-| Control plane (shared, trusted)                          | User's container (one user, not trusted)               |
-| -------------------------------------------------------- | ------------------------------------------------------ |
-| Sign-in, sessions, serving the web app                   | Agent loop, prompts, runs, subagents                   |
-| Secrets: model keys, connector tokens, git credentials   | Tools, shell, files, search, git, language servers     |
-| Outgoing calls that need a secret                        | All features (Huddle, code review, office, browser)    |
-| Kept data: history copies, settings, plugins, artifacts  | Working copy of the history, settings, skills, plugins |
-| Starting, stopping and finding containers                | Command connectors, now safe to allow                  |
-| Limits, usage and audit                                  | The handlers that answer the window's requests         |
-| Passing requests and events between window and container | Project files, on the user's volume                    |
+| Control plane (shared, trusted)                                | Container (one user, not trusted)                  |
+| -------------------------------------------------------------- | -------------------------------------------------- |
+| Sign-in, sessions, serving the web app                         | Agent loop, prompts, runs, subagents               |
+| **Data:** history, documents, comments, settings, feature data | Tools, shell, files, search, git, language servers |
+| **Secrets:** model keys, connector tokens, git credentials     | The working part of every feature                  |
+| **Gateway:** outgoing calls that need a secret                 | Skills, plugins and command connectors             |
+| **Fleet:** starting, stopping and finding containers           | Project files, on a disk that goes when it stops   |
+| Limits, usage, audit, approvals                                |                                                    |
+| Live events between windows and containers                     |                                                    |
 
-The container opens one connection to the control plane and listens on no port. The control plane never opens a connection to it.
+The container opens one connection to the control plane and listens on no port.
 
-Desktop does not change: it is already "the container", with a local disk in place of the control plane's storage.
+## Data
 
-## Starting and stopping
+### One interface, two implementations
 
-**Start.** Opening a window or sending a message starts the container if none is running:
+The loop and the features save and read through typed operations, such as "add these messages" or "save this checkpoint". They never see a database.
 
-1. The control plane takes the user's container lease (one row per user, with a number that goes up each time).
-2. The provisioner starts the container with the user's volume and a one-use join token, as it does today.
-3. The container joins, then fetches the history, settings, skills and plugins it does not already have on its volume.
-4. The loop boots and the control plane begins passing requests through.
+- **Desktop:** the operations run in the same process, on local SQLite.
+- **Container:** the operations are calls to the control plane, which runs them on Postgres.
 
-**Measured** with the real server build in Docker 29 on this machine, image already present, new user, five starts: the container was up in 0.2 s and the server ready in **1.0 to 1.3 s**. It used about **160 MB** of memory when idle. Kubernetes adds scheduling and attaching the volume, which was not measured.
+The same test suite runs against both. This is the largest piece of work: about 380 query sites in 39 files sit behind these operations afterwards.
 
-**Idle.** The container stops after 30 minutes (configurable) with no run, no background job, no waiting timer and no request from a person. An open window alone does not keep it running; the next action starts it again.
+Rules for the calls from a container:
 
-**Stopping.** The container finishes sending its history, tells the control plane it is done, and exits.
+- **The owner comes from the connection**, never from the message. Owner checks and Postgres row security stay behind it.
+- **Every operation is checked for shape and size.** There is no way to send SQL.
+- **Every write carries the container's lease number**, so a container that was replaced cannot write any more.
+- **Every write carries an ID**, so repeating it after a lost connection has no second effect.
+- **Large content goes to blob storage** through the control plane, and counts against the user's limit.
+- **The interface has a version**, and the control plane understands the previous one.
 
-**Crash or lost node.** The next start restores the last history the control plane received. A turn that was under way shows as cut off, with the existing "Resume where Pengy left off" button. It is not resumed automatically, because a tool call may already have had its effect.
+### When a step counts as done
 
-**Two at once.** Every write to the control plane carries the lease number. If a slow container comes back after being replaced, its writes are refused and it exits. This is the existing `RunLeases` idea, applied per user instead of per chat.
+A step is saved before the next one starts, and always before a tool with an effect runs. Text being streamed is passed on live and saved when its message is complete, so a crash can lose a half-written message but never a completed step.
 
-**Work while stopped.** Nothing runs. Today there is no scheduled work that needs it: chats wake only when their own background job ends, and a running job keeps the container up. If schedules are added later, the control plane holds the time and starts the container.
+If the control plane cannot be reached, the run waits and tries again. It does not go on unsaved.
 
-## Conversation history
+### Features are split in two
 
-This is the largest choice in the design.
+A feature that stores data has two halves, both ours and both in the same package:
 
-| Option                                                  | Loop code                                            | Main drawback                                                      |
-| ------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------ |
-| **A. SQLite in the container, copied out continuously** | Unchanged from Desktop                               | Old chats can be read only with the container running              |
-| B. A control-plane API for each store                   | About 380 query sites in 39 files move behind an API | Large, slower, and every feature needs a server half               |
-| C. The container sends SQL to the control plane         | Small change                                         | The agent can send any SQL to the shared database                  |
-| D. SQLite on the user's volume only                     | Unchanged                                            | Losing the volume loses the history; no copy the control plane has |
+- **The data half** holds its tables, its operations and whatever people do to the data from a window. On a server it runs in the control plane.
+- **The working half** holds its tools and everything that touches files, programs or models. On a server it runs in the container.
 
-**Recommended: A.** The loop writes to a local SQLite file exactly as on Desktop. SQLite records each change in a log file before it merges it into the database. The container sends each new piece of that log to the control plane, which stores it in blob storage with a small index in Postgres. From time to time the container sends a fresh full copy, and the older pieces are dropped after a retention period. A restore is the last full copy plus the pieces after it.
+On Desktop both run in one process. A feature that stores nothing has no data half. **Plugins never run in the control plane**: what a user installs stays in the user's container.
 
-This matches "runs the same way it runs on Desktop", and it means history no longer lives in shared tables, so there is no query that could return someone else's chat.
+Follows from this: each of the server's 273 window calls has to be sorted into data, secrets or container. Reading a chat, editing a document or changing a setting is answered by the control plane, with no container running. Sending a message or opening a project file needs one.
 
-**Measured** with a throwaway program: a writer made commits of about 210 KB in a database shaped like ours (rows, full-text index, checkpoints). It was killed without warning in **23 rounds**, 20 at 20 MB and 3 at 200 MB. Every restore had all commits whose log had been copied, and passed SQLite's integrity check. Opening the restored copy took 0.25 to 0.37 s. The copy went to the same disk, so network time and a failed or partial upload are not covered.
+### Settings, skills and plugins
 
-Consequences to accept:
+Settings, connector definitions and the plugin list are rows; skills and plugins are packed archives in blob storage. At start the container fetches both. A change made in the window goes to the control plane, which tells the container; a change made by the agent goes the same way as any other data operation. There is one place that holds the truth, so nothing is merged.
 
-- **Up to about a second of history can be lost** if a node dies before the last piece is sent. A stopped container loses nothing, and neither does a crashed one whose volume survives.
-- **The log must not be merged before it is sent.** The container controls when SQLite merges it, and starts a new full copy each time.
-- **Feature databases** are separate SQLite files on Desktop. Each is sent the same way.
-- **Old copies are kept for some days**, because the agent can damage its own database file.
-- **The size of real checkpoints is unknown.** It decides upload volume and restore time. Phase 0 measures it on real data.
+Built-in skills come with the image.
 
-Artifacts and uploads go to blob storage through the control plane, which counts them against the user's limit.
+## Project files
 
-## Settings, skills and plugins
+A container's disk is thrown away when it stops. What lasts:
 
-The control plane keeps them in the tables from the paused work: `user_texts` for settings, connector definitions and the plugin list, and `user_folders` for skills and plugins as packed archives.
+1. Work that is committed and pushed.
+2. Artifacts, uploads and the `outputs/` folder, as today.
+3. Storage the operator attaches (`locations`, `backing`), as today.
+4. **Saved work:** for each git project with uncommitted or unpushed work, a copy in blob storage.
 
-- At start the container gets the current texts, plus the archives whose fingerprint differs from the copy on its volume.
-- A change is sent back with the revision it was based on. With one writer per user, a mismatch means something is wrong: the write is refused and the container reads again. No merging is needed.
-- Built-in skills and operator plugins ship read-only with the code.
-- Secrets are never part of these texts. The container sees only that a secret is set.
+**How saved work works.** The container packs the unpushed commits, the uncommitted changes and the new files git does not ignore. It does this at the end of each run and before it stops, so a crash loses at most the current run's file changes. When the project is next opened, the container clones the repository again and puts the copy back. If that does not apply cleanly, it is put on a branch of its own and the person is told. It counts against the user's limit.
 
-## Secrets and outgoing calls
+Follows from this:
 
-The container never receives a stored secret. Calls that need one go to the control plane, which adds it and forwards the call. Git already works like this (`packages/core/src/git-egress`); the same tunnel is extended.
+- **Ignored files are lost**, such as `.env` and `node_modules`. The person has to be told this where projects are made.
+- **Folders without git are lost** except for `outputs/`. The window should offer to make such a folder a repository.
+- **A project must remember where it is cloned from.**
+- The first message after a stop also waits for the clone. For a large repository that will take longer than starting the container.
 
-| Secret                               | How it is used                                                                                                                                               |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Model keys, sign-ins, managed models | The provider registry already accepts its own `fetch`. In a container that `fetch` goes to the control plane, which also refreshes sign-ins and counts usage |
-| Keys lent by Desktop                 | Held in memory by the server that holds the container's connection, for the turn only, as today                                                              |
-| Connector (MCP) tokens               | The sign-in moves to the control plane. Calls to a connector's address are forwarded with the token added                                                    |
-| GitHub and GitLab for code review    | Same forwarding, instead of the feature reading the token                                                                                                    |
-| Web search keys                      | Same forwarding                                                                                                                                              |
-| Git credentials                      | As today                                                                                                                                                     |
-| Secrets a command connector needs    | Must be inside the container to work. The person is told the agent can read them                                                                             |
+## Secrets and the gateway
 
-Rules this needs:
+The container never receives a stored secret. It sends the call to the gateway, by name ("this model provider", "this connector"), and the gateway adds the secret and forwards it.
 
-- **A secret is tied to its address when the person enters it.** Otherwise the agent could change a provider's address and have the key sent to itself.
-- **The person changes secrets and addresses from the window, straight to the control plane.** The container can ask for neither.
-- **Forwarding must not reach internal addresses.** Custom providers and connectors let a user choose the address, so the control plane refuses private and metadata addresses unless the operator allows them.
-- **Usage is counted in the control plane**, since numbers reported by the container cannot be trusted for limits.
+| Secret                                 | How it is used                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Model keys, sign-ins, managed models   | The provider sends its calls to the gateway, which also refreshes sign-ins and counts usage |
+| Keys lent by Desktop                   | In memory in the server that holds the container's connection, for the turn only            |
+| Connector (MCP) tokens                 | The sign-in happens in the control plane; calls go through the gateway                      |
+| Web search, GitHub and GitLab accounts | Through the gateway                                                                         |
+| Git credentials                        | Through a git address on the control plane, below                                           |
+| Secrets a command connector needs      | Must be inside the container to work. The person is told the agent can read them            |
 
-Not every provider uses the injected `fetch` for everything: Google's model list does, its chat calls do not. Each provider has to be checked.
+- **A secret is tied to its address when the person enters it**, so the agent cannot have a key sent somewhere else.
+- **Secrets, addresses and approvals are changed only from a window**, straight to the control plane.
+- **The gateway refuses internal addresses** unless the operator allows them, because users choose the address of custom providers and connectors.
+- **Usage is counted at the gateway**, since numbers from a container cannot be trusted for limits.
+
+### Git
+
+Git in the container is set to send addresses such as `https://github.com/…` and `git@github.com:…` to the control plane, using git's own `insteadOf` setting. The control plane checks the request, adds the credential and forwards it. The push prefix, allowed hosts and audit stay. Today's intercepting proxy and its certificate go.
+
+Follows from this:
+
+- **`gh` and `glab` do not work with the person's account**, since they do not follow git's setting. The agent uses the code review tools instead, which go through the gateway. Phase 0 checks whether these tools can be pointed at the gateway.
+- **Approval per chat is only a guide.** The control plane cannot tell which chat inside a container made a request, because the agent could name another one. The firm limit is: a credential works for a user's container once one of that user's running chats is allowed to use it.
 
 ## What the agent can and cannot do
 
-**Measured** in a container without extra privileges, with the code mounted read-only and the agent running as the same user as the loop:
+"Full access" means everything an ordinary user can do in the container. It is not root. The loop's code is in the image, owned by root.
+
+**Measured** in Docker, without extra privileges, with the agent running as the same user as the loop. The code was mounted read-only for this test:
 
 | The agent tries to                               | Result    |
 | ------------------------------------------------ | --------- |
@@ -131,126 +136,119 @@ Not every provider uses the injected `fetch` for everything: Google's model list
 | Read the loop's environment, including its token | **Works** |
 | Open the loop's memory                           | **Works** |
 | Attach a debugger to the running loop            | **Works** |
-| Copy the code, change the copy                   | **Works** |
+| Copy the code and change the copy                | **Works** |
 
-So the read-only mount protects against accidents and guarantees that every start is clean. It is not a security boundary. **Whatever the loop may ask of the control plane, the agent may ask too.** Hence:
+So read-only code prevents accidents and makes every start clean, but it is not a security boundary. **Whatever the loop may ask of the control plane, the agent may ask too.** Hence:
 
-- The container's token works for one user and one lease number, and only for a short list of calls: history, settings, blobs, forwarding. It cannot use the window's API, add a secret, create a join token or change a limit.
-- **Approvals that matter are checked by the control plane.** When someone allows a chat to use a git credential, the click goes from the window to the control plane, not through the container. Approvals inside the container, such as "may I run this command", guard against mistakes only.
-- **An agent misled by hostile text can still use what its user has**: spend the model budget, call connected services, and send files out over the network. A container does not solve that. Limits, git approval, the push prefix and network rules reduce it.
-- The web app is served by the control plane, never by the container.
-- Containers cannot reach each other, the database, blob storage or the cloud's metadata address. Kubernetes needs a network policy and a network plugin that enforces it. Docker needs a network per user, because containers on one network can reach each other.
+- The token is good for one user, one container and a short list of calls: data, blobs, gateway. It cannot use the window's calls.
+- Questions inside the container, such as "may I run this command", guard against mistakes. Approvals that must hold are checked in the control plane.
+- An agent misled by hostile text can still use what its user has: spend the model budget, call connected services, change the user's data, send files out. Limits, git rules and an operator's network list reduce this; a container does not remove it.
+- The web app always comes from the control plane.
 
-Running the loop and the commands as two different users inside the container would protect the token. It is not proposed: it moves away from "same as Desktop" and complicates file ownership, to protect a token that reaches only the user's own data.
+**Network.** Containers reach the internet, and an operator can limit that to a list. They never reach internal addresses, the database, blob storage, the cloud's metadata address or each other. Kubernetes needs a network policy and a plugin that enforces it. Docker needs a network per user, because containers on one network can reach each other; blocking internal addresses there needs firewall rules on the host, which Phase 0 has to settle.
 
-**Isolation strength.** A normal container shares the host's kernel. Operators with untrusted users should set a stronger runtime such as gVisor or Kata; the Kubernetes provisioner needs an option for it.
+**Isolation strength.** Ordinary containers share the host's kernel. The Kubernetes provisioner needs a setting for a stronger runtime, such as gVisor or Kata, for operators with untrusted users.
 
-## The read-only code
+## Starting and stopping
 
-Two ways to deliver it, both read-only to the agent:
+**Start.** The first action that needs a container starts one: the control plane takes the user's lease, the provisioner starts the image, the container joins with a one-use token, fetches settings, skills and plugins, and is ready. The project is cloned when a chat first uses it.
 
-- **In the image**, owned by root. Simplest, and nothing is copied at start.
-- **On a separate read-only mount**, as proposed. The operator can then choose any base image with their own tools. On Kubernetes it takes a copy step at each start, or a newer volume type.
+**Measured** with today's server build in Docker 29, image already present, new user, five starts: ready in **1.0 to 1.3 s**, with about **160 MB** of memory when idle. The new container opens no database, so this is a guide and not a promise.
 
-Recommended: start with the image, add the mount when custom base images are wanted.
+**Idle.** It stops after 30 minutes (configurable) with no run, no background job, no waiting timer and no action from the person. An open window does not keep it running, and old chats can still be read.
 
-**Upgrades.** A new control plane meets containers still running the old code. The container states its version when it joins. An idle one is replaced at once, a busy one when its run ends, with a deadline. The control plane must therefore understand the previous version. Database changes run in the container on its own SQLite file, so a history written by a newer version must not be opened by an older one.
+**Crash.** The turn shows as cut off, with the existing "Resume where Pengy left off" button. It does not resume by itself, because a tool may already have had its effect.
 
-## Project files
+**Two at once.** The lease has a number that goes up each time it is taken. A container with an old number is refused everywhere and exits.
 
-- **Recommended: one volume per user**, kept when the container stops: a Docker volume or a Kubernetes volume claim. It holds projects, caches and the working copy of the history.
-- It is created on first start and deleted with the user, never by an idle stop.
-- The existing `locations` and `backing` settings (home folders on NFS and so on) stay.
-- Without storage, files are scratch and the existing unsaved-work guard applies.
-
-The Kubernetes provisioner can attach a claim today but does not create one per user. Docker has no named volume per user yet.
+**Upgrades.** Idle containers are replaced at once. Busy ones finish their run, up to a deadline, and are then cut off at their last saved step.
 
 ## Several control-plane servers
 
-A window may reach server 1 while the user's container is connected to server 2. The database records which server holds each container (`nodeId` already exists for computers), and server 1 passes requests and events on to server 2.
+Any server can answer data calls, since Postgres holds the truth. A container is connected to one server; the database records which. The others pass it messages for that container and receive its live events, through the existing `Cluster`.
 
-All traffic of one container uses one connection, so it always reaches the same server. That also closes today's gap where a lent Desktop key works only on the server that received it. The risk is one large transfer holding up the rest; large files should go in pieces, or on a second connection to the same server.
+All traffic of a container goes to the server that holds its connection, so a key lent by Desktop is where it is needed. If that server restarts, the container connects to another and repeats what was not confirmed. A model call that was under way fails and is tried again; a lent key has to be sent again by Desktop.
 
-If a control-plane server restarts, its containers reconnect to another. A run survives this, but a model call that was being forwarded fails and must be retried by the loop.
+## Deployments
 
-## Deployments afterwards
+| Today          | Afterwards                                                          |
+| -------------- | ------------------------------------------------------------------- |
+| Desktop        | Unchanged for people; the inside changes to the new data interface  |
+| `solo`, `team` | Removed                                                             |
+| `docker`       | The smallest server: control plane, Postgres and a Docker engine    |
+| `kubernetes`   | For larger installations                                            |
+| `process`      | Development and tests only                                          |
+| MySQL, SQLite  | No longer supported on a server. Postgres only                      |
+| `--join`       | Removed. Whoever wants the agent on their own computer uses Desktop |
 
-| Today        | Afterwards                                                                        |
-| ------------ | --------------------------------------------------------------------------------- |
-| Desktop      | Unchanged                                                                         |
-| `solo`       | Removed. One person self-hosting uses the Docker setup with one user              |
-| `team`       | Removed                                                                           |
-| `docker`     | The smallest server setup                                                         |
-| `kubernetes` | As now, for larger installations                                                  |
-| `process`    | Kept for development and tests only; the server refuses it when sign-in is set up |
+Access to a Docker engine amounts to root on the host. The setup keeps the restricted socket proxy in front of it.
 
-This is a breaking change for anyone who runs the single-container server: it will need access to a Docker engine. That access amounts to root on the host, so the setup keeps the existing advice to put a restricted socket proxy in front of it.
+**Existing servers start fresh.** A new version that finds data of the old design refuses to start, says so, and asks for an empty database. It never deletes anything. Going back means starting the old version on the old database.
 
 ## What happens to today's code
 
-| Kept                                                            | Dropped once the shared loop is gone                                                                |
+| Kept                                                            | Removed                                                                                             |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Provisioners, join tokens, runtime records, locations           | Sending each command and file read to a remote computer (`workspace/remote/client.ts`, `server.ts`) |
-| Git egress, extended to other secrets                           | `provision_compute` and "no computer attached" states: there is always one                          |
-| Sign-in, sessions, pairing, managed models, audit               | Opening many users' objects in one process (`UserContainers` with more than one)                    |
-| Blob storage, limits                                            | History tables, owner rules and row security for history on the shared database                     |
-| The channel's socket, reconnect and keep-alive code             | Run leases per chat across servers                                                                  |
-| The `solo` boot path, which becomes what a container runs       | `isHere`, `folder-access`, refusal of command connectors                                            |
-| Owner rules and row security for the control plane's own tables | `mempengy --join` for a person's own computer (decision 4)                                          |
+| Sign-in, sessions, pairing, managed models, audit               | Sending each command and file read to a remote computer (`workspace/remote/client.ts`, `server.ts`) |
+| Provisioners, one-use join tokens, locations                    | `provision_compute`, "no computer attached", people's own computers                                 |
+| Socket, reconnect and keep-alive code of the channel            | The intercepting git proxy and its certificate                                                      |
+| Git credentials, push rules and their audit                     | Running several users' loops in one process                                                         |
+| Owner checks, row security, blob limits                         | `isHere`, `folder-access`, refusal of command connectors                                            |
+| `RunLeases`, moved from chats to containers                     | MySQL, and SQLite on a server                                                                       |
+| Unsaved-work check, `outputs/`, the note about a fresh computer | The `solo` and `team` presets                                                                       |
 
-**The paused work (`edbe3fa`).** Kept: the two tables, the packed archives, the import of existing files. Dropped: hiding other users' folders from commands, skill copies per user on a shared server, and merging changes from several servers. The two-server bug found there disappears with the merging.
+The paused work on settings, skills and plugins (`edbe3fa`) was reverted. Its tables and packed archives come back in Phase 2; its merging and folder hiding do not.
 
-**The security fixes (`909a7d6`)** stay until the shared server is really gone. They protect what is deployed now.
-
-## Moving existing users
-
-1. Settings, connectors, skills and plugins: the paused import, with secrets separated out.
-2. History: for each user, copy their rows from Postgres into a SQLite file and upload it as their first full copy. `packages/core/src/transfer` already exports and imports a library, checkpoints included. It gives documents and comments new numbers when the target already has some, so the target must be empty. Feature databases have to be checked separately.
-3. Project folders on the server's disk: copied to the user's volume.
-4. The old tables stay untouched for one release, so going back is possible.
+The security fixes in `909a7d6` stay until the shared loop is gone. They protect what is deployed now.
 
 ## Plan
 
-Each phase ends with something that works, and the current server keeps working until Phase 4.
+The current server keeps working until Phase 5.
 
-**Phase 0: prototype, thrown away afterwards.** One user, Docker, the present server build as the container. Send the history out over the network, forward model calls, kill the container in the middle of a turn, restore. Then the same on a small Kubernetes cluster. It must answer:
+**Phase 0: answer the open questions**, with code that is thrown away.
 
-- How long from click to first answer after an idle stop? Proposed limit: 5 s on Docker, 15 s on Kubernetes with the image present.
-- How much history does a real user's turn produce, and how large does a year of it get?
-- Does a streamed answer feel the same when forwarded?
-- Can every model provider be forwarded?
+- What does saving each step over the network add to a turn? It should not be noticeable next to the model call.
+- Does a streamed answer feel the same through the gateway, and can every provider and connector use it? Google's chat calls, for one, do not take the injected `fetch` today.
+- Does git work through the control-plane address, large files and submodules included? Can `gh` be used?
+- How long from click to first answer on Docker and on a small Kubernetes cluster, clone included?
+- Can Docker containers be kept from internal addresses without asking operators for host firewall rules?
+- The list of window calls, sorted into data, secrets and container. Any call that is two of these has to be split.
 
-**Stop and reconsider if** cold start stays far over the limit, or real history is too large to send continuously. The fallback for the second is to keep checkpoints on the volume only and send the readable transcript.
+**Phase 1: the data interface, on Desktop.** Move the core stores, then each feature, behind typed operations. Nothing changes for people, and a test forbids database access from the loop. This is the longest phase and is useful on its own.
 
-**Phase 1: control-plane services.** Container lease, history storage, settings and archives, forwarding for models, connectors, search and code review, each limited by the container's token. Test with a hostile client: every call tried with another user's data, an old lease number, a changed address and an internal address.
+**Phase 2: the control plane.** Data operations on Postgres, settings and archives, the gateway, git, approvals, container leases. Tested with a hostile client: another user's data, an old lease number, repeated and malformed calls, a changed address, an internal address.
 
-**Phase 2: the container.** A boot path that is Desktop's without a window, restore at start, sending history, idle stop, version check.
+**Phase 3: the container.** The boot path, saved work, idle stop, version check.
 
-**Phase 3: provisioners and passing messages.** Volumes and networks per user, relay between windows and containers, several control-plane servers, start-up progress in the window. End-to-end tests on a real Docker engine and a kind cluster in CI.
+**Phase 4: running it.** Provisioners, networks, events between servers, progress in the window. End-to-end tests in CI on a real Docker engine and a kind cluster, with containers and control-plane servers killed in the middle of a turn.
 
-**Phase 4: switch and remove.** Migration, then remove `solo`, `team`, the shared loop and the code in the "Dropped" column. Update the Helm chart and guides.
+**Phase 5: switch.** Remove everything in the "Removed" column. Rewrite the Helm chart and the guides.
 
-## Decisions needed
+## Decisions
 
-| #   | Question                                              | Recommendation                                                                                        |
-| --- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | Where does history live?                              | SQLite in the container, sent continuously to blob storage (option A)                                 |
-| 2   | May up to a second of history be lost if a node dies? | Yes. Waiting for every write to arrive would slow each step                                           |
-| 3   | Are project files kept when a container stops?        | Yes, on one volume per user                                                                           |
-| 4   | Can people still join their own computer to a server? | No. Whoever wants the agent on their own computer uses Desktop. Keeping it means keeping both designs |
-| 5   | Is the agent root in its container?                   | No by default; the operator may allow it. Installed system packages vanish at an idle stop either way |
-| 6   | Can containers reach the internet?                    | Yes by default, never internal addresses. The operator can restrict it                                |
-| 7   | Code in the image or on a mount?                      | Image first, mount later                                                                              |
-| 8   | One container per user, or per project?               | Per user. Projects of one user can then reach each other's files, as on Desktop                       |
-
-Decisions 1 and 4 change the plan most.
+| #   | Question                            | Decision                                                                      |
+| --- | ----------------------------------- | ----------------------------------------------------------------------------- |
+| 1   | Where history and feature data live | Postgres, through the control plane; the same interface on SQLite for Desktop |
+| 2   | People's own computers on a server  | No, never                                                                     |
+| 3   | What a container covers             | One user                                                                      |
+| 4   | Project files after a stop          | Discarded                                                                     |
+| 5   | Unsaved git work                    | A copy is saved, then the container stops                                     |
+| 6   | Storage the operator attaches       | Stays                                                                         |
+| 7   | The agent's user                    | An ordinary user, not root                                                    |
+| 8   | Network                             | Internet, which the operator can limit                                        |
+| 9   | The loop's code                     | In the image. Operators who need more tools build on it                       |
+| 10  | Git credentials                     | A git address on the control plane                                            |
+| 11  | Upgrades during a run               | The run finishes, with a deadline                                             |
+| 12  | Data of existing servers            | Not moved                                                                     |
+| 13  | A database of the old design        | The new version refuses to start and explains                                 |
+| 14  | Databases on a server               | Postgres only                                                                 |
+| 15  | An open window                      | Does not keep a container running; it stops after 30 minutes                  |
+| 16  | The paused work                     | Reverted; its parts are reused                                                |
 
 ## Not verified
 
-- Kubernetes: start time, volumes, network policy. Only Docker was run, on one machine, with the current server build and not with a restored history.
-- Sending history over a network, and with the real application writing it.
-- Forwarding of model calls, streaming included.
-- Real history sizes. The test data was generated.
-- Memory in use during a run; 160 MB is an idle server with no chat open.
-- Upgrades between versions.
+- Everything listed under Phase 0.
+- Kubernetes. Only Docker was run, on one machine.
+- Saving and restoring unsaved work.
+- Memory in use during a run.
 - The code was read where it touches this design, not in full. The query count comes from a text search.
