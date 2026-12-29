@@ -32,6 +32,68 @@ export abstract class HuddleBus extends HuddleCore {
       .map(({ question, answer }) => ({ question, answer }));
   }
 
+  /** Drops what was read about a huddle's claims, once nothing shows it. */
+  protected dropCachedClaims(huddleId: string, chatId: string) {
+    this.claimsCache.delete(chatId);
+    for (const member of this.d.huddles.everyMember(huddleId)) {
+      this.holdersCache.delete(agentActor(member.threadId));
+    }
+  }
+
+  /**
+   * Whether something is under way that closing would cut off: a huddle working or winding up (its timer with it), an expert answering,
+   * a summary still to come, or work nothing waits for. `elsewhere` are huddles another server is running.
+   */
+  isBusy(elsewhere: ReadonlySet<string> = new Set()): boolean {
+    return (
+      this.d.huddles.unfinished().some((huddle) => this.isAtWork(huddle, elsewhere)) ||
+      this.timers.size > 0 ||
+      this.replying.size > 0 ||
+      this.summarizing.size > 0 ||
+      this.summaryWaiting.size > 0 ||
+      this.consultations.hasWaiting() ||
+      this.background.isBusy()
+    );
+  }
+
+  /** Whether closing would cut off this huddle. One another server runs is not this one's to wait for, unless a run of it started here. */
+  private isAtWork({ id, threadId, status }: HuddleRow, elsewhere: ReadonlySet<string>): boolean {
+    if (status !== 'running' && status !== 'ending') {
+      return false;
+    }
+
+    return !elsewhere.has(id) || [threadId, ...this.d.huddles.members(id).map((member) => member.threadId)].some((chat) => this.d.runs.isBusy(chat));
+  }
+
+  /** Stops every timer and waits for what is under way. */
+  async settle() {
+    for (const huddleId of [...this.timers.keys()]) {
+      this.clearTimer(huddleId);
+    }
+
+    await this.background.settle();
+  }
+
+  /** Drops everything held in memory for a chat. */
+  protected dropMemoryOf(threadId: string) {
+    for (const huddle of this.d.huddles.ofThread(threadId)) {
+      this.dropCachedClaims(huddle.id, threadId);
+    }
+
+    // Its members' chats go with it.
+    for (const id of [threadId, ...this.d.huddles.allMembers(threadId).map((member) => member.threadId)]) {
+      this.depthOf.delete(id);
+      this.answeringUser.delete(id);
+      this.answering.delete(id);
+      this.finishedAs.delete(id);
+      this.replying.delete(id);
+      this.summarizing.delete(id);
+      this.summaryWaiting.delete(id);
+      this.activity.forget(id);
+      this.consultations.forget(id);
+    }
+  }
+
   // Delivery
 
   /** Stores a message, queues it for each recipient and wakes them. `quiet` recipients get it without being woken; `beforeWaking` adds what should reach a recipient in the same turn. */

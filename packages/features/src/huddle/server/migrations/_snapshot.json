@@ -398,6 +398,18 @@
           "notNull": true
         }
       }
+    },
+    "huddle_id_blocks": {
+      "columns": {
+        "id": {
+          "type": "autoId",
+          "primaryKey": true
+        },
+        "reserved_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      }
     }
   }
 }

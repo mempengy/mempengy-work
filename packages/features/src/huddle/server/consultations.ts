@@ -75,6 +75,11 @@ export class Consultations {
     this.questions.delete(memberThreadId);
   }
 
+  /** Whether a question or a suggestion waits for a run to end. */
+  hasWaiting(): boolean {
+    return this.questions.size > 0 || this.suggestions.size > 0;
+  }
+
   /** Whether the user asked this expert something that waits for its current answer. */
   hasQuestionFor(memberThreadId: string): boolean {
     return this.questions.has(memberThreadId);

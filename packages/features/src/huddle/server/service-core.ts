@@ -9,6 +9,7 @@ import type { ChatHatStore } from './hat-store';
 import { Consultations, type Question } from './consultations';
 import { recentChatForExpert, recentChatForFacilitator } from './context';
 import { huddleInfo } from './info';
+import { PendingWork } from './pending';
 import { commentRequest, consultRequest, facilitatorCatchUpNote } from './prompts';
 import { newRuntime, type HuddleRuntime, type HuddleState } from './state';
 import type { HuddleRow, HuddleStore, MemberRow, NewMessage } from './store';
@@ -93,8 +94,15 @@ export class HuddleCore {
   /** Wrap-up timers, one per huddle that is ending. */
   protected timers = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** Claims and holders as last read, shared with what the window is shown. Dropped when the huddle ends or the chat goes. */
+  protected readonly claimsCache = new Map<string, HuddleInfo['claims']>();
+  protected readonly holdersCache = new Map<string, Actor[]>();
+
+  /** Work nothing waits for: claims being let go, comments being passed on, an expert being seated. */
+  protected readonly background = new PendingWork();
+
   /** What each member is doing now. */
-  private activity: MemberActivity;
+  protected activity: MemberActivity;
 
   protected consultations: Consultations;
 
@@ -317,7 +325,9 @@ export class HuddleCore {
         hatOf: this.d.hatOf,
         nameOf: (actor) => this.nameOf(actor),
         doing: (id) => this.activity.get(id),
-        budgetReached: (id) => !!this.runtimes.get(id)?.isBudgetReached
+        budgetReached: (id) => !!this.runtimes.get(id)?.isBudgetReached,
+        claimsCache: this.claimsCache,
+        holdersCache: this.holdersCache
       },
       huddleId
     );
@@ -329,19 +339,6 @@ export class HuddleCore {
     if (member) {
       this.activity.onEvent(member, ev);
     }
-  }
-
-  /** Drops everything held in memory for a chat. */
-  protected dropMemoryOf(threadId: string) {
-    this.depthOf.delete(threadId);
-    this.answeringUser.delete(threadId);
-    this.answering.delete(threadId);
-    this.finishedAs.delete(threadId);
-    this.replying.delete(threadId);
-    this.summarizing.delete(threadId);
-    this.summaryWaiting.delete(threadId);
-    this.activity.forget(threadId);
-    this.consultations.forget(threadId);
   }
 
   protected maxParallel(): number {

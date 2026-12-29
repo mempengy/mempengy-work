@@ -87,6 +87,13 @@ const claimStoreOf = (db: AppDb, huddles: HuddleStore, isWaiting: (threadId: str
   return claims;
 };
 
+/** What closing a user's container needs of a feature, and the runtime does not name yet. */
+export type ClosableFeature = FirstPartyFeature & {
+  /** MERGE: `isBusy` and `onQuit` are on `FeatureRuntime` once the feature host's types have them. */
+  isBusy: () => boolean;
+  onQuit: () => Promise<void>;
+};
+
 /** Claims matter while a huddle works in the chat, and the window shows who holds them with the huddle. */
 const claimingOf = (huddles: HuddleStore, store: ClaimStore, publish: (huddleId: string) => void): ClaimAccess => ({
   store,
@@ -126,9 +133,25 @@ export interface HuddleParts {
   settings: Settings;
   /** The huddle's own settings: a file of its own, not a field of `settings`. */
   huddleSettings: HuddleSettingsStore;
+  /** Huddles another server was running when this was set up: they are not restarted here. */
+  elsewhere?: ReadonlySet<string>;
 }
 
-export function createHuddle({ db, database, threads, transcripts, settings, huddleSettings }: HuddleParts): FirstPartyFeature {
+export function createHuddle({ db, database, threads, transcripts, settings, huddleSettings, elsewhere = new Set() }: HuddleParts): ClosableFeature {
+  let isClosed = false;
+  let stopListening: (() => void) | undefined;
+  /** For each chat: what its members have spent and what was said in it, as last read. */
+  const usageCache = new Map<string, { chatId: string; value: number }>();
+  const transcriptCache = new Map<string, ThreadItem[]>();
+  const forgetCached = (chatId: string) => {
+    transcriptCache.delete(chatId);
+    for (const [key, spent] of usageCache) {
+      if (spent.chatId === chatId) {
+        usageCache.delete(key);
+      }
+    }
+  };
+
   const huddles = new HuddleStore(database, (threadId) => threads.setKind(threadId, 'agent'));
   const teams = new TeamStore(database);
   const { hats, chatHats, hatOf } = expertStores(database, settings);
@@ -160,7 +183,9 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
       addressing: () => addressing
     }),
     agentExtension: huddleAgentExtension(() => service),
-    listen: (bus) => void bus.on('turnEnded', ({ threadId, text }) => lastSaid.set(threadId, text)),
+    listen: (bus) => {
+      stopListening = bus.on('turnEnded', ({ threadId, text }) => lastSaid.set(threadId, text));
+    },
     threadHooks: huddleThreadHooks({
       huddles,
       chatHats,
@@ -169,19 +194,19 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
       forget: (id) => {
         service?.forget(id);
         lastSaid.delete(id);
+        forgetCached(id);
       }
     }),
     /** Makes the service, picks up what the last quit left, and returns the window's handlers. */
     start(deps) {
       deps.artifacts.locks = locksOf(claims, claiming.changed);
-      const usageCache = new Map<string, number>();
+      // The first id is the chat the huddle works in.
       const readUsage = (ids: string[], since: number) => {
         const key = `${since}:${ids.join(',')}`;
-        void deps.usage.spentBy(ids, since).then((value) => usageCache.set(key, value));
+        void deps.usage.spentBy(ids, since).then((value) => usageCache.set(key, { chatId: ids[0], value }));
 
-        return usageCache.get(key) ?? 0;
+        return usageCache.get(key)?.value ?? 0;
       };
-      const transcriptCache = new Map<string, ThreadItem[]>();
       const readTranscript = (id: string) => {
         void transcripts.load(id).then((items) => transcriptCache.set(id, items));
 
@@ -192,7 +217,12 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
         threads,
         artifacts: deps.artifacts,
         comments: deps.comments,
-        runs: deps.runs,
+        // Once closed, what is still on its way starts no run and says nothing.
+        runs: {
+          start: (id, text) => void (isClosed || deps.runs.start(id, text)),
+          stop: (id) => void (isClosed || deps.runs.stop(id)),
+          isBusy: (id) => deps.runs.isBusy(id)
+        },
         claims,
         hatOf,
         chatHats,
@@ -203,9 +233,9 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
         ...readLimitsFrom(settings, huddleSettings),
         summaryOf: (id) => lastSaid.get(id) ?? '',
         recordUser: (id, text, replyTo, focusHatId) =>
-          void deps.sessions.user(id, text, { attachments: [], checkpointId: null, quiet: true, replyTo, focusHatId }),
+          void (isClosed || deps.sessions.user(id, text, { attachments: [], checkpointId: null, quiet: true, replyTo, focusHatId })),
         transcriptOf: readTranscript,
-        emit: (id, ev) => deps.sessions.emit(id, toFeatureEvent(ev))
+        emit: (id, ev) => void (isClosed || deps.sessions.emit(id, toFeatureEvent(ev)))
       });
       service = started;
       addressing = new HuddleAddressing({
@@ -215,9 +245,20 @@ export function createHuddle({ db, database, threads, transcripts, settings, hud
         personaName: () => settings.profile.personaName,
         isEnabled: () => huddleSettings.get().isEnabled
       });
-      started.recover();
+      started.recover(elsewhere);
 
       return huddleIpc({ service: started, huddles, hatsOf, hats, chatHats, teams, huddleSettings });
+    },
+    isBusy: () => database.hasPendingWrites() || !!service?.isBusy(elsewhere),
+    async onQuit() {
+      const closing = service;
+      service = undefined;
+      addressing = undefined;
+      stopListening?.();
+      // From here on, what is still on its way starts no run and says nothing.
+      isClosed = true;
+      await closing?.settle();
+      await database.close();
     }
   };
 }

@@ -29,6 +29,9 @@ async function copyHuddles({ huddles, chatHats, transcripts }: HuddleThreadHooks
       memberMap.set(member.threadId, await copyChat(member.threadId, member.name));
     }
 
+    // The copy takes all its numbers at once.
+    const { messages, questions, inbox } = huddles.records.rows;
+    await huddles.records.reserveIds(messages.length + questions.length + inbox.length);
     const copy = huddles.copyTo(huddle.id, to, { docMap: documents, commentMap: comments, hatMap, memberMap });
     renames.set(huddle.id, copy.id);
     for (const [original, copied] of memberMap) {

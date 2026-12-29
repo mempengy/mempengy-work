@@ -97,6 +97,12 @@ export interface HuddleFocusTable {
   hat_id: string;
 }
 
+/** One block of message, question and inbox numbers: see `row-ids.ts`. */
+export interface HuddleIdBlocksTable {
+  id: Generated<number>;
+  reserved_at: number;
+}
+
 export interface HuddleDatabase {
   hats: HatsTable;
   chat_hats: ChatHatsTable;
@@ -107,4 +113,5 @@ export interface HuddleDatabase {
   huddle_questions: HuddleQuestionsTable;
   huddle_inbox: HuddleInboxTable;
   huddle_focus: HuddleFocusTable;
+  huddle_id_blocks: HuddleIdBlocksTable;
 }

@@ -1,8 +1,9 @@
 import type { MainFeature } from '@mempengy/feature-api/main';
-import { exportHuddleData, importHuddleData, sweepHuddleData } from './server/data';
+import { countNumberedRows, exportHuddleData, importHuddleData, sweepHuddleData } from './server/data';
 import type { HuddleDatabase } from './server/db-types';
 import { HuddleRecords } from './server/records';
 import { createHuddle } from './server/feature';
+import { huddlesRunningElsewhere, type LeaseAwareContext } from './server/elsewhere';
 import { HuddleSettingsStore } from './server/settings';
 import { migrations } from './server/migrations';
 import { huddle } from '@mempengy/shared/features/huddle/shared';
@@ -14,6 +15,7 @@ export const huddleMain: MainFeature = {
     const { db, threads, transcripts, settings } = context.core!;
     const database = await context.database<HuddleDatabase>(migrations);
     const records = await HuddleRecords.open(database);
+    const elsewhere = await huddlesRunningElsewhere(records, (context as LeaseAwareContext).isRunningElsewhere);
     const {
       id: _id,
       hooks,
@@ -24,7 +26,8 @@ export const huddleMain: MainFeature = {
       threads,
       transcripts,
       settings,
-      huddleSettings: new HuddleSettingsStore(context.settings)
+      huddleSettings: new HuddleSettingsStore(context.settings),
+      elsewhere
     });
 
     return {
@@ -37,7 +40,8 @@ export const huddleMain: MainFeature = {
       },
       importData: async (exported, importedChatIds, shift) => {
         await records.flush();
-        await importHuddleData(database, exported, importedChatIds, shift);
+        await records.reserveIds(countNumberedRows(exported));
+        await importHuddleData(database, exported, importedChatIds, { ...shift, nextId: () => records.nextId('messages') });
         await records.reload();
       },
       sweepOrphans: async (liveChatIds) => {

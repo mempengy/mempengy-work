@@ -14,6 +14,9 @@ import { workerModelHooks, workerModelOf } from './build-model';
 import { WorkerStore, type WorkerDatabase } from './store';
 import { workerBrief, workerTools } from './tools';
 
+/** MERGE: `isBusy` is on `FeatureRuntime` once the feature host's types have it. */
+export type ClosableRuntime = FeatureRuntime & { isBusy: () => boolean };
+
 interface WorkerDeps {
   context: FeatureContext;
   database: FeatureDb<WorkerDatabase>;
@@ -22,11 +25,21 @@ interface WorkerDeps {
   notifyWhenAway: (title: () => string, body: string) => void;
   /** Where the workers' worktrees are kept: outside the chats' history, so "Clear data" and an export leave them alone. */
   worktreesDir: string;
+  /** Whether another live process is running a chat: its workers are not interrupted. */
+  isRunningElsewhere?: (threadId: string) => Promise<boolean>;
 }
 
 /** The background workers as a feature: tools, the chats' folder and model, and telling the parent when one ends. */
-export async function createWorker({ context, database, threads, settings, worktreesDir, notifyWhenAway }: WorkerDeps): Promise<FeatureRuntime> {
-  const workers = new WorkerStore(database, worktreesDir);
+export async function createWorker({
+  context,
+  database,
+  threads,
+  settings,
+  worktreesDir,
+  notifyWhenAway,
+  isRunningElsewhere
+}: WorkerDeps): Promise<ClosableRuntime> {
+  const workers = new WorkerStore(database, worktreesDir, isRunningElsewhere);
   await workers.whenReady();
   let started: FirstPartyStartDeps | undefined;
 
@@ -72,6 +85,10 @@ export async function createWorker({ context, database, threads, settings, workt
     started?.runs.workFinished(worker.parentThreadId);
   };
 
+  /** Runs that ended and are still being saved. */
+  const finishing = new Set<Promise<void>>();
+  let stopListening: (() => void) | undefined;
+
   const rootOf = (threadId: string) => Promise.resolve(context.rootOf(threadId));
 
   return {
@@ -100,7 +117,19 @@ export async function createWorker({ context, database, threads, settings, workt
         };
       }
     },
-    listen: (bus) => void bus.on('turnEnded', ({ threadId, text, outcome }) => void finish(threadId, outcome, text)),
+    listen: (bus) => {
+      stopListening = bus.on('turnEnded', ({ threadId, text, outcome }) => {
+        const saving = finish(threadId, outcome, text).catch((error) => console.warn('[worker] Could not save how a worker ended:', error));
+        finishing.add(saving);
+        void saving.then(() => finishing.delete(saving));
+      });
+    },
+    isBusy: () => finishing.size > 0 || workers.isBusy(),
+    async onQuit() {
+      stopListening?.();
+      await Promise.all(finishing);
+      await workers.close();
+    },
     start: (deps) => {
       started = deps;
 
