@@ -89,6 +89,7 @@ export type NoticeTopic = 'settings' | 'connectors' | 'extensions' | 'projects' 
 export const containerFrame = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('hello'), protocolVersion: z.number().int(), workspaceRoot: z.string().max(10_000) }),
   z.strictObject({ type: z.literal('ready') }),
+  // Nested, so that `type` picks the answer and `isOk` picks which kind: two members with one `type` cannot be told apart.
   z.discriminatedUnion('isOk', [
     z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(true), value: z.unknown().optional() }),
     z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(false), error: failure })
