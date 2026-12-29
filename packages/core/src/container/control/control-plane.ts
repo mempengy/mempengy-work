@@ -30,8 +30,11 @@ import { ContainerHub, type ContainerHubParts, type WindowCall } from './hub';
 import { ContainerLeases, type ServerAddress } from './leases';
 import type { AddressPolicy } from './network';
 import { containerOperationSet, readerOf } from './operation-set';
+import { createGuardedFetch } from './outbound';
 import { recoverCutOffRuns } from './recovery';
+import { Renewals } from './renewals';
 import { SavedWorkStore } from './saved-work';
+import { createStoredSecrets } from './stored-secrets';
 import { openUserControl, type UserControl, type UserControlParts } from './user-control';
 import { openFeatureData } from './user-data';
 import { answerWindowCall } from './window-calls';
@@ -58,8 +61,10 @@ export interface ControlPlaneParts {
   gitApprovals: GitApprovals;
   gitPolicy?: EgressPolicy;
   gitUpstreamOf?: GitAddressParts['upstreamOf'];
-  /** Lent Desktop keys, managed models and renewing sign-ins, where the server has them. */
-  secrets?: Pick<GatewaySecretParts, 'lentKey' | 'managed' | 'refresh'>;
+  /** Lent Desktop keys and managed models, where the server has them. */
+  secrets?: Pick<GatewaySecretParts, 'lentKey' | 'managed'>;
+  /** For the requests that renew sign-ins. Left out, one under the same address rules as the gateway. */
+  signInFetch?: typeof fetch;
   /** How long a container may be idle, take to start or stop, or take over a call. Each has a default. */
   timing?: Pick<ContainerHubParts, 'idleStopMs' | 'readyTimeoutMs' | 'callTimeoutMs' | 'stopGraceMs' | 'now'>;
   /** A folder of this server's own for copies of users' documents. Left out, one is made under the system's temporary folder. */
@@ -178,6 +183,9 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     ...parts.gatewayLimits,
     secretOf: createSecretSource({
       documents,
+      stored: createStoredSecrets(documents, cipher),
+      renewals: new Renewals(appDb),
+      signInFetch: parts.signInFetch ?? createGuardedFetch(addresses),
       cipher,
       features,
       ownsChat,

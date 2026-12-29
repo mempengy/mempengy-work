@@ -81,9 +81,13 @@ test('a reader that does not read slows the vendor', async () => {
   });
   const answer = await open('/v1/large').answer;
   answer.pause();
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  const held = written;
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  // What is on the way fills up, and then nothing more is taken.
+  let held = -1;
+  for (let tries = 0; held !== written && tries < 40; tries++) {
+    held = written;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+
   assert.equal(written, held, 'the vendor waits');
   assert.ok(held < total / 2, `only what fits on the way was taken: ${held}`);
   assert.equal((await readAll(answer)).length, total);

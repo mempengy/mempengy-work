@@ -35,8 +35,8 @@ export interface GatewaySecret {
   apply(headers: OutgoingHttpHeaders): void;
   /** Where the answer's tokens are recorded, for a model. */
   record?: (counts: TokenCounts, model: string) => void | Promise<void>;
-  /** After the service answered 401: the secret renewed, or nothing when it cannot be. */
-  renew?: () => Promise<GatewaySecret | undefined>;
+  /** After the service answered 401: the secret renewed, or nothing when it cannot be. Given the headers of that answer. */
+  renew?: (refusal: IncomingHttpHeaders) => Promise<GatewaySecret | undefined>;
   /**
    * For a secret whose use depends on what is asked: refuses the request or returns the secret for it. The request is then sent as it
    * was read here, so that the service reads in it what was checked.
@@ -263,9 +263,9 @@ export function createGateway(parts: GatewayParts) {
     try {
       let sent = await send(parts, sending, secret);
       let applied = sent.applied;
-      // Only once, and only when the whole request is at hand to be sent again.
-      const renewed = sent.answer.statusCode === 401 && body.isWhole ? await secret.renew?.() : undefined;
-      if (renewed) {
+      // Renewed once, and sent again only when the whole request is at hand.
+      const renewed = sent.answer.statusCode === 401 ? await secret.renew?.(sent.answer.headers) : undefined;
+      if (renewed && body.isWhole) {
         response.off('close', sent.stop);
         sent.answer.destroy();
         secret = checked(renewed);

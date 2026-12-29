@@ -1,5 +1,6 @@
 // The user's settings and connectors as the control plane reads them: from their documents, never with a secret for a container.
 import { isRecord } from '@mempengy/shared/guards';
+import { CHATGPT_RESOURCE } from '../../agent/providers/auth/chatgpt';
 import { LENT_PROVIDER_ORIGINS } from '../../agent/providers/lent';
 import { readJson, type TextFiles } from '../../json-file';
 import { Settings, type Cipher } from '../../settings';
@@ -20,10 +21,13 @@ export function originOf(address: string): string | undefined {
   }
 }
 
+/** The hosts of the built-in providers: those a key can be lent for, and the sign-in with a plan, which cannot be lent. */
+const PROVIDER_ORIGINS: Readonly<Record<string, string>> = { ...LENT_PROVIDER_ORIGINS, 'openai-chatgpt': new URL(CHATGPT_RESOURCE).origin };
+
 /** Where the requests of each provider may go: its own hosts, or the address the person entered. */
 export function providerOrigins(settings: Settings, id: string): string[] {
   const custom = settings.customProvider(id);
-  const builtIn = id === 'ollama' ? settings.ollamaUrl : LENT_PROVIDER_ORIGINS[id];
+  const builtIn = id === 'ollama' ? settings.ollamaUrl : PROVIDER_ORIGINS[id];
   const address = custom ? custom.baseUrl : builtIn;
   const origin = address ? originOf(address) : undefined;
 
@@ -31,7 +35,7 @@ export function providerOrigins(settings: Settings, id: string): string[] {
 }
 
 export function containerProviders(settings: Settings): ContainerProvider[] {
-  const ids = [...new Set([...Object.keys(LENT_PROVIDER_ORIGINS), 'ollama', ...settings.customProviders.map((provider) => provider.id)])];
+  const ids = [...new Set([...Object.keys(PROVIDER_ORIGINS), 'ollama', ...settings.customProviders.map((provider) => provider.id)])];
   // A provider that takes no key counts as connected once models of it were picked.
   const isConnected = (id: string) => !!settings.getCredential(id) || (id === 'ollama' && settings.connectedProviders().includes(id));
 
