@@ -125,7 +125,30 @@
         "max-lines": "off",
         "max-lines-per-function": "off"
       }
+    },
+    {
+      "files": ["packages/features/src/**"],
+      "rules": {
+        "user-scopes/no-ownership": "error"
+      }
+    },
+    {
+      "files": ["packages/features/src/**", "packages/core/src/**", "apps/server/src/**"],
+      "rules": {
+        "user-scopes/no-module-state": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/features/src/**/window/**",
+        "packages/features/src/**/dev/**",
+        "packages/features/src/**/renderer.ts",
+        "packages/features/src/**/*.tsx"
+      ],
+      "rules": {
+        "user-scopes/no-module-state": "off"
+      }
     }
   ],
-  "jsPlugins": ["@stylistic/eslint-plugin"]
+  "jsPlugins": ["@stylistic/eslint-plugin", "./tools/lint/user-scopes.js"]
 }

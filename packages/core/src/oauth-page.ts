@@ -1,5 +1,6 @@
 import { theme } from '@mempengy/themes/active';
 
+// oxlint-disable-next-line user-scopes/no-module-state -- the app's own theme, set once at start-up.
 let themeTokensCss = '';
 
 /** Supplies the Vite-prepared theme tokens in the desktop process. Headless callers use the safe empty default. */

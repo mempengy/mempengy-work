@@ -13,6 +13,7 @@ type SteeringRuntime = {
 };
 
 /** What each running sub-agent was sent, by chat and the id of its `task` call, until its report is back. */
+// oxlint-disable-next-line user-scopes/no-module-state -- keyed by chat and call, and a chat has one owner.
 const sentToSubagents = new Map<string, string[]>();
 
 /** Call ids come from the model, and some models count from the same number in every chat: only with the chat's id is one unique. */

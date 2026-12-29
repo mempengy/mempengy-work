@@ -14,6 +14,7 @@ export interface CreateWindowOptions {
   bounds?: Rectangle;
 }
 
+// oxlint-disable-next-line user-scopes/no-module-state -- Desktop's own windows: there is one user there, and a server makes none.
 let lastFocusedWindowId: number | null = null;
 
 /** Every open app window (excluding computer-use overlays and the drag indicator pill). */
@@ -56,6 +57,7 @@ function buildWindowQuery(options?: CreateWindowOptions): Record<string, string>
 /** The `out/main` directory, even when Rollup places this module inside `out/main/chunks/`. */
 const mainDir = basename(import.meta.dirname) === 'chunks' ? join(import.meta.dirname, '..') : import.meta.dirname;
 
+// oxlint-disable-next-line user-scopes/no-module-state -- Desktop's own windows: there is one user there, and a server makes none.
 let onWindowCreated: ((win: BrowserWindow) => void) | undefined;
 
 /** The app registers one callback for every window made here (developer-only attachments, for instance). */

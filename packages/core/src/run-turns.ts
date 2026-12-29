@@ -20,7 +20,7 @@ export interface RunDeps extends TurnRecorderDeps {
   hooks?: RunHooks;
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'orchestrator' | 'permissionMode' | 'sandbox'>;
   threads: Pick<ThreadStore, 'get' | 'setModel' | 'canRetitle' | 'setGeneratedTitle' | 'cached' | 'cachedResourceThreadId' | 'cachedSandboxChoice'>;
-  sessions: Pick<SessionStore, 'emit' | 'enqueue' | 'release' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
+  sessions: Pick<SessionStore, 'emit' | 'enqueue' | 'flush' | 'release' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>;
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>;
   networkApprovals: Pick<NetworkApprovals, 'allow' | 'allowListening'>;
@@ -71,6 +71,12 @@ export class RunTurns {
   /** Runs still being prepared, which the agent cannot stop yet. */
   protected preparing = new Map<string, { cancelled: boolean }>();
 
+  /** Runs being got ready and turns being recorded, each with its chat. Closing waits for them. */
+  protected unfinished = new Map<Promise<unknown>, string>();
+
+  /** Set once this user's container is closing: nothing new is sent to the agent. */
+  protected isClosing = false;
+
   /** The waiting message each chat sends as soon as the run it is stopping has ended. */
   protected sendingNow = new Map<string, string>();
 
@@ -79,6 +85,20 @@ export class RunTurns {
 
   constructor(protected deps: RunDeps) {
     this.recorder = new TurnRecorder(deps, (threadId) => !!deps.hooks?.options?.(threadId)?.sharesFolder);
+  }
+
+  /** Makes closing wait for work on a chat. Call the returned function once the work is done or given up. */
+  protected holdClosing(threadId: string): () => void {
+    let settle = () => {};
+    const work = new Promise<void>((resolve) => {
+      settle = () => {
+        this.unfinished.delete(work);
+        resolve();
+      };
+    });
+    this.unfinished.set(work, threadId);
+
+    return settle;
   }
 
   /** What the agent is told along with a message, not shown in the transcript. `told` marks what is said only once: call it when the message goes out. */
@@ -116,7 +136,11 @@ export class RunTurns {
     };
   }
 
-  protected async prepareAndWake(opts: RunOptions, prep: { cancelled: boolean }, emit: (ev: AgentEvent) => void, preface = WAKE_PREFACE) {
+  protected async prepareAndWake(
+    opts: RunOptions,
+    { prep, settle, preface = WAKE_PREFACE }: { prep: { cancelled: boolean }; settle: () => void; preface?: string },
+    emit: (ev: AgentEvent) => void
+  ) {
     const { threadId } = opts;
     let content: string;
     try {
@@ -139,7 +163,10 @@ export class RunTurns {
     }
 
     this.preparing.delete(threadId);
-    await this.deps.agent.send(opts, content, emit);
+    settle();
+    if (!this.isClosing) {
+      await this.deps.agent.send(opts, content, emit);
+    }
   }
 
   protected async generateTitle(threadId: string, { model, prompt }: { model: string; prompt: string }, emit: (ev: AgentEvent) => void) {

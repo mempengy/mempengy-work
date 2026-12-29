@@ -123,15 +123,16 @@ Steps 1 to 3 close the data leak; step 4 closes the side-effect leak. Steps 2 an
 
 ## 5. As built
 
-Differences from the design above, and what is still open:
+Sections 1 to 4 are the audit and design as first written. Since then every feature is set up once for each user ([user-scopes.md](user-scopes.md)), so what the audit says about state made at start-up no longer holds. Differences from the design above, and what is still open:
 
 - **Owner column, step 2.1.** Instead of rewriting `createTable`, the host reads the tables the migrations declare by running them against a recording builder (`declaredTables`), then adds `owner_id` and an index to any of them that lack it (`openOwnedFeatureDatabase`, in `contrib-host/feature-ownership.ts`). One step covers a new table, a table made by a later migration, and a database that existed before tenancy. The only opt-out is `shared: true` on a `TableDef`; `tenancy-feature-databases.test.ts` requires that no feature uses it.
-- **Owner from the chat, 2.2.** `ThreadStore` caches each chat's owner (`ownerOf`, `runForChat`, `isVisibleToCaller`). The host runs the run hooks, `onThreadDeleted`, `onThreadForked` and the event bus's listeners as the chat's owner, and gives features `ctx.runForChat` for timers and the like. The huddle timers are started from inside a hook or a request, so they keep the owner of that stack and were left alone.
+- **One setup per user.** The host of a user's features (`createFeatureHost`) is made with their `ownerId`. Their settings, secrets, folders and database are bound to it, and everything the core calls of a feature runs as them. A feature keeps its state in what `setup` makes, so it has nothing that two users could share.
+- **Owner from the chat, 2.2.** `ThreadStore` caches each chat's owner (`ownerOf`, `runForChat`, `isVisibleToCaller`). The host runs the run hooks, `onThreadDeleted`, `onThreadForked` and the event bus's listeners as that user, refuses a chat that is someone else's, and gives features `ctx.runForChat` for timers and the like.
 - **Chat arguments, 2.3.** Contracts list chat argument positions under `chats`; the host refuses a call that names a chat the caller does not own, with the same "Chat not found" a missing chat gives. `ctx.chat()` answers undefined for someone else's chat, and `ctx.isOwnChat` and `ctx.assertChat` are there for ids that are not contract arguments. `tenancy-contracts.test.ts` scans every feature's API interface and fails when a method takes a parameter named for a chat and its contract does not list it. A Hub user cannot name a chat that does not exist; the single-user app still can, as before.
+- **Row-level security** covers the feature tables on Postgres, as it does the core's.
+- **Events.** `ctx.push` always reaches the owner's windows only, also from a timer.
 - **Browser tabs.** A tab is named by an id the window chooses, not by a chat, so the browser feature checks the chat a tab belongs to before it acts on the tab, and `working()` lists only the caller's tabs.
-- **Per-user state, 2.4.** Settings files and `dataDir()` are per user (`<dir>/users/<hash>`, the local user keeping the folder it has), as `cacheDir()` and secrets already were. The computer feature read its mode once at start-up; it reads it at each use now.
+- **Per-user state, 2.4.** Settings files and `dataDir()` are per user (`<dir>/users/<hash>`, the local user keeping the folder it has), as `cacheDir()` and secrets are.
 - **Still open.**
   - Every settings file is per user. Which ones an operator should set for everyone (the open question in section 4) is not decided, and no manifest flag exists for it yet.
-  - Features' events (`ctx.push`) reach only the owner's windows when sent inside the owner's work, and everyone's when sent from work with no owner (system work). A feature that pushes from a timer should wrap it in `ctx.runForChat`.
   - Feature work in a chat's own folder on disk (workers' worktrees, review checkouts) is shared on a Single Hub process. Those folders move to the Compute Plane in 3.3.
-  - Postgres row-level security for feature tables, with the core's.

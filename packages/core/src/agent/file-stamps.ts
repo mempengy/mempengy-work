@@ -18,6 +18,7 @@ interface Stamp {
   hash: string | null;
 }
 
+// oxlint-disable-next-line user-scopes/no-module-state -- keyed by chat and file, and a chat has one owner.
 const stamps = new Map<string, Stamp>();
 const MAX_HASHED = 2 * 1024 * 1024;
 

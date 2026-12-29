@@ -19,7 +19,7 @@ import { createUserModels, type ProcessModels } from './models';
 import { connectSessions, createRuns, type Runs } from './runs';
 import type { Services } from './services';
 import { createUserStores, type ProcessStores } from './stores';
-import type { UserContainer } from './user-containers';
+import { CLOSE_USERS_TIMEOUT_MS, type UserContainer } from './user-containers';
 
 /** What the process makes once. Nothing in it is one user's, except behind an owner or a chat whose owner is checked. */
 export interface ProcessScope {
@@ -56,6 +56,9 @@ export interface UserScope {
   isBusy(): boolean;
   close(): Promise<void>;
 }
+
+/** How long closing waits for turns to be recorded. It leaves time for the rest of the closing. */
+const CLOSE_RUNS_TIMEOUT_MS = CLOSE_USERS_TIMEOUT_MS / 2;
 
 /** Whether closing the user's container now would cut something off. */
 function isUserBusy(processScope: ProcessScope, ownerId: string, { models, agent, runs }: HandlerParts): boolean {
@@ -118,6 +121,9 @@ async function buildUserScope(processScope: ProcessScope, ownerId: string, optio
 
   connectSessions({ models, stores, extensions, agent, sessions }, cleanup);
   runs = createRuns({ paths, models, stores, services, agent, sessions, access: options.access });
+  // Added last, so that it runs first: a turn is recorded while everything it is recorded with is still there.
+  const { runs: coordinator } = runs;
+  cleanup.add('runs', () => coordinator.close(), CLOSE_RUNS_TIMEOUT_MS);
   const { remote, appVersion, captureMainFrame } = options;
   const parts: HandlerParts = { remote, appVersion, captureMainFrame, paths, models, stores, extensions, services, agent, sessions, runs };
   if (processScope.synced) {

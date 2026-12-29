@@ -137,6 +137,17 @@ authenticators:
     assert.deepEqual(await usage('bob'), { usedBytes: 500, quotaBytes: 1024, maxUploadBytes: 600 });
   });
 
+  it('measures only what a user stored, not the whole server', async () => {
+    const response = await fetch(`${base}/api/rpc`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${sessions.alice}`, 'x-pengy-client-id': 'alice-client' },
+      body: JSON.stringify({ channel: 'data:usage', args: [] })
+    });
+    const { result } = (await response.json()) as { result: { history: number; workspaces: number } };
+
+    assert.deepEqual({ history: result.history, workspaces: result.workspaces }, { history: 600, workspaces: 0 });
+  });
+
   it('keeps one user’s upload from another, by its key', async () => {
     const { body } = await upload('alice', 10);
     const download = (user: string) => fetch(`${base}/api/blobs/${body.blobKey}`, { headers: { authorization: `Bearer ${sessions[user]}` } });

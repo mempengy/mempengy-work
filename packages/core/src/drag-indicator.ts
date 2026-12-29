@@ -10,9 +10,13 @@ const GHOST_WIN_W = 264 + SHADOW_PAD * 2;
 const GHOST_WIN_H = 168 + SHADOW_PAD * 2;
 const POLL_INTERVAL_MS = 16;
 
+// oxlint-disable-next-line user-scopes/no-module-state -- Desktop's own windows: there is one user there, and a server makes none.
 let pillWindow: BrowserWindow | null = null;
+// oxlint-disable-next-line user-scopes/no-module-state -- Desktop's own windows: there is one user there, and a server makes none.
 let pollTimer: NodeJS.Timeout | null = null;
+// oxlint-disable-next-line user-scopes/no-module-state -- Desktop's own windows: there is one user there, and a server makes none.
 let lastOutsideState: boolean | null = null;
+// oxlint-disable-next-line user-scopes/no-module-state -- Desktop's own windows: there is one user there, and a server makes none.
 let activeTitle = '';
 
 /** True when a BrowserWindow is the floating drag indicator. */

@@ -51,6 +51,25 @@ export class RunCoordinator extends RunSteering {
     return this.preparing.size > 0 || this.ending.size > 0 || this.wakes.hasPending();
   }
 
+  /**
+   * This user's container is closing. Waits for the runs being got ready and the turns being recorded, and for what they wrote.
+   * No waiting message is sent and no chat is woken from now on; a run got ready meanwhile is left for the next start to find cut off.
+   */
+  async close(): Promise<void> {
+    this.isClosing = true;
+    this.wakes.cancelAll();
+    const waitedFor = new Set<string>();
+    while (this.unfinished.size > 0) {
+      for (const threadId of this.unfinished.values()) {
+        waitedFor.add(threadId);
+      }
+
+      await Promise.allSettled([...this.unfinished.keys()]);
+    }
+
+    await Promise.all([...waitedFor].map((threadId) => this.deps.sessions.flush(threadId)));
+  }
+
   /** Chats whose last run is still being recorded. */
   private ending = new Set<string>();
 
@@ -71,7 +90,7 @@ export class RunCoordinator extends RunSteering {
 
   private startTurn(threadId: string, text: string, atts: Attachment[]): boolean {
     const { threads, sessions, agent, attachments } = this.deps;
-    if (!this.hasModel(threadId)) {
+    if (this.isClosing || !this.hasModel(threadId)) {
       return false;
     }
 
@@ -88,7 +107,8 @@ export class RunCoordinator extends RunSteering {
 
     const prep = { cancelled: false };
     this.preparing.set(threadId, prep);
-    this.enqueueAction(threadId, async () => {
+    const settle = this.holdClosing(threadId);
+    const prepare = async () => {
       if (prep.cancelled) {
         return;
       }
@@ -111,11 +131,17 @@ export class RunCoordinator extends RunSteering {
         return;
       }
 
-      const opts = await this.optionsFor(threadId, captured);
+      const opts = await this.optionsFor(threadId, captured, prep);
       if (opts && !prep.cancelled) {
-        await this.prepareAndSend({ ...opts, model }, { prep, itemId, text, files }, emit);
+        await this.prepareAndSend({ ...opts, model }, { prep, settle, itemId, text, files }, emit);
       }
-    });
+    };
+
+    this.enqueueAction(threadId, () =>
+      prepare()
+        .catch((error) => this.failPreparing(threadId, prep, error))
+        .finally(settle)
+    );
 
     return true;
   }
@@ -123,7 +149,7 @@ export class RunCoordinator extends RunSteering {
   /** Everything between the user's message being recorded and the agent getting it. Whatever goes wrong here ends the run with an error. */
   private async prepareAndSend(
     opts: RunOptions,
-    { prep, itemId, text, files }: { prep: { cancelled: boolean }; itemId: number; text: string; files: Attachment[] },
+    { prep, settle, itemId, text, files }: { prep: { cancelled: boolean }; settle: () => void; itemId: number; text: string; files: Attachment[] },
     emit: (ev: AgentEvent) => void
   ) {
     const { threadId } = opts;
@@ -148,18 +174,14 @@ export class RunCoordinator extends RunSteering {
 
       told();
     } catch (e) {
-      // A stopped run has already ended, and a newer one may be getting ready.
-      if (prep.cancelled) {
-        return;
-      }
-
-      this.preparing.delete(threadId);
-
-      return this.fail(threadId, errorMessage(e));
+      return this.failPreparing(threadId, prep, e);
     }
 
     this.preparing.delete(threadId);
-    await this.deps.agent.send(opts, content, emit);
+    settle();
+    if (!this.isClosing) {
+      await this.deps.agent.send(opts, content, emit);
+    }
   }
 
   /**
@@ -180,7 +202,7 @@ export class RunCoordinator extends RunSteering {
     const { status, queue } = sessions.snapshot(threadId).state;
     const isFree = !this.isBusy(threadId) && !this.ending.has(threadId) && status === 'idle' && !queue?.paused;
     const { news } = this.finishedWork(threadId);
-    if (!isFree || !news.length || !settings.activeModel || this.deps.access?.refusal(threadId)) {
+    if (this.isClosing || !isFree || !news.length || !settings.activeModel || this.deps.access?.refusal(threadId)) {
       return;
     }
 
@@ -189,11 +211,19 @@ export class RunCoordinator extends RunSteering {
     this.preparing.set(threadId, prep);
     this.wakes.count(threadId);
     emit({ type: 'wake', finished: news });
-    void this.optionsFor(threadId).then((opts) => {
-      if (opts && !prep.cancelled) {
-        void this.prepareAndWake(opts, prep, emit);
-      }
-    });
+    this.startUnprompted(threadId, prep, emit);
+  }
+
+  /** Gets a turn that no message started ready, and sends it to the agent. */
+  private startUnprompted(threadId: string, prep: { cancelled: boolean }, emit: (ev: AgentEvent) => void, preface?: string) {
+    const settle = this.holdClosing(threadId);
+    void this.optionsFor(threadId, undefined, prep)
+      .then((options) => {
+        if (options && !prep.cancelled) {
+          return this.prepareAndWake(options, { prep, settle, preface }, emit);
+        }
+      })
+      .finally(settle);
   }
 
   /**
@@ -208,6 +238,7 @@ export class RunCoordinator extends RunSteering {
     const { threads, settings, sessions } = this.deps;
     const { state } = sessions.snapshot(threadId);
     if (
+      this.isClosing ||
       !threads.cached(threadId) ||
       this.isBusy(threadId) ||
       state.status !== 'stopped' ||
@@ -221,11 +252,7 @@ export class RunCoordinator extends RunSteering {
     const emit = this.emitter(threadId);
     const prep = { cancelled: false };
     this.preparing.set(threadId, prep);
-    void this.optionsFor(threadId).then((options) => {
-      if (options && !prep.cancelled) {
-        void this.prepareAndWake(options, prep, emit, RESUME_PREFACE);
-      }
-    });
+    this.startUnprompted(threadId, prep, emit, RESUME_PREFACE);
 
     return true;
   }
@@ -449,7 +476,7 @@ export class RunCoordinator extends RunSteering {
   }
 
   /** Where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
-  private async optionsFor(threadId: string, captured?: ReturnType<RunCoordinator['snapshotHooked']>) {
+  private async optionsFor(threadId: string, captured?: ReturnType<RunCoordinator['snapshotHooked']>, prep?: { cancelled: boolean }) {
     const { projects, settings } = this.deps;
     try {
       const hookState = captured ?? this.snapshotHooked(threadId);
@@ -468,7 +495,11 @@ export class RunCoordinator extends RunSteering {
         steer: (task?: string) => (task ? this.steerSubagent(threadId, task) : this.steer(threadId, folders))
       };
     } catch (err) {
-      this.fail(threadId, errorMessage(err));
+      if (prep) {
+        this.failPreparing(threadId, prep, err);
+      } else {
+        this.fail(threadId, errorMessage(err));
+      }
 
       return null;
     }
@@ -493,13 +524,15 @@ export class RunCoordinator extends RunSteering {
       if (ev.type === 'run_end' || ev.type === 'error') {
         // Before the next waiting message is sent, so the summary stays with its own turn.
         this.ending.add(threadId);
-        void this.recorder.end(threadId, ev).finally(() => {
+        const settle = this.holdClosing(threadId);
+        const recorded = this.recorder.end(threadId, ev).finally(() => {
           this.ending.delete(threadId);
           // The chat goes quiet when nothing is sent next: what it was lent for the turn goes with it.
           if (!this.drain(threadId)) {
             this.deps.access?.release(threadId);
           }
         });
+        void recorded.finally(settle);
       }
     };
   }
@@ -533,7 +566,7 @@ export class RunCoordinator extends RunSteering {
   }
 
   private sendTaken(threadId: string, id: string): boolean {
-    if (!this.hasModel(threadId)) {
+    if (this.isClosing || !this.hasModel(threadId)) {
       return false;
     }
 
@@ -543,6 +576,16 @@ export class RunCoordinator extends RunSteering {
     }
 
     return !!item;
+  }
+
+  /** A run could not be got ready. The chat is free again; a run stopped meanwhile has already ended, and a newer one may be getting ready. */
+  private failPreparing(threadId: string, prep: { cancelled: boolean }, error: unknown) {
+    if (prep.cancelled) {
+      return;
+    }
+
+    this.preparing.delete(threadId);
+    this.fail(threadId, errorMessage(error));
   }
 
   private fail(threadId: string, message: string) {
@@ -566,6 +609,10 @@ export class RunCoordinator extends RunSteering {
       if (now && this.sendTaken(threadId, now)) {
         return true;
       }
+    }
+
+    if (this.isClosing) {
+      return false;
     }
 
     // Check before taking the message. The error path pauses the intact queue on the next drain.

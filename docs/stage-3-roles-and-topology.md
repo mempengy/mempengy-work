@@ -559,7 +559,7 @@ With a Postgres `PENGY_DATABASE_URL`, several control processes can run on one d
 **Copies kept in each process.** A change one server makes is announced (`Synced`, over `pengy_notice`) and the others read it again, so what each holds is current within a moment. The servers must share the data folder (`ReadWriteMany`); the notice says what to read, the files hold the data.
 
 - _Chats' cache_ (`ThreadStore.metaCache`: owner, model, mode, sandbox, workspace): every write announces the chat, and the others read its row and modes again, or forget it when it is gone.
-- _Each user's settings and secrets_ and _each user's connectors_ (`scopeStoreToOwner`): a write to their files announces the owner. Settings are dropped and opened again on next use; connectors are reloaded, which reconnects their clients. What is built from them (agents) is told to rebuild.
+- _Each user's settings and secrets_ and _each user's connectors_ (`boot/routing.ts`): a write to their files announces the owner. A server that has that user's container open reads them again in place; connectors are reloaded, which reconnects their clients. What is built from them (agents) is told to rebuild. One without the container open reads them when it opens it ([user-scopes.md](user-scopes.md)).
 - _Plugins_ (`PluginManager.reload`) and _skills_ (read from disk on each use; only the rebuild is passed on).
 - Feature settings were already read from their file on each call.
 

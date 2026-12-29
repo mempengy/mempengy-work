@@ -1,8 +1,8 @@
 /**
  * What the app does with the files that artifacts of kind `file` hold: make a blank one, read it as text, print it, and keep the
  * comments on it in place when it changes. Each engine is for one format and comes from the feature that owns the format
- * (`fileEngines` in its runtime), so the core never imports a codec or knows what a comment points at in a file. A format with no
- * engine reads as empty text and its comments keep no place.
+ * (`fileEngines` on its `MainFeature`, registered once per process), so the core never imports a codec or knows what a comment points
+ * at in a file. A format with no engine reads as empty text and its comments keep no place.
  */
 import type { FileAnchor, FileFormat } from '@mempengy/shared/ipc';
 
@@ -49,6 +49,7 @@ export interface FileEngine {
   wordsOfAnchor?(anchor: FileAnchor): AnchorWords | null;
 }
 
+// oxlint-disable-next-line user-scopes/no-module-state -- the engine registry: code that features bring, no user's data.
 const engines = new Map<FileFormat, FileEngine>();
 
 /** Called when a feature that owns formats starts (and by tests). A format given again is replaced. */

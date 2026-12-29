@@ -651,3 +651,26 @@ test('with Orchestrator on a code chat runs on Design, and a work chat or a feat
     ]
   );
 });
+
+for (const [what, breakIt] of [
+  ['the folder of the chat is gone', (deps: RunDeps) => (deps.projects.rootOf = async () => assert.fail('The folder is gone.'))],
+  ['the files of the message cannot be read', (deps: RunDeps) => (deps.attachments.resolve = async () => assert.fail('The file is gone.'))]
+] as const) {
+  test(`a chat takes a new message after a run that could not start because ${what}`, async () => {
+    const { runs, sessions, id, calls, deps } = await setup();
+    const { rootOf } = deps.projects;
+    const { resolve } = deps.attachments;
+    breakIt(deps);
+    runs.start(id, 'first', []);
+    await tick();
+    assert.equal(sessions.snapshot(id).state.status, 'error');
+    assert.equal(runs.isBusy(id), false);
+    assert.deepEqual(calls, []);
+
+    deps.projects.rootOf = rootOf;
+    deps.attachments.resolve = resolve;
+    runs.start(id, 'second', []);
+    await tick();
+    assert.deepEqual(calls, ['send:second']);
+  });
+}

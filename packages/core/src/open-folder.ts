@@ -4,6 +4,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { push } from './push';
 import { createWindow, mainWindow } from './window';
 
+// oxlint-disable-next-line user-scopes/no-module-state -- Desktop's own windows: there is one user there, and a server makes none.
 let pending: string | null = null;
 
 /** The folder's real path, spelled as on disk, or null when it is not a folder. */

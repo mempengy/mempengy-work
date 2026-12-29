@@ -3,8 +3,10 @@
 /** What work with no user does. 'single-user' (Desktop, CLI, unit tests): it is `local`'s. 'log': as that, with one warning per place. 'refuse': it throws. */
 export type MissingOwnerPolicy = 'single-user' | 'log' | 'refuse';
 
+// oxlint-disable-next-line user-scopes/no-module-state -- the program's policy, set once at start-up.
 let missingOwnerPolicy: MissingOwnerPolicy = 'single-user';
 /** The places already warned about. */
+// oxlint-disable-next-line user-scopes/no-module-state -- places in the code already warned about, no user's data.
 const warnedPlaces = new Set<string>();
 
 /** Set by the program that starts the app, in code: nothing a person can set from outside, such as an environment variable, changes it. */

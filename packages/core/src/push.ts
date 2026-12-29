@@ -2,6 +2,7 @@ import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
 import { tryElectron } from './ipc/electron-ui';
 import type { EventHub } from './platform/types';
 
+// oxlint-disable-next-line user-scopes/no-module-state -- the process's one event hub; who hears an event is decided for each event.
 let activeHub: EventHub | null = null;
 
 /** Attaches a transport-agnostic EventHub (used by headless `mempengy-server`). */
