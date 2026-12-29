@@ -39,7 +39,7 @@ The credential is an opaque random value, kept as a hash with the user, the cont
 - **Control plane work stays out:** the lists over all users, recovery of runs that were cut off (done by the control plane when it raises the epoch), clearing, export and import.
 
 `ContainerData` is declared in `packages/core/src/container/operations.ts`, which both sides import. Its `setup.read` also names the
-hosts that git is pointed at, and the built-in marketplaces that were added once. A `chat` notice carries the chat or null; other
+hosts that git is pointed at, the git credentials a chat may ask for, and the built-in marketplaces that were added once. A `chat` notice carries the chat or null; other
 notices carry nothing.
 
 ### Skills and plugins
@@ -80,16 +80,36 @@ Notices tell the container that a copy it holds is old. It reads again.
 
 ## The gateway
 
-`<gateway>/<kind>/<id>/<scheme>/<host>/<path>`: the address says which secret and which target.
+`<gateway>/<kind>/<id>/<scheme>/<host>/<path>`: the address says which secret and which target. The methods are `GET`, `HEAD`,
+`POST`, `PUT`, `PATCH` and `DELETE`.
 
-- **The target's origin has to be one the secret was saved for:** the provider's own hosts, the address of a custom provider, the connector's address. Otherwise `not_allowed`. A redirect is not followed; it is given back.
-- **An internal address is refused** after looking the name up, and the connection goes to the address that was checked. The operator can allow addresses (`PENGY_ALLOWED_INTERNAL_HOSTS`), such as an Ollama server's.
-- **Headers:** those that carry credentials are dropped from the request and replaced; cookies are dropped both ways. The rest pass.
-- Requests and answers are streamed, and a closed connection on one side closes the other.
-- **Sign-ins are refreshed here**, once for several requests at a time.
-- **Usage** is read from the answer here and recorded here. What the container reports is not used for limits. `usage.record` is not in a container's table.
-- **Lent Desktop keys** are used by the chat header, for the turn they were lent for, from memory.
-- **Managed models** go the same way; whether a person may use one is checked here, for each request.
+- **The target's origin has to be one the secret was saved for:** the provider's own hosts, the address of a custom provider or
+  Ollama, the address a feature's provider names (`ModelProvider.origins`), the connector's address, the feature's own rule.
+  Otherwise `not_allowed`. A redirect is not followed; it is given back.
+- **An internal address is refused** after looking the name up, and the connection goes to the address that was checked. A name
+  with any internal address is refused. The operator can allow hosts, or `host:port`, with `PENGY_ALLOWED_INTERNAL_HOSTS`. A server
+  set to send its requests through an outgoing proxy (`NODE_USE_ENV_PROXY`) refuses to start the new design: a proxy looks names up
+  itself. The same rules hold for the control plane's own requests, such as renewing a sign-in.
+- **Headers:** those that carry credentials or name the account that pays are dropped from the request and replaced; cookies are
+  dropped both ways. `key` is dropped from a provider's query. The rest pass, except to a managed model.
+- Requests and answers are streamed at the reader's pace, and a closed connection on one side closes the other. A service that has
+  not begun its answer after 10 minutes is given up; an answer that has begun is not cut.
+- **Nothing that was put on a request comes back.** Answers are asked for uncompressed, decoded when they are compressed anyway,
+  and what was put on is masked wherever it appears. Of a 401 or 403 only the status and the error's short machine words are passed.
+- **Sign-ins are renewed here** with the provider's own code, before they run out and once after a 401, once for all requests that
+  wait, on all servers (`renewal_locks`; no transaction is open while the other service is asked). The request is sent again only
+  if it was held whole (up to 32 MiB). A connector's sign-in is renewed after a 401. A connector that signs in as this server's
+  client (`client_credentials`) gets its token here, held in memory.
+- **Usage** is read from the answer here and recorded here, also for an answer that was cut off. The model is the one the request
+  names (its path for Google). A streamed chat completion is made to ask for its usage. A request to a model is not sent
+  compressed. What the container reports is not used; `usage.record` is not in a container's table.
+- **Lent Desktop keys** are used for the provider `desktop-<provider>`, by the chat header, and only they are: a stored key never
+  takes their place. A key comes with a window's call that can use a model (`WindowCall.lend`), is held in memory by that server
+  for that chat (and a chat it starts) until the chat stops running, or for 10 minutes when it never starts. It is not passed to
+  another server: a call that lands on a server which does not hold the container brings no key.
+- **Managed models** are authorised here for each request by the check the server makes for itself, take only chat completions
+  and responses under their base address, only the headers `content-type`, `accept` and `user-agent` of the request, and give
+  only the status of an error. The authorizer is asked about the user without a session's claims.
 
 In the container each provider's `fetch` rewrites addresses with `gatewayUrl`, and Google, which does not take a `fetch`, is given such an address as its base.
 
@@ -97,9 +117,19 @@ In the container each provider's `fetch` rewrites addresses with `gatewayUrl`, a
 
 The container's git is configured, through the environment, so that `https://<host>/`, `git@<host>:` and `ssh://git@<host>/` of every host the control plane serves become `<git>/<host>/`. The bearer credential is sent only there.
 
-The control plane allows only git's own requests (`info/refs`, `git-upload-pack`, `git-receive-pack`, LFS batch and locks), looks into a push for the refs it changes before passing it on, and keeps today's rules: allowed hosts, push prefix, approval, audit. A refused push is answered in git's own format, with the reason, so that git shows it.
+The control plane allows only git's own requests (`info/refs`, `git-upload-pack`, `git-receive-pack`, LFS batch, locks, and the
+objects and verify addresses a host keeps on itself), looks into a push for the refs it changes before passing it on, and keeps
+today's rules: allowed hosts, push prefix, approval, audit. A refused push is answered in git's own format, with the reason, so
+that git shows it; a compressed push cannot be checked and is refused where pushes are checked. A redirect, and a large file's
+address in a batch answer, that are on the host itself are pointed back at `<git>/<host>/`, without the authorisation the host put
+in the answer. Storage elsewhere is reached directly. The credential is masked in every answer.
 
-A credential is used for a user's container when one of that user's running chats is allowed to use it. Approvals are given only by a window call.
+A credential is used for a user's container when one of that user's running chats is allowed to use it. **Approvals are given only
+by a window call.** `setup.read` names the credentials without their secrets (`gitCredentials`), and the container's
+`credential_access` asks the person each time one is marked `isAsked`; allowing does nothing in the container. The control plane
+notes the question as it passes to the window (and shows it without a description of the container's), and when `agent:resume`
+approves it, records the approval itself. Two different questions of one chat before an answer approve nothing. A server that
+restarted has forgotten both, and the agent asks again.
 
 `gh` is configured to use a local socket (`http_unix_socket`); a relay in the container passes its requests to `<gateway>/git-account/<host>/`.
 
@@ -132,5 +162,5 @@ The control plane decides. It knows what people do in windows, and `status` tell
 
 ## What each side tests against
 
-- **Control plane:** a hostile client written from this page. Another user's IDs in every operation, an old epoch, a write repeated and repeated with other content, malformed and oversized messages, a changed target, internal addresses by name, number and IPv6 form, calls that only a window may make.
+- **Control plane:** a hostile client written from this page. Another user's IDs in every operation, an old epoch, a write repeated and repeated with other content, malformed and oversized messages, a changed target, internal addresses by name, number and IPv6 form, calls that only a window may make. For the gateway and the git address: no request reaches a target the secret was not saved for, whatever its path, encoding, headers, redirect, port, letter case, trailing dot or user part; no secret or part of one is in an answer, an error or a log line; one user's secret is never used for another.
 - **Container:** the in-process stand-in `tests/support/container-control.ts`, made of the real dispatcher and data, which can drop connections, lose answers and refuse.

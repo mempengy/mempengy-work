@@ -6,7 +6,7 @@ import { isRemoteGitUrl, withoutRemoteSignIn } from '../../git-remote';
 import { readJson } from '../../json-file';
 import { currentOwnerId } from '../../ownership';
 import type { Cipher } from '../../settings';
-import type { ContainerData } from '../protocol';
+import type { ContainerData, ContainerGitCredential } from '../protocol';
 import type { UserArchives } from './archives';
 import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import type { SavedWorkStore } from './saved-work';
@@ -24,9 +24,19 @@ export interface ContainerDataParts {
   providers: readonly ModelProvider[];
   /** The hosts git in the user's container is pointed at. */
   gitHosts: (ownerId: string) => Promise<string[]>;
+  gitCredentials: (ownerId: string) => Promise<ContainerGitCredential[]>;
 }
 
-export function createContainerData({ documents, archives, savedWork, projects, cipher, providers, gitHosts }: ContainerDataParts): ContainerData {
+export function createContainerData({
+  documents,
+  archives,
+  savedWork,
+  projects,
+  cipher,
+  providers,
+  gitHosts,
+  gitCredentials
+}: ContainerDataParts): ContainerData {
   return {
     setup: {
       async read() {
@@ -38,6 +48,7 @@ export function createContainerData({ documents, archives, savedWork, projects, 
 
         return {
           gitHosts: await gitHosts(currentOwnerId()),
+          gitCredentials: await gitCredentials(currentOwnerId()),
           addedBuiltins: addedBuiltins.filter((repo): repo is string => typeof repo === 'string'),
           settings: containerSettings(files),
           providers: containerProviders(settings, providers),

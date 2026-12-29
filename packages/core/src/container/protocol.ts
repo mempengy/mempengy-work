@@ -136,6 +136,16 @@ export interface ContainerArchive {
   isEnabled: boolean;
 }
 
+/** A git credential as a container knows it, so the agent can ask for one. Never its secret. */
+export interface ContainerGitCredential {
+  id: string;
+  label: string;
+  host: string;
+  pathPrefix: string;
+  /** Whether the person is asked before a chat uses it. The control plane takes the yes from their answer itself. */
+  isAsked: boolean;
+}
+
 export interface ContainerSetup {
   /** The settings as `settings.json` holds them. No secret is among them. */
   settings: Record<string, unknown>;
@@ -144,6 +154,7 @@ export interface ContainerSetup {
   archives: ContainerArchive[];
   /** The hosts served at `<git>/<host>/`, such as `github.com`: git in the container is pointed at the control plane for these. */
   gitHosts: string[];
+  gitCredentials: ContainerGitCredential[];
   /** The built-in marketplaces that were added once, so one that the user removed does not come back. */
   addedBuiltins: string[];
 }

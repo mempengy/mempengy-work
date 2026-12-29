@@ -108,7 +108,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
   const setupOf = (ownerId: string): ContainerSetup => {
     let setup = setups.get(ownerId);
     if (!setup) {
-      setup = { settings: {}, providers: [], connectors: [], archives: [], gitHosts: [], addedBuiltins: [] };
+      setup = { settings: {}, providers: [], connectors: [], archives: [], gitHosts: [], gitCredentials: [], addedBuiltins: [] };
       setups.set(ownerId, setup);
     }
 

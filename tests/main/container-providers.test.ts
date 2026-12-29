@@ -156,6 +156,7 @@ for (const vendor of VENDORS) {
         connectors: [],
         archives: [],
         gitHosts: [],
+        gitCredentials: [],
         addedBuiltins: []
       },
       () => providers

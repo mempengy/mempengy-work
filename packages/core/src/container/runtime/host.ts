@@ -22,6 +22,7 @@ import { TranscriptStore } from '../../transcript-store';
 import { createLocalWorkspace } from '../../workspace/local';
 import { WorkspaceFiles } from '../../workspace-files';
 import type { ContainerSetup } from '../protocol';
+import { openGitAccess } from './git-access';
 import { openExtensions } from './extensions';
 import { openStores } from './stores';
 import type { ChatNoticeFeed, ContainerClients } from './data';
@@ -206,7 +207,7 @@ export async function openAgentHost(options: HostOptions) {
     options,
     workspace,
     models: { threads, transcripts, settings, providers, sandbox, appData: core },
-    services: { jobs, search, networkApprovals, git: { access: () => undefined } },
+    services: { jobs, search, networkApprovals, git: openGitAccess(() => setup.gitCredentials, networkApprovals) },
     stores,
     extensions,
     sessions,

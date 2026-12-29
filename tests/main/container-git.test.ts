@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import { gzipSync } from 'node:zlib';
-import { CHAT_HEADER, CONTAINER_PATHS } from '@mempengy/core/container/protocol';
+import { NetworkApprovals } from '@mempengy/core/agent/network-approvals';
+import { openGitAccess } from '@mempengy/core/container/runtime/git-access';
+import { CHAT_HEADER, CONTAINER_PATHS, type ContainerSetup } from '@mempengy/core/container/protocol';
 import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '@mempengy/core/git-egress/egress';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { connectEvents, until } from '../support/event-socket';
@@ -260,4 +262,21 @@ test('a host’s refusal of the credential does not say the credential back', as
   assert.equal(answer.status, 401);
   assert.doesNotMatch(await answer.text(), /eC1hY2Nlc3MtdG9rZW46/);
   assert.equal((await plane.gitCredentials.list('alice'))[0].needsSignIn, true);
+});
+
+test('a container is told which credentials it may ask for, without their secrets, and asks by the card', async () => {
+  const { plane, alice, credential, emit, reply, fetchRefs } = await setUp('git-container');
+  const setup = await alice.value<ContainerSetup>('setup.read', []);
+  assert.deepEqual(setup.gitCredentials, [{ id: credential.id, label: 'Work', host: 'git.example', pathPrefix: '', isAsked: true }]);
+  const approvals = new NetworkApprovals();
+  const access = openGitAccess(() => setup.gitCredentials, approvals).access();
+  assert.ok(approvals.needsGitApproval('chat', { host: 'Git.Example', path: 'repo.git' }));
+  assert.ok(!approvals.needsGitApproval('chat', { host: 'other.example' }));
+  assert.equal((await access.find('chat', 'git.example', '/repo.git'))?.id, credential.id);
+  access.allow('chat', credential.id);
+  assert.equal((await fetchRefs()).status, 403, 'the container’s own word opens nothing');
+  emit({ type: 'interrupt', requests: [{ call: { id: 'c', name: 'credential_access', args: { host: 'git.example' } }, allowed: ['approve'] }] });
+  await until(() => plane.sent.length === 1);
+  await reply('approve');
+  assert.equal((await fetchRefs()).status, 200);
 });
