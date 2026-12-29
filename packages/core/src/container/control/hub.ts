@@ -66,6 +66,10 @@ export interface ContainerHubParts {
   now?: () => number;
   /** Told which of a user's chats their container is running, and none when it is gone. */
   onRunningChats?: (ownerId: string, runningChats: readonly string[]) => void;
+  /** Sees each event of a container on its way to the windows, and returns what they are sent. */
+  onEvent?: (ownerId: string, channel: string, payload: unknown) => unknown;
+  /** Sees each window call that goes to a container held here, before it is sent. */
+  onCall?: (request: WindowCall) => Promise<void>;
 }
 
 type Status = Extract<ContainerFrame, { type: 'status' }>;
@@ -115,6 +119,7 @@ export class ContainerHub {
   async call(request: WindowCall): Promise<unknown> {
     const reached = await this.reach(request.ownerId);
     if ('container' in reached) {
+      await this.parts.onCall?.(request);
       const { readyTimeoutMs = READY_TIMEOUT_MS, callTimeoutMs = CALL_TIMEOUT_MS } = this.parts;
 
       return queueCall(reached.container, request, { readyTimeoutMs, callTimeoutMs, now: this.now });
@@ -370,7 +375,8 @@ export class ContainerHub {
     if (frame.sequence > container.sequence) {
       container.sequence = frame.sequence;
       if (CONTAINER_EVENT_CHANNELS.has(frame.channel)) {
-        this.parts.sendToWindows(ownerId, frame.senderId, frame.channel, decodeValue(frame.payload));
+        const payload = decodeValue(frame.payload);
+        this.parts.sendToWindows(ownerId, frame.senderId, frame.channel, this.parts.onEvent ? this.parts.onEvent(ownerId, frame.channel, payload) : payload);
       } else {
         console.warn(`[containers] Dropped an event on ${frame.channel}, which a container may not send.`);
       }
