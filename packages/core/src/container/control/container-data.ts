@@ -1,5 +1,7 @@
 // `ContainerData`: what only containers ask, carried out for the user whose container asks. Its table is `../operations.ts`.
 import { isRecord } from '@mempengy/shared/guards';
+import type { ProjectData } from '../../data/types';
+import { isRemoteGitUrl, withoutRemoteSignIn } from '../../git-remote';
 import { readJson } from '../../json-file';
 import { currentOwnerId } from '../../ownership';
 import type { Cipher } from '../../settings';
@@ -15,12 +17,13 @@ export interface ContainerDataParts {
   documents: UserDocuments;
   archives: UserArchives;
   savedWork: SavedWorkStore;
+  projects: ProjectData;
   cipher: Cipher;
   /** The hosts git in the user's container is pointed at. */
   gitHosts: (ownerId: string) => Promise<string[]>;
 }
 
-export function createContainerData({ documents, archives, savedWork, cipher, gitHosts }: ContainerDataParts): ContainerData {
+export function createContainerData({ documents, archives, savedWork, projects, cipher, gitHosts }: ContainerDataParts): ContainerData {
   return {
     setup: {
       async read() {
@@ -51,7 +54,13 @@ export function createContainerData({ documents, archives, savedWork, cipher, gi
     },
     savedWork: {
       list: (projectId) => savedWork.list(projectId),
-      commit: (projectId, work) => savedWork.commit(currentOwnerId(), projectId, work),
+      async commit(projectId, work) {
+        await savedWork.commit(currentOwnerId(), projectId, work);
+        // A project made without an address has one once its repository was pushed somewhere.
+        if (work.folder === '.' && isRemoteGitUrl(work.remoteUrl)) {
+          await projects.recordRemoteUrl(projectId, withoutRemoteSignIn(work.remoteUrl));
+        }
+      },
       clear: (projectId, saved) => savedWork.clear(projectId, saved)
     }
   };

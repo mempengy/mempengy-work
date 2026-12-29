@@ -58,6 +58,9 @@
         "folder_path": {
           "type": "text"
         },
+        "remote_url": {
+          "type": "text"
+        },
         "extra_folders": {
           "type": "json",
           "notNull": true,

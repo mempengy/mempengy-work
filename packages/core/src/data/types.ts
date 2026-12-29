@@ -204,6 +204,7 @@ export interface NewProject {
   folderPath: string | null;
   mode: ThreadMode;
   extraFolders: string[];
+  remoteUrl?: string | null;
 }
 
 /** What changes about a project: a field left out stays as it is. */
@@ -214,6 +215,7 @@ export interface ProjectChanges {
   extraFolders?: string[];
   workspaceId?: string;
   allowedCommands?: string[];
+  remoteUrl?: string | null;
 }
 
 /** Where a chat belongs: the chat it works for (itself, unless it was spawned), what is kept of that chat, and its project. */
@@ -235,6 +237,8 @@ export interface ProjectData {
   updateProject(id: string, changes: ProjectChanges): Promise<void>;
   /** Its chats stay, outside any project. Refused for a code project that still has chats. */
   deleteProject(id: string): Promise<void>;
+  /** Keeps where a project is cloned from, when nothing was kept yet: a first push. Changing it is a `updateProject`. */
+  recordRemoteUrl(projectId: string, remoteUrl: string): Promise<void>;
   /** Adds a command prefix to those always allowed in the chat's project. */
   allowCommand(threadId: string, prefix: string): Promise<void>;
   placeOf(threadId: string): Promise<ChatPlace>;

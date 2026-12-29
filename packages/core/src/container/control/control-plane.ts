@@ -154,7 +154,14 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
 
   const own = {
     table: CONTAINER_OPERATIONS,
-    implementation: createContainerData({ documents, archives, savedWork, cipher, gitHosts: (ownerId) => gitHostsOf(parts, ownerId) })
+    implementation: createContainerData({
+      documents,
+      archives,
+      savedWork,
+      projects: stores.projects,
+      cipher,
+      gitHosts: (ownerId) => gitHostsOf(parts, ownerId)
+    })
   };
   const readers = new Map<string, Promise<OperationReader>>();
   const readerFor = (ownerId: string) => {

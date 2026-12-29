@@ -16,7 +16,6 @@ import type { GitApprovals } from '../../git-egress/approvals';
 import type { GitCredentials } from '../../git-credentials';
 import { createControlHandlers, type ControlDeps, type ControlHandlers } from '../../ipc/control';
 import { runAsOwner } from '../../ownership';
-import { ProjectStore } from '../../projects';
 import { ProviderConnections } from '../../provider-connections';
 import { SessionStore } from '../../sessions';
 import { Settings, type Cipher } from '../../settings';
@@ -25,6 +24,7 @@ import { ThreadStore } from '../../threads';
 import { TranscriptStore } from '../../transcript-store';
 import type { UserDocuments } from './documents';
 import { createControlFeatureHost } from './feature-host';
+import { ControlProjectStore } from './projects';
 import { UserFolder } from './user-folder';
 
 export interface UserControlParts {
@@ -86,7 +86,7 @@ function storesOpener(parts: UserControlParts, ownerId: string, folder: UserFold
   const projectFolders = join(parts.scratchDir, 'projects');
   let isSeeded = false;
   const openProjects = () => {
-    const projects = new ProjectStore(records.projects, projectFolders, [], { isSeeding: !isSeeded, mayUse: () => false });
+    const projects = new ControlProjectStore(records.projects, projectFolders, { isSeeding: !isSeeded });
     isSeeded = true;
 
     return projects;
