@@ -6,30 +6,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Transaction } from 'kysely';
 import type { AppDatabase, AppDb } from './domains';
-import { currentLease, type RunLease } from './run-lease-context';
+import { currentLease, LeaseHeldError, LeaseLostError, type RunLease } from './run-lease-context';
 
-export { currentLease, runWithLease, type RunLease } from './run-lease-context';
-
-/** The chat's run is held by another process, which has renewed its lease recently enough. */
-export class LeaseHeldError extends Error {
-  override readonly name = 'LeaseHeldError';
-
-  constructor(
-    readonly threadId: string,
-    readonly expiresAt: number
-  ) {
-    super('This chat is being run by another server right now. Try again in a moment.');
-  }
-}
-
-/** The run's lease was taken over (or could not be renewed): it must stop and write nothing more. */
-export class LeaseLostError extends Error {
-  override readonly name = 'LeaseLostError';
-
-  constructor(readonly threadId: string) {
-    super('Another server has taken over this chat, so this run stopped.');
-  }
-}
+export { currentLease, LeaseHeldError, LeaseLostError, runWithLease, type RunLease } from './run-lease-context';
 
 /**
  * A name for this process that survives a restart, so a restarted server can take back the leases its earlier self held without
