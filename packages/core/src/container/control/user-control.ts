@@ -110,7 +110,7 @@ function openServices(parts: UserControlParts, ownerId: string, copy: DocumentCo
     extra: () => plugins.connectors()
   });
 
-  return { settings, providers, providerAuth, connections, mcp, openExternal, reader, skills, plugins };
+  return { settings, providers, providerAuth, connections, mcp, openExternal, reader, skills, plugins, fetchFn };
 }
 
 type Services = ReturnType<typeof openServices>;
@@ -122,7 +122,7 @@ interface FeatureSide {
   stores: CallStores;
 }
 
-async function openFeatures(parts: UserControlParts, ownerId: string, { copy, services: { settings, openExternal, skills }, stores }: FeatureSide) {
+async function openFeatures(parts: UserControlParts, ownerId: string, { copy, services: { settings, openExternal, skills, fetchFn }, stores }: FeatureSide) {
   return createControlFeatureHost({
     ownerId,
     features: parts.features,
@@ -140,6 +140,7 @@ async function openFeatures(parts: UserControlParts, ownerId: string, { copy, se
       }
     },
     skills,
+    fetch: fetchFn,
     secretsOf: (feature) => settings.featureSecrets(feature),
     send: (event: ContribEvent) => {
       parts.sendToWindows(ownerId, null, 'contrib:event', event);
@@ -256,10 +257,10 @@ export async function openUserControl(parts: UserControlParts, ownerId: string) 
         });
       });
     },
-    close(): void {
+    async close(): Promise<void> {
       providerAuth.dispose();
       providers.dispose();
-      void mcp.close();
+      await Promise.all([features.dispose(), mcp.close()]);
     }
   };
 }

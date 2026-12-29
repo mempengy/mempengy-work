@@ -21,6 +21,7 @@ export interface ControlFeatureParts {
   files: TextFiles;
   core: NonNullable<ControlContext['core']>;
   skills: FeatureSkills;
+  fetch: typeof fetch;
   secretsOf: (feature: string) => ControlContext['secrets'];
   /** To every window of the user's. */
   send: (event: ContribEvent) => number;
@@ -62,6 +63,7 @@ function contextFor(parts: ControlFeatureParts, id: string, connected: { operati
   const context: ControlContext = {
     settings: settingsFile,
     files: parts.files,
+    fetch: parts.fetch,
     secrets: parts.secretsOf(id),
     dataClient: <Families>(operations: unknown): Families => {
       if (connected?.operations !== operations) {
@@ -117,6 +119,11 @@ export async function createControlFeatureHost(parts: ControlFeatureParts) {
   }
 
   return {
+    async dispose(): Promise<void> {
+      for (const { half } of opened) {
+        await run(async () => half.dispose?.());
+      }
+    },
     /** Gives `handle` each feature channel this side answers. A call naming a chat that is not the caller's is refused. */
     registerIpc(handle: (channel: string, listener: (senderId: string, ...args: unknown[]) => unknown) => void): void {
       for (const { half } of opened) {

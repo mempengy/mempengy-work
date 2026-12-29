@@ -162,7 +162,7 @@ function openWindowSide(
     hub.close();
     for (const control of controls.values()) {
       const opened = await control;
-      opened.close();
+      await opened.close();
     }
   };
 

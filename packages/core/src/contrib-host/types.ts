@@ -260,6 +260,8 @@ export interface ControlContext extends Pick<
 > {
   /** Small files of the feature's own, kept with the user's documents. A name may not repeat one of another feature's. */
   files: TextFiles;
+  /** How anything outside is asked: an address a person typed must not reach the server's own network. */
+  fetch: typeof fetch;
   /** The app's stored data, for a feature with the `core-stores` capability. */
   core?: Pick<CoreAccess, 'appData' | 'threads' | 'settings' | 'artifacts'>;
 }
@@ -269,6 +271,8 @@ export interface ControlHalf {
   ipc?: FeatureIpc;
   isNameTaken?: (name: string) => boolean | Promise<boolean>;
   search?: (query: string, limit: number) => ContentHit[] | Promise<ContentHit[]>;
+  /** Ends what a call left going, such as a sign-in waiting for the person, when the server closes. */
+  dispose?: () => void | Promise<void>;
 }
 
 export interface MainFeature {
