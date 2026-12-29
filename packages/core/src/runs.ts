@@ -131,13 +131,17 @@ export class RunCoordinator extends RunSteering {
         return;
       }
 
-      const opts = await this.optionsFor(threadId, captured);
+      const opts = await this.optionsFor(threadId, captured, prep);
       if (opts && !prep.cancelled) {
         await this.prepareAndSend({ ...opts, model }, { prep, settle, itemId, text, files }, emit);
       }
     };
 
-    this.enqueueAction(threadId, () => prepare().finally(settle));
+    this.enqueueAction(threadId, () =>
+      prepare()
+        .catch((error) => this.failPreparing(threadId, prep, error))
+        .finally(settle)
+    );
 
     return true;
   }
@@ -170,14 +174,7 @@ export class RunCoordinator extends RunSteering {
 
       told();
     } catch (e) {
-      // A stopped run has already ended, and a newer one may be getting ready.
-      if (prep.cancelled) {
-        return;
-      }
-
-      this.preparing.delete(threadId);
-
-      return this.fail(threadId, errorMessage(e));
+      return this.failPreparing(threadId, prep, e);
     }
 
     this.preparing.delete(threadId);
@@ -220,7 +217,7 @@ export class RunCoordinator extends RunSteering {
   /** Gets a turn that no message started ready, and sends it to the agent. */
   private startUnprompted(threadId: string, prep: { cancelled: boolean }, emit: (ev: AgentEvent) => void, preface?: string) {
     const settle = this.holdClosing(threadId);
-    void this.optionsFor(threadId)
+    void this.optionsFor(threadId, undefined, prep)
       .then((options) => {
         if (options && !prep.cancelled) {
           return this.prepareAndWake(options, { prep, settle, preface }, emit);
@@ -479,7 +476,7 @@ export class RunCoordinator extends RunSteering {
   }
 
   /** Where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
-  private async optionsFor(threadId: string, captured?: ReturnType<RunCoordinator['snapshotHooked']>) {
+  private async optionsFor(threadId: string, captured?: ReturnType<RunCoordinator['snapshotHooked']>, prep?: { cancelled: boolean }) {
     const { projects, settings } = this.deps;
     try {
       const hookState = captured ?? this.snapshotHooked(threadId);
@@ -498,7 +495,11 @@ export class RunCoordinator extends RunSteering {
         steer: (task?: string) => (task ? this.steerSubagent(threadId, task) : this.steer(threadId, folders))
       };
     } catch (err) {
-      this.fail(threadId, errorMessage(err));
+      if (prep) {
+        this.failPreparing(threadId, prep, err);
+      } else {
+        this.fail(threadId, errorMessage(err));
+      }
 
       return null;
     }
@@ -575,6 +576,16 @@ export class RunCoordinator extends RunSteering {
     }
 
     return !!item;
+  }
+
+  /** A run could not be got ready. The chat is free again; a run stopped meanwhile has already ended, and a newer one may be getting ready. */
+  private failPreparing(threadId: string, prep: { cancelled: boolean }, error: unknown) {
+    if (prep.cancelled) {
+      return;
+    }
+
+    this.preparing.delete(threadId);
+    this.fail(threadId, errorMessage(error));
   }
 
   private fail(threadId: string, message: string) {
