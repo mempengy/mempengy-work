@@ -1,4 +1,4 @@
-import { mainFeatures } from '@mempengy/features/main';
+import type { mainFeatures } from '@mempengy/features/main';
 
 /** The features that work with no window of their own. */
 export function headlessFeaturesOf(features: typeof mainFeatures): typeof mainFeatures {

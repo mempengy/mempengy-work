@@ -2,26 +2,21 @@
 // secrets, answers windows from them or passes their calls to the user's container, and starts containers. Nothing here runs a command
 // or holds a project's files. Sign-in, sessions, pairing, static files, blobs and the windows' socket are the other server's.
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
-import { createProcessStores } from '@mempengy/core/boot/stores';
-import { Cluster } from '@mempengy/core/cluster';
 import { createContainerControlPlane, type ContainerControlPlane } from '@mempengy/core/container/control/control-plane';
+import { openServerStorage, type ServerStorage } from '@mempengy/core/container/control/server-storage';
 import { readAddressPolicy } from '@mempengy/core/container/control/environment';
 import { PLACED_CHANNELS } from '@mempengy/core/container/placement';
 import { FILE_PART_CHANNEL, type FilePart } from '@mempengy/core/container/protocol';
-import { createFeatureDatabases, registerFeatureStatics } from '@mempengy/core/contrib-host/host';
-import { openAppDatabase } from '@mempengy/core/domains';
 import { GitCredentials } from '@mempengy/core/git-credentials';
 import { GitApprovals } from '@mempengy/core/git-egress/approvals';
-import { appPaths } from '@mempengy/core/paths';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { currentOwnerId, runAsOwner, setMissingOwnerPolicy } from '@mempengy/core/ownership';
-import { nodeIdIn } from '@mempengy/core/run-leases';
-import { isDatabaseReady, storageRegistry } from '@mempengy/core/storage';
+import { isDatabaseReady } from '@mempengy/core/storage';
 import { mainFeatures } from '@mempengy/features/main';
 import type { PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import type { HostCapability } from '@mempengy/shared/places';
@@ -39,8 +34,6 @@ import { BusEventHub, createDatabaseState } from './state';
 import { currentKeyLend, TurnKeys } from './turn-keys';
 
 const SWEEP_MS = 5000;
-/** A window's call passed to another server may wait for a container to start. */
-const CLUSTER_CALL_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_IDLE_MINUTES = 30;
 const CLOSE_TIMEOUT_MS = 10_000;
 
@@ -77,55 +70,6 @@ function idleStopMs(settings: Partial<ComputeStartConfig>, environment = process
   const minutes = Number(environment.PENGY_IDLE_EXIT_MINUTES || (settings.idleExitMinutes ?? DEFAULT_IDLE_MINUTES));
 
   return minutes > 0 ? minutes * 60_000 : Number.POSITIVE_INFINITY;
-}
-
-interface Stored {
-  dataDir: string;
-  databaseUrl: string;
-}
-
-/** The database, the files and the line to the other servers on them. */
-async function openStorage({ dataDir, databaseUrl }: Stored, hubConfig: HubConfig | undefined) {
-  const paths = appPaths(dataDir, join(dataDir, 'cache'));
-  for (const dir of [paths.history, paths.config, paths.user, paths.cache]) {
-    mkdirSync(dir, { recursive: true });
-  }
-
-  const backend = await storageRegistry.openDatabase(databaseUrl, { defaultPath: paths.db, featureDir: join(paths.history, 'feature-databases') });
-  const appDb = await openAppDatabase(backend);
-  if (appDb.rowSecurity?.bypasses) {
-    console.warn(
-      `[database] The role "${appDb.rowSecurity.role}" skips row-level security, so users are kept apart only by the app's own query rule. Connect as a role that is not a superuser and does not have BYPASSRLS.`
-    );
-  }
-
-  const blobs = await storageRegistry.openBlobStore(process.env.PENGY_BLOB_URL, { defaultDir: paths.history });
-  const stores = createProcessStores(paths, { appDb }, { blobs, limits: () => hubConfig?.storage ?? {} });
-  const nodeId = process.env.PENGY_NODE_ID?.trim() || nodeIdIn(join(paths.config, 'node-id'));
-  const notifications = backend.notifications!;
-  const cluster = new Cluster(appDb, notifications, {
-    nodeId,
-    callTimeoutMs: CLUSTER_CALL_TIMEOUT_MS,
-    onFailure: (failure) => console.warn(`[cluster] ${failure.message}`)
-  });
-  const features = headlessFeaturesOf(mainFeatures);
-  registerFeatureStatics(features);
-  const featureDatabases = createFeatureDatabases(backend.openFeature);
-
-  return {
-    appDb,
-    stores,
-    cluster,
-    nodeId,
-    features,
-    featureDatabases,
-    async close() {
-      await cluster.close();
-      await notifications.close();
-      await featureDatabases.close();
-      await appDb.destroy();
-    }
-  };
 }
 
 /** Reads a file of a chat from the user's container, a part at a time. */
@@ -230,7 +174,7 @@ interface PlaneStart {
 
 /** The control plane over what is stored, with what starts containers and the models this server has beside people's own. */
 async function openPlane(
-  { storage, platform, events }: { storage: Awaited<ReturnType<typeof openStorage>>; platform: Node['platform']; events: Node['events'] },
+  { storage, platform, events }: { storage: ServerStorage; platform: Node['platform']; events: Node['events'] },
   { kind, addresses, port, dataDir, publicUrl, hubConfig, argValue }: PlaneStart
 ) {
   const settings = provisionerSettings(hubConfig?.compute);
@@ -278,7 +222,14 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
   const { databaseUrl, kind, addresses } = readSettings({ deployment, hubConfig });
   const { port, host, dataDir, token, staticDir, publicUrl } = readStartOptions(argValue);
 
-  const storage = await openStorage({ dataDir, databaseUrl }, hubConfig);
+  const storage = await openServerStorage({
+    dataDir,
+    databaseUrl,
+    features: headlessFeaturesOf(mainFeatures),
+    blobUrl: process.env.PENGY_BLOB_URL,
+    limits: hubConfig?.storage ?? {},
+    nodeId: process.env.PENGY_NODE_ID?.trim()
+  });
   const { state, close: closeState } = await createDatabaseState(databaseUrl, (failure) => console.error(`[mempengy-server] Shared state: ${failure.message}`));
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
 
