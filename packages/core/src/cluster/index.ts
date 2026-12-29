@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ChatDelta, ChatSnapshot } from '@mempengy/shared/session';
-import { currentOwnerId } from '../ownership';
+import { currentOwnerId, runAsOwner } from '../ownership';
 import type { RunLeases } from '../run-leases';
 import type { AppDb } from '../domains';
 import type { Notifications } from '../storage';
@@ -165,7 +165,9 @@ export class Cluster {
         throw new Error('This server does not take that call.');
       }
 
-      reply = { kind: 'reply', id: call.id, isOk: true, value: await server.handle(call.method, call.args, call.ownerId) };
+      // The call arrives from the database's listener, with no user: it is carried out as the person it was made for.
+      const value = await runAsOwner(call.ownerId, () => server.handle(call.method, call.args, call.ownerId));
+      reply = { kind: 'reply', id: call.id, isOk: true, value };
     } catch (failure) {
       reply = { kind: 'reply', id: call.id, isOk: false, message: failure instanceof Error ? failure.message : String(failure) };
     }
@@ -203,8 +205,10 @@ export async function liveChatFrom(cluster: Cluster, leases: RunLeases, threadId
     return undefined;
   }
 
+  // Asked outside the `try`, so that a caller with no user fails instead of reading as a server that cannot be reached.
+  const ownerId = currentOwnerId();
   try {
-    return (await cluster.call(holder, 'chat:snapshot', [threadId], currentOwnerId())) as ChatSnapshot;
+    return (await cluster.call(holder, 'chat:snapshot', [threadId], ownerId)) as ChatSnapshot;
   } catch {
     return undefined;
   }

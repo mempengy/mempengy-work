@@ -365,6 +365,13 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
   };
   const hostInfo = { name: discovery.name, mode: discovery.mode, auth: discovery.auth };
 
+  /** The session a request names: its bearer token's when that is one, otherwise its cookie's. */
+  const requesterOf = async (request: IncomingMessage): Promise<string | undefined> => {
+    const bearer = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+
+    return (await auth.hasSession(bearer)) ? bearer : readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+  };
+
   const joinFailures = new LoginThrottle({ maxFailures: 10, windowMs: 60_000 });
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
@@ -536,8 +543,18 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         return;
       }
 
+      // A frame shows something of a chat, so it is read as the person the session is for.
+      const frameSession = await gate.current(await requesterOf(request));
+      if (gate.refuses(frameSession)) {
+        response.writeHead(401);
+        response.end('Unauthorized');
+
+        return;
+      }
+
+      const handleFrame = options.handleFrameRequest;
       try {
-        const frameResponse = await options.handleFrameRequest(pathname, url.search);
+        const frameResponse = await runAsUser(gate.userOf(frameSession), () => handleFrame(pathname, url.search));
         const headers: Record<string, string> = {};
         frameResponse.headers.forEach((value, key) => {
           headers[key] = value;
@@ -562,8 +579,7 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
         return;
       }
 
-      const bearer = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
-      const requesterSession = (await auth.hasSession(bearer)) ? bearer : readCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+      const requesterSession = await requesterOf(request);
       // In Hub mode this also refreshes the session with its module when it is due, and ends it if the module says so.
       const session = await gate.current(requesterSession);
       if (gate.refuses(session)) {
@@ -748,7 +764,8 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
             return;
           }
 
-          const abs = await options.locateWorkspaceFile(filePath, threadId);
+          const locate = options.locateWorkspaceFile;
+          const abs = await runAsUser(user, () => locate(filePath, threadId));
           if (!abs || !existsSync(abs) || !statSync(abs).isFile()) {
             response.writeHead(404);
             response.end('File not found');

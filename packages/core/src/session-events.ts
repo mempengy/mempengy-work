@@ -1,6 +1,5 @@
 import type { AgentEvent } from '@mempengy/shared/events';
 import type { TState } from '@mempengy/shared/transcript';
-import { currentOwnerId } from './ownership';
 
 /** Not saved: they describe the moment, and a chat rebuilt from its log goes without them. */
 export const NOT_SAVED = new Set<AgentEvent['type']>([
@@ -32,11 +31,11 @@ export const isMoment = (event: AgentEvent): boolean => event.type === 'feature'
 /** One chat's live state, owned by the main process. Windows only ever see copies of it. */
 export class ChatSession {
   lastUsed = Date.now();
-  /** Whose chat this is, taken from the request that opened it. Nobody else can read, drive or watch it. */
-  readonly ownerId = currentOwnerId();
   constructor(
     public state: TState,
-    public seq: number
+    public seq: number,
+    /** Whose chat this is. Nobody else can read, drive or watch it. */
+    readonly ownerId: string
   ) {}
 
   /** Working, or waiting on the user: its state exists nowhere else, so it stays in memory. */

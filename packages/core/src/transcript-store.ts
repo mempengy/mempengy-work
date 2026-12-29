@@ -8,6 +8,7 @@ import { listedSql, userChatsOnlySql, type ThreadStore } from './db';
 import type { AppDb, ThreadKind } from './domains';
 import { buildSearchSnippet } from './storage';
 import type { TurnRecord } from './snapshots';
+import { ownedBySql, runUnscoped } from './ownership';
 
 /** What is kept of a message the user sent. */
 interface SavedUserMessage {
@@ -299,7 +300,7 @@ export class TranscriptStore {
     const eventType = this.db.primitives.jsonExtract(sql`i.json`, 'type');
     const result = await sql<{ thread_id: string }>`
       SELECT t.id AS thread_id FROM threads t
-      WHERE (
+      WHERE ${ownedBySql('t')} AND (
         SELECT ${eventType} FROM items i
         WHERE i.thread_id = t.id AND i.kind = 'event'
           AND ${eventType} IN ('run_start', 'run_end')
@@ -318,7 +319,7 @@ export class TranscriptStore {
       return [];
     }
 
-    const where = sql.join([match, ...filters], sql` AND `);
+    const where = sql.join([ownedBySql('t'), match, ...filters], sql` AND `);
     const result = await sql<ScopedContentHit>`
       SELECT t.id AS ${sql.id('threadId')}, t.title, t.kind, t.mode, t.updated_at AS ${sql.id('updatedAt')}, coalesce(${messageText}, '') AS snippet
       FROM items i JOIN threads t ON t.id = i.thread_id
@@ -424,7 +425,8 @@ export class TranscriptStore {
 
   async flushAll(): Promise<void> {
     for (const id of [...this.pending.keys()]) {
-      await this.flush(id);
+      // What waits belongs to the chats it was said in, not to whoever asks for it to be saved: shutdown, say, is nobody.
+      await runUnscoped(() => this.flush(id));
     }
   }
 

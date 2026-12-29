@@ -7,6 +7,7 @@ import { CursorHolds } from './cursor-hold';
 import { DocBlockStore } from './doc-blocks';
 import type { Identified } from '@mempengy/shared/block-ids';
 import { listedSql } from './db';
+import { ownedBySql } from './ownership';
 import type { Artifact, ArtifactHit, ArtifactKind, ArtifactSummary, ArtifactVersion, FileFormat } from '@mempengy/shared/ipc';
 import type { ThreadMode } from '@mempengy/shared/events';
 import { HIT_START } from '@mempengy/shared/search';
@@ -114,7 +115,7 @@ export class ArtifactReader {
     const result = await sql<{ threadId: string; id: number; kind: string; format: string | null; title: string; body: string }>`
       SELECT a.thread_id AS ${sql.id('threadId')}, a.id, a.kind, a.format, a.title, ${bodyExpr} AS body
       FROM artifacts a JOIN threads t ON t.id = a.thread_id
-      WHERE coalesce(t.mode, 'work') = ${mode} AND ${listedSql('t.kind')} AND ${match}
+      WHERE ${ownedBySql('t')} AND coalesce(t.mode, 'work') = ${mode} AND ${listedSql('t.kind')} AND ${match}
       ORDER BY a.updated_at DESC, a.id DESC
       LIMIT ${limit * 4}`.execute(this.db);
 

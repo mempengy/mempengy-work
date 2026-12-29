@@ -2,8 +2,8 @@
  * The features' databases of one process. Each is opened, migrated and given its owner columns once, however many users ask, and each
  * user is handed a view of that one connection which only ever reads and writes their own rows.
  */
-import type { Kysely, KyselyPlugin } from 'kysely';
-import { currentAudience, OwnerScopePlugin, runAsOwner, runUnscoped, type OwnershipMap } from '../ownership';
+import type { Kysely } from 'kysely';
+import { currentAudience, OwnerScopePlugin, runAsOwner, runUnscoped } from '../ownership';
 import { createFeatureDb, type FeatureDb, type FeatureMigrations, type OpenFeatureDatabase } from './feature-database';
 import { prepareOwnedDatabase, type OwnedDatabase } from './feature-ownership';
 
@@ -19,26 +19,8 @@ export interface ClosableFeatureDatabases extends FeatureDatabases {
   closeFeature(featureId: string): Promise<void>;
 }
 
-// MERGE: this is `new OwnerScopePlugin(map, { boundTo: ownerId })`, which ownership.ts is gaining. Delete this function and use that.
-/** Narrows every query to the owner's rows, and refuses one made while acting for someone else. */
-function createBoundOwnerPlugin(map: OwnershipMap, ownerId: string): KyselyPlugin {
-  const scoped = new OwnerScopePlugin(map);
-
-  return {
-    transformQuery: (args) => {
-      const acting = currentAudience();
-      if (acting && acting.ownerId !== ownerId) {
-        throw new Error('A database bound to one user was queried while acting for another.');
-      }
-
-      return runAsOwner(ownerId, () => scoped.transformQuery(args));
-    },
-    transformResult: (args) => scoped.transformResult(args)
-  };
-}
-
 function createOwnerView<Schema>({ database, map }: OwnedDatabase<unknown>, ownerId: string): FeatureDb<Schema> {
-  const view = createFeatureDb((database.kysely as unknown as Kysely<Schema>).withPlugin(createBoundOwnerPlugin(map, ownerId)));
+  const view = createFeatureDb((database.kysely as unknown as Kysely<Schema>).withPlugin(new OwnerScopePlugin(map, { boundTo: ownerId })));
   /** Row security in the database asks who is acting when a connection is taken, so work with nobody acting is named as the owner's. */
   const asActing = <Result>(work: () => Result): Result => (currentAudience() ? work() : runAsOwner(ownerId, work));
 

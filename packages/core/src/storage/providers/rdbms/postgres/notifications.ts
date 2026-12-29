@@ -1,6 +1,7 @@
 import { Kysely, sql, type Dialect } from 'kysely';
 import type { Client } from 'pg';
 import type { Notifications } from '../../../contracts/rdbms';
+import { runUnscoped } from '../../../../ownership';
 
 const CHANNEL = /^[a-z_][a-z0-9_]{0,62}$/;
 const RECONNECT_FIRST_MS = 1000;
@@ -35,7 +36,9 @@ export class PostgresNotifications implements Notifications {
     }
 
     this.publisher ??= new Kysely<unknown>({ dialect: this.makeDialect() });
-    await sql`SELECT pg_notify(${channel}, ${payload})`.execute(this.publisher);
+    const publisher = this.publisher;
+    // A message between servers touches no table, and may be sent by work that has no user.
+    await runUnscoped(() => sql`SELECT pg_notify(${channel}, ${payload})`.execute(publisher));
   }
 
   subscribe(channel: string, listener: (payload: string) => void): () => void {

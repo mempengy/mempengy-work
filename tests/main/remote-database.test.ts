@@ -23,6 +23,8 @@ import { exportAll } from '@mempengy/core/transfer/export';
 import { applyImport } from '@mempengy/core/transfer/import';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { bootCore } from '@mempengy/server/boot-core';
+import { runAsLocalUser } from '../support/as-user';
+import { setMissingOwnerPolicy } from '@mempengy/core/ownership';
 
 const postgres = process.env.PENGY_TEST_POSTGRES;
 const mysql = process.env.PENGY_TEST_MYSQL;
@@ -106,9 +108,11 @@ for (const [name, make] of Object.entries(backends)) {
     const dataDir = mkdtempSync(join(tmpdir(), 'pengy-remote-'));
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
+        // A restarted server is a new process, which starts with the default policy.
+        setMissingOwnerPolicy('single-user');
         const core = await bootCore({ dataDir, database: await make!(), ...createNodePlatform({ appVersion: 'test' }) });
         try {
-          assert.ok(await core.handlers['app:library']('test'));
+          assert.ok(await runAsLocalUser(() => core.handlers['app:library']('test')));
         } finally {
           await core.shutdown();
         }

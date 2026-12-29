@@ -72,7 +72,8 @@ export class PostgresProvider implements RdbmsProvider {
       estimateDatabaseBytes: async () => {
         const db = new Kysely<unknown>({ dialect: makeDialect() });
         try {
-          const result = await sql<{ size: number | string }>`SELECT pg_database_size(current_database()) AS size`.execute(db);
+          // The size of the whole database, which is no user's.
+          const result = await runUnscoped(() => sql<{ size: number | string }>`SELECT pg_database_size(current_database()) AS size`.execute(db));
 
           return Number(result.rows[0]?.size ?? 0);
         } finally {
@@ -83,7 +84,8 @@ export class PostgresProvider implements RdbmsProvider {
         const schemaName = featureSchemaName(featureId);
         const admin = new Kysely<unknown>({ dialect: makeDialect() });
         try {
-          await admin.schema.createSchema(schemaName).ifNotExists().execute();
+          // A feature's schema is made for everyone, by no user.
+          await runUnscoped(() => admin.schema.createSchema(schemaName).ifNotExists().execute());
         } finally {
           await admin.destroy();
         }

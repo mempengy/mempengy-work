@@ -7,8 +7,10 @@ import {
   OperationNodeTransformer,
   OperatorNode,
   PrimitiveValueListNode,
+  RawNode,
   ReferenceNode,
   SelectionNode,
+  sql,
   SelectQueryNode,
   TableNode,
   ValueListNode,
@@ -26,12 +28,17 @@ import {
   type PluginTransformQueryArgs,
   type PluginTransformResultArgs,
   type QueryResult,
+  type RawBuilder,
   type RootOperationNode,
   type SelectQueryNode as SelectQueryNodeType,
   type UnknownRow,
   type UpdateQueryNode
 } from 'kysely';
+import { reportMissingOwner } from './missing-owner';
+import { assertNamesOwner } from './hand-written-queries';
 import type { SchemaDef } from './storage/contracts/schema';
+
+export { setMissingOwnerPolicy, type MissingOwnerPolicy } from './missing-owner';
 
 /** Whose data a request may touch. `local` is the single-user server and Desktop: every row written before the Hub is theirs. */
 export const LOCAL_OWNER_ID = 'local';
@@ -39,6 +46,13 @@ export const LOCAL_OWNER_ID = 'local';
 type Scope = { ownerId: string } | { isUnscoped: true };
 
 const scope = new AsyncLocalStorage<Scope>();
+
+/** The owner of work that named none, as far as the policy allows there to be one. */
+function ownerWhenMissing(): string {
+  reportMissingOwner();
+
+  return LOCAL_OWNER_ID;
+}
 
 /** Runs `work` so that every database query inside it, however deep, sees only `ownerId`'s rows and writes rows as them. */
 export function runAsOwner<Result>(ownerId: string, work: () => Result): Result {
@@ -76,14 +90,15 @@ export function currentAudience(): { ownerId: string } | undefined {
 
 /** What the database should be told about who is asking: an owner, or that the caller may see every owner's rows. */
 export function scopeSettings(): { ownerId: string; isUnscoped: boolean } {
-  return { ownerId: currentOwnerId(), isUnscoped: isUnscopedNow() };
+  // Work that sees every row names no owner: the database's rule lets it through on `isUnscoped` alone.
+  return isUnscopedNow() ? { ownerId: '', isUnscoped: true } : { ownerId: currentOwnerId(), isUnscoped: false };
 }
 
-/** The owner of the current request, or `local` when nothing set one. */
+/** The owner of the current request. With none, what happens is the {@link MissingOwnerPolicy}'s to say. */
 export function currentOwnerId(): string {
   const current = scope.getStore();
 
-  return current && 'ownerId' in current ? current.ownerId : LOCAL_OWNER_ID;
+  return current && 'ownerId' in current ? current.ownerId : ownerWhenMissing();
 }
 
 /** How a table is tied to a user: it has an `owner_id` column, or it points at a row that does. */
@@ -133,6 +148,15 @@ export function deriveOwnership(
   }
 
   return { map, unowned: tables.map(([name]) => name).filter((name) => !map[name] && !exempt.includes(name)) };
+}
+
+/**
+ * The caller's own rows of a table that has `owner_id`, as a condition for a query written by hand: {@link OwnerScopePlugin} narrows only
+ * what Kysely's builder made. Every row for work that asked for every user's.
+ */
+export function ownedBySql(tableAlias: string): RawBuilder<boolean> {
+  // The column is part of the text, not a parameter, so that `assertNamesOwner` sees it.
+  return isUnscopedNow() ? sql<boolean>`1 = 1` : sql<boolean>`${sql.id(tableAlias)}.owner_id = ${currentOwnerId()}`;
 }
 
 function equalsOwner(table: string, column: string, ownerId: string): OperationNode {
@@ -321,17 +345,32 @@ export class OwnerScopeTransformer extends OperationNodeTransformer {
   }
 }
 
-/** Applies {@link OwnerScopeTransformer} to every query, using whoever {@link runAsOwner} says is asking. */
+/**
+ * Applies {@link OwnerScopeTransformer} to every query, using whoever {@link runAsOwner} says is asking. A plugin that is bound to an owner
+ * belongs to them: a query made while acting for someone else is refused, and any other is the bound owner's, also under `runUnscoped`.
+ */
 export class OwnerScopePlugin implements KyselyPlugin {
-  constructor(private readonly map: OwnershipMap) {}
+  constructor(
+    private readonly map: OwnershipMap,
+    private readonly options: { boundTo?: string } = {}
+  ) {}
 
   transformQuery({ node }: PluginTransformQueryArgs): RootOperationNode {
     const current = scope.getStore();
-    if (current && 'isUnscoped' in current) {
+    const { boundTo } = this.options;
+    if (current && 'isUnscoped' in current && boundTo === undefined) {
       return node;
     }
 
-    const ownerId = current && 'ownerId' in current ? current.ownerId : LOCAL_OWNER_ID;
+    const actingFor = current && 'ownerId' in current ? current.ownerId : undefined;
+    if (boundTo !== undefined && actingFor !== undefined && actingFor !== boundTo) {
+      throw new Error('This database belongs to another user');
+    }
+
+    const ownerId = boundTo ?? actingFor ?? ownerWhenMissing();
+    if (RawNode.is(node)) {
+      assertNamesOwner(node, OWNER_COLUMN, (table) => Object.hasOwn(this.map, table));
+    }
 
     return new OwnerScopeTransformer(this.map, ownerId).transformNode(node) as RootOperationNode;
   }

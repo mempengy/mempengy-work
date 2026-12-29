@@ -3,6 +3,7 @@
 // (and workspace) are sent to the runtime. The records live in a `RuntimeStore`; the registry keeps a copy so routing, which is called
 // for every operation, never waits on the store.
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { runAsOwner } from '../../ownership';
 import { RemoteRuntime, type RemoteRuntimeOptions } from './client';
 import type { Link } from './link';
 
@@ -140,8 +141,11 @@ export class RuntimeRegistry {
     if (!this.runtimes.has(record.runtimeId)) {
       const runtime = new RemoteRuntime(this.options);
       runtime.ownerId = record.ownerId;
-      runtime.onEvent((channel, payload) => this.eventListener?.(runtime, this.records.get(record.runtimeId) ?? record, channel, payload));
-      runtime.onGaveUp((chatIds) => this.gaveUpListener?.(chatIds));
+      // What a computer reports arrives on its own connection, with no user: it is heard as the computer's owner.
+      runtime.onEvent((channel, payload) =>
+        runAsOwner(record.ownerId, () => this.eventListener?.(runtime, this.records.get(record.runtimeId) ?? record, channel, payload))
+      );
+      runtime.onGaveUp((chatIds) => runAsOwner(record.ownerId, () => this.gaveUpListener?.(chatIds)));
       runtime.onConnectionChange((isConnected) => {
         const current = this.records.get(record.runtimeId);
         if (isConnected && current && runtime.workspaceRoot) {
