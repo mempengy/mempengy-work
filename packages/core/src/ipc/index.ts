@@ -13,6 +13,7 @@ import { computeHandlers } from './compute';
 import { gitCredentialHandlers } from './git-credentials';
 import { settingsHandlers } from './settings';
 import { shellHandlers } from './shell';
+import { refuseOtherChats } from './chat-ownership';
 import { forwardWorkspaceChannels } from './workspace-forwarding';
 import { threadsHandlers } from './threads';
 import type { Deps, Handlers } from './types';
@@ -20,7 +21,7 @@ import type { Deps, Handlers } from './types';
 export type IpcDeps = Omit<Deps, 'rootIfAny' | 'sinkFor'>;
 
 function domainHandlers(deps: Deps): Handlers {
-  return {
+  const handlers = {
     ...chatHandlers(deps),
     ...settingsHandlers(deps),
     ...computeHandlers(deps),
@@ -32,6 +33,8 @@ function domainHandlers(deps: Deps): Handlers {
     ...threadsHandlers(deps),
     ...captureHandlers(deps)
   } as Handlers;
+
+  return refuseOtherChats(handlers, deps.threads);
 }
 
 /**

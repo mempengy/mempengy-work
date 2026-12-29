@@ -13,7 +13,6 @@ import { SandboxManager } from '../sandbox';
 import { Settings, type Cipher } from '../settings';
 import { runAsOwner } from '../ownership';
 import { ownerDirectory } from '../owned-stores';
-import { disposeProviders, reloadSettings } from './merge-shims';
 import type { Shutdown } from '../shutdown';
 import { toolSetup } from '../tool-setup';
 import { TranscriptStore } from '../transcript-store';
@@ -107,10 +106,13 @@ export function createUserModels(
   const providers = new ProviderRegistry(settings, {
     providers: builtinProviders,
     fetch: createRejectedRequestFetch(join(paths.history, 'rejected-requests')),
-    callbacksFor: (provider, model) => [usageStore.recorder(provider, model)]
+    callbacksFor: (provider, model) => [usageStore.recorder(provider, model, ownerId)]
   });
   const providerAuth = new ProviderAuthManager(settings, providers, { openExternal: platform.openExternal });
-  cleanup.add('providers', () => disposeProviders(providers, providerAuth));
+  cleanup.add('providers', () => {
+    providerAuth.dispose();
+    providers.dispose();
+  });
   // Said as this user, whichever request or timer it was that heard it, so it reaches their windows only.
   cleanup.add(
     'usage notices',
@@ -120,9 +122,7 @@ export function createUserModels(
     'sign-in notices',
     providerAuth.onStateChange((state) => runAsOwner(ownerId, () => broadcast('providers:authState', state)))
   );
-  const reload = () => reloadSettings(settings, () => openSettings(paths, processModels, ownerId, builtinProviders));
-
-  return { settings, providers, providerAuth, reloadSettings: reload };
+  return { settings, providers, providerAuth };
 }
 
 export type Models = ProcessModels & ReturnType<typeof createUserModels>;

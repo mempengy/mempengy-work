@@ -1,5 +1,4 @@
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
-import { currentOwnerId } from '../../ownership';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { Modality, ProviderMeta, ProviderUsage } from '@mempengy/shared/ipc';
 import type { Settings } from '../../settings';
@@ -53,12 +52,6 @@ export class ProviderRegistry {
   private readonly builtins: ModelProvider[];
   private readonly byId = new Map<string, ModelProvider>();
   private readonly customs = new Map<string, { url: string; name: string; provider: CustomOpenAIProvider }>();
-  /** Limits are for one person's account, so each user has their own entry. */
-  // MERGE: once every user's container makes its own registry, the owner in the key (and the `ownership` import) can go.
-  private usageKey(providerId: string): string {
-    return `${currentOwnerId()}\u0000${providerId}`;
-  }
-
   private readonly usageCache = new Map<string, { usage: ProviderUsage; fetchedAt: number }>();
   private readonly usageListeners = new Set<(usage: ProviderUsage) => void>();
   private readonly refreshInflight = new Map<string, Promise<string | undefined>>();
@@ -146,7 +139,7 @@ export class ProviderRegistry {
       return;
     }
 
-    this.usageCache.set(this.usageKey(usage.providerId), { usage, fetchedAt: usage.updatedAt });
+    this.usageCache.set(usage.providerId, { usage, fetchedAt: usage.updatedAt });
     for (const fn of this.usageListeners) {
       fn(usage);
     }
@@ -313,7 +306,7 @@ export class ProviderRegistry {
       return null;
     }
 
-    const cached = this.usageCache.get(this.usageKey(providerId));
+    const cached = this.usageCache.get(providerId);
     if (!opts.force && cached && Date.now() - cached.fetchedAt < this.usageTtlMs) {
       return cached.usage;
     }
@@ -349,7 +342,7 @@ export class ProviderRegistry {
   /** Clears cached usage for one provider (or all providers when omitted). */
   clearUsageCache(providerId?: string) {
     if (providerId) {
-      this.usageCache.delete(this.usageKey(providerId));
+      this.usageCache.delete(providerId);
       this.get(providerId)?.clearCache?.();
     } else {
       this.usageCache.clear();

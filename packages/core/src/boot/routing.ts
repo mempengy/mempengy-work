@@ -21,7 +21,7 @@ export function followOtherServers(synced: NonNullable<ProcessScope['synced']>, 
     return opening?.then((container) => container.run(() => apply(container)));
   };
 
-  shutdown.add('settings sync', synced.settings.listen(onUser((container) => container.scope.reloadSettings())));
+  shutdown.add('settings sync', synced.settings.listen(onUser((container) => container.scope.parts.models.settings.reload())));
   shutdown.add('connectors sync', synced.connectors.listen(onUser((container) => container.scope.parts.extensions.mcp.reload())));
 }
 

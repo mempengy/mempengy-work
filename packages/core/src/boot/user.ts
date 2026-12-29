@@ -15,7 +15,6 @@ import { Shutdown } from '../shutdown';
 import { createAgent, type AgentPlatform, type AgentState } from './agent';
 import { createUserExtensions, type ProcessExtensions } from './extensions';
 import type { HandlerParts } from './handlers';
-import { isSigningIn } from './merge-shims';
 import { createUserModels, type ProcessModels } from './models';
 import { connectSessions, createRuns, type Runs } from './runs';
 import type { Services } from './services';
@@ -55,7 +54,6 @@ export interface UserScope {
   ownerId: string;
   parts: HandlerParts;
   isBusy(): boolean;
-  reloadSettings(): void;
   close(): Promise<void>;
 }
 
@@ -71,10 +69,8 @@ function isUserBusy(processScope: ProcessScope, ownerId: string, { models, agent
   return (
     runs.runs.hasPendingWork() ||
     threads.cachedIds().some((chatId) => threads.ownerOf(chatId) === ownerId && hasWork(chatId)) ||
-    isSigningIn(
-      models.providerAuth,
-      models.settings.public().providers.map((provider) => provider.id)
-    ) ||
+    models.providers.isBusy() ||
+    models.providerAuth.isBusy() ||
     agent.features.isBusy()
   );
 }
@@ -132,7 +128,6 @@ async function buildUserScope(processScope: ProcessScope, ownerId: string, optio
     ownerId,
     parts,
     isBusy: () => isUserBusy(processScope, ownerId, parts),
-    reloadSettings: userModels.reloadSettings,
     close: () => cleanup.run()
   };
 }

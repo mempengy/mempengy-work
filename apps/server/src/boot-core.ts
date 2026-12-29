@@ -30,7 +30,7 @@ import type { EventHub, HostPlatform } from '@mempengy/core/platform/types';
 import { setEventHub } from '@mempengy/core/push';
 import { Shutdown } from '@mempengy/core/shutdown';
 import { theme } from '@mempengy/themes/active';
-import { openServerUser, type ManagedProviders, type ServerUserContainer, type ServerUserParts } from './boot-user';
+import { openServerUser, runAsServerUser, type ManagedProviders, type ServerUserContainer, type ServerUserParts } from './boot-user';
 import { loadManagedModels } from './managed-models';
 
 export interface CoreRuntime {
@@ -253,7 +253,7 @@ export async function bootCore(options: BootCoreOptions): Promise<CoreRuntime> {
     hasLocalCompute: options.hasLocalCompute
   };
 
-  const containers = new UserContainers<ServerUserContainer>((ownerId) => runAsOwner(ownerId, () => openServerUser(server, ownerId)), {
+  const containers = new UserContainers<ServerUserContainer>((ownerId) => runAsServerUser(ownerId, () => openServerUser(server, ownerId)), {
     idleMs: IDLE_CLOSE_MS,
     keptOpen: [LOCAL_OWNER_ID]
   });

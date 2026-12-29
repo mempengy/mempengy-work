@@ -66,12 +66,31 @@ export const chatHandlers = (deps: Deps) => {
 
       return runs.stop(threadId);
     },
-    'queue:remove': (_e, threadId, id) => sessions.unqueue(threadId, id),
-    'queue:sendNow': (_e, threadId, id) => runs.sendNow(threadId, id),
-    'queue:clear': (_e, threadId) => sessions.clearQueue(threadId),
-    'queue:release': (_e, threadId, id) => runs.releaseToChat(threadId, id),
-    'subagent:steer': (_e, threadId, task, text) => runs.messageSubagent(threadId, task, text),
-    'queue:resume': (_e, threadId) => {
+    'queue:remove': async (_e, threadId, id) => {
+      await sessions.assertOwned(threadId);
+      sessions.unqueue(threadId, id);
+    },
+    'queue:sendNow': async (_e, threadId, id) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.sendNow(threadId, id);
+    },
+    'queue:clear': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+      sessions.clearQueue(threadId);
+    },
+    'queue:release': async (_e, threadId, id) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.releaseToChat(threadId, id);
+    },
+    'subagent:steer': async (_e, threadId, task, text) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.messageSubagent(threadId, task, text);
+    },
+    'queue:resume': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
       sessions.resumeQueue(threadId);
       runs.resumeQueue(threadId);
     },

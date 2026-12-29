@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { reloadSettings } from '@mempengy/core/boot/merge-shims';
 import { followOtherServers } from '@mempengy/core/boot/routing';
 import { announceChanges, type AppUserContainer } from '@mempengy/core/boot/user';
 import { UserContainers } from '@mempengy/core/boot/user-containers';
@@ -224,7 +223,7 @@ test('the chats and settings one server changes are read again by the other', { 
           ({
             ownerId,
             run: (work: () => unknown) => runAsOwner(ownerId, work),
-            scope: { reloadSettings: () => reloadSettings(store, openSettings) }
+            scope: { parts: { models: { settings: store } } }
           }) as unknown as AppUserContainer
       );
       await containers.of('local');

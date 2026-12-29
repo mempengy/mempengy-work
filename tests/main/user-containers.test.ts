@@ -7,6 +7,14 @@ import { join } from 'node:path';
 import { describe, it, mock } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { bootCore, type CoreRuntime } from '@mempengy/server/boot-core';
+import { runAsServerUser } from '@mempengy/server/boot-user';
+import { getUser, runAsUser } from '@mempengy/server/identity';
+import { TurnKeys } from '@mempengy/server/turn-keys';
+import { routeToUsers } from '@mempengy/core/boot/routing';
+import { watchRemoteJobs } from '@mempengy/core/boot/services';
+import type { AppUserContainer, ProcessScope } from '@mempengy/core/boot/user';
+import { Changed } from '@mempengy/core/changes';
+import { JobManager } from '@mempengy/core/jobs';
 import { UserContainers, type UserContainer } from '@mempengy/core/boot/user-containers';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { ownerDirectory } from '@mempengy/core/owned-stores';
@@ -19,7 +27,7 @@ import { RunLeases } from '@mempengy/core/run-leases';
 import { Shutdown } from '@mempengy/core/shutdown';
 import { migrations as workerMigrations } from '@mempengy/features/worker/server/migrations';
 import type { WorkerDatabase } from '@mempengy/features/worker/server/store';
-import { createComputeRuntime, createLinkPair, type RuntimeRegistry } from '@mempengy/core/workspace/remote';
+import { createComputeRuntime, createLinkPair, RuntimeRegistry } from '@mempengy/core/workspace/remote';
 import { UNSANDBOXED } from '../support/workspace-suite';
 
 const ALICE = 'hub:alice';
@@ -391,4 +399,72 @@ describe('two users of one server', () => {
       rmSync(folder, { recursive: true, force: true });
     }
   });
+});
+
+it('wakes a chat as its owner when a job on their computer ends, so the key they lent is found', async () => {
+  const registry = new RuntimeRegistry({ graceMs: 100 });
+  const jobs = new JobManager(() => undefined);
+  const keys = new TurnKeys();
+  const lend = { providerId: 'openai', key: 'alice-key', kind: 'apiKey' as const, model: 'desktop-openai:gpt-5' };
+  const found: (string | undefined)[] = [];
+  watchRemoteJobs(registry, jobs, () => ALICE);
+  const containers = new UserContainers<AppUserContainer>(async (ownerId) => {
+    // As the run coordinator does: the wake-up is a timer set while the container is told.
+    const workFinished = (threadId: string) => void setTimeout(() => found.push(keys.keyOf(threadId, 'openai')?.key), 5);
+
+    return {
+      ownerId,
+      run: (work: () => unknown) => runAsOwner(ownerId, work),
+      scope: { parts: { runs: { runs: { workFinished } } } },
+      isBusy: () => false,
+      close: async () => undefined
+    } as unknown as AppUserContainer;
+  });
+  const processScope = {
+    models: { threads: { ownerOf: () => ALICE } },
+    services: { jobs, runtimes: registry, git: { bind: () => undefined } },
+    extensions: { plugins: { changed: new Changed() }, sharedSkills: { changed: new Changed() } }
+  } as unknown as ProcessScope;
+  routeToUsers(processScope, containers, new Shutdown());
+  runAsOwner(ALICE, () => keys.grant('chat-of-alice', lend));
+
+  const { runtimeId, credential } = await registry.issue(ALICE, 'laptop');
+  const compute = createComputeRuntime({ dataDir: mkdtempSync(join(tmpdir(), 'pengy-users-compute-')), runtimeId });
+  try {
+    const [near, far] = createLinkPair();
+    registry.accept((await registry.authenticate(credential))!, near);
+    compute.runtime.attach(far);
+    const folder = mkdtempSync(join(tmpdir(), 'pengy-users-folder-'));
+    await registry.runtimeFor(ALICE)!.workspace.jobs.start('chat-of-alice', folder, 'sleep 0.3', { sandbox: UNSANDBOXED });
+
+    await waitFor(() => found.length > 0, 'the chat is woken');
+    assert.deepEqual(found, ['alice-key']);
+    assert.equal(keys.keyOf('chat-of-alice', 'openai'), undefined, 'and is not found with nobody acting');
+  } finally {
+    compute.runtime.stop();
+    compute.jobs.killAll();
+    registry.revokeAll();
+  }
+});
+
+it('answers who is signed in with the owner of the work, not the local user', () => {
+  const alice = { issuer: 'hub', id: ALICE, sessionGeneration: 'one', claims: { group: 'staff' } };
+  const bob = { issuer: 'hub', id: BOB, sessionGeneration: 'two', claims: {} };
+
+  assert.equal(
+    runAsServerUser(ALICE, () => getUser().id),
+    ALICE
+  );
+  assert.equal(
+    runAsUser(alice, () => runAsServerUser(ALICE, () => getUser())),
+    alice,
+    'their own request keeps its claims'
+  );
+  const inside = runAsUser(bob, () => runAsServerUser(ALICE, () => getUser()));
+  assert.equal(inside.id, ALICE);
+  assert.deepEqual(inside.claims, {});
+  assert.equal(
+    runAsServerUser('local', () => getUser().id),
+    'local'
+  );
 });

@@ -1,7 +1,6 @@
 import { join } from 'node:path';
 import { Synced } from '../cluster';
 import { ownerDirectory } from '../owned-stores';
-import { skillsForUser } from './merge-shims';
 import { McpManager } from '../agent/mcp';
 import type { OAuthCallbackHub } from '../agent/mcp-auth';
 import { tryElectron } from '../ipc/electron-ui';
@@ -88,7 +87,7 @@ export function createUserExtensions(
   { settings, cipher }: Pick<Models, 'settings' | 'cipher'>,
   { ownerId, cleanup }: { ownerId: string; cleanup: Shutdown }
 ) {
-  const skills = skillsForUser(sharedSkills, {
+  const skills = sharedSkills.forUser({
     getWorkspace: () => settings.workspace,
     getDisabled: () => settings.disabledSkills,
     setDisabled: (ids) => settings.setDisabledSkills(ids)

@@ -7,12 +7,13 @@ import type { ChatAccess } from '@mempengy/core/chat-access';
 import { createHeadlessFrameServer, type HeadlessFrameServer } from '@mempengy/core/frame-scheme';
 import type { createHandlers } from '@mempengy/core/ipc';
 import type { RemoteAnswer } from '@mempengy/core/ipc/remote-calls';
-import { currentOwnerId } from '@mempengy/core/ownership';
+import { currentOwnerId, LOCAL_OWNER_ID, runAsOwner } from '@mempengy/core/ownership';
 import type { EventHub, HostPlatform } from '@mempengy/core/platform/types';
 import { ProjectStore } from '@mempengy/core/projects';
 import type { Settings } from '@mempengy/core/settings';
 import { WorkspaceFiles } from '@mempengy/core/workspace-files';
 import type { DesktopKeys } from './byok';
+import { requestIdentity, runAsUser } from './identity';
 import { cloneRemoteRepo, isRemoteGitUrl, provisionCloudFolder } from './cloud-workspace';
 import type { loadManagedModels } from './managed-models';
 
@@ -39,10 +40,43 @@ export interface ServerUserParts {
   hasLocalCompute?: boolean;
 }
 
-/** The operator's models, as their providers list them now. Saved only when they differ from what the user's settings hold. */
-async function offerManagedModels(settings: Settings, managedProviders: ManagedProviders): Promise<void> {
+/**
+ * Runs work as the owner, for the database and for whoever asks who is signed in. The request's own identity is kept when it is theirs.
+ * Work with none (a wake-up, another server's call) gets one that names them and claims nothing, never the local user's.
+ */
+export function runAsServerUser<Result>(ownerId: string, work: () => Result): Result {
+  const signedIn = requestIdentity.getStore();
+  if (signedIn ? signedIn.id === ownerId : ownerId === LOCAL_OWNER_ID) {
+    return runAsOwner(ownerId, work);
+  }
+
+  return runAsUser({ issuer: 'background', id: ownerId, sessionGeneration: 'background', claims: {} }, work);
+}
+
+/**
+ * The operator's models, as their providers list them now. Saved only when they differ from what the user's settings hold. With
+ * `isOnlyFilling`, for a container opened with nobody signed in, a list the user already holds is left and a failure is not fatal.
+ */
+async function offerManagedModels(settings: Settings, managedProviders: ManagedProviders, { isOnlyFilling = false } = {}): Promise<void> {
   for (const provider of managedProviders) {
-    const available = await provider.listModels();
+    const isHeld = settings.public().models.some((model) => model.provider === provider.meta.id);
+    if (isOnlyFilling && isHeld) {
+      continue;
+    }
+
+    const available = await provider.listModels().catch((error: unknown) => {
+      if (!isOnlyFilling) {
+        throw error;
+      }
+
+      console.warn(`[models] Could not list ${provider.meta.id} yet:`, error);
+
+      return [];
+    });
+    if (isOnlyFilling && !available.length) {
+      continue;
+    }
+
     const current = settings
       .public()
       .models.filter((model) => model.provider === provider.meta.id)
@@ -174,6 +208,7 @@ async function buildServerContainer(server: ServerUserParts, scope: UserScope, f
 
   return {
     ...createUserContainer(scope, handlers, remoteAnswers),
+    run: (work) => runAsServerUser(scope.ownerId, work),
     frames,
     locateWorkspaceFile: (path, threadId) => workspaceFiles.locate(path, threadId)
   };
@@ -188,7 +223,8 @@ export async function openServerUser(server: ServerUserParts, ownerId: string): 
     // `openLibrary` has seeded the database already, as the local user.
     projects: new ProjectStore(models.appDb, paths.workspaces, [paths.root, paths.cache], { isSeeding: false }),
     frames,
-    prepareSettings: (settings) => offerManagedModels(settings, server.managedProviders),
+    // An authorizer is only asked about a signed-in user with their own claims, which `settings:get` has.
+    prepareSettings: (settings) => offerManagedModels(settings, server.managedProviders, { isOnlyFilling: ownerId !== LOCAL_OWNER_ID }),
     access: server.access,
     hasLocalCompute: server.hasLocalCompute,
     appVersion: platform.appVersion,

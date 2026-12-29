@@ -137,7 +137,6 @@ export class UsageStore {
    * A callback that records each call of one model. It never throws: a lost count must not break a reply. With `ownerId`, for a
    * registry that is one user's, every call is theirs, also one made with nobody acting. Without it the row is whoever's call it is.
    */
-  // MERGE: each user's container passes its owner here.
   recorder(provider: string, model: string, ownerId?: string): BaseCallbackHandler {
     const record = (call: UsageCall) => (ownerId ? runAsOwner(ownerId, () => this.record(call)) : this.record(call));
 
