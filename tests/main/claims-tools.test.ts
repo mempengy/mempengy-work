@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ClaimStore, locksOf } from '@mempengy/core/claims';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';
@@ -29,7 +29,7 @@ async function setup(areRequired: boolean) {
     actorOf: (id: string) => (id.startsWith('m') ? (`agent:${id}` as Actor) : ('persona' as Actor)),
     claims: { store: claims, areRequired: () => areRequired, changed: () => undefined }
   };
-  const comments = new CommentStore(wrapTestDb(db));
+  const comments = new DatabaseComments(wrapTestDb(db));
   const tools = Object.fromEntries(
     [...artifactTools(store, comments, options), ...artifactHtmlTools(new ArtifactSession(store, comments, options.claims, options))].map((tool) => [
       tool.name,

@@ -1,3 +1,4 @@
+import { describeOpenComments } from '../../comment-text';
 import { anchorForFile, commentGuides, commentTargets } from '../../file-engine';
 import { tool } from 'langchain';
 import { z } from 'zod';
@@ -109,7 +110,7 @@ function artifactCommentsTool(session: ArtifactSession) {
     safe(async (_i, cfg) => {
       const taskId = taskOf(cfg);
 
-      return await comments.describeOpen(taskId, await titles(taskId));
+      return describeOpenComments(await comments.list(taskId), await titles(taskId));
     }),
     {
       name: 'artifact_comments',

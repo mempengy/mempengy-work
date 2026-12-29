@@ -2,7 +2,7 @@ import type { ArtifactStore } from '../../artifacts';
 import { artifactMarker } from '@mempengy/shared/inline-artifact-links';
 import type { ArtifactKind } from '@mempengy/shared/ipc';
 import type { Actor } from '@mempengy/shared/actor';
-import type { CommentStore } from '../../comments';
+import type { CommentData } from '../../data/types';
 import { BLANK_DOC } from '@mempengy/shared/blank-doc';
 import type { Identified } from '@mempengy/shared/block-ids';
 import { threadOf, type ToolConfig } from './tool-helpers';
@@ -35,7 +35,7 @@ export class ArtifactSession {
 
   constructor(
     readonly store: ArtifactStore,
-    readonly comments: CommentStore,
+    readonly comments: CommentData,
     readonly claims: ClaimAccess | undefined,
     private readonly identity: Identity
   ) {

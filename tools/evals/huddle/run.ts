@@ -20,7 +20,7 @@ import { modelInfo, profileFor } from '@mempengy/core/agent/profiles';
 import { openStores } from '../../../tests/support/stores';
 import { ArtifactStore } from '@mempengy/core/artifacts';
 import { ClaimStore } from '@mempengy/core/claims';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { huddleAgentExtension } from '@mempengy/features/huddle/server/agent-extension';
 import { huddleRunHooks } from '@mempengy/features/huddle/server/run-hooks';
 import { HuddleService, type HuddleOptions } from '@mempengy/features/huddle/server/service';
@@ -88,7 +88,7 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 function createStores() {
   const { appDb, db, threads, transcripts } = openStores();
   const artifacts = new ArtifactStore(appDb);
-  const comments = new CommentStore(appDb);
+  const comments = new DatabaseComments(appDb);
   const huddles = newHuddleStore(db);
   const claims = new ClaimStore(new DatabaseClaims(appDb), (actor) => {
     const member = huddles.member(agentIdOf(actor) ?? '');

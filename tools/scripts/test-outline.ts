@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openStores } from '../../tests/support/stores';
 import { ArtifactStore } from '@mempengy/core/artifacts';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { buildOutline, fillSection, pendingCount, PENDING } from '@mempengy/shared/outline';
 
 const md = buildOutline('Q4 brief', [{ heading: 'Summary', intent: 'one paragraph' }, { heading: 'Pricing', intent: 'tiers' }, { heading: 'Risks' }]);
@@ -44,7 +44,7 @@ assert.throws(() => fillSection(code, 'comment', 'x'), /There is no heading/);
 const { appDb, threads } = openStores();
 const outlineThreadId = (await threads.create('/w', 'm', { title: 'x' })).id;
 const store = new ArtifactStore(appDb);
-const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new CommentStore(appDb)).map((tool) => [tool.name, tool]));
+const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new DatabaseComments(appDb)).map((tool) => [tool.name, tool]));
 const run = (toolName: string, args: object) => tools[toolName].invoke(args, { configurable: { thread_id: outlineThreadId } }) as Promise<string>;
 const made = await run('artifact_create', { title: 'Brief', outline: [{ heading: 'One', intent: 'a' }, { heading: 'Two' }] });
 assert.match(made, /Created artifact #\d+ "Brief".*2 sections are pending/);

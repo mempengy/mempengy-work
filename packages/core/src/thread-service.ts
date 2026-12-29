@@ -3,7 +3,7 @@ import type { RewindPreview, SideChatSource, ThreadRow } from '@mempengy/shared/
 import type { NetworkApprovals } from './agent/network-approvals';
 import type { AgentService } from './agent/service';
 import type { ArtifactStore } from './artifacts';
-import type { CommentStore } from './comments';
+import type { CommentData } from './data/types';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
 import type { WorkspaceTracker } from './workspace';
@@ -28,7 +28,7 @@ export interface ThreadDeps {
   projects: Pick<ProjectStore, 'forgetThread' | 'rootOf'>;
   snapshots: Pick<SnapshotStore, 'preview' | 'revert'>;
   artifacts: Pick<ArtifactStore, 'copyThread'>;
-  comments: Pick<CommentStore, 'copyThread'>;
+  comments: Pick<CommentData, 'copyThread'>;
   /** The features that keep something for a chat, told in order. */
   hooks?: readonly ThreadHooks[];
 }
@@ -166,7 +166,7 @@ export class ThreadService {
       await this.d.transcripts.copy(id, forked.id, cut.beforeItemId);
       await this.d.agent.forkThread(id, forked.id, upToCheckpointId);
       const documents = await this.d.artifacts.copyThread(id, forked.id);
-      const comments = await this.d.comments.copyThread(id, forked.id, documents);
+      const comments = new Map(await this.d.comments.copyThread(id, forked.id, [...documents]));
       for (const hooks of this.d.hooks ?? []) {
         await hooks.onFork?.({ from: id, to: forked.id, documents, comments, copyChat });
       }

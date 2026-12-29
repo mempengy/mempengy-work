@@ -6,7 +6,7 @@ import type { ProviderAuthManager, ProviderRegistry } from '../agent/providers';
 import type { McpManager } from '../agent/mcp';
 import type { ArtifactStore } from '../artifacts';
 import type { AttachmentStore } from '../attachments';
-import type { CommentStore } from '../comments';
+import type { CommentData, UsageData } from '../data/types';
 import type { ThreadStore } from '../db';
 import type { WorkspaceGit, WorkspaceTracker } from '../workspace';
 import type { JobManager } from '../jobs';
@@ -24,7 +24,6 @@ import type { DataTransfer } from '../transfer/service';
 import type { WorkspaceFiles } from '../workspace-files';
 import type { FileSearch } from '../file-search';
 import type { SkillStore } from '../skills';
-import type { UsageData } from '../data/types';
 import type { TranscriptStore } from '../transcript-store';
 import type { ThreadService } from '../thread-service';
 import type { CaptureSource } from '@mempengy/shared/capture';
@@ -53,7 +52,7 @@ export interface Deps {
   /** The signed-in person's git credentials and how they are used. */
   gitCredentials: GitServices;
   artifacts: ArtifactStore;
-  comments: CommentStore;
+  comments: CommentData;
   attachments: AttachmentStore;
   agent: AgentService;
   mcp: McpManager;

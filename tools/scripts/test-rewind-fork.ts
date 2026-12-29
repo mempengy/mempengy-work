@@ -7,7 +7,7 @@ import type { ThreadStore } from '@mempengy/core/db';
 import type { TranscriptStore } from '@mempengy/core/transcript-store';
 import { openStores } from '../../tests/support/stores';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
 
 /** The stores over one database, and the thread the forks and rewinds start from. */
@@ -16,7 +16,7 @@ interface Fixture {
   threads: ThreadStore;
   transcripts: TranscriptStore;
   artifacts: ArtifactStore;
-  comments: CommentStore;
+  comments: DatabaseComments;
   saver: DatabaseSaver;
   src: Awaited<ReturnType<ThreadStore['create']>>;
 }
@@ -87,7 +87,7 @@ async function checkSideChat({ threads, artifacts, comments, saver, src, transcr
   const side = await threads.clone(src.id, { title: 'Side chat · User message 3', titleSource: 'provisional' });
   await saver.copyThread(src.id, side.id, sideBoundary.checkpointId);
   const sideDocMap = await artifacts.copyThread(src.id, side.id);
-  await comments.copyThread(src.id, side.id, sideDocMap);
+  await comments.copyThread(src.id, side.id, [...sideDocMap]);
   await threads.markSideChat(side.id, { type: 'chat', label: 'User message 3', quote: 'Third question' });
   const sideMessageId = await transcripts.appendUser(side.id, 'When is it billed?');
   assert.equal((await threads.get(side.id))?.title, 'Side chat · User message 3', 'the first message does not rename a side chat');
@@ -114,7 +114,7 @@ async function checkMidFork({ threads, artifacts, comments, saver, src, transcri
   assert.equal(forkMid.title, 'Initial chat (fork)');
   await saver.copyThread(src.id, forkMid.id, nextAfter0.checkpointId);
   const midDocMap = await artifacts.copyThread(src.id, forkMid.id);
-  await comments.copyThread(src.id, forkMid.id, midDocMap);
+  await comments.copyThread(src.id, forkMid.id, [...midDocMap]);
 
   const midItems = await transcripts.load(forkMid.id);
   assert.equal(midItems.filter((i) => i.kind === 'user').length, 1);
@@ -191,7 +191,7 @@ async function main() {
   const dbPath = join(dir, 'test.db');
   const { db, appDb, threads, transcripts } = openStores(dbPath);
   const artifacts = new ArtifactStore(appDb);
-  const comments = new CommentStore(appDb);
+  const comments = new DatabaseComments(appDb);
   const saver = await DatabaseSaver.open(appDb);
 
   const src = await threads.create('/tmp/ws', 'openai:gpt-4o', { title: 'Initial chat', projectId: 'proj-1' });

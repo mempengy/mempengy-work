@@ -1,6 +1,6 @@
 import { type Actor, type AgentEvent, agentIdOf, DEFAULT_PARALLEL_AGENTS, type ThreadItem } from '@mempengy/shared/feature-api/shared';
 import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '@mempengy/shared/features/huddle/common/hats';
-import type { ArtifactStore, ClaimStore, CommentStore, ThreadStore } from '@mempengy/feature-api/main';
+import type { ArtifactStore, ClaimStore, CommentData, ThreadStore } from '@mempengy/feature-api/main';
 import type { HuddleEvent } from '@mempengy/shared/features/huddle/common/events';
 import type { HuddleInfo } from '@mempengy/shared/features/huddle/common/types';
 import type { HuddleLimitDeps } from './limits';
@@ -37,7 +37,7 @@ export interface HuddleServiceDeps extends HuddleLimitDeps {
   huddles: HuddleStore;
   threads: Pick<ThreadStore, 'create' | 'get'> & Partial<Pick<ThreadStore, 'setMode'>>;
   artifacts: Pick<ArtifactStore, 'list'> & Partial<Pick<ArtifactStore, 'get'>>;
-  comments: Pick<CommentStore, 'add' | 'reply' | 'resolve' | 'list'>;
+  comments: Pick<CommentData, 'add' | 'reply' | 'resolve' | 'list'>;
   runs: HuddleRunner;
   usage: (threadIds: string[], since: number) => number;
   personaName: () => string;

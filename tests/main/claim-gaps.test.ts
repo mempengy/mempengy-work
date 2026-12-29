@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { CLAIM_TTL_MS, ClaimStore, locksOf } from '@mempengy/core/claims';
 import { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';
 import { artifactFlowTools } from '@mempengy/features/flow/server/tools';
@@ -48,10 +48,10 @@ async function setup({ isHuddle = true } = {}) {
   const access = { store: claims, areRequired: () => isHuddle, changed: () => undefined };
   const tools = Object.fromEntries(
     [
-      ...artifactTools(store, new CommentStore(wrapTestDb(db)), { resourceThreadId, actorOf, claims: access }),
+      ...artifactTools(store, new DatabaseComments(wrapTestDb(db)), { resourceThreadId, actorOf, claims: access }),
       ...officeTools(store, resourceThreadId, undefined, { actorOf, claims: access }),
-      ...artifactFlowTools(new ArtifactSession(store, new CommentStore(wrapTestDb(db)), access, { resourceThreadId, actorOf })),
-      ...artifactHtmlTools(new ArtifactSession(store, new CommentStore(wrapTestDb(db)), access, { resourceThreadId, actorOf }))
+      ...artifactFlowTools(new ArtifactSession(store, new DatabaseComments(wrapTestDb(db)), access, { resourceThreadId, actorOf })),
+      ...artifactHtmlTools(new ArtifactSession(store, new DatabaseComments(wrapTestDb(db)), access, { resourceThreadId, actorOf }))
     ].map((each) => [each.name, each])
   );
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>

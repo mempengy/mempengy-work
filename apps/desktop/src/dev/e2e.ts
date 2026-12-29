@@ -12,7 +12,7 @@ import { ThreadStore } from '@mempengy/core/db';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import type { MainFeature } from '@mempengy/core/contrib-host/types';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import type { AppPaths } from '@mempengy/core/paths';
@@ -50,7 +50,7 @@ async function createWorkbench(providers: ProviderRegistry, model: string, mainF
   const appDb = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
   const th = await new ThreadStore(appDb).create(ws, model, { title: 'e2e' });
   const store = new ArtifactStore(appDb);
-  const cs = new CommentStore(appDb);
+  const cs = new DatabaseComments(appDb);
   const win = new BrowserWindow({ width: 900, height: 700, show: false });
   const benches = await Promise.all(mainFeatures.flatMap((feature) => (feature.devBench ? [feature.devBench(win)] : [])));
   const spill = mkdtempSync(join(tmpdir(), 'pengy-spill-'));

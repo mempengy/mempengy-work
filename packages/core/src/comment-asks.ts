@@ -5,12 +5,12 @@ import type { FileAnchor } from '@mempengy/shared/ipc';
 import { wordsOfAnchor } from './file-engine';
 import type { QuoteAnchor } from '@mempengy/shared/quote-anchor';
 import { copy } from '@mempengy/themes/active';
-import type { CommentStore } from './comments';
+import type { CommentData } from './data/types';
 import type { MessageSubmission } from './message-submission';
 import type { RunHooks, TurnOutcome } from './run-hooks';
 
 export interface CommentAsksDeps {
-  comments: Pick<CommentStore, 'add' | 'reply' | 'list' | 'delete'>;
+  comments: Pick<CommentData, 'add' | 'reply' | 'list' | 'delete'>;
   submission: Pick<MessageSubmission, 'canDeliver' | 'deliver'>;
   hooks: Pick<RunHooks, 'onComment' | 'isInternalLine' | 'describeWork'>;
   personaName: () => string;

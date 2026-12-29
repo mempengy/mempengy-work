@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 
 const DOC = '# Plan\n\nAlpha\n\nBeta\n\nGamma\n';
@@ -16,7 +16,7 @@ async function setup() {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapTestDb(db));
-  const tools = Object.fromEntries(artifactTools(store, new CommentStore(wrapTestDb(db))).map((tool) => [tool.name, tool]));
+  const tools = Object.fromEntries(artifactTools(store, new DatabaseComments(wrapTestDb(db))).map((tool) => [tool.name, tool]));
   const call = async (name: string, args: Record<string, unknown>) =>
     String(
       await (tools[name] as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: 't1' } })

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../../support/stores';
 import { HuddleService } from '@mempengy/features/huddle/server/service';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ArtifactStore } from '@mempengy/core/artifacts';
 import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 import { newHuddleStore } from '../../support/huddle-db';
@@ -13,7 +13,7 @@ async function setup() {
   const parent = await threads.create(null, 'm', { title: 'Chat' });
   const artifacts = new ArtifactStore(appDb);
   const doc = await artifacts.create(parent.id, 'Brief', '# Pricing\n\nThe price is high.\n');
-  const comments = new CommentStore(appDb);
+  const comments = new DatabaseComments(appDb);
   const huddles = newHuddleStore(db);
   const started: [string, string][] = [];
   const service = new HuddleService({

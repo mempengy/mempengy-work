@@ -1,7 +1,8 @@
 // What the agent loop and the features keep, as operations. Every method is asynchronous and takes and gives plain values (JSON and
 // bytes), so the data can be in this process or across a network. None takes an owner: it is the context's.
 import type { Actor } from '@mempengy/shared/actor';
-import type { TokenTotals, UsageReport } from '@mempengy/shared/ipc';
+import type { Comment, FileAnchor, TokenTotals, UsageReport } from '@mempengy/shared/ipc';
+import type { QuoteAnchor } from '@mempengy/shared/quote-anchor';
 import type { Part } from '../agent/tools/claim-rules';
 
 /** The tokens of one model call. Counts only: never what was said. */
@@ -95,8 +96,42 @@ export interface ClaimData {
   holdersAhead(actor: Actor, keptActors: Actor[]): Promise<Actor[]>;
 }
 
+export interface NewComment {
+  quote: string;
+  body: string;
+  author: Actor;
+  anchor?: QuoteAnchor;
+  pin?: FileAnchor;
+}
+
+/** Comment threads on a document. Anchored by the quoted text, not by position, so they survive edits and markdown round trips. */
+export interface CommentData {
+  /** Comments of one document, or of the whole chat when docId is omitted. */
+  list(threadId: string, docId?: number): Promise<Comment[]>;
+  /** A quote that came without an anchor is found in the document; words that stand in several places are refused. */
+  add(threadId: string, docId: number, comment: NewComment): Promise<Comment>;
+  /**
+   * Keeps a comment's anchor in step with the text around its quote, as the screen last saw it. Ignored when the comment has since
+   * been moved to other words, which that anchor says nothing about.
+   */
+  setAnchor(threadId: string, id: number, anchor: QuoteAnchor, quote: string): Promise<void>;
+  /** Puts a file comment where its pin now points, and names the place as it is called now. */
+  setPin(threadId: string, id: number, pin: FileAnchor, quote?: string): Promise<void>;
+  reply(threadId: string, parentId: number, body: string, author: Actor): Promise<Comment>;
+  /** Puts a thread on new wording, for when its passage has been rewritten: otherwise it would have no place left to show. */
+  move(threadId: string, id: number, quote: string): Promise<void>;
+  /** An agent resolves only what an agent raised: whether the user's own comment is dealt with is for the user to say. */
+  resolveByAgent(threadId: string, id: number): Promise<void>;
+  resolve(threadId: string, id: number, isResolved: boolean): Promise<void>;
+  /** Deleting a thread's first comment removes the whole thread. */
+  delete(threadId: string, id: number): Promise<void>;
+  /** Copies every thread to another chat, onto the documents that `documents` pairs each old one with. Returns old and new IDs. */
+  copyThread(fromThreadId: string, toThreadId: string, documents: [number, number][]): Promise<[number, number][]>;
+}
+
 /** The families of the core's data. */
 export interface CoreData {
   usage: UsageData;
   claims: ClaimData;
+  comments: CommentData;
 }

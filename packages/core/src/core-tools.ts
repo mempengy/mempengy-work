@@ -18,7 +18,7 @@ import { settingsTools, type SettingsToolDeps } from './agent/tools/settings-too
 import { shellTools } from './agent/tools/shell-tools';
 import { toolGroupTools } from './agent/tool-groups';
 import { MAX_OFFICE_BYTES, type ArtifactStore } from './artifacts';
-import type { CommentStore } from './comments';
+import type { CommentData } from './data/types';
 import type { ThreadStore } from './db';
 import type { TranscriptStore } from './transcript-store';
 import type { Status } from '@mempengy/shared/transcript';
@@ -48,7 +48,7 @@ export interface CoreToolDeps {
   sessionStatus: (threadId: string) => Status | null;
   networkApprovals: NetworkApprovals;
   artifacts: ArtifactStore;
-  comments: CommentStore;
+  comments: CommentData;
   /** The machine the chat's files, commands, jobs and searches are on. */
   workspace: Workspace;
   firstParty: FirstParty;

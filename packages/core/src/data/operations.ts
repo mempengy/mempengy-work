@@ -16,6 +16,12 @@ const count = z.number().int().nonnegative();
 const actors = z.array(actor).max(1000);
 const wait = z.strictObject({ artifactId: rowId, part, blockId, actor });
 
+const words = z.string().max(1_000_000);
+const quoteAnchor = z.strictObject({ prefix: z.string().max(10_000), suffix: z.string().max(10_000), offset: count, copies: count });
+/** A file comment's pin is its file kind's own, so only its being JSON is checked here; the request's length bounds it. */
+const fileAnchor = z.record(z.string(), z.json());
+const newComment = z.strictObject({ quote: words, body: words, author: actor, anchor: quoteAnchor.optional(), pin: fileAnchor.optional() });
+
 const usageCall = z.strictObject({
   threadId: id.nullable(),
   provider: id,
@@ -44,5 +50,16 @@ export const CORE_OPERATIONS: OperationTable<CoreData> = {
   'claims.joinLine': write(z.tuple([wait, actor, actors])),
   'claims.leaveLine': write(z.tuple([actor, rowId.nullable().optional(), part.optional()])),
   'claims.waitsOf': read(z.tuple([actor])),
-  'claims.holdersAhead': read(z.tuple([actor, actors]))
+  'claims.holdersAhead': read(z.tuple([actor, actors])),
+
+  'comments.list': read(z.tuple([id, rowId.optional()])),
+  'comments.add': write(z.tuple([id, rowId, newComment]), 3_000_000),
+  'comments.setAnchor': write(z.tuple([id, rowId, quoteAnchor, words])),
+  'comments.setPin': write(z.tuple([id, rowId, fileAnchor, words.optional()])),
+  'comments.reply': write(z.tuple([id, rowId, words, actor]), 3_000_000),
+  'comments.move': write(z.tuple([id, rowId, words])),
+  'comments.resolveByAgent': write(z.tuple([id, rowId])),
+  'comments.resolve': write(z.tuple([id, rowId, z.boolean()])),
+  'comments.delete': write(z.tuple([id, rowId])),
+  'comments.copyThread': write(z.tuple([id, id, z.array(z.tuple([rowId, rowId])).max(10_000)]))
 };

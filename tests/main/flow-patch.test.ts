@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';
 import { artifactFlowTools } from '@mempengy/features/flow/server/tools';
 import { parseFlow, serializeFlow } from '@mempengy/shared/features/flow/common/flow';
@@ -16,9 +16,9 @@ async function setup() {
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapTestDb(db));
   const tools = Object.fromEntries(
-    artifactFlowTools(new ArtifactSession(store, new CommentStore(wrapTestDb(db)), undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' })).map(
-      (tool) => [tool.name, tool]
-    )
+    artifactFlowTools(
+      new ArtifactSession(store, new DatabaseComments(wrapTestDb(db)), undefined, { resourceThreadId: (id) => id, actorOf: () => 'persona' })
+    ).map((tool) => [tool.name, tool])
   );
   const patch = async (ops: unknown[]) =>
     String(

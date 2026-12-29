@@ -59,7 +59,6 @@ const NOT_YET_CONVERTED: string[] = [
   'packages/core/src/artifacts.ts',
   'packages/core/src/chat-owner.ts',
   'packages/core/src/comment-follow.ts',
-  'packages/core/src/comments.ts',
   'packages/core/src/contrib-host/host.ts',
   'packages/core/src/contrib-host/types.ts',
   'packages/core/src/db.ts',

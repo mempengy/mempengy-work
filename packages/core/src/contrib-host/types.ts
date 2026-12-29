@@ -1,6 +1,6 @@
 import type { ImportShift } from '../transfer/shift';
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
-import type { CoreData } from '../data/types';
+import type { CommentData, CoreData } from '../data/types';
 import type { BlobStore } from '../storage';
 import type { FeatureDb, FeatureMigrations } from './feature-database';
 import type { StructuredToolInterface } from '@langchain/core/tools';
@@ -14,7 +14,6 @@ import type { SandboxHandle } from '../sandbox';
 import type { SearchService } from '../search';
 import type { Actor } from '@mempengy/shared/actor';
 import type { ArtifactStore } from '../artifacts';
-import type { CommentStore } from '../comments';
 import type { BrowserWindow } from 'electron';
 import type { WindowObserver } from '../window-observers';
 import type { FileEngine } from '../file-engine';
@@ -58,7 +57,7 @@ export interface CoreAccess {
   /** The chats' documents: text, blocks and Office files, with their versions. */
   artifacts: ArtifactStore;
   /** The comments on the chats' documents. */
-  comments: CommentStore;
+  comments: CommentData;
   /** The app's sandboxed page scheme, `com.mempengy.work.frame://`: its pages reach no network. The feature that keeps such pages answers its requests. */
   frames: FrameServer;
   /** Who a chat's writes to documents are signed by. */

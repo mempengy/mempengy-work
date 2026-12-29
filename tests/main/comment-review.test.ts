@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 
 async function setup() {
   const db = createTestDb();
@@ -14,7 +14,7 @@ async function setup() {
   const store = new ArtifactStore(wrapTestDb(db));
   const document = await store.create('t1', 'Plan', '# Plan\n\nThe price is high.\n');
 
-  return { comments: new CommentStore(wrapTestDb(db)), document };
+  return { comments: new DatabaseComments(wrapTestDb(db)), document };
 }
 
 test('an agent cannot resolve a comment the user started, and can resolve one an agent started', async () => {

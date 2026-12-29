@@ -14,7 +14,7 @@ import { HuddleRecords } from '@mempengy/features/huddle/server/records';
 import { HuddleStore } from '@mempengy/features/huddle/server/store';
 import type { HuddleDatabase } from '@mempengy/features/huddle/server/db-types';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ThreadStore } from '@mempengy/core/db';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
@@ -39,7 +39,7 @@ for (const [name, make] of Object.entries(backends)) {
     const threads = new ThreadStore(db);
     const transcripts = new TranscriptStore(db, threads);
     const artifacts = new ArtifactStore(db);
-    const comments = new CommentStore(db);
+    const comments = new DatabaseComments(db);
     const thread = await threads.create(null, 'test', { title: 'Pangolin recipes' });
     try {
       assert.ok((await threads.searchTitles('pan rec', 'work')).some((row) => row.id === thread.id));
@@ -133,7 +133,7 @@ test('transfer between PostgreSQL and MySQL in both directions', { skip: !postgr
       const chat = await threads.create(null, 'test', { title: randomUUID() });
       await new TranscriptStore(source, threads).appendUser(chat.id, 'Test transfer');
       const artifact = await new ArtifactStore(source).create(chat.id, 'Transferred', 'Saved content');
-      await new CommentStore(source).add(chat.id, artifact.id, { author: 'user', quote: '', body: 'Keep this' });
+      await new DatabaseComments(source).add(chat.id, artifact.id, { author: 'user', quote: '', body: 'Keep this' });
       const out = join(dir, 'archive.zip');
       const options = { dir, workspaceRoot: join(dir, 'workspaces') };
       await exportAll({ db: source, appVersion: 'test', out, ...options });
@@ -143,7 +143,7 @@ test('transfer between PostgreSQL and MySQL in both directions', { skip: !postgr
       assert.equal((await applyImport({ db: target, path: out, ...options })).chats, 0);
       const [copied] = await new ArtifactStore(target).list(chat.id);
       assert.equal(copied.title, 'Transferred');
-      assert.equal((await new CommentStore(target).list(chat.id))[0].docId, copied.id);
+      assert.equal((await new DatabaseComments(target).list(chat.id))[0].docId, copied.id);
       const next = await new ArtifactStore(target).create(chat.id, 'After import', 'Next');
       assert.ok(next.id > copied.id);
       for (const db of [source, target]) {

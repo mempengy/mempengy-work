@@ -111,6 +111,38 @@ for (const [name, connect] of Object.entries(connections)) {
   });
 }
 
+for (const [name, connect] of Object.entries(connections)) {
+  test(`${name}: a comment thread is anchored, answered and resolved, and stays with its owner`, async () => {
+    const { kept, alices, bobs } = await setUp(connect);
+    const comment = await asAlice(() => kept.comments.add('alices-chat', alices.id, { quote: 'Ten.', body: ' Why? ', author: 'user' }));
+    assert.deepEqual([comment.body, comment.quote, comment.anchor?.prefix], ['Why?', 'Ten.', 'pricing']);
+    await asAlice(() => kept.comments.reply('alices-chat', comment.id, 'Because.', 'persona'));
+    await assert.rejects(asAlice(() => kept.comments.resolveByAgent('alices-chat', comment.id)));
+    await asAlice(() => kept.comments.resolve('alices-chat', comment.id, true));
+    const thread = await asAlice(() => kept.comments.list('alices-chat', alices.id));
+    assert.deepEqual(
+      thread.map((entry) => [entry.body, entry.resolved, entry.parentId]),
+      [
+        ['Why?', true, null],
+        ['Because.', false, comment.id]
+      ]
+    );
+    assert.deepEqual(await asAlice(() => kept.comments.list('alices-chat', alices.id)), thread);
+
+    assert.deepEqual(await asBob(() => kept.comments.list('alices-chat')), []);
+    await assert.rejects(asBob(() => kept.comments.reply('alices-chat', comment.id, 'Mine now.', 'user')));
+    await assert.rejects(asBob(() => kept.comments.resolve('alices-chat', comment.id, false)));
+    await assert.rejects(asBob(() => kept.comments.move('alices-chat', comment.id, 'Ten.')));
+    await asBob(() => kept.comments.setPin('alices-chat', comment.id, { page: 1 }));
+    await asBob(() => kept.comments.delete('alices-chat', comment.id));
+    assert.deepEqual(await asBob(() => kept.comments.copyThread('alices-chat', 'bobs-chat', [[alices.id, bobs.id]])), []);
+    assert.deepEqual(await asAlice(() => kept.comments.list('alices-chat', alices.id)), thread);
+
+    await asAlice(() => kept.comments.delete('alices-chat', comment.id));
+    assert.deepEqual(await asAlice(() => kept.comments.list('alices-chat')), []);
+  });
+}
+
 test('arguments of the wrong shape or size do not reach the data', async () => {
   const { kept } = await setUp(connections.loopback);
   await assert.rejects(

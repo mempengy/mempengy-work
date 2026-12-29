@@ -12,19 +12,18 @@ import type { AgentExtension } from './agent/extension';
 import type { ClaimAccess } from './agent/tools/artifact-session';
 import type { ArtifactStore } from './artifacts';
 import type { Changed } from './changes';
-import type { CommentStore } from './comments';
+import type { CommentData, UsageData } from './data/types';
 import type { EventBus } from './event-bus';
 import type { FeatureIpc } from './contrib-host/types';
 import type { RunHooks } from './run-hooks';
 import type { RunCoordinator } from './runs';
 import type { SessionStore } from './sessions';
 import type { ThreadHooks } from './thread-hooks';
-import type { UsageData } from './data/types';
 
 /** What exists only once the run coordinator does: it starts runs, so a feature that starts them is made in two steps. */
 export interface FirstPartyStartDeps {
   artifacts: ArtifactStore;
-  comments: CommentStore;
+  comments: CommentData;
   runs: RunCoordinator;
   sessions: SessionStore;
   usage: UsageData;

@@ -2,7 +2,6 @@ import { join } from 'node:path';
 import { scopeBlobsToOwner } from '../owned-stores';
 import { ArtifactStore } from '../artifacts';
 import { AttachmentStore } from '../attachments';
-import { CommentStore } from '../comments';
 import { EventBus } from '../event-bus';
 import { BlobLedger, storageUsageOf, trackBlobs, type StorageLimits } from '../blob-quota';
 import type { StorageUsage } from '@mempengy/shared/storage-limits';
@@ -51,11 +50,11 @@ export type ProcessStores = ReturnType<typeof createProcessStores>;
 /** One user's documents, comments, attachments and projects. Features attach to these, so each user has their own set. */
 export function createUserStores(
   { rootBlobs, blobs }: ProcessStores,
-  { appDb }: Pick<Models, 'appDb'>,
+  { appDb, appData }: Pick<Models, 'appDb' | 'appData'>,
   { projects, frames }: { projects: ProjectStore; frames: FrameServer }
 ) {
   const artifacts = new ArtifactStore(appDb, Date.now, blobs);
-  const comments = new CommentStore(appDb);
+  const { comments } = appData;
   artifacts.anchors = new AnchorFollower(comments, async (threadId, docId) => {
     const moved = await artifacts.get(threadId, docId);
     if (moved) {

@@ -2,13 +2,14 @@ import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert';
 import { openStores } from '../../tests/support/stores';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { describeOpenComments } from '@mempengy/core/comment-text';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 
 const { appDb, threads: th } = openStores();
 const first = await th.create('/w', 'm', { title: 'a' }),
   second = await th.create('/w', 'm', { title: 'b' });
-const comments = new CommentStore(appDb);
+const comments = new DatabaseComments(appDb);
 const arts = new ArtifactStore(appDb);
 const docA = await arts.create(first.id, 'Doc A', 'x'),
   docA2 = await arts.create(first.id, 'Doc A2', 'y');
@@ -28,11 +29,11 @@ assert.equal((await comments.list(first.id, docA2.id)).length, 1);
 assert.equal((await comments.reply(first.id, other.id, 'r', 'user')).docId, docA2.id, 'replies stay on the document');
 await comments.delete(first.id, other.id);
 assert.ok(
-  (await comments.describeOpen(first.id, new Map([[docA.id, 'Doc A']]))).includes(`#${t1.id} [artifact #${docA.id} "Doc A"] on "the price"`) &&
-    (await comments.describeOpen(first.id)).includes('agent: Fixed it.')
+  describeOpenComments(await comments.list(first.id), new Map([[docA.id, 'Doc A']])).includes(`#${t1.id} [artifact #${docA.id} "Doc A"] on "the price"`) &&
+    describeOpenComments(await comments.list(first.id)).includes('agent: Fixed it.')
 );
 await comments.resolve(first.id, t1.id, true);
-assert.equal(await comments.describeOpen(first.id), 'There are no open comments.');
+assert.equal(describeOpenComments(await comments.list(first.id)), 'There are no open comments.');
 await assert.rejects(() => comments.resolve(second.id, t1.id, true), /no comment thread/);
 await comments.resolve(first.id, t1.id, false);
 await comments.delete(first.id, t1.id);

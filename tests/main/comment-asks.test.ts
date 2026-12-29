@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { CommentAsks } from '@mempengy/core/comment-asks';
 import { officeEngines } from '@mempengy/features/office/server/engine';
 import { askMessage } from '@mempengy/shared/comment-asks';
@@ -13,7 +13,7 @@ import type { Block } from '@mempengy/shared/transcript';
 async function setup() {
   const { appDb, threads } = openStores();
   const chat = (await threads.create(null, 'm')).id;
-  const comments = new CommentStore(appDb);
+  const comments = new DatabaseComments(appDb);
   const document = await new ArtifactStore(appDb).create(chat, 'Brief', '# Pricing\n\nHigh.\n');
   const blocks: Block[] = [];
   const commentAsks = new CommentAsks({

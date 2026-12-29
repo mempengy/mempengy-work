@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { AnchorFollower, anchorFor } from '@mempengy/core/anchor-follow';
 import { registerFileEngine } from '@mempengy/core/file-engine';
 import { officeEngines } from '@mempengy/features/office/server/engine';
@@ -24,7 +24,7 @@ const edit = (bytes: Uint8Array, edits: unknown[]) =>
 async function setup() {
   const { appDb, threads } = openStores();
   const chat = (await threads.create(null, 'm')).id;
-  const comments = new CommentStore(appDb);
+  const comments = new DatabaseComments(appDb);
   const files = new ArtifactStore(appDb);
   const bytes = await buildDeck({
     slides: [

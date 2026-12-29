@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createTestDb } from '../support/db-fixture';
 import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ClaimStore, locksOf } from '@mempengy/core/claims';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import type { Actor } from '@mempengy/shared/actor';
@@ -30,7 +30,7 @@ async function setup() {
   const access = { store: claims, areRequired: () => true, changed: () => undefined };
   const actorOf = (id: string): Actor => (id.startsWith('m') ? `agent:${id}` : 'persona');
   const tools = Object.fromEntries(
-    artifactTools(store, new CommentStore(wrapTestDb(db)), { resourceThreadId: () => 't1', actorOf, claims: access }).map((each) => [each.name, each])
+    artifactTools(store, new DatabaseComments(wrapTestDb(db)), { resourceThreadId: () => 't1', actorOf, claims: access }).map((each) => [each.name, each])
   );
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>
     String(

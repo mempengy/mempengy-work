@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { migrateDatabase } from '../support/db-fixture';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { AgentService } from '@mempengy/core/agent/service';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { KEEP_RECENT } from '@mempengy/core/agent/clear-results';
@@ -28,7 +28,7 @@ async function setup() {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(wrapTestDb(db));
-  const tools = artifactTools(store, new CommentStore(wrapTestDb(db))) as unknown as StructuredToolInterface[];
+  const tools = artifactTools(store, new DatabaseComments(wrapTestDb(db))) as unknown as StructuredToolInterface[];
   const document = await store.create('t1', 'Brief', BRIEF);
   const call = async (name: string, args: object) =>
     String(await tools.find((candidate) => candidate.name === name)!.invoke(args, { configurable: { thread_id: 't1' } }));

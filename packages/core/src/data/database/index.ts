@@ -2,6 +2,7 @@
 import type { AppDb } from '../../domains';
 import type { CoreData } from '../types';
 import { DatabaseClaims } from './claims';
+import { DatabaseComments } from './comments';
 import { DatabaseUsage } from './usage';
 
 export interface DatabaseData extends CoreData {
@@ -9,5 +10,5 @@ export interface DatabaseData extends CoreData {
 }
 
 export function createDatabaseData(db: AppDb): DatabaseData {
-  return { usage: new DatabaseUsage(db), claims: new DatabaseClaims(db) };
+  return { usage: new DatabaseUsage(db), claims: new DatabaseClaims(db), comments: new DatabaseComments(db) };
 }

@@ -1,7 +1,7 @@
 import type { FileAnchor } from '@mempengy/shared/ipc';
 import { anchorAtFile, canFollowAnchors, followAnchorsOfFile } from './file-engine';
 import type { ArtifactStore } from './artifacts';
-import type { CommentStore } from './comments';
+import type { CommentData } from './data/types';
 import type { LostComment } from './comment-follow';
 
 /** The anchor for a place the user picked in a file, read from the file as it is stored. */
@@ -36,7 +36,7 @@ export class AnchorFollower {
   private lost = new Map<string, LostComment[]>();
 
   constructor(
-    private readonly comments: Pick<CommentStore, 'list' | 'setPin'>,
+    private readonly comments: Pick<CommentData, 'list' | 'setPin'>,
     private readonly onMoved: (threadId: string, docId: number) => void
   ) {}
 

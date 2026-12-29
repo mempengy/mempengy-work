@@ -1,19 +1,16 @@
-import { insertReturningId } from './storage';
 import type { Selectable } from 'kysely';
 import type { Comment, FileAnchor } from '@mempengy/shared/ipc';
 import { toActor, type Actor } from '@mempengy/shared/actor';
-import type { AppDb, CommentsTable } from './domains';
-import { wordsOfAnchor } from './file-engine';
-import { DocBlockStore } from './doc-blocks';
-import { blocksOfSpan } from './comment-follow';
+import type { AppDb, CommentsTable } from '../../domains';
+import { insertReturningId } from '../../storage';
+import { DocBlockStore } from '../../doc-blocks';
+import { blocksOfSpan } from '../../comment-follow';
+import type { CommentData, NewComment } from '../types';
 import { anchorAt, matchQuote, placeQuote, type QuoteAnchor } from '@mempengy/shared/quote-anchor';
 import { copy as catalog } from '@mempengy/themes/active';
 
-/** The model reads an author as user or agent; the persona and huddle members are both the agent. */
-const who = (actor: Actor) => (actor === 'user' ? 'user' : 'agent');
-
-/** Comment threads on a document. Anchored by the quoted text, not by position, so they survive edits and markdown round trips. */
-export class CommentStore {
+/** Comment threads in the database. */
+export class DatabaseComments implements CommentData {
   private readonly blocks: DocBlockStore;
 
   constructor(private readonly db: AppDb) {
@@ -80,11 +77,7 @@ export class CommentStore {
     return placed && document ? blocksOfSpan(document.blocks, [placed.spans[0][0], placed.spans[placed.spans.length - 1][1]]) : null;
   }
 
-  async add(
-    threadId: string,
-    docId: number,
-    { quote, body, author, anchor, pin }: { quote: string; body: string; author: Actor; anchor?: QuoteAnchor; pin?: FileAnchor }
-  ): Promise<Comment> {
+  async add(threadId: string, docId: number, { quote, body, author, anchor, pin }: NewComment): Promise<Comment> {
     const text = body.trim();
     if (!text) {
       throw new Error(catalog.system.comments.emptyComment);
@@ -170,7 +163,8 @@ export class CommentStore {
 
   /** Puts a thread on new wording, for when its passage has been rewritten: otherwise it would have no place left to show. */
   async move(threadId: string, id: number, quote: string): Promise<void> {
-    const root = (await this.list(threadId)).find((comment) => comment.id === id && comment.parentId === null);
+    const comments = await this.list(threadId);
+    const root = comments.find((comment) => comment.id === id && comment.parentId === null);
     if (!root) {
       throw new Error(catalog.system.comments.noThread(id));
     }
@@ -197,7 +191,8 @@ export class CommentStore {
 
   /** An agent resolves only what an agent raised: whether the user's own comment is dealt with is for the user to say. */
   async resolveByAgent(threadId: string, id: number): Promise<void> {
-    const root = (await this.list(threadId)).find((comment) => comment.id === id && comment.parentId === null);
+    const comments = await this.list(threadId);
+    const root = comments.find((comment) => comment.id === id && comment.parentId === null);
     if (root?.author === 'user') {
       throw new Error(catalog.system.comments.userResolves(id));
     }
@@ -224,11 +219,12 @@ export class CommentStore {
   }
 
   /** Copy all comment threads from one conversation to another, remapping document ids via docMap. */
-  async copyThread(fromThreadId: string, toThreadId: string, docMap: Map<number, number>): Promise<Map<number, number>> {
+  async copyThread(fromThreadId: string, toThreadId: string, documents: [number, number][]): Promise<[number, number][]> {
+    const docMap = new Map(documents);
     const rows = await this.db.selectFrom('comments').selectAll().where('thread_id', '=', fromThreadId).orderBy('id', 'asc').execute();
     const idMap = new Map<number, number>();
     if (!rows.length) {
-      return idMap;
+      return [];
     }
 
     await this.db.transaction().execute(async (tx) => {
@@ -263,26 +259,6 @@ export class CommentStore {
       }
     });
 
-    return idMap;
-  }
-
-  /** Open threads as text for the model, grouped by the document they are on. */
-  async describeOpen(threadId: string, titles: Map<number, string> = new Map()): Promise<string> {
-    const all = await this.list(threadId);
-    const open = all.filter((comment) => comment.parentId === null && !comment.resolved);
-    if (!open.length) {
-      return 'There are no open comments.';
-    }
-
-    return open
-      .map((thread) => {
-        const replies = all.filter((comment) => comment.parentId === thread.id).map((comment) => `    ${who(comment.author)}: ${comment.body}`);
-        const doc = thread.docId ? ` [artifact #${thread.docId}${titles.get(thread.docId) ? ` "${titles.get(thread.docId)}"` : ''}]` : '';
-
-        const pinned = thread.pin ? (wordsOfAnchor(thread.pin)?.line ?? '') : '';
-
-        return `#${thread.id}${doc} on "${thread.quote}"${pinned ? `\n  ${pinned}` : ''}\n  ${who(thread.author)}: ${thread.body}${replies.length ? `\n${replies.join('\n')}` : ''}`;
-      })
-      .join('\n\n');
+    return [...idMap];
   }
 }

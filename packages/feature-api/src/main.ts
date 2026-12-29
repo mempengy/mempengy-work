@@ -25,7 +25,7 @@ export {
   type SchemaDef,
   type TableDef
 } from '@mempengy/core/storage';
-export type { CoreData } from '@mempengy/core/data/types';
+export type { CommentData, CoreData } from '@mempengy/core/data/types';
 
 // Writing the agent's tools.
 export { safe, threadOf, workspaceOf } from '@mempengy/core/agent/tools/tool-helpers';
@@ -101,7 +101,6 @@ export { SILENT_MARKER } from '@mempengy/core/agent/silent';
 export { Changed } from '@mempengy/core/changes';
 export type { Wait } from '@mempengy/core/claim-line';
 export { ClaimStore, locksOf } from '@mempengy/core/claims';
-export type { CommentStore } from '@mempengy/core/comments';
 export type { ThreadStore } from '@mempengy/core/db';
 export { lineOfAnchor } from '@mempengy/core/file-engine';
 export type { FirstPartyFeature } from '@mempengy/core/first-party';

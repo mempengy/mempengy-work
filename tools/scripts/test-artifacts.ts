@@ -4,7 +4,7 @@ import { openStores } from '../../tests/support/stores';
 import { saveText } from '../../tests/main/save-text';
 import { editText } from '../../tests/main/edit-text';
 import { ArtifactStore } from '@mempengy/core/artifacts';
-import { CommentStore } from '@mempengy/core/comments';
+import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';
 import { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';
 import { artifactFlowTools } from '@mempengy/features/flow/server/tools';
@@ -63,7 +63,7 @@ for (let i = 0; i < 60; i++) {
 assert.equal((await store.versions(thread.id, plan.id)).length, 50);
 
 // tools
-const cs = new CommentStore(appDb);
+const cs = new DatabaseComments(appDb);
 const tools: Record<string, StructuredToolInterface> = Object.fromEntries(
   [
     ...artifactTools(store, cs),
