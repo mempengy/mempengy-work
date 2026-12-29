@@ -11,6 +11,7 @@ export interface WindowObserver {
   allClosed?: () => void;
 }
 
+// oxlint-disable-next-line user-scopes/no-module-state -- Desktop's own windows: there is one user there, and a server makes none.
 const observers: WindowObserver[] = [];
 
 /** Tells every observer about windows as they come and go; `existing` are the windows already open, which count as just made. */

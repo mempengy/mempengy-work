@@ -34,6 +34,7 @@ const MAX_DETAIL = 6;
 
 const parser = unified().use(remarkParse).use(remarkGfm);
 
+// oxlint-disable-next-line user-scopes/no-module-state -- a library, loaded once.
 let mermaidMod: Promise<typeof mermaidLibrary> | null = null;
 const loadMermaid = () => (mermaidMod ??= import('mermaid').then((module) => module.default));
 

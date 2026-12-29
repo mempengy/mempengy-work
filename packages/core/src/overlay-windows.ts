@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron';
 
+// oxlint-disable-next-line user-scopes/no-module-state -- Desktop's own windows: there is one user there, and a server makes none.
 const overlays = new WeakSet<BrowserWindow>();
 
 /** Says a window is a see-through overlay a feature shows over other apps, not one of the app's own windows. */

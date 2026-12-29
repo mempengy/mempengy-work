@@ -88,6 +88,7 @@ export interface PartRules {
 export const PAGE_ONLY: Written[] = [{ part: 'page', blockId: NO_BLOCK }];
 
 /** The rules of the kinds a feature adds, given when the feature starts. */
+// oxlint-disable-next-line user-scopes/no-module-state -- a registry of code that features bring, no user's data.
 const featureRules = new Map<string, PartRules>();
 
 export const registerPartRules = (kind: string, rules: PartRules): void => void featureRules.set(kind, rules);

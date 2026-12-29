@@ -5,6 +5,7 @@ import type * as X509Types from '@peculiar/x509';
 
 type X509Library = typeof X509Types;
 
+// oxlint-disable-next-line user-scopes/no-module-state -- a library, loaded once.
 let library: Promise<X509Library> | undefined;
 
 /**

@@ -139,6 +139,7 @@ export function describeLayout(files: string[], rootNames: string[] = []): strin
  * Recent maps, by user and folder. A map is read off the folder's contents, and two users of one process need not both be able to read a
  * folder of the same path, so one user's map is never given to another.
  */
+// oxlint-disable-next-line user-scopes/no-module-state -- keyed by user and folder.
 const cache = new Map<string, { at: number; text: string }>();
 
 /**

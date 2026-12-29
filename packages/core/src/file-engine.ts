@@ -49,6 +49,7 @@ export interface FileEngine {
   wordsOfAnchor?(anchor: FileAnchor): AnchorWords | null;
 }
 
+// oxlint-disable-next-line user-scopes/no-module-state -- the engine registry: code that features bring, no user's data.
 const engines = new Map<FileFormat, FileEngine>();
 
 /** Called when a feature that owns formats starts (and by tests). A format given again is replaced. */
