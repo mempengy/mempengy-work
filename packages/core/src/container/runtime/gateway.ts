@@ -1,7 +1,7 @@
 // Every request that needs a secret goes to the gateway: the address says which secret and which target, and the container's own
 // credential says whose.
 import { getCurrentThreadId } from '../../agent/providers/thread-context';
-import type { ProviderRequestContext } from '../../agent/providers';
+import type { ProviderRequestContext } from '../../agent/providers/types';
 import { CHAT_HEADER, CONTAINER_PATHS, gatewayUrl, type GatewayKind } from '../protocol';
 import type { ControlSession } from './session';
 

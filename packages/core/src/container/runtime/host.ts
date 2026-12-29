@@ -1,7 +1,8 @@
 // One user's agent in their container: the same parts as on a server (`boot/`), over the data client and the gateway, with no database,
 // no cipher, no provider sign-in and no control-plane service.
 import { mkdirSync } from 'node:fs';
-import { createBuiltinProviders, ProviderRegistry, type ModelProvider } from '../../agent/providers';
+import { createBuiltinProviders, ProviderRegistry } from '../../agent/providers/registry';
+import type { ModelProvider } from '../../agent/providers/types';
 import { DatabaseSaver } from '../../agent/checkpointer';
 import { NetworkApprovals } from '../../agent/network-approvals';
 import { connectSessions, createRuns, type Runs } from '../../boot/coordinator';

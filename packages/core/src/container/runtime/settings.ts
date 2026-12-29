@@ -2,7 +2,7 @@
 // that is connected there answers with a placeholder, which the gateway replaces with the real one. Nothing here is saved.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ModelProvider } from '../../agent/providers';
+import type { ModelProvider } from '../../agent/providers/types';
 import { Settings } from '../../settings';
 import type { ContainerSetup } from '../protocol';
 

@@ -44,8 +44,8 @@ export { AS_CONFIGURED_ENV, gitExec, gitRaw, runGit, SAFE as SAFE_GIT_COMMANDS }
 export type { GitExecOptions, GitExecResult } from '@mempengy/core/git';
 
 // Models.
-export { CustomOpenAIProvider } from '@mempengy/core/agent/providers';
-export type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '@mempengy/core/agent/providers';
+export { CustomOpenAIProvider } from '@mempengy/core/agent/providers/custom';
+export type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '@mempengy/core/agent/providers/types';
 export type { ModelInfo, ModelProfile, ProfileSettings } from '@mempengy/core/agent/profiles';
 
 // What the browser uses.
