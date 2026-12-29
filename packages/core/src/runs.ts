@@ -422,9 +422,12 @@ export class RunCoordinator extends RunSteering {
       return;
     }
 
-    void this.optionsFor(threadId).then((opts) => {
+    this.enqueueAction(threadId, async () => {
+      // It takes the chat's lease like a run: what the turn before it left to save goes first.
+      await this.deps.sessions.flush(threadId);
+      const opts = await this.optionsFor(threadId);
       if (opts) {
-        void this.deps.agent.compact(opts, this.emitter(threadId));
+        await this.deps.agent.compact(opts, this.emitter(threadId));
       }
     });
   }
@@ -525,14 +528,19 @@ export class RunCoordinator extends RunSteering {
         // Before the next waiting message is sent, so the summary stays with its own turn.
         this.ending.add(threadId);
         const settle = this.holdClosing(threadId);
-        const recorded = this.recorder.end(threadId, ev).finally(() => {
-          this.ending.delete(threadId);
-          // The chat goes quiet when nothing is sent next: what it was lent for the turn goes with it.
-          if (!this.drain(threadId)) {
-            this.deps.access?.release(threadId);
-          }
-        });
-        void recorded.finally(settle);
+        // In the chat's queue: a message sent meanwhile waits, since its run takes the lease that this turn's writes still carry.
+        this.enqueueAction(threadId, () =>
+          this.recorder
+            .end(threadId, ev)
+            .finally(() => {
+              this.ending.delete(threadId);
+              // The chat goes quiet when nothing is sent next: what it was lent for the turn goes with it.
+              if (!this.drain(threadId)) {
+                this.deps.access?.release(threadId);
+              }
+            })
+            .finally(settle)
+        );
       }
     };
   }
