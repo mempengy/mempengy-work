@@ -34,8 +34,7 @@ While a container starts, the chat shows one line where the reply will appear: "
 
 ## Branches
 
-- `dev-b17mh5` is the working branch. Phases 2 and 3 are on it from `bb9b3b3`.
-- `phase2`, `phase2b` and `phase3` are backup branches. `phase2` and `phase2b` are fully merged. `phase3` carries the last follow-up, below. The user was promised that all three are deleted on GitHub once everything in them is merged.
+`dev-b17mh5` is the working branch and holds everything. The backup branches `phase2`, `phase2b` and `phase3` were merged into it and deleted.
 
 ## The last follow-up: Git repository URLs for Code projects
 
@@ -82,6 +81,7 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 - Run `npm run format`, `npm run lint`, `npm run typecheck` and `npm test`. Lint already reports old problems; add no new ones.
 - Postgres tests need `PENGY_TEST_POSTGRES`. `.github/workflows/check.yml` shows the roles and the list of files. Also run `tests/main/two-users-*.test.ts` and `tests/main/container-server.test.ts`.
+- Last results: 3,127 tests pass with one known failure; on Postgres 193, 415 and 7 pass, none fail. A loading line and one test in Code Review came after the full run and had only related tests.
 - One failure is known in the original cloud session: "makes it for a files call and for a background job, not only for a command".
 - The user minds waiting for tests. Run one full check and one Postgres run on finished code, and targeted tests while working.
 
@@ -93,7 +93,7 @@ From the user:
 - The 16 design decisions are final. Stop and ask only if the work contradicts one of them.
 - Finish planned work as far as possible, and say why anything is left.
 - Use subagents only where the user asks for them.
-- Push only to `dev-b17mh5` and the three backup branches. No pull request unless asked, and no force-push over others' work.
+- Push only to `dev-b17mh5`. No pull request unless asked, and no force-push over others' work.
 
 For the design:
 
