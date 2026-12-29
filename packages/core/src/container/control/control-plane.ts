@@ -58,6 +58,8 @@ export interface ControlPlaneParts {
   gitUpstreamOf?: GitAddressParts['upstreamOf'];
   /** Lent Desktop keys, managed models and renewing sign-ins, where the server has them. */
   secrets?: Pick<GatewaySecretParts, 'lentKey' | 'managed' | 'refresh'>;
+  /** How long a container may be idle, take to start or stop, or take over a call. Each has a default. */
+  timing?: Pick<ContainerHubParts, 'idleStopMs' | 'readyTimeoutMs' | 'callTimeoutMs' | 'stopGraceMs' | 'now'>;
   /** A folder of this server's own for copies of users' documents. Left out, one is made under the system's temporary folder. */
   scratchDir?: string;
   oauthCallback?: UserControlParts['oauthCallback'];
@@ -139,7 +141,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     server,
     provisioner: parts.provisioner,
     cluster: parts.cluster,
-    sendToWindows: parts.sendToWindows
+    sendToWindows: parts.sendToWindows,
+    ...parts.timing
   });
 
   const documents = new UserDocuments(appDb, (ownerId, names) => {

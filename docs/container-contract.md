@@ -107,7 +107,7 @@ The project's clone address is kept on the project (`remote_url`).
 
 ## Stopping
 
-The control plane decides. It knows what people do in windows, and `status` tells it what runs. After 30 minutes (configurable) with no run, job, timer or action of the person it sends `stop`. The container finishes, saves and exits; calls that arrive meanwhile wait and get a new one.
+The control plane decides. It knows what people do in windows, and `status` tells it what runs. After 30 minutes (configurable) with no run, job, timer or action of the person it sends `stop`. The container finishes, saves and exits; calls that arrive meanwhile wait and get a new one. Its lease ends when it hangs up, or at the deadline. A window's call that is not answered within 10 minutes is cancelled.
 
 - `replaced`: exits at once and saves nothing, as its epoch is over.
 - `upgrade`: busy ones have until the deadline, then stop at the last saved step.

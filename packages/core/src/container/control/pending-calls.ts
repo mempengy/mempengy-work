@@ -1,0 +1,80 @@
+// The calls waiting for one container's answer: sent when it is ready, given up when it takes too long or the caller cancels.
+import { randomUUID } from 'node:crypto';
+import { encodeValue } from '../../data/wire';
+import type { ControlFrame } from '../protocol';
+import type { ContainerSocket, WindowCall } from './hub';
+import { ContainerRefusal } from './refusal';
+
+export interface PendingCall {
+  frame: Extract<ControlFrame, { type: 'call' }>;
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+}
+
+export interface CallTarget {
+  socket?: ContainerSocket;
+  isReady: boolean;
+  calls: Map<string, PendingCall>;
+  /** When something was last asked of it or done by it. */
+  busyAt: number;
+}
+
+export interface CallLimits {
+  readyTimeoutMs: number;
+  callTimeoutMs: number;
+  now: () => number;
+}
+
+export const sendFrame = (container: Pick<CallTarget, 'socket'>, frame: ControlFrame) => container.socket?.send(JSON.stringify(frame));
+
+/** Puts the call on the user's container, which may still be on its way. */
+export function queueCall(
+  container: CallTarget,
+  { senderId, channel, args, signal }: WindowCall,
+  { readyTimeoutMs, callTimeoutMs, now }: CallLimits
+): Promise<unknown> {
+  const id = randomUUID();
+  const frame = { type: 'call' as const, id, channel, senderId, args: args.map((arg) => encodeValue(arg)) };
+  container.busyAt = now();
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (!container.isReady) {
+        fail(new ContainerRefusal('unavailable', 'The container did not start in time.'));
+      }
+    }, readyTimeoutMs);
+    timer.unref();
+    const limit = setTimeout(() => {
+      sendFrame(container, { type: 'cancel', id });
+      fail(new ContainerRefusal('unavailable', 'The call took too long and was cancelled.'));
+    }, callTimeoutMs);
+    limit.unref();
+    const cancel = () => {
+      sendFrame(container, { type: 'cancel', id });
+      fail(new Error('The call was cancelled.'));
+    };
+
+    const settle = () => {
+      clearTimeout(timer);
+      clearTimeout(limit);
+      signal?.removeEventListener('abort', cancel);
+      container.calls.delete(id);
+    };
+
+    const fail = (error: Error) => {
+      settle();
+      reject(error);
+    };
+
+    const succeed = (value: unknown) => {
+      settle();
+      resolve(value);
+    };
+
+    container.calls.set(id, { frame, resolve: succeed, reject: fail });
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (container.isReady) {
+      sendFrame(container, frame);
+    }
+  });
+}
