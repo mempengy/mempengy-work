@@ -184,6 +184,67 @@ describe('the Kubernetes provisioner', () => {
   });
 });
 
+describe('a user’s container', () => {
+  const agent: ProvisionStart = { ...request, role: 'agent', profile: undefined };
+  const environment = [
+    'PENGY_AGENT_IN_CONTAINER=1',
+    'PENGY_CONTAINER_HUB_URL=http://hub:47800',
+    'PENGY_JOIN_TOKEN=pgj_secret',
+    'PENGY_OUTGOING_PROXY=http://proxy:3128',
+    'PENGY_WORKSPACE_ROOT=/workspace'
+  ];
+
+  it('is started by Docker with the container command, no privileges, no way to gain any, and limits', async () => {
+    const socketPath = join(folder, 'agent.sock');
+    const engine = await fakeApi(socketPath, () => ({ status: 201, body: { Id: 'agent1' } }));
+    await new DockerProvisioner({ image: 'work:1', socketPath, outgoingProxy: 'http://proxy:3128' }).start(agent);
+
+    const body = engine.calls[0].body as { Cmd: string[]; Env: string[]; Healthcheck: unknown; HostConfig: Record<string, unknown> };
+    assert.deepEqual(body.Cmd, ['node', 'apps/server/dist/index.js', 'container']);
+    assert.deepEqual(body.Env.sort(), environment);
+    assert.deepEqual(body.Healthcheck, { Test: ['NONE'] });
+    assert.deepEqual(body.HostConfig, {
+      AutoRemove: true,
+      Memory: 4096 * 1024 * 1024,
+      NanoCpus: 2e9,
+      CapDrop: ['ALL'],
+      SecurityOpt: ['no-new-privileges'],
+      PidsLimit: 4096,
+      Init: true
+    });
+    await engine.close();
+  });
+
+  it('is started by Kubernetes as an ordinary user with no privileges and limits', async () => {
+    const api = await fakeApi(0, () => ({ status: 201, body: {} }));
+    const provisioner = new KubernetesProvisioner({
+      image: 'work:1',
+      namespace: 'work',
+      baseUrl: `http://127.0.0.1:${api.port}`,
+      token: 't',
+      outgoingProxy: 'http://proxy:3128'
+    });
+    await provisioner.start(agent);
+
+    const pod = api.calls[0].body as {
+      spec: {
+        securityContext: { runAsUser: number; runAsNonRoot: boolean };
+        automountServiceAccountToken: boolean;
+        containers: { command: string[]; env: { name: string; value: string }[]; securityContext: unknown; resources: { limits: unknown } }[];
+      };
+    };
+    const [container] = pod.spec.containers;
+    assert.deepEqual(container.command, ['node', 'apps/server/dist/index.js', 'container']);
+    assert.deepEqual(container.env.map(({ name, value }) => `${name}=${value}`).sort(), environment);
+    assert.equal(pod.spec.securityContext.runAsUser, 1001);
+    assert.equal(pod.spec.securityContext.runAsNonRoot, true);
+    assert.equal(pod.spec.automountServiceAccountToken, false);
+    assert.deepEqual(container.securityContext, { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } });
+    assert.deepEqual(container.resources.limits, { memory: '4096Mi', cpu: '2' });
+    await api.close();
+  });
+});
+
 describe('the Kubernetes provisioner in a cluster', () => {
   it("uses the pod's own namespace, token and API address, and an unset option does not wipe them out", () => {
     const serviceAccountDir = mkdtempSync(join(folder, 'account-'));

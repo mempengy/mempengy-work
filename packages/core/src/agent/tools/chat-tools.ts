@@ -200,6 +200,9 @@ function formatTurn(turn: Turn, index: number, view: ReadView): string | null {
         }
 
         break;
+      case 'notice':
+        lines.push(`NOTE: ${maskSecrets(block.message)}`);
+        break;
       case 'error':
         lines.push(`ERROR: ${maskSecrets(block.message)}`);
         break;

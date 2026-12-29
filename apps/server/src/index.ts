@@ -97,6 +97,13 @@ async function doctorInput(deployment: Deployment, hubConfig: HubConfig | undefi
 }
 
 async function main() {
+  // A user's container is not a deployment of the server: nothing below applies to it.
+  if (process.argv[2] === 'container') {
+    const { runContainerRole } = await import('./container-role');
+
+    return runContainerRole();
+  }
+
   const deployment = deploymentOfProcess();
   if (process.argv[2] === 'doctor') {
     const checks = await runChecks(await doctorInput(deployment, await loadOptionalHubConfig()));

@@ -31,15 +31,21 @@ export class ProcessProvisioner implements ComputeProvisioner {
     const [program, ...leading] = this.options.command;
     const folder = join(this.options.dataRoot, createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex').slice(0, 24));
     mkdirSync(folder, { recursive: true });
-    const child = spawn(program, [...leading], {
+    const isAgent = request.role === 'agent';
+    const child = spawn(program, isAgent ? [...leading, 'container'] : [...leading], {
       stdio: ['ignore', 'inherit', 'inherit'],
       env: {
         ...(this.options.environment ?? { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' }),
         // The token is for this one start: it goes in the environment, not the command line, so it stays out of the process list.
-        PENGY_ROLES: 'compute',
-        PENGY_HUB_URL: request.hubUrl,
         PENGY_JOIN_TOKEN: request.joinToken,
-        PENGY_DATA_DIR: folder,
+        ...(isAgent
+          ? {
+              PENGY_AGENT_IN_CONTAINER: '1',
+              PENGY_CONTAINER_HUB_URL: request.hubUrl,
+              PENGY_CONTAINER_DATA: folder,
+              PENGY_WORKSPACE_ROOT: join(folder, 'workspace')
+            }
+          : { PENGY_ROLES: 'compute', PENGY_HUB_URL: request.hubUrl, PENGY_DATA_DIR: folder }),
         ...(request.workspaceRoot ? { PENGY_WORKSPACE_ROOT: request.workspaceRoot } : {}),
         ...(request.idleExitMinutes ? { PENGY_IDLE_EXIT_MINUTES: String(request.idleExitMinutes) } : {})
       }

@@ -49,6 +49,7 @@ export type Block =
   | { id: number; kind: 'compacted'; summary?: string; streaming?: boolean; startedAt?: number }
   | ({ id: number; kind: 'changes' } & TurnChanges)
   | { id: number; kind: 'wake'; finished: FinishedWork[] }
+  | { id: number; kind: 'notice'; message: string }
   | { id: number; kind: 'error'; message: string };
 
 export type Status = 'idle' | 'running' | 'approval' | 'stopped' | 'error';

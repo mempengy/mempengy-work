@@ -148,24 +148,28 @@ test('saved work is replaced in one step, and another user reaches none of it', 
 
   assert.equal(await statusOf(put(alice, 'b1', 'one')), 200);
   assert.equal(await statusOf(put(alice, 'f1', 'two')), 200);
-  await alice.value('savedWork.commit', [project.id, work('b1', 'f1')], randomUUID());
+  await alice.value('savedWork.commit', [project.id, work('b1', 'f1'), null], randomUUID());
   assert.equal(await statusOf(put(alice, 'b1', 'bad')), 500, 'a part of saved work cannot be written over');
 
-  assert.equal(await isOkOf(alice.ask('savedWork.commit', [project.id, work('b2', 'f1')], randomUUID())), false);
+  assert.equal(await isOkOf(alice.ask('savedWork.commit', [project.id, work('b2', 'f1'), 'f1'], randomUUID())), false, 'a part that was not uploaded');
+  // Only the version that is kept may be replaced or cleared.
+  assert.equal(await isOkOf(alice.ask('savedWork.commit', [project.id, work('b1', 'f1'), null], randomUUID())), false);
+  assert.equal(await isOkOf(alice.ask('savedWork.commit', [project.id, work('b1', 'f1'), 'other'], randomUUID())), false);
+  assert.equal(await isOkOf(alice.ask('savedWork.clear', [project.id, '.', 'other'], randomUUID())), false);
   const [kept] = await alice.value<SavedWork[]>('savedWork.list', [project.id]);
   assert.equal(kept.bundle.part, 'b1');
 
   assert.deepEqual(await bob.value('savedWork.list', [project.id]), []);
   assert.equal(await statusOf(bob.request(`${CONTAINER_PATHS.savedWork}/${project.id}/b1`)), 404);
   assert.equal(await statusOf(put(bob, 'x', 'bad')), 500);
-  assert.equal(await isOkOf(bob.ask('savedWork.commit', [project.id, work('b1', 'f1')], randomUUID())), false);
-  await bob.value('savedWork.clear', [project.id, '.'], randomUUID());
+  assert.equal(await isOkOf(bob.ask('savedWork.commit', [project.id, work('b1', 'f1'), null], randomUUID())), false);
+  await bob.value('savedWork.clear', [project.id, '.', 'f1'], randomUUID());
   assert.equal(await lengthOf(alice.value<SavedWork[]>('savedWork.list', [project.id])), 1);
 
   assert.equal(await statusOf(put(alice, 'b2', 'new')), 200);
-  await alice.value('savedWork.commit', [project.id, work('b2', 'f1')], randomUUID());
+  await alice.value('savedWork.commit', [project.id, work('b2', 'f1'), 'f1'], randomUUID());
   assert.equal(await statusOf(alice.request(`${CONTAINER_PATHS.savedWork}/${project.id}/b1`)), 404);
-  await alice.value('savedWork.clear', [project.id, '.'], randomUUID());
+  await alice.value('savedWork.clear', [project.id, '.', 'f1'], randomUUID());
   assert.deepEqual(await alice.value('savedWork.list', [project.id]), []);
 });
 

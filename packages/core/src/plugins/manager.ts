@@ -231,6 +231,7 @@ export class PluginManager {
     this.staged.sweep();
     this.staged.discard(key);
 
+    await this.fetchRepository(key.split('@')[1]);
     const stagedFiles = await this.stage(key);
     try {
       const record = this.state.installed.find((i) => i.key === key);
@@ -242,6 +243,14 @@ export class PluginManager {
     } catch (e) {
       stagedFiles.cleanup();
       throw e;
+    }
+  }
+
+  /** A marketplace that was kept without its repository, being too large, gets it from its source again. */
+  private async fetchRepository(name: string | undefined) {
+    const marketplace = this.state.marketplaces.find((candidate) => candidate.name === name);
+    if (marketplace?.source.type === 'github' && !existsSync(join(this.mpDir, marketplace.name, 'repo'))) {
+      await this.refreshMarketplace(marketplace.name);
     }
   }
 

@@ -24,6 +24,8 @@ export class ProvisionRefused extends Error {
 }
 
 export interface ProvisionStart {
+  /** Given when what is started is a user's container, where their agent runs, not a computer that runs commands for the server. */
+  role?: 'agent';
   ownerId: string;
   workspaceId: string;
   profile?: string;

@@ -75,6 +75,7 @@ export type AgentEvent =
   | { type: 'run_end'; threadId: string; reason: 'done' | 'interrupted' | 'stopped'; cause?: 'lost' }
   | { type: 'turn_changes'; changes: TurnChanges } // the files this turn changed in the workspace
   | { type: 'wake'; finished: FinishedWork[] } // background work ended while the agent was not looking, and it was told
+  | { type: 'notice'; message: string } // something the person is told that is not the agent's doing and does not end the run
   | { type: 'error'; message: string };
 
 /** A background job or worker that ended, and how. */

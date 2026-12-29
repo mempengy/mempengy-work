@@ -24,6 +24,8 @@ const repos = z
       .regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/)
   )
   .max(100);
+const version = z.string().regex(SAVED_PART_NAME);
+
 const savedWork = z.strictObject({
   folder,
   remoteUrl: z.string().max(10_000),
@@ -43,6 +45,6 @@ export const CONTAINER_OPERATIONS: OperationTable<ContainerData> = {
   'setup.removeMarketplace': write(z.tuple([marketplaceName])),
   'setup.setBuiltinMarketplaces': write(z.tuple([repos])),
   'savedWork.list': read(z.tuple([id])),
-  'savedWork.commit': write(z.tuple([id, savedWork])),
-  'savedWork.clear': write(z.tuple([id, folder]))
+  'savedWork.commit': write(z.tuple([id, savedWork, version.nullable()])),
+  'savedWork.clear': write(z.tuple([id, folder, version]))
 };

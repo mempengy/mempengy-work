@@ -9,6 +9,8 @@ import { proxyEnv, RegistryProxy } from './registry-proxy';
 import { SeatbeltProvider } from './seatbelt';
 import type { ExecRequest, ExecResult, SandboxEngineId, SandboxHandle, SandboxPolicy, SandboxProvider, SandboxSettings } from './types';
 
+import { getCurrentThreadId } from '../agent/providers/thread-context';
+
 export * from './types';
 export { buildSeatbeltProfile, SeatbeltProvider } from './seatbelt';
 export { LocalUnsandboxedProvider, detectBlockedHint } from './local';
@@ -291,11 +293,36 @@ function withProxy(request: ExecRequest, policy: SandboxPolicy): ExecRequest {
   return policy.registryPort ? { ...request, env: { ...proxyEnv(policy.registryPort), ...request.env } } : request;
 }
 
+/** Names, comma separated, of further variables of this process that commands are given: a user's container sets its git and proxy settings so. */
+export const COMMAND_ENVIRONMENT = 'PENGY_COMMAND_ENV';
+/** The address git is pointed at in a container. Requests to it say which chat they are for. */
+export const GIT_ADDRESS = 'PENGY_GIT_ADDRESS';
+
 /** Scrubbed environment passed to agent shell commands (never leaks API keys or secrets). */
 export function scrubbedEnv(): Record<string, string> {
   return {
     PATH: process.env.PATH ?? '/usr/bin:/bin',
     HOME: process.env.HOME ?? '',
-    LANG: 'en_US.UTF-8'
+    LANG: 'en_US.UTF-8',
+    ...containerEnvironment()
   };
+}
+
+function containerEnvironment(): Record<string, string> {
+  const names = process.env[COMMAND_ENVIRONMENT]?.split(',').filter(Boolean);
+  if (!names) {
+    return {};
+  }
+
+  const environment = Object.fromEntries(names.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
+  const chatId = getCurrentThreadId();
+  const address = environment[GIT_ADDRESS];
+  if (chatId && address) {
+    const count = Number(environment.GIT_CONFIG_COUNT ?? 0);
+    environment.GIT_CONFIG_COUNT = String(count + 1);
+    environment[`GIT_CONFIG_KEY_${count}`] = `http.${address}.extraHeader`;
+    environment[`GIT_CONFIG_VALUE_${count}`] = `x-pengy-chat: ${chatId}`;
+  }
+
+  return environment;
 }
