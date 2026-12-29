@@ -44,6 +44,7 @@ test('a key lent again while its chat runs lasts as long as the chat, though no 
 
     return found?.key;
   };
+
   keys.grant('alice', 'chat', LENT);
   keys.takeRunning('alice', ['chat', 'worker']);
   // A message sent during the turn, and a chat that asks for its first key when it was already reported as running.
