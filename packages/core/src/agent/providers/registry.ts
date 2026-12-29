@@ -3,9 +3,8 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { Modality, ProviderMeta, ProviderUsage } from '@mempengy/shared/ipc';
 import type { Settings } from '../../settings';
 import { DEFAULT_LIMIT, MIN_LIMIT } from '../context';
-import type { ProviderCredential } from '../../settings/secrets';
 import { AnthropicProvider } from './anthropic';
-import { DeviceAuthError, refreshAccessToken } from './auth/device-code';
+import { DeviceAuthError } from './auth/device-code';
 import { CustomOpenAIProvider } from './custom';
 import { GoogleProvider } from './google';
 import { OllamaProvider } from './ollama';
@@ -13,6 +12,7 @@ import { OpenAIChatGptProvider } from './openai-chatgpt';
 import { OpenAIProvider } from './openai';
 import { OpenCodeProvider } from './opencode';
 import { OpenRouterProvider } from './openrouter';
+import { requestNewSignIn } from './renew';
 import { ProviderError, type ModelProvider, type ProviderModelEntry, type ProviderRequestContext } from './types';
 import { copy } from '@mempengy/themes/active';
 import { findModel, parseModelRef } from '@mempengy/shared/model-ref';
@@ -51,36 +51,6 @@ export interface ProviderRegistryOptions {
  * Single entry point for all provider operations in the main process:
  * model discovery, chat model creation, modality/metadata queries, and usage limit retrieval.
  */
-type OAuthCredential = Extract<ProviderCredential, { kind: 'oauth' }>;
-
-/** Whether a sign-in can be traded for a new one. */
-export const canRenewSignIn = (provider: ModelProvider | undefined, credential: OAuthCredential): boolean =>
-  !!credential.refreshToken && !!(provider?.refreshCredential || provider?.deviceCodeFlow);
-
-/**
- * Trades a sign-in's refresh token for new tokens, with the provider's own code. What comes back is the sign-in to save: what the
- * provider did not repeat is kept. For a sign-in that `canRenewSignIn`.
- */
-export async function requestNewSignIn(provider: ModelProvider, credential: OAuthCredential, fetchFn: typeof fetch): Promise<OAuthCredential> {
-  const next = provider.refreshCredential
-    ? await provider.refreshCredential(credential, fetchFn)
-    : await refreshAccessToken(provider.deviceCodeFlow!, credential.refreshToken!, fetchFn);
-  const scope = next.scope || credential.scope;
-  const account = next.account || credential.account;
-  const clientId = next.clientId || credential.clientId;
-
-  return {
-    kind: 'oauth',
-    accessToken: next.accessToken,
-    ...(next.refreshToken ? { refreshToken: next.refreshToken } : {}),
-    ...(next.expiresAt !== undefined ? { expiresAt: next.expiresAt } : {}),
-    ...(scope ? { scope } : {}),
-    ...(account ? { account } : {}),
-    ...(clientId ? { clientId } : {}),
-    needsReauth: false
-  };
-}
-
 export class ProviderRegistry {
   private readonly builtins: ModelProvider[];
   private readonly byId = new Map<string, ModelProvider>();

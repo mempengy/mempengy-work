@@ -158,7 +158,8 @@ export class ContainerHub {
     container.isReady = false;
 
     const sign = () => this.signOfLife(container, socket, identity);
-    void sign();
+    // One frame at a time: each waits for the database, which may answer a later one first, and an event passed over is lost.
+    let turn = sign().catch((error: unknown) => console.warn('[containers] Could not take a connection:', error));
     const ping = setInterval(() => sendFrame(container, { type: 'ping' }), PING_MS);
     ping.unref();
 
@@ -173,7 +174,8 @@ export class ContainerHub {
       }
 
       // A sign of life is anything it says; the lease also tells whether it is still the user's.
-      void sign()
+      turn = turn
+        .then(sign)
         .then(() => (container.socket === socket ? this.receive(container, frame, identity) : undefined))
         .catch((error: unknown) => console.warn('[containers] Could not take a message:', error));
     });

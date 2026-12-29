@@ -15,6 +15,7 @@ import { gatewayUrl, type ContainerSetup } from '@mempengy/core/container/protoc
 import { runAsOwner } from '@mempengy/core/ownership';
 import type { ProviderCredential } from '@mempengy/core/settings';
 import { joinContainer, listen, startControlPlane, testCipher } from '../support/control-plane';
+import { fieldOf } from '../support/field';
 
 type OAuth = Extract<ProviderCredential, { kind: 'oauth' }>;
 
@@ -118,7 +119,7 @@ async function setUp(database: string, credential: Partial<OAuth> = {}, maxBuffe
 const soon = () => ({ expiresAt: Date.now() + 1000 });
 
 test('a sign-in that is running out is renewed once for all requests that wait, and saved', async () => {
-  const { vendor, saved, ask } = await setUp('renewal-once', soon());
+  const { vendor, saved, ask } = await setUp('renewal', soon());
   const answers = await Promise.all([ask(), ask(), ask(), ask()]);
   assert.deepEqual(
     answers.map((answer) => answer.status),
@@ -134,19 +135,19 @@ test('a sign-in that is running out is renewed once for all requests that wait, 
 });
 
 test('two servers that find it running out at once use the refresh token once', async () => {
-  const { vendor, saved, otherServer } = await setUp('renewal-two-servers', soon());
+  const { vendor, saved, otherServer } = await setUp('renewal', soon());
   vendor.state.delayMs = 400;
   const servers = [otherServer(), otherServer(), otherServer()];
   const sent = await Promise.all(servers.map((server) => server()));
   assert.deepEqual(sent, ['Bearer access-token-2', 'Bearer access-token-2', 'Bearer access-token-2']);
   assert.deepEqual(vendor.refreshes, ['refresh-1']);
-  assert.equal((await saved()).refreshToken, 'refresh-2');
+  assert.equal(await fieldOf(saved(), 'refreshToken'), 'refresh-2');
 });
 
 test('a refused request is renewed for and sent once more, and no more than once', async () => {
-  const { vendor, ask } = await setUp('renewal-401');
+  const { vendor, ask } = await setUp('renewal');
   vendor.state.rejected.add('access-token-1');
-  assert.equal((await ask()).status, 200);
+  assert.equal(await fieldOf(ask(), 'status'), 200);
   assert.deepEqual(
     vendor.calls.map((call) => [call.token, call.body]),
     [
@@ -156,7 +157,7 @@ test('a refused request is renewed for and sent once more, and no more than once
   );
   vendor.calls.length = 0;
   vendor.state.rejected.add('access-token-2').add('access-token-3');
-  assert.equal((await ask()).status, 401);
+  assert.equal(await fieldOf(ask(), 'status'), 401);
   assert.deepEqual(
     vendor.calls.map((call) => call.token),
     ['access-token-2', 'access-token-3']
@@ -165,7 +166,7 @@ test('a refused request is renewed for and sent once more, and no more than once
 });
 
 test('requests refused at the same time renew once', async () => {
-  const { vendor, ask } = await setUp('renewal-401-together');
+  const { vendor, ask } = await setUp('renewal');
   vendor.state.rejected.add('access-token-1');
   const answers = await Promise.all([ask(), ask(), ask()]);
   assert.deepEqual(
@@ -176,7 +177,7 @@ test('requests refused at the same time renew once', async () => {
 });
 
 test('a provider that a feature contributes is offered to the container with its own origin', async () => {
-  const { alice, api } = await setUp('renewal-offered');
+  const { alice, api } = await setUp('renewal');
   const setup = await alice.value<ContainerSetup>('setup.read', []);
   assert.deepEqual(
     setup.providers.find((provider) => provider.id === 'plan'),
@@ -185,30 +186,30 @@ test('a provider that a feature contributes is offered to the container with its
 });
 
 test('a request whose body cannot be sent again is not, though the sign-in is renewed', async () => {
-  const { vendor, saved, ask } = await setUp('renewal-unsendable', {}, 1000);
+  const { vendor, saved, ask } = await setUp('renewal', {}, 1000);
   vendor.state.rejected.add('access-token-1');
   // Too large to be held, so it is passed on as it comes.
   const answer = await ask({ body: 'x'.repeat(200_000) });
   assert.equal(answer.status, 401);
   assert.equal(vendor.calls.length, 1);
-  assert.equal((await saved()).accessToken, 'access-token-2');
+  assert.equal(await fieldOf(saved(), 'accessToken'), 'access-token-2');
 });
 
 test('a sign-in the vendor has ended is marked so, and is not tried again for every request', async () => {
-  const { vendor, saved, ask } = await setUp('renewal-dead', soon());
+  const { vendor, saved, ask } = await setUp('renewal', soon());
   vendor.state.refusal = 'invalid_grant';
   await ask();
   await ask();
   assert.equal(vendor.refreshes.length, 1);
-  assert.equal((await saved()).needsReauth, true);
+  assert.equal(await fieldOf(saved(), 'needsReauth'), true);
 });
 
 test('when the vendor cannot be asked, a sign-in still valid is used and one that ran out says so', async () => {
-  const valid = await setUp('renewal-outage', soon());
+  const valid = await setUp('renewal', soon());
   valid.vendor.state.refusal = 'temporarily_unavailable';
-  assert.equal((await valid.ask()).status, 200);
+  assert.equal(await fieldOf(valid.ask(), 'status'), 200);
   assert.equal(valid.vendor.calls[0].token, 'access-token-1');
-  const expired = await setUp('renewal-outage', { expiresAt: Date.now() - 1000 });
+  const expired = await setUp('renewal', { expiresAt: Date.now() - 1000 });
   expired.vendor.state.refusal = 'temporarily_unavailable';
   const answer = await expired.ask();
   assert.equal(answer.status, 503);
@@ -216,7 +217,7 @@ test('when the vendor cannot be asked, a sign-in still valid is used and one tha
 });
 
 test('a sign-in the person replaced while it was being renewed is kept', async () => {
-  const { vendor, plane, saved, otherServer } = await setUp('renewal-replaced', soon());
+  const { vendor, plane, saved, otherServer } = await setUp('renewal', soon());
   vendor.state.delayMs = 400;
   const sending = otherServer()();
   await new Promise((resolve) => setTimeout(resolve, 150));
@@ -226,13 +227,14 @@ test('a sign-in the person replaced while it was being renewed is kept', async (
 });
 
 test('each built-in sign-in is renewed by its own provider’s code', async () => {
-  const { plane } = await setUp('renewal-builtins');
+  const { plane } = await setUp('renewal');
   const asked: string[] = [];
   const signInFetch: typeof fetch = async (input) => {
     asked.push(new URL(String(input instanceof Request ? input.url : input)).host);
 
     return new Response(JSON.stringify({ access_token: 'renewed', refresh_token: 'next', expires_in: 3600 }));
   };
+
   const stored = createStoredSecrets(plane.documents, testCipher);
   const secrets = new ProviderSecrets({ stored, renewals: new Renewals(plane.appDb), providers: [], signInFetch });
   for (const [id, host] of [
