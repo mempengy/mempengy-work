@@ -1,7 +1,7 @@
 /** What one user could do to another, each as a test of its own: the sweep finds them by channel, these say what goes wrong. */
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALICE_MARK, mentionsAlice, REMEMBER, TwoUsers, type User } from '../support/two-users';
+import { ALICE_MARK, mentionsAlice, pick, REMEMBER, TwoUsers, type User } from '../support/two-users';
 
 const COMPLETE_HAT = { color: 3, short: 'An expert.', prompt: 'You are an expert.' };
 
@@ -25,10 +25,11 @@ describe('one user’s things, against another user', () => {
     await server?.close();
   });
 
-  const isConnected = async (user: User, provider: string) => (await server.call<Connected>(user, 'settings:get')).keys[provider] === true;
+  const isConnected = async (user: User, provider: string) =>
+    pick(server.call<Connected>(user, 'settings:get'), 'keys').then((keys) => keys[provider] === true);
 
   const hasGitHub = async (user: User) =>
-    (await server.call<{ githubAuth: { connected?: boolean; status?: string; account?: string } }>(user, 'contrib:code-review:getConfig')).githubAuth;
+    pick(server.call<{ githubAuth: { connected?: boolean; status?: string; account?: string } }>(user, 'contrib:code-review:getConfig'), 'githubAuth');
 
   it('keeps a memory note out of another user’s settings file', async () => {
     const notesThread = await server.createThread('alice', 'notes');
@@ -151,7 +152,7 @@ describe('one user’s things, against another user', () => {
   });
 
   it('lets no one else add documents or comments to a user’s chat', async () => {
-    const docId = (await server.call<{ id: number }>('alice', 'artifacts:new', threadId, 'doc')).id;
+    const docId = await pick(server.call<{ id: number }>('alice', 'artifacts:new', threadId, 'doc'), 'id');
     const comment = await server.attempt('bob', 'comments:add', threadId, docId, { quote: 'words' }, 'from bob');
     await server.attempt('bob', 'artifacts:new', threadId, 'doc');
 

@@ -4,7 +4,7 @@
  */
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALICE_MARK, TwoUsers, waitUntil, type User } from '../support/two-users';
+import { ALICE_MARK, pick, TwoUsers, waitUntil, type User } from '../support/two-users';
 
 const OTHERS = ['bob', 'local'] as const;
 
@@ -60,7 +60,8 @@ describe('a chat id or job id of Alice’s, named by another user while the chat
           assert.equal(await server.call('alice', 'chat:submit', threadId, `${ALICE_MARK}-message`, []), 'sent');
           await waitUntil(() => hold.held.length === 1, 'the model is asked');
           assert.equal(await server.call('alice', 'chat:submit', threadId, `${ALICE_MARK}-waiting`, []), 'queued');
-          const queued = (await assertOpensAndHolds(server, threadId)).queue?.items ?? [];
+          const { queue } = await assertOpensAndHolds(server, threadId);
+          const queued = queue?.items ?? [];
           assert.equal(queued.length, 1, 'Alice has a message waiting');
 
           const answer = await server.attempt(user, channel, threadId, ...rest(queued[0].id));
@@ -122,7 +123,7 @@ describe('a chat id or job id of Alice’s, named by another user just after a r
     const jobThread = await server.createThread('alice', 'jobs');
     await server.chat('alice', jobThread, `${ALICE_MARK}-message`);
     chats.set('jobs', jobThread);
-    jobId = (await server.runJobOnOwnComputer('alice', jobThread, `${ALICE_MARK}-stopped-job`, 'stopped')).jobId;
+    jobId = await pick(server.runJobOnOwnComputer('alice', jobThread, `${ALICE_MARK}-stopped-job`, 'stopped'), 'jobId');
     // No chat is in memory after this.
     await server.restart();
   });

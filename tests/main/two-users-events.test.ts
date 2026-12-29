@@ -1,7 +1,7 @@
 /** What reaches each user's window while one of them works. Bob and the local user do nothing, so anything of theirs is Alice's. */
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALICE_MARK, mentionsAlice, seedAlice, TwoUsers, waitUntil } from '../support/two-users';
+import { ALICE_MARK, mentionsAlice, pick, seedAlice, TwoUsers, waitUntil } from '../support/two-users';
 
 const OTHERS = ['bob', 'local'] as const;
 
@@ -20,7 +20,7 @@ describe('the events of one user’s work', () => {
     server.outside.signingIn = 'alice';
     await server.call('alice', 'providers:startDeviceAuth', 'opencode-go');
     await waitUntil(
-      async () => (await server.call<{ keys: Record<string, boolean> }>('alice', 'settings:get')).keys['opencode-go'] === true,
+      async () => pick(server.call<{ keys: Record<string, boolean> }>('alice', 'settings:get'), 'keys').then((keys) => keys['opencode-go'] === true),
       'Alice is signed in'
     );
     await server.call('alice', 'settings:update', { activeModel: 'openai:gpt-5' });

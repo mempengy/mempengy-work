@@ -267,7 +267,7 @@ const SHARED_ON_DISK = 'plugins and user skills are shared by all users (docs/hu
 const SHARED_FOLDER = 'takes a folder on the server’s own disk, which all users share (docs/hub-tenancy.md, known gaps)';
 const NEEDS_CHROME = 'acts on a browser tab, which takes a running Chrome to open: no tab of Alice’s exists here';
 const NEEDS_PULL = 'needs a pull request and a clone of it from a code host, which are not faked';
-const OWN_TEST = 'wipes data at the next start: two-users-restart covers it';
+const OWN_TEST = 'wipes data at the next start: two-users-restart covers data:clear; a server does nothing with data:reset at start';
 
 const excluded = (reason: string, channels: string[]) => Object.fromEntries(channels.map((channel) => [channel, reason]));
 

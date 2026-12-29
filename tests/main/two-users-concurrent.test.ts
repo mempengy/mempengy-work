@@ -1,7 +1,7 @@
 /** Two users at work in the same moment. Where it matters, a request to the provider is held open while the other user calls. */
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALICE_MARK, mentionsAlice, TwoUsers, waitUntil, type User } from '../support/two-users';
+import { ALICE_MARK, mentionsAlice, pick, TwoUsers, waitUntil, type User } from '../support/two-users';
 
 const EVERYONE: User[] = ['alice', 'bob', 'local'];
 
@@ -34,6 +34,7 @@ describe('two users at once', () => {
         server.call(user, 'mcp:add', `${mark}-connector`, { target: `https://${mark}.connector.test/mcp`, secrets: [] })
       ]);
     };
+
     await Promise.all(EVERYONE.map(change));
 
     const read = async (user: User) =>
@@ -89,6 +90,7 @@ describe('two users at once', () => {
 
       return blocks.includes(`${ALICE_MARK}-answer`);
     };
+
     await waitUntil(hasAnswer, 'her answer is in her chat', 4_000).catch(() => undefined);
 
     assert.match(blocks, /alicemark-running-question/, 'her message is gone');
@@ -101,7 +103,7 @@ describe('two users at once', () => {
       server.outside.signingIn = user;
       await server.call(user, 'providers:startDeviceAuth', 'opencode-go');
       await waitUntil(
-        async () => (await server.call<{ keys: Record<string, boolean> }>(user, 'settings:get')).keys['opencode-go'] === true,
+        async () => pick(server.call<{ keys: Record<string, boolean> }>(user, 'settings:get'), 'keys').then((keys) => keys['opencode-go'] === true),
         `${user} is signed in`
       );
     }

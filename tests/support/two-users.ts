@@ -121,6 +121,9 @@ const contentText = (content: unknown) => (typeof content === 'string' ? content
 /** A message that starts with these words makes the fake model call the tool, as a real one would when asked. */
 export const REMEMBER = 'Please remember: ';
 
+/** One part of what a call answers. */
+export const pick = <Answer, Key extends keyof Answer>(answer: Promise<Answer>, key: Key): Promise<Answer[Key]> => answer.then((value) => value[key]);
+
 export class FakeOutside {
   readonly sent: SentRequest[] = [];
   /** Who the next device sign-in is, since the provider has no other way to know. */
@@ -233,6 +236,7 @@ export class FakeOutside {
     }
 
     if (url.pathname.endsWith('/models')) {
+      // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API
       return json({ object: 'list', data: [{ id: url.hostname === 'api.openai.com' ? 'gpt-5' : 'model-a' }] }, 200, rateHeaders(token));
     }
 
@@ -356,7 +360,7 @@ export class TwoUsers {
   async chatAtRest(user: User, threadId: string): Promise<ChatState['state']> {
     let state: ChatState['state'] = { status: 'running', blocks: [] };
     await waitUntil(async () => {
-      state = (await this.call<ChatState>(user, 'chat:snapshot', threadId)).state;
+      state = await pick(this.call<ChatState>(user, 'chat:snapshot', threadId), 'state');
 
       return state.blocks.length > 0 && state.status !== 'running' && this.outside.isQuiet();
     }, `the run of ${user}'s chat has ended`);
@@ -401,7 +405,7 @@ export class TwoUsers {
   }
 
   async createThread(user: User, title: string, projectId: string | null = null): Promise<string> {
-    return (await this.call<{ id: string }>(user, 'threads:create', title, projectId)).id;
+    return pick(this.call<{ id: string }>(user, 'threads:create', title, projectId), 'id');
   }
 
   /**
@@ -432,7 +436,7 @@ export class TwoUsers {
     const command = ending === 'by-itself' ? `echo ${words}` : `echo ${words}; sleep 30`;
     const job = await runtime.workspace.jobs.start(threadId, folder, command, { name: words, sandbox: UNSANDBOXED });
     const statusOfJob = async () =>
-      (await this.call<{ id: string; status: string }[]>(user, 'jobs:list', threadId)).find((entry) => entry.id === job.id)?.status;
+      this.call<{ id: string; status: string }[]>(user, 'jobs:list', threadId).then((jobs) => jobs.find((entry) => entry.id === job.id)?.status);
     if (ending === 'by-itself') {
       await waitUntil(async () => (await statusOfJob()) === 'exited', 'the job on the computer has ended');
 
@@ -456,7 +460,13 @@ export class TwoUsers {
       const outcome = await this.attempt(user, 'chat:snapshot', threadId);
       if (outcome.isOk && (outcome.value as ChatState).state.status === 'running') {
         await this.attempt(user, 'agent:stop', threadId);
-        await waitUntil(async () => (await this.call<ChatState>(user, 'chat:snapshot', threadId)).state.status !== 'running', 'the run is stopped');
+        const isStopped = async () => {
+          const { status } = await pick(this.call<ChatState>(user, 'chat:snapshot', threadId), 'state');
+
+          return status !== 'running';
+        };
+
+        await waitUntil(isStopped, 'the run is stopped');
       }
     }
 
@@ -572,28 +582,22 @@ function makeRepository(folder: string): string {
 
 async function seedChats(server: TwoUsers) {
   const { providerId, model } = await server.useOwnProvider('alice');
-  const workspaceId = (await server.call<{ createdId: string }>('alice', 'workspaces:create', `${ALICE_MARK}-workspace`)).createdId;
-  const projectId = (
-    await server.call<{ createdId: string }>(
-      'alice',
-      'projects:create',
-      workspaceId,
-      `${ALICE_MARK}-project`,
-      `${ALICE_MARK}-project-instructions`,
-      null,
-      'work'
-    )
-  ).createdId;
+  const workspaceId = await pick(server.call<{ createdId: string }>('alice', 'workspaces:create', `${ALICE_MARK}-workspace`), 'createdId');
+  const projectId = await pick(
+    server.call<{ createdId: string }>('alice', 'projects:create', workspaceId, `${ALICE_MARK}-project`, `${ALICE_MARK}-project-instructions`, null, 'work'),
+    'createdId'
+  );
   const threadId = await server.createThread('alice', `${ALICE_MARK}-chat`, projectId);
   await server.chat('alice', threadId, `${REMEMBER}${ALICE_MARK}-memory-note`);
   await server.chat('alice', threadId, `${ALICE_MARK}-message`);
   await server.call('alice', 'files:upload', `${ALICE_MARK}-file.txt`, new TextEncoder().encode(`${ALICE_MARK}-file-text`), threadId);
-  const docId = (await server.call<{ id: number }>('alice', 'artifacts:new', threadId, 'doc')).id;
+  const docId = await pick(server.call<{ id: number }>('alice', 'artifacts:new', threadId, 'doc'), 'id');
   await server.call('alice', 'artifacts:rename', threadId, docId, `${ALICE_MARK}-document`);
   await server.call('alice', 'artifacts:saveBlocks', threadId, docId, [{ kind: 'insert', after: null, text: `${ALICE_MARK}-document-text` }]);
-  const commentId = (
-    await server.call<{ id: number }>('alice', 'comments:add', threadId, docId, { quote: `${ALICE_MARK}-document-text` }, `${ALICE_MARK}-comment`)
-  ).id;
+  const commentId = await pick(
+    server.call<{ id: number }>('alice', 'comments:add', threadId, docId, { quote: `${ALICE_MARK}-document-text` }, `${ALICE_MARK}-comment`),
+    'id'
+  );
   await server.chatAtRest('alice', threadId);
   const attachment = await server.call<{ id: string }>(
     'alice',
@@ -640,21 +644,23 @@ async function seedFeatures(server: TwoUsers, threadId: string) {
   await call('contrib:scratchpad:setEnabled', true);
   await call('contrib:scratchpad:write', threadId, `${ALICE_MARK}-scratchpad`);
   await call('contrib:huddle:updateSettings', { isEnabled: true, budget: 777_000, canHatch: false, hatchLimit: 7, threadLimit: 7, depthLimit: 3 });
-  const hatId = (
-    await call<{ id: string }>('contrib:huddle:saveHat', {
+  const hatId = await pick(
+    call<{ id: string }>('contrib:huddle:saveHat', {
       name: `${ALICE_MARK}-expert`,
       color: 3,
       short: `${ALICE_MARK}-expert-short`,
       prompt: `${ALICE_MARK}-expert-prompt`
-    })
-  ).id;
-  const teamId = (await call<{ id: string }>('contrib:huddle:saveTeam', { name: `${ALICE_MARK}-team`, hatIds: [hatId] })).id;
+    }),
+    'id'
+  );
+  const teamId = await pick(call<{ id: string }>('contrib:huddle:saveTeam', { name: `${ALICE_MARK}-team`, hatIds: [hatId] }), 'id');
   const huddleThreadId = await server.createThread('alice', `${ALICE_MARK}-huddle-chat`);
   server.trackChat('alice', huddleThreadId);
   await call('contrib:huddle:start', huddleThreadId, `${ALICE_MARK}-goal`, [hatId]);
   await call('contrib:huddle:forceStop', huddleThreadId);
   await server.chatAtRest('alice', huddleThreadId);
-  const noteId = (await call<{ id: number }[]>('contrib:memory:list'))[0]?.id;
+  const notes = await call<{ id: number }[]>('contrib:memory:list');
+  const noteId = notes[0]?.id;
   assert.ok(noteId, 'the memory note was saved');
 
   return { hatId, teamId, huddleThreadId, noteId };
