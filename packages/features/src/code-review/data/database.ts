@@ -1,5 +1,5 @@
 // Code review's data as it is in the feature's own database.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Kysely, Selectable } from 'kysely';
 import type { FeatureDb } from '@mempengy/feature-api/data';
 import type { NewLocalThread, NewPrivateNote, NewReviewSession } from './operations';
@@ -148,13 +148,25 @@ function toReviewRun(row: ReviewRunRow): ReviewRun {
 export class CodeReviewRows {
   private readonly db: Kysely<CodeReviewDatabase>;
 
-  constructor(private readonly featureDb: FeatureDb<CodeReviewDatabase>) {
+  constructor(
+    private readonly featureDb: FeatureDb<CodeReviewDatabase>,
+    private readonly ownerId: string
+  ) {
     this.db = featureDb.kysely;
+  }
+
+  /** The ID a review is kept under. What it is a review of is no ID by itself: other people of the server may review the same. */
+  private ownIdOf(reviewed: string): string {
+    return createHash('sha256')
+      .update(JSON.stringify([this.ownerId, reviewed]))
+      .digest('hex');
   }
 
   async upsertSession(input: NewReviewSession): Promise<ReviewSessionSummary> {
     const now = Date.now();
-    const existing = await this.getSession(input.id);
+    const id = this.ownIdOf(input.id);
+    // Reviews were first kept under what they are of.
+    const existing = (await this.getSession(id)) ?? (await this.getSession(input.id));
     if (existing) {
       await this.db
         .updateTable('review_sessions')
@@ -168,16 +180,16 @@ export class CodeReviewRows {
           head_ref: input.headRef,
           updated_at: now
         })
-        .where('id', '=', input.id)
+        .where('id', '=', existing.id)
         .execute();
 
-      return (await this.getSession(input.id))!;
+      return (await this.getSession(existing.id))!;
     }
 
     await this.db
       .insertInto('review_sessions')
       .values({
-        id: input.id,
+        id,
         source: input.source,
         title: input.title,
         repo_path: input.repoPath,
@@ -191,7 +203,7 @@ export class CodeReviewRows {
       })
       .execute();
 
-    return (await this.getSession(input.id))!;
+    return (await this.getSession(id))!;
   }
 
   async getSession(id: string): Promise<ReviewSessionSummary | null> {

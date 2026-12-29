@@ -1,9 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import type { IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { WebSocket } from 'ws';
 import { createLocalWorkspace, routeWorkspace } from '@mempengy/core/workspace';
 import { computeUrlOf, dialControl, RuntimeRegistry, ComputeRuntime } from '@mempengy/core/workspace/remote';
 import { JobManager } from '@mempengy/core/jobs';
@@ -23,6 +26,23 @@ function makeComputeWorkspace() {
 
   return { workspace, jobs };
 }
+
+test('a broken frame from a runtime closes its connection and nothing else', async () => {
+  const registry = new RuntimeRegistry({ connectTimeoutMs: 300 });
+  const hub = await startHub(registry);
+  const { credential } = await registry.issue('alice', 'laptop');
+  const socket = new WebSocket(computeUrlOf(hub.url), { headers: { authorization: `Bearer ${credential}` } });
+  try {
+    const [upgrade] = (await once(socket, 'upgrade')) as [IncomingMessage];
+    // Text that is not UTF-8.
+    upgrade.socket.write(Buffer.from([0x81, 0x82, 0, 0, 0, 0, 0xff, 0xff]));
+    const [code] = (await once(socket, 'close')) as [number];
+    assert.equal(code, 1007);
+    assert.equal(registry.list('alice')[0].isConnected, false);
+  } finally {
+    await hub.close();
+  }
+});
 
 test('a compute runtime dials in with its credential and serves its owner, and only its owner', async () => {
   const registry = new RuntimeRegistry({ connectTimeoutMs: 300 });

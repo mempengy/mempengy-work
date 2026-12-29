@@ -34,6 +34,7 @@ interface Made {
   attachment: string;
   workspace: string;
   project: string;
+  review: string;
   reviewThread: string;
   reviewComment: string;
   note: string;
@@ -142,7 +143,7 @@ function casesFor(made: Made, upload: () => Promise<void>): Record<string, Case>
     created_at: 1
   });
   const team = (word: string) => ({ id: 'team1', name: word, hat_ids: '["hat1"]', created_at: 1 });
-  const place = { sessionId: 'review1', filePath: 'a.ts', side: 'new', line: 1 };
+  const place = () => ({ sessionId: made.review, filePath: 'a.ts', side: 'new', line: 1 });
   const worker = (word: string) => ({
     threadId: 'worker-chat',
     parentThreadId: made.chat,
@@ -320,31 +321,31 @@ function casesFor(made: Made, upload: () => Promise<void>): Record<string, Case>
     'visuals/shown.remove': { args: () => [[made.shown]] },
 
     'code-review/sessions.open': {
-      isMaking: true,
       args: (word) => [
-        { id: 'review1', source: 'git', title: word, repoPath: `/work/${word}`, hostId: null, repoSlug: null, externalId: null, baseRef: 'a', headRef: 'b' }
-      ]
+        { id: 'git:one', source: 'git', title: word, repoPath: `/work/${word}`, hostId: null, repoSlug: null, externalId: null, baseRef: 'a', headRef: 'b' }
+      ],
+      keep: (value: { session: { id: string } }) => (made.review = value.session.id)
     },
-    'code-review/sessions.setFileViewed': { args: () => ['review1', 'a.ts', true] },
-    'code-review/sessions.get': { args: () => ['review1'] },
+    'code-review/sessions.setFileViewed': { args: () => [made.review, 'a.ts', true] },
+    'code-review/sessions.get': { args: () => [made.review] },
     'code-review/sessions.list': { args: () => [] },
     'code-review/threads.create': {
-      args: (word) => [{ sessionId: 'review1', filePath: 'a.ts', side: 'new', lineStart: 1, body: word }],
+      args: (word) => [{ sessionId: made.review, filePath: 'a.ts', side: 'new', lineStart: 1, body: word }],
       keep: (value: { id: string; comments: { id: string }[] }) => ([made.reviewThread, made.reviewComment] = [value.id, value.comments[0].id])
     },
     'code-review/threads.reply': { args: (word) => [made.reviewThread, word, 'user'] },
     'code-review/threads.setResolved': { args: () => [made.reviewThread, true] },
-    'code-review/threads.list': { args: () => ['review1'] },
+    'code-review/threads.list': { args: () => [made.review] },
     'code-review/threads.deleteComment': { args: () => [made.reviewThread, made.reviewComment] },
     'code-review/notes.add': {
-      args: (word) => [{ ...place, role: 'user', body: word }],
+      args: (word) => [{ ...place(), role: 'user', body: word }],
       keep: (value: { id: string }) => (made.note = value.id)
     },
-    'code-review/notes.ask': { args: (word) => [place, word] },
+    'code-review/notes.ask': { args: (word) => [place(), word] },
     'code-review/notes.change': { args: (word) => [made.note, { body: `${word} changed` }] },
-    'code-review/notes.list': { args: () => ['review1'] },
+    'code-review/notes.list': { args: () => [made.review] },
     'code-review/notes.dismiss': { args: () => [made.note] },
-    'code-review/runs.create': { args: () => ['review1'], keep: (value: { id: string }) => (made.run = value.id) },
+    'code-review/runs.create': { args: () => [made.review], keep: (value: { id: string }) => (made.run = value.id) },
     'code-review/runs.finish': { args: (word) => [made.run, 'done', word] },
 
     'huddle/ids.reserveBlock': { args: () => [] },
@@ -390,24 +391,33 @@ function tableOf(plane: TestControlPlane) {
   return containerOperationSet(plane.core, features, { table: CONTAINER_OPERATIONS, implementation: {} }).table as Record<string, DataOperation>;
 }
 
-/** Every row of Alice's, in the app's tables and the features'. */
-async function rowsOfAlice(plane: TestControlPlane): Promise<string> {
+/** The tables that have rows of somebody's, in the app's database and the features'. Reading their names is slow, so it is done once. */
+async function ownedTables(plane: TestControlPlane) {
   const databases: unknown[] = [plane.appDb];
   for (const { id, migrations } of dataHalves()) {
     const view = await runAsOwner('alice', () => plane.featureDatabases.viewFor('alice', id, migrations));
     databases.push(view.kysely);
   }
 
+  return Promise.all(
+    (databases as Kysely<Record<string, never>>[]).map(async (db) => {
+      const tables = await runAsOwner('alice', () => db.introspection.getTables());
+      // Only rows that are somebody's: a search index is made from them.
+      const owned = tables.filter((table) => table.columns.some((column) => column.name === 'owner_id'));
+
+      return { db, names: owned.map((table) => (table.schema ? `${table.schema}.${table.name}` : table.name)) };
+    })
+  );
+}
+
+/** Every row of Alice's. */
+async function rowsOfAlice(owned: Awaited<ReturnType<typeof ownedTables>>): Promise<string> {
   const rows: string[] = [];
-  for (const db of databases as Kysely<Record<string, never>>[]) {
+  for (const { db, names } of owned) {
     await runAsOwner('alice', async () => {
-      for (const table of await db.introspection.getTables()) {
-        const name = table.schema ? `${table.schema}.${table.name}` : table.name;
-        // Only rows that are somebody's: a search index is made from them.
-        if (table.columns.some((column) => column.name === 'owner_id')) {
-          const found = await sql`select * from ${sql.table(name)} where owner_id = 'alice'`.execute(db);
-          rows.push(...found.rows.map((row) => `${table.name} ${asText(row)}`));
-        }
+      for (const name of names) {
+        const found = await sql`select * from ${sql.table(name)} where owner_id = 'alice'`.execute(db);
+        rows.push(...found.rows.map((row) => `${name} ${asText(row)}`));
       }
     });
   }
@@ -481,6 +491,7 @@ test('another user’s container sees and changes nothing of a user’s, whichev
   const table = tableOf(plane);
   assert.deepEqual(Object.keys(cases).sort(), Object.keys(table).sort(), 'every operation of the table has a case, and no other');
 
+  const owned = await ownedTables(plane);
   const findings: string[] = [];
   for (const [operation, { args, keep, mayBeEmpty, isMaking }] of Object.entries(cases)) {
     const isWrite = table[operation].kind === 'write';
@@ -492,13 +503,13 @@ test('another user’s container sees and changes nothing of a user’s, whichev
     }
 
     const attack = async () => {
-      const before = await rowsOfAlice(plane);
+      const before = await rowsOfAlice(owned);
       const answered = await bob.ask(operation, await args('bobs-own'), writeId());
       if (asText(answered).includes(SECRET)) {
         findings.push(`${operation}: Bob was told ${asText(answered).slice(0, 200)}`);
       }
 
-      const after = await rowsOfAlice(plane);
+      const after = await rowsOfAlice(owned);
       if (after !== before) {
         findings.push(`${operation}: Bob changed what Alice keeps: ${difference(before, after)}`);
       }
@@ -567,7 +578,8 @@ test('a malformed or oversized request changes nothing and leaves the server ans
     ['a read with a write ID', envelope({ writeId: randomUUID() })],
     ['a longer request than the operation takes', envelope({ args: ['x'.repeat(1_100_000)] })]
   ];
-  const before = await rowsOfAlice(plane);
+  const owned = await ownedTables(plane);
+  const before = await rowsOfAlice(owned);
   for (const [name, body] of malformed) {
     const answer = await sent(alice.request(CONTAINER_PATHS.operations, { method: 'POST', body }));
     assert.equal(answer.status, 200, name);
@@ -588,7 +600,7 @@ test('a malformed or oversized request changes nothing and leaves the server ans
     assert.ok(status === 401 || status === 'cut', String(status));
   }
 
-  assert.equal(await rowsOfAlice(plane), before);
+  assert.equal(await rowsOfAlice(owned), before);
   const after = await alice.ask('projects.tree', []);
   assert.ok(after.isOk);
 });

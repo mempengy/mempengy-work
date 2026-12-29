@@ -276,17 +276,20 @@ export class SavedWorkKeeper {
 
     const { repositories, notSaved } = findRepositories(project.folder, this.limits.folders);
     const kept = await this.controlData.savedWork.list(projectId);
+    // One that the search did not reach is not gone: its saved work stays.
+    const unreached = kept.map((work) => work.folder).filter((path) => !repositories.includes(path) && existsSync(join(project.folder, path, '.git')));
+    const present = [...repositories, ...unreached];
     const failures: Error[] = [];
     for (const path of repositories) {
       try {
-        await this.saveRepository(projectId, project, path, { nested: nestedIn(path, repositories), kept, signal });
+        await this.saveRepository(projectId, project, path, { nested: nestedIn(path, present), kept, signal });
       } catch (error) {
         // One repository that cannot be saved does not stop the others.
         failures.push(error as Error);
       }
     }
 
-    for (const work of kept.filter((entry) => !repositories.includes(entry.folder))) {
+    for (const work of kept.filter((entry) => !present.includes(entry.folder))) {
       try {
         await this.clear(projectId, work.folder);
       } catch (error) {

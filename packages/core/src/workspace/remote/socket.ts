@@ -7,6 +7,9 @@ import type { ComputeRuntime } from './server';
 
 /** A WebSocket, as a link. The same adapter serves both ends. */
 export function linkOfSocket(socket: WebSocket): Link {
+  // A frame that is broken or too large. The socket closes itself; unheard, the error would end the process.
+  socket.on('error', (error) => console.warn('[compute] A connection failed:', error.message));
+
   return {
     send: (text) => {
       if (socket.readyState === WebSocket.OPEN) {
