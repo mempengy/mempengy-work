@@ -692,10 +692,9 @@ export async function seedAlice(server: TwoUsers): Promise<AliceIds> {
   const features = await seedFeatures(server, chats.threadId);
   await seedSettings(server);
   const review = await seedCodeReview(server);
-  // Last: while the computer is there, what Alice does runs on it.
+  // Last: while the computer is there, what Alice does runs on it. It stays connected, so that the job's output can be asked for.
   // Stopped by her rather than left to end: a job ending by itself has a failure of its own, which two-users-events covers.
   const job = await server.runJobOnOwnComputer('alice', chats.threadId, `${ALICE_MARK}-job-output`, 'stopped');
-  await server.call('alice', 'compute:remove', job.runtimeId);
 
   return { ...chats, ...features, ...review, ...job };
 }

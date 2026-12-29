@@ -481,7 +481,9 @@ describe('what each user reads after a restart', () => {
   before(async () => {
     server = await TwoUsers.start();
     ids = await seedAlice(server);
-    for (const [name, channel] of reads) {
+    // Her computer does not come back by itself after a restart, so what is read over it is taken without it.
+    await server.call('alice', 'compute:remove', ids.runtimeId);
+    for (const [name, channel] of reads.filter(([, entry]) => !entry.forgetsOnRestart)) {
       beforeRestart.set(name, settled(await server.attempt('alice', name, ...channel.args(ids))));
     }
 
@@ -495,7 +497,7 @@ describe('what each user reads after a restart', () => {
   for (const [name, channel] of reads) {
     it(`gives Alice back what she had through ${name}, and the others none of it`, async () => {
       // Only that what was hers before is still there: a restart may forget what was only going on.
-      if (mentionsAlice(beforeRestart.get(name)!) && !channel.forgetsOnRestart) {
+      if (mentionsAlice(beforeRestart.get(name) ?? '')) {
         const now = await server.attempt('alice', name, ...channel.args(ids));
         const kept = textOf(now).toLowerCase();
         const lost = (
