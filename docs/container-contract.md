@@ -19,7 +19,7 @@ There is one container per user and one user per container.
 
 ## Joining
 
-1. The control plane raises the user's epoch in `container_leases`, makes a one-use join token (hash kept, 2 minutes) and asks the provisioner for a container with `PENGY_CONTAINER_HUB_URL` and `PENGY_JOIN_TOKEN`.
+1. The control plane raises the user's epoch in `container_leases`, makes a one-use join token (hash kept, 2 minutes) and asks the provisioner for a container with `PENGY_CONTAINER_HUB_URL` and the token. The process reads the token from the first line of its standard input, so that nothing in `/proc/<pid>/environ` holds it. A provisioner that can only set variables starts the image's agent command, which moves `PENGY_JOIN_TOKEN` to standard input before the process replaces the shell.
 2. The container posts the token, its protocol version and its image version. It gets a credential, its epoch and the address of the server that holds it. It takes the token out of its environment and keeps the credential in memory, outside project folders. The agent can still get at it; everything below assumes so.
 3. It opens the event connection, says `hello`, reads `setup.read`, restores nothing yet, and says `ready`. Calls wait in the control plane until then.
 4. Wrong version: refused with `version`. The control plane starts one with the configured image, once, and otherwise tells the person that the image does not fit the server.
