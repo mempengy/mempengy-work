@@ -50,11 +50,11 @@ async function setUp(context: { after(hook: () => unknown): void }, options: Par
         // A desktop feature asks for Electron, which a container does not have; without this the package here would try to fetch it.
         ELECTRON_OVERRIDE_DIST_PATH: join(disk, 'no-electron'),
         PENGY_CONTAINER_HUB_URL: control.url,
-        PENGY_JOIN_TOKEN: control.startContainer('ada'),
         PENGY_CONTAINER_DATA: join(disk, 'data'),
         PENGY_WORKSPACE_ROOT: join(disk, 'workspace')
       }
     });
+    child.stdin.end(`${control.startContainer('ada')}\n`);
     processes.push(child);
     child.stdout.on('data', (chunk) => (output += chunk));
     child.stderr.on('data', (chunk) => (output += chunk));
@@ -124,7 +124,7 @@ test('a chat with a tool call is run and continued, through the gateway, with no
   const container = start();
   await ready(container);
 
-  await send(control, chat.id, 'RUN: echo from-the-tool; env | grep -c PENGY_JOIN_TOKEN');
+  await send(control, chat.id, 'RUN: echo from-the-tool; cat /proc/[0-9]*/environ 2>/dev/null | tr "\\\\0" "\\\\n" | grep -c "^PENGY_JOIN_TOKEN="');
   await answered(control, chat.id, 'answer to: RUN');
   await eventually(async () => hasSaid(control, chat.id, 'answer to: RUN'), 'the answer to be saved');
   const first = await transcriptOf(control, chat.id);

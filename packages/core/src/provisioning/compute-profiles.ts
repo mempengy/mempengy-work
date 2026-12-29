@@ -13,8 +13,15 @@ export function resourceNameOf(prefix: string, digest: string, suffix: string): 
   return `${prefix}-${digest.slice(0, 12)}-${suffix}`;
 }
 
-/** The one command of the image that runs a user's agent. */
-export const AGENT_COMMAND = ['node', 'apps/server/dist/index.js', 'container'];
+/**
+ * The one command of the image that runs a user's agent. The shell takes the token out of the environment and hands it over on standard
+ * input; `exec` replaces the shell, so no process is left with the token in its environment.
+ */
+export const AGENT_COMMAND = [
+  '/bin/sh',
+  '-c',
+  'token="$PENGY_JOIN_TOKEN"; unset PENGY_JOIN_TOKEN; exec node apps/server/dist/index.js container <<END\n$token\nEND'
+];
 
 /** What a user's container may use when no profile says, and how little is set aside for it while idle. */
 export const AGENT_LIMITS = { memoryMb: 4096, cpus: 2, processes: 4096, idleMemoryMb: 256, idleCpus: 0.1 };

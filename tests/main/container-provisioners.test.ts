@@ -7,7 +7,7 @@ import { after, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DockerProvisioner } from '@mempengy/core/provisioning/docker-provisioner';
 import { inClusterOptions, KubernetesProvisioner } from '@mempengy/core/provisioning/kubernetes-provisioner';
-import { computeEnvironment } from '@mempengy/core/provisioning/compute-profiles';
+import { AGENT_COMMAND, computeEnvironment } from '@mempengy/core/provisioning/compute-profiles';
 import type { ProvisionStart } from '@mempengy/core/provisioning/types';
 
 interface Recorded {
@@ -200,7 +200,7 @@ describe('a user’s container', () => {
     await new DockerProvisioner({ image: 'work:1', socketPath, outgoingProxy: 'http://proxy:3128' }).start(agent);
 
     const body = engine.calls[0].body as { Cmd: string[]; Env: string[]; Healthcheck: unknown; HostConfig: Record<string, unknown> };
-    assert.deepEqual(body.Cmd, ['node', 'apps/server/dist/index.js', 'container']);
+    assert.deepEqual(body.Cmd, AGENT_COMMAND);
     assert.deepEqual(body.Env.sort(), environment);
     assert.deepEqual(body.Healthcheck, { Test: ['NONE'] });
     assert.deepEqual(body.HostConfig, {
@@ -234,7 +234,7 @@ describe('a user’s container', () => {
       };
     };
     const [container] = pod.spec.containers;
-    assert.deepEqual(container.command, ['node', 'apps/server/dist/index.js', 'container']);
+    assert.deepEqual(container.command, AGENT_COMMAND);
     assert.deepEqual(container.env.map(({ name, value }) => `${name}=${value}`).sort(), environment);
     assert.equal(pod.spec.securityContext.runAsUser, 1001);
     assert.equal(pod.spec.securityContext.runAsNonRoot, true);
