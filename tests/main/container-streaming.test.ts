@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createGzip, gzipSync } from 'node:zlib';
 import { startVendorPlane, until, VENDOR_KEY } from '../support/gateway-vendor';
+import { fieldOf } from '../support/field';
 
 /** The next piece of an answer that is being read. */
 const nextPiece = (answer: IncomingMessage) =>
@@ -54,7 +55,7 @@ test('a compressed answer passes piece by piece, decoded, and is counted', async
   assert.equal(answer.headers['content-encoding'], undefined);
   assert.equal(await nextPiece(answer), 'data: {"choices":[]}\n\n');
   zip!.end('data: {"usage":{"prompt_tokens":6,"completion_tokens":2}}\n\n');
-  assert.match((await readAll(answer)).toString(), /prompt_tokens/);
+  assert.match(String(await readAll(answer)), /prompt_tokens/);
   const [row] = await usageRows();
   assert.deepEqual([row.input, row.output], [6, 2]);
 });
@@ -77,6 +78,7 @@ test('a reader that does not read slows the vendor', async () => {
 
       response.end();
     };
+
     write();
   });
   const answer = await open('/v1/large').answer;
@@ -90,7 +92,7 @@ test('a reader that does not read slows the vendor', async () => {
 
   assert.equal(written, held, 'the vendor waits');
   assert.ok(held < total / 2, `only what fits on the way was taken: ${held}`);
-  assert.equal((await readAll(answer)).length, total);
+  assert.equal(await fieldOf(readAll(answer), 'length'), total);
 });
 
 test('a container that goes away closes the vendor’s side at once, before the headers and in the middle', async () => {
@@ -148,9 +150,9 @@ test('a vendor that does not begin to answer is given up with a clear error, and
   );
   const hung = await open('/v1/hangs').answer;
   assert.equal(hung.statusCode, 503);
-  assert.match((await readAll(hung)).toString(), /did not answer within/);
+  assert.match(String(await readAll(hung)), /did not answer within/);
   const long = await open('/v1/slow-stream').answer;
-  assert.equal((await readAll(long)).toString(), 'xxxxxxxx');
+  assert.equal(String(await readAll(long)), 'xxxxxxxx');
 });
 
 test('a large upload passes whole', async () => {
@@ -167,7 +169,7 @@ test('a large upload passes whole', async () => {
     received = 0;
     const body = Buffer.alloc(3 * 1024 * 1024, 'b');
     const answer = await open('/v1/files', { method: 'POST', headers: { 'content-type': contentType, 'content-length': body.length }, body }).answer;
-    assert.equal((await readAll(answer)).toString(), 'ok');
+    assert.equal(String(await readAll(answer)), 'ok');
     assert.equal(received, body.length);
   }
 });
@@ -193,7 +195,7 @@ test('nothing of the key comes back: not echoed, not split in two pieces, not in
   });
   const read = async (path: string) => {
     const answer = await open(path).answer;
-    const text = `${JSON.stringify(answer.headers)}${(await readAll(answer)).toString()}`;
+    const text = `${JSON.stringify(answer.headers)}${String(await readAll(answer))}`;
     for (let start = 0; start + 10 <= VENDOR_KEY.length; start++) {
       assert.ok(!text.includes(VENDOR_KEY.slice(start, start + 10)), `${path}: ${text}`);
     }
@@ -201,9 +203,9 @@ test('nothing of the key comes back: not echoed, not split in two pieces, not in
     return { status: answer.statusCode, text };
   };
 
-  assert.match((await read('/v1/echo')).text, /you sent \*+ and \*+\./);
-  assert.match((await read('/v1/compressed')).text, /echo \*+/);
-  assert.equal((await read('/v1/unknown-encoding')).status, 503);
+  assert.match(String(await fieldOf(read('/v1/echo'), 'text')), /you sent \*+ and \*+\./);
+  assert.match(String(await fieldOf(read('/v1/compressed'), 'text')), /echo \*+/);
+  assert.equal(await fieldOf(read('/v1/unknown-encoding'), 'status'), 503);
   for (const status of [400, 401, 403, 429, 500]) {
     const answered = await read(`/v1/${status}`);
     assert.equal(answered.status, status);

@@ -6,6 +6,7 @@ import type { IncomingMessage } from 'node:http';
 import { createStoredSecrets, type ConnectorSignIn } from '@mempengy/core/container/control/stored-secrets';
 import { gatewayUrl } from '@mempengy/core/container/protocol';
 import { joinContainer, listen, startControlPlane, testCipher } from '../support/control-plane';
+import { fieldOf } from '../support/field';
 
 /** A connector and the server that signs people in to it, at one address. */
 async function startConnector() {
@@ -81,6 +82,7 @@ async function setUp(database: string, entry: (url: string) => object, signIn?: 
 
     return { status: answer.status, text: await answer.text() };
   };
+
   const stored = createStoredSecrets(plane.documents, testCipher);
 
   return { connector, plane, ask, saved: () => stored.connectorSignIn('alice', 'tracker') };
@@ -114,7 +116,8 @@ test('a sign-in the connector refuses is renewed once, saved, and the request se
   );
   assert.equal(connector.grants.length, 1);
   assert.deepEqual([connector.grants[0].grant_type, connector.grants[0].refresh_token], ['refresh_token', 'refresh-0']);
-  assert.equal((await saved())?.tokens && ((await saved())!.tokens as { refresh_token: string }).refresh_token, 'refresh-1');
+  const tokens = await fieldOf(saved(), 'tokens');
+  assert.equal((tokens as { refresh_token: string }).refresh_token, 'refresh-1');
   assert.ok(
     answers.every((answer) => !answer.text.includes('token-number')),
     'the token is not echoed back'
@@ -124,9 +127,9 @@ test('a sign-in the connector refuses is renewed once, saved, and the request se
 test('a sign-in that is over is cleared and the refusal passed on', async () => {
   const { connector, ask, saved } = await setUp('connector-over', (url) => ({ url: `${url}/mcp`, auth: { type: 'oauth' } }), SIGNED_IN);
   connector.state.refused = 'invalid_grant';
-  assert.equal((await ask()).status, 401);
-  assert.equal((await saved())?.tokens, undefined);
-  assert.equal(((await saved())?.clientInfo as { client_id: string }).client_id, 'registered');
+  assert.equal(await fieldOf(ask(), 'status'), 401);
+  assert.equal(await fieldOf(saved(), 'tokens'), undefined);
+  assert.equal(((await fieldOf(saved(), 'clientInfo')) as { client_id: string }).client_id, 'registered');
 });
 
 test('a connector signed in to as this server’s client gets a token, keeps it, and gets a new one when refused', async () => {
@@ -134,12 +137,12 @@ test('a connector signed in to as this server’s client gets a token, keeps it,
     url: `${url}/mcp`,
     auth: { type: 'client_credentials', clientId: 'this-server', clientSecret: 'the-client-secret' }
   }));
-  assert.equal((await ask()).status, 200);
-  assert.equal((await ask()).status, 200);
+  assert.equal(await fieldOf(ask(), 'status'), 200);
+  assert.equal(await fieldOf(ask(), 'status'), 200);
   assert.equal(connector.grants.length, 1);
   assert.equal(connector.grants[0].grant_type, 'client_credentials');
   connector.state.accepted.clear();
-  assert.equal((await ask()).status, 200);
+  assert.equal(await fieldOf(ask(), 'status'), 200);
   assert.equal(connector.grants.length, 2);
 });
 
@@ -148,9 +151,9 @@ test('nothing of a connector goes to another origin, whatever the address says',
   const other = await startConnector();
   const port = Number(new URL(connector.url).port);
   for (const target of [`${other.url}/mcp`, `http://localhost:${port}/mcp`, `https://127.0.0.1:${port}/mcp`, `http://127.0.0.1.:${port + 1}/mcp`]) {
-    assert.equal((await ask(target)).status, 403, target);
+    assert.equal(await fieldOf(ask(target), 'status'), 403, target);
   }
 
-  assert.equal((await ask(undefined, 'no-such-connector')).status, 403);
+  assert.equal(await fieldOf(ask(undefined, 'no-such-connector'), 'status'), 403);
   assert.equal(other.calls.length + connector.calls.length, 0);
 });

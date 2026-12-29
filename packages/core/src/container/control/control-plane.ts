@@ -199,8 +199,57 @@ function readersOf({ features, featureDatabases, rootBlobs }: ControlPlaneParts,
   };
 }
 
+/** The gateway and the git address: where a container reaches other services, with the secrets put on here. */
+function openOutwardAddresses(
+  parts: ControlPlaneParts,
+  {
+    documents,
+    stores,
+    lentKeys,
+    hub,
+    ownsChat
+  }: {
+    documents: UserDocuments;
+    stores: DatabaseData;
+    lentKeys: LentKeys;
+    hub: ContainerHub;
+    ownsChat: GatewaySecretParts['ownsChat'];
+  }
+) {
+  const { appDb, features, cipher, server, addresses } = parts;
+  const gateway = createGateway({
+    addresses,
+    ...parts.gatewayLimits,
+    secretOf: createSecretSource({
+      documents,
+      stored: createStoredSecrets(documents, cipher),
+      renewals: new Renewals(appDb),
+      signInFetch: parts.fetch ?? createSignInFetch(addresses),
+      lentKey: (ownerId, chatId, providerId) => lentKeys.keyOf(ownerId, chatId, providerId),
+      managed: parts.managedModels,
+      cipher,
+      features,
+      ownsChat,
+      recordUsage: (ownerId, call) => runAsOwner(ownerId, () => stores.usage.record(call))
+    })
+  });
+  const git = createGitAddress({
+    credentials: parts.gitCredentials,
+    approvals: parts.gitApprovals,
+    policy: parts.gitPolicy,
+    upstreamOf: parts.gitUpstreamOf,
+    serverUrl: server.serverUrl,
+    headerTimeoutMs: parts.gatewayLimits?.headerTimeoutMs,
+    addresses,
+    runningChats: (ownerId) => hub.runningChats(ownerId),
+    ownsChat
+  });
+
+  return { gateway, git };
+}
+
 export function createContainerControlPlane(parts: ControlPlaneParts) {
-  const { appDb, features, rootBlobs, cipher, server, addresses } = parts;
+  const { appDb, features, rootBlobs, cipher, server } = parts;
   const stores = createDatabaseData(appDb);
   const core: CoreData = {
     ...stores,
@@ -208,7 +257,12 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   };
   const ownsChat = (ownerId: string, chatId: string) => runAsOwner(ownerId, async () => !!(await stores.threads.get(chatId)));
 
-  const starterOf = (ownerId: string, chatId: string) => runAsOwner(ownerId, async () => (await stores.threads.get(chatId))?.parentId ?? undefined);
+  const starterOf = (ownerId: string, chatId: string) =>
+    runAsOwner(ownerId, async () => {
+      const chat = await stores.threads.get(chatId);
+
+      return chat?.parentId ?? undefined;
+    });
   const lentKeys = new LentKeys(starterOf, parts.unstartedLendMs);
   const leases = new ContainerLeases(appDb, {
     orphanExitMs: ORPHAN_EXIT_MS,
@@ -245,33 +299,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   };
   const readerFor = readersOf(parts, core, own);
 
-  const gateway = createGateway({
-    addresses,
-    ...parts.gatewayLimits,
-    secretOf: createSecretSource({
-      documents,
-      stored: createStoredSecrets(documents, cipher),
-      renewals: new Renewals(appDb),
-      signInFetch: parts.fetch ?? createSignInFetch(addresses),
-      lentKey: (ownerId, chatId, providerId) => lentKeys.keyOf(ownerId, chatId, providerId),
-      managed: parts.managedModels,
-      cipher,
-      features,
-      ownsChat,
-      recordUsage: (ownerId, call) => runAsOwner(ownerId, () => stores.usage.record(call))
-    })
-  });
-  const git = createGitAddress({
-    credentials: parts.gitCredentials,
-    approvals: parts.gitApprovals,
-    policy: parts.gitPolicy,
-    upstreamOf: parts.gitUpstreamOf,
-    serverUrl: server.serverUrl,
-    headerTimeoutMs: parts.gatewayLimits?.headerTimeoutMs,
-    addresses,
-    runningChats: (ownerId) => hub.runningChats(ownerId),
-    ownsChat
-  });
+  const { gateway, git } = openOutwardAddresses(parts, { documents, stores, lentKeys, hub, ownsChat });
   const routes = new ContainerRoutes({
     leases,
     operations: createContainerOperations({ appDb, leases, readerFor }),

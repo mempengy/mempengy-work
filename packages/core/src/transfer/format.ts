@@ -84,6 +84,10 @@ export const NOT_EXPORTED: readonly string[] = [
   'container_join_tokens',
   'container_credentials',
   'container_writes',
+  // Who is renewing a sign-in just now.
+  'renewal_locks',
+  'migrations_renewals',
+  'migrations_renewals_lock',
   'migrations_containers',
   'migrations_containers_lock',
   // Settings, keys, skills, plugins and saved work of a server with containers, which is not exported.

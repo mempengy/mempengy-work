@@ -13,22 +13,23 @@ import { openSettings } from '@mempengy/core/container/control/user-settings';
 import { loadManagedModels, type ManagedModelProvider } from '@mempengy/server/managed-models';
 import type { ModelLend } from '@mempengy/shared/model-lend';
 import { joinContainer, listen, startControlPlane, testCipher } from '../support/control-plane';
+import { fieldOf } from '../support/field';
 
 const LENT: ModelLend = { providerId: 'openai', key: 'sk-lent-for-this-turn-123456', kind: 'apiKey', model: 'desktop-openai:gpt-5' };
 
 test('a lent key is held while its chat runs, and not after, and not for long when the chat never starts', async () => {
   const keys = new LentKeys(async (_owner, chat) => (chat === 'worker' ? 'chat' : undefined), 50);
   keys.grant('alice', 'chat', LENT);
-  assert.equal((await keys.keyOf('alice', 'chat', 'openai'))?.key, LENT.key);
+  assert.equal(await fieldOf(keys.keyOf('alice', 'chat', 'openai'), 'key'), LENT.key);
   assert.equal(await keys.keyOf('alice', 'chat', 'anthropic'), undefined);
   assert.equal(await keys.keyOf('bob', 'chat', 'openai'), undefined);
   assert.equal(await keys.keyOf('alice', 'other', 'openai'), undefined);
   keys.takeRunning('alice', ['chat']);
   // A chat this one started uses its key, and keeps it while it runs itself.
-  assert.equal((await keys.keyOf('alice', 'worker', 'openai'))?.key, LENT.key);
+  assert.equal(await fieldOf(keys.keyOf('alice', 'worker', 'openai'), 'key'), LENT.key);
   keys.takeRunning('alice', ['worker']);
   assert.equal(await keys.keyOf('alice', 'chat', 'openai'), undefined);
-  assert.equal((await keys.keyOf('alice', 'worker', 'openai'))?.key, LENT.key);
+  assert.equal(await fieldOf(keys.keyOf('alice', 'worker', 'openai'), 'key'), LENT.key);
   keys.takeRunning('alice', []);
   assert.equal(await keys.keyOf('alice', 'worker', 'openai'), undefined);
   keys.grant('alice', 'never', LENT);
@@ -64,6 +65,7 @@ test('a window’s message brings the key, which serves that chat’s requests t
 
     return { status: answer.status, text: await answer.text() };
   };
+
   const real = 'https://api.openai.com/v1/responses';
   const before = await ask(real);
   assert.equal(before.status, 403);
@@ -74,8 +76,8 @@ test('a window’s message brings the key, which serves that chat’s requests t
   await new Promise((resolve) => setTimeout(resolve, 100));
   const sent = await ask(real);
   assert.match(sent.text, /api\.openai\.com could not be looked up/);
-  assert.equal((await ask('http://127.0.0.1:9/v1/responses')).status, 403, 'nowhere else');
-  assert.equal((await ask(real, 'no-such-chat')).status, 403);
+  assert.equal(await fieldOf(ask('http://127.0.0.1:9/v1/responses'), 'status'), 403, 'nowhere else');
+  assert.equal(await fieldOf(ask(real, 'no-such-chat'), 'status'), 403);
   assert.ok(!sent.text.includes('sk-lent'));
 });
 
@@ -138,7 +140,7 @@ providers:
 
 test('a managed model is asked with the operator’s headers, for who may use it, and recorded under its configured name', async () => {
   const { plane, calls, ask, bob } = await startManaged('managed-models');
-  assert.equal((await ask({ model: 'upstream-model', messages: [] })).status, 200);
+  assert.equal(await fieldOf(ask({ model: 'upstream-model', messages: [] }), 'status'), 200);
   const [call] = calls;
   assert.equal(call.headers.authorization, 'Bearer hook-token-123456');
   assert.equal(call.headers['x-organization'], 'research');
