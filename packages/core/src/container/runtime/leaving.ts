@@ -24,6 +24,7 @@ export function createLeaving(host: AgentHost, activity: Activity, connection: C
 
     await host.jobs.killAll();
     await host.runs.runs.close();
+    activity.close();
     const failures = await activity.save(signal);
     connection.sendStatus(activity.status());
     await connection.flush(Math.max(0, Math.min(FLUSH_MS, deadlineAt - Date.now())));

@@ -216,6 +216,7 @@ async function serve(session: ControlSession, options: ContainerOptions & { env:
   process.off('SIGTERM', onSignal);
   process.off('SIGINT', onSignal);
   connection.close();
+  activity.close();
   environment.close();
   await Promise.race([host.close(), sleep(CLOSE_MS)]);
 

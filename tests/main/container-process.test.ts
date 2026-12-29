@@ -256,3 +256,29 @@ test('a run is cut off at the deadline of a stop, and a container that lost the 
   await control.close();
   assert.equal(await third.exited, 11, third.output());
 });
+
+test('a save that fails is told in the chat and tried again by itself', { timeout: 90_000 }, async (context) => {
+  const { control, start, ready } = await setUp(context);
+  control.createRepository(HOST, 'team/app.git', { 'readme.md': 'hello\n' });
+  const stored = control.dataOf('ada');
+  await stored.projects.seed();
+  const [workspace] = (await stored.projects.tree()).workspaces;
+  const project = await stored.projects.createProject({
+    workspaceId: workspace.id,
+    name: 'App',
+    instructions: '',
+    folderPath: null,
+    mode: 'work',
+    extraFolders: []
+  });
+  control.setRemote(project.id, `https://${HOST}/team/app.git`);
+  const chat = await createChat(control, project.id);
+  const container = start();
+  await ready(container);
+  control.refuse('over_limit', 1, (path) => path.includes('/saved-work/'));
+
+  await send(control, chat.id, 'RUN: echo changed >> readme.md');
+  await eventually(async () => hasSaid(control, chat.id, 'was not saved'), 'the failure to be told in the chat');
+  await control.until(() => (control.saved.get(`ada/${project.id}`)?.length ?? 0) > 0, 'the save to be tried again');
+  await eventually(async () => hasSaid(control, chat.id, 'Your work is saved now.'), 'the person to be told it is saved');
+});

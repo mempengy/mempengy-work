@@ -1,6 +1,9 @@
 import { usePaneId } from '@/pane-context';
 import type { RefObject } from 'preact';
 import { memo } from 'preact/compat';
+import { Info } from 'lucide-preact';
+import { cn } from '@/lib/utils';
+import { useEnter } from './enter';
 import { useMemo, useRef } from 'preact/hooks';
 import { isGroupable, isItemLive } from '@/groups';
 import { isSameRow, prepareRows, type PreparedRow, type TurnEnd, type Worked } from './block-rows';
@@ -80,8 +83,22 @@ function ChatView({ feature, payload }: { feature: string; payload: string }) {
   return View ? <View payload={payload} /> : null;
 }
 
+/** What the app has to tell the person about their files, such as work that could not be saved. */
+function Notice({ b }: { b: Extract<Block, { kind: 'notice' }> }) {
+  return (
+    <div class={cn(useEnter(b.id, 'enter-soft'), 'flex items-start gap-2 py-1 text-xs text-muted-foreground')} role="note">
+      <Info size={13} class="mt-0.5 shrink-0" />
+      <span class="min-w-0 whitespace-pre-line break-words">{b.message}</span>
+    </div>
+  );
+}
+
 /** The blocks that need nothing but themselves. */
-function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'build_fallback' | 'wake' | 'thought' | 'chat_view' | 'compacted' | 'error' }> }) {
+function PlainContent({
+  b
+}: {
+  b: Extract<Block, { kind: 'model_change' | 'build_fallback' | 'wake' | 'thought' | 'chat_view' | 'compacted' | 'notice' | 'error' }>;
+}) {
   switch (b.kind) {
     case 'model_change':
       return <ModelChange b={b} />;
@@ -95,6 +112,8 @@ function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'build
       return <ChatView feature={b.feature} payload={b.payload} />;
     case 'compacted':
       return <CompactNote b={b} />;
+    case 'notice':
+      return <Notice b={b} />;
     case 'error':
       return <ErrorCard id={b.id} message={b.message} />;
     default:

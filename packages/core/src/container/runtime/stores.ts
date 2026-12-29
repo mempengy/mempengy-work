@@ -22,7 +22,12 @@ export function openStores(
     sessions.emit(chatId, { type: 'workspace_status', phase, ...(detail ? { detail } : {}), at: Date.now() });
   const progress: ProjectProgress = {
     starting: (chatId) => progressOf(chatId, 'starting'),
-    ready: (chatId, notes) => progressOf(chatId, 'ready', notes.join('\n')),
+    ready: (chatId, notes) => {
+      progressOf(chatId, 'ready');
+      for (const message of notes) {
+        sessions.emit(chatId, { type: 'notice', message });
+      }
+    },
     failed: (chatId, message) => progressOf(chatId, 'failed', message)
   };
   const keeper = new SavedWorkKeeper(session, container, join(paths.cache, 'saved-work'));
