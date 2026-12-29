@@ -1,3 +1,5 @@
+import { storageRegistry } from '@mempengy/core/storage';
+import type { FeatureDataSide } from '@mempengy/core/data/database/feature-data';
 // Central in-memory database fixture for unit tests.
 // Tests import from here instead of a specific DB driver so the test backend stays swappable.
 import { mkdirSync } from 'node:fs';
@@ -220,3 +222,10 @@ export function openFeatureFixture<Schema = unknown>(schema: SchemaDef) {
 export function openFeatureDatabases(directory: string): OpenFeatureDatabase {
   return createSqliteFeatureOpener(directory);
 }
+
+/** What a feature's data half works with, for a test that makes one on a database of its own. */
+export const dataSideOf = <Schema>(db: FeatureDb<Schema>): FeatureDataSide<Schema> => ({
+  db,
+  blobs: storageRegistry.createLazyBlobStore('memory:'),
+  ownerId: 'local'
+});

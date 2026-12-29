@@ -25,7 +25,7 @@ import { openLibrary } from '@mempengy/core/boot/library';
 import { RunLeases } from '@mempengy/core/run-leases';
 import { Shutdown } from '@mempengy/core/shutdown';
 import { migrations as workerMigrations } from '@mempengy/features/worker/data/migrations';
-import type { WorkerDatabase } from '@mempengy/features/worker/server/store';
+import type { WorkerDatabase } from '@mempengy/features/worker/data/database';
 import { createComputeRuntime, createLinkPair, RuntimeRegistry } from '@mempengy/core/workspace/remote';
 import { UNSANDBOXED } from '../support/workspace-suite';
 

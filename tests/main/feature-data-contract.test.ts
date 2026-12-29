@@ -6,8 +6,10 @@ import { createLoopbackData } from '@mempengy/core/data/loopback';
 import type { HostDeps } from '@mempengy/core/contrib-host/host';
 import type { MainFeature } from '@mempengy/core/contrib-host/types';
 import { computerData } from '@mempengy/features/computer/data';
+import { workerData } from '@mempengy/features/worker/data';
 import { visualsData } from '@mempengy/features/visuals/data';
 import { computerMain } from '@mempengy/features/computer/main';
+import { workerMain } from '@mempengy/features/worker/main';
 import { visualsMain } from '@mempengy/features/visuals/main';
 import { installation } from '../support/feature-setup';
 
@@ -69,5 +71,29 @@ test('computer: what one user allowed a chat is nobody else’s', async () => {
   assert.deepEqual(await alice.run(() => hers.access.list()), [{ threadId: 'chat', isAllowed: true, apps: ['terminal'] }]);
   await alice.run(() => hers.access.forget(['chat']));
   assert.deepEqual(await alice.run(() => hers.access.list()), []);
+  await close();
+});
+
+test('worker: one user’s workers are nobody else’s to see, change or drop', async () => {
+  const feature: MainFeature = { manifest: workerMain.manifest, dataHalf: workerData, setup: () => ({}) };
+  const { alice, bob, close } = await setUpBoth(feature);
+  const hers = alice.context.dataClient(workerData.operations);
+  const his = bob.context.dataClient(workerData.operations);
+  const worker = { threadId: 'child', parentThreadId: 'parent', name: 'docs', branch: 'b', path: '/nowhere', baseCommit: 'abc' };
+  const kept = { ...worker, status: 'running' as const, summary: '', notified: 0, createdAt: 1 };
+  await alice.run(() => hers.workers.register(kept));
+
+  assert.deepEqual(await bob.run(() => his.workers.list()), []);
+  await bob.run(() => his.workers.change('child', { status: 'discarded', summary: 'gone' }));
+  await bob.run(() => his.workers.interrupt(['child']));
+  await bob.run(() => his.workers.markTold(['child']));
+  await bob.run(() => his.workers.forget('parent'));
+  await bob.run(() => his.workers.forget('child'));
+
+  assert.deepEqual(await alice.run(() => hers.workers.list()), [kept]);
+  await alice.run(() => hers.workers.interrupt(['child']));
+  assert.equal((await alice.run(() => hers.workers.list()))[0].status, 'interrupted');
+  await alice.run(() => hers.workers.forget('parent'));
+  assert.deepEqual(await alice.run(() => hers.workers.list()), []);
   await close();
 });

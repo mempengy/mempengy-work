@@ -2,41 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { type FeatureDb, gitRaw } from '@mempengy/feature-api/main';
+import { gitRaw } from '@mempengy/feature-api/main';
 import { type ContentHit, HIT_END, HIT_START, theme } from '@mempengy/shared/feature-api/shared';
 import type { WorkerInfo, WorkerStatus } from '@mempengy/shared/features/worker/common/types';
+import type { WorkerData, WorkerRow } from '../data/operations';
 
-interface WorkersTable {
-  thread_id: string;
-  parent_thread_id: string;
-  name: string;
-  branch: string;
-  path: string;
-  base_commit: string;
-  status: WorkerStatus;
-  summary: string;
-  notified: number;
-  created_at: number;
-}
-
-export interface WorkerDatabase {
-  workers: WorkersTable;
-}
+export type { WorkerRow } from '../data/operations';
 
 export const MAX_RUNNING_WORKERS = 3;
 const LIVE: WorkerStatus[] = ['running', 'done', 'failed', 'stopped', 'interrupted'];
-
-export interface WorkerRow {
-  threadId: string;
-  parentThreadId: string;
-  name: string;
-  branch: string;
-  path: string;
-  baseCommit: string;
-  status: WorkerStatus;
-  summary: string;
-  createdAt: number;
-}
 
 /** The text around the first word found in it, with that word between the search markers. */
 function markedSnippet(text: string, words: string[]): string {
@@ -62,7 +36,6 @@ const slugOf = (name: string) =>
  * The worker's changes come back by merging its branch, which the parent agent asks the user to approve.
  */
 export class WorkerStore {
-  private readonly db;
   private readonly cache = new Map<string, WorkerRow & { notified: number }>();
   private writeQueue: Promise<unknown> = Promise.resolve();
   private readonly readyPromise: Promise<void>;
@@ -72,22 +45,18 @@ export class WorkerStore {
   private readonly elsewhere = new Set<string>();
 
   constructor(
-    database: FeatureDb<WorkerDatabase>,
+    private readonly kept: WorkerData,
     private dataDir: string,
     /** Whether another live process is running a chat. Nothing is, unless the host can say otherwise. */
     isRunningElsewhere: (threadId: string) => Promise<boolean> = async () => false
   ) {
-    this.db = database.kysely;
     // Load existing rows and mark as 'interrupted' those left 'running' that no live process runs any more.
     this.readyPromise = this.enqueue(async () => {
       await this.interruptAbandoned(isRunningElsewhere);
-      const rows = await this.db.selectFrom('workers').selectAll().execute();
+      const rows = await this.kept.workers.list();
       this.cache.clear();
       for (const row of rows) {
-        const parsed = this.read(row);
-        if (parsed) {
-          this.cache.set(parsed.threadId, { ...parsed, notified: Number(row.notified) });
-        }
+        this.cache.set(row.threadId, row);
       }
     });
     // A setup that fails before anything awaits this must not leave an unhandled rejection behind.
@@ -95,9 +64,9 @@ export class WorkerStore {
   }
 
   private async interruptAbandoned(isRunningElsewhere: (threadId: string) => Promise<boolean>) {
-    const running = await this.db.selectFrom('workers').select('thread_id').where('status', '=', 'running').execute();
+    const all = await this.kept.workers.list();
     const abandoned: string[] = [];
-    for (const { thread_id: threadId } of running) {
+    for (const { threadId } of all.filter((worker) => worker.status === 'running')) {
       // Unknown counts as running: a live worker must not be interrupted.
       if (await isRunningElsewhere(threadId).catch(() => true)) {
         this.elsewhere.add(threadId);
@@ -107,7 +76,7 @@ export class WorkerStore {
     }
 
     if (abandoned.length) {
-      await this.db.updateTable('workers').set({ status: 'interrupted' }).where('thread_id', 'in', abandoned).where('status', '=', 'running').execute();
+      await this.kept.workers.interrupt(abandoned);
     }
   }
 
@@ -155,26 +124,6 @@ export class WorkerStore {
 
   allThreadIds(): string[] {
     return [...this.cache.keys()];
-  }
-
-  private read(row: unknown): WorkerRow | undefined {
-    if (!row) {
-      return undefined;
-    }
-
-    const found = row as Record<string, string | number>;
-
-    return {
-      threadId: String(found.thread_id),
-      parentThreadId: String(found.parent_thread_id),
-      name: String(found.name),
-      branch: String(found.branch),
-      path: String(found.path),
-      baseCommit: String(found.base_commit),
-      status: String(found.status) as WorkerStatus,
-      summary: String(found.summary),
-      createdAt: Number(found.created_at)
-    };
   }
 
   /** Where a worker chat works, or null for any other chat (or a worker whose work is merged or thrown away). */
@@ -283,21 +232,7 @@ export class WorkerStore {
     const createdAt = Date.now();
     this.cache.set(threadId, { threadId, parentThreadId, name, branch, path, baseCommit, status: 'running', summary: '', createdAt, notified: 0 });
     await this.enqueue(() =>
-      this.db
-        .insertInto('workers')
-        .values({
-          thread_id: threadId,
-          parent_thread_id: parentThreadId,
-          name,
-          branch,
-          path,
-          base_commit: baseCommit,
-          status: 'running',
-          summary: '',
-          notified: 0,
-          created_at: createdAt
-        })
-        .execute()
+      this.kept.workers.register({ threadId, parentThreadId, name, branch, path, baseCommit, status: 'running', summary: '', notified: 0, createdAt })
     );
   }
 
@@ -308,11 +243,7 @@ export class WorkerStore {
       this.cache.set(threadId, { ...existing, status, ...(summary !== undefined ? { summary } : {}) });
     }
 
-    await this.enqueue(() => {
-      const patch: Partial<WorkersTable> = summary === undefined ? { status } : { status, summary };
-
-      return this.db.updateTable('workers').set(patch).where('thread_id', '=', threadId).execute();
-    });
+    await this.enqueue(() => this.kept.workers.change(threadId, { status, ...(summary !== undefined ? { summary } : {}) }));
   }
 
   /** Removes what the feature kept for a chat that was deleted. */
@@ -323,12 +254,7 @@ export class WorkerStore {
       }
     }
 
-    await this.enqueue(() =>
-      this.db
-        .deleteFrom('workers')
-        .where((eb) => eb.or([eb('thread_id', '=', threadId), eb('parent_thread_id', '=', threadId)]))
-        .execute()
-    );
+    await this.enqueue(() => this.kept.workers.forget(threadId));
   }
 
   /** Saves whatever the worker changed as a commit on its branch. Returns a note when that failed. */
@@ -378,13 +304,7 @@ export class WorkerStore {
       this.cache.set(threadId, { ...existing, status: outcome, summary: note, notified: first ? 0 : existing.notified });
     }
 
-    await this.enqueue(() =>
-      this.db
-        .updateTable('workers')
-        .set({ status: outcome, summary: note, ...(first ? { notified: 0 } : {}) })
-        .where('thread_id', '=', threadId)
-        .execute()
-    );
+    await this.enqueue(() => this.kept.workers.change(threadId, { status: outcome, summary: note, ...(first ? { notified: 0 } : {}) }));
 
     return this.get(threadId);
   }
@@ -409,7 +329,7 @@ export class WorkerStore {
       return;
     }
 
-    await this.enqueue(() => this.db.updateTable('workers').set({ notified: 1 }).where('thread_id', 'in', threadIds).execute());
+    await this.enqueue(() => this.kept.workers.markTold(threadIds));
   }
 
   /** What the worker changed, as git's own summary of base..branch. */

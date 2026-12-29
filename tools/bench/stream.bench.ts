@@ -1,10 +1,12 @@
+import { storageRegistry } from '@mempengy/core/storage';
 // Measures the paths that decide how smooth the app feels, without Electron: a streamed reply through the main process's session store
 // (the part that can block every window's IPC), the same reply folded the way a window folds it, and opening a long chat from disk.
 // Run `npm run bench`. See tools/bench/README.md for what each number means.
 import { performance } from 'node:perf_hooks';
 import { openFeatureDatabase } from '../src/main/persistence/sqlite-features';
 import { tmpdir } from 'node:os';
-import { WorkerStore, type WorkerDatabase } from '@mempengy/features/worker/server/store';
+import { createWorkerData, type WorkerDatabase } from '@mempengy/features/worker/data/database';
+import { WorkerStore } from '@mempengy/features/worker/server/store';
 import { migrationModules } from '@mempengy/features/worker/data/migrations';
 import { joinHits } from '@mempengy/core/search-hits';
 import { openStores } from '../../tests/support/stores';
@@ -118,7 +120,7 @@ async function searchHistory(): Promise<{ transcriptMilliseconds: number; joined
 
   await transcripts.flushAll();
   const featureDatabase = await openFeatureDatabase<WorkerDatabase>(':memory:', migrationModules);
-  const workers = new WorkerStore(featureDatabase, tmpdir());
+  const workers = new WorkerStore(createWorkerData({ db: featureDatabase, blobs: storageRegistry.createLazyBlobStore('memory:'), ownerId: 'local' }), tmpdir());
   for (let i = 0; i < 30; i++) {
     await workers.register({ threadId: `w${i}`, parentThreadId: 'p', name: `auth ${i}`, branch: 'b', path: '/tmp/w', baseCommit: 'c' });
   }

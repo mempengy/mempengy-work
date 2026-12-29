@@ -5,9 +5,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openFeatureFixture, wrapFeatureDatabase } from '../support/db-fixture';
+import { openFeatureFixture, wrapFeatureDatabase, dataSideOf } from '../support/db-fixture';
 import { openStores } from '../support/stores';
-import { WorkerStore, type WorkerDatabase } from '@mempengy/features/worker/server/store';
+import { createWorkerData, type WorkerDatabase } from '@mempengy/features/worker/data/database';
+import { WorkerStore } from '@mempengy/features/worker/server/store';
 import { schema as workerSchema } from '@mempengy/features/worker/data/schema';
 import { workerTools } from '@mempengy/features/worker/server/tools';
 import { interruptFor } from '@mempengy/core/agent/permissions';
@@ -26,7 +27,7 @@ async function setup() {
   git(root, 'commit', '-q', '-m', 'first');
   const { db, threads, appDb } = openStores(join(dataDir, 'app.db'));
   const { raw: workerDatabase, db: workerDb } = openFeatureFixture<WorkerDatabase>(workerSchema);
-  const store = new WorkerStore(workerDb, dataDir);
+  const store = new WorkerStore(createWorkerData(dataSideOf(workerDb)), dataDir);
   const parent = await threads.create(null, 'm', { title: 'Parent', projectId: null, parentId: null, workspaceId: null, mode: 'code' });
   const spawn = async (name: string) => {
     const wt = await store.createWorktree(root, name);
@@ -115,7 +116,7 @@ test('a worker that was running when the app closed comes back as interrupted', 
   const { store, spawn, data: dataDir, workerDatabase } = await setup();
   const { child } = await spawn('lost');
   assert.equal(store.get(child.id)?.status, 'running');
-  const again = new WorkerStore(wrapFeatureDatabase(workerDatabase), dataDir);
+  const again = new WorkerStore(createWorkerData(dataSideOf<WorkerDatabase>(wrapFeatureDatabase(workerDatabase))), dataDir);
   await again.whenReady();
   assert.equal(again.get(child.id)?.status, 'interrupted');
 });

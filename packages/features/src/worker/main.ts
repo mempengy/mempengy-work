@@ -1,15 +1,15 @@
 import type { MainFeature } from '@mempengy/feature-api/main';
-import type { WorkerDatabase } from './server/store';
+import { workerData } from './data';
 import { createWorker } from './server/feature';
-import { migrations } from './data/migrations';
 import { worker } from '@mempengy/shared/features/worker/shared';
 
 export const workerMain: MainFeature = {
   manifest: worker,
+  dataHalf: workerData,
   async setup(context) {
     const { threads, settings, workspacesDir, notifyWhenAway } = context.core!;
-    const database = await context.database<WorkerDatabase>(migrations);
+    const kept = context.dataClient(workerData.operations);
 
-    return createWorker({ context, database, threads, settings, worktreesDir: workspacesDir, notifyWhenAway, isRunningElsewhere: context.isRunningElsewhere });
+    return createWorker({ context, kept, threads, settings, worktreesDir: workspacesDir, notifyWhenAway, isRunningElsewhere: context.isRunningElsewhere });
   }
 };

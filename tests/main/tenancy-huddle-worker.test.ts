@@ -1,3 +1,4 @@
+import type { FeatureDb } from '@mempengy/core/storage';
 // The huddle, the workers and the meeting tool are set up once per user, many times in one process, over one shared database each.
 import { createDatabaseData } from '@mempengy/core/data/database';
 import assert from 'node:assert/strict';
@@ -19,8 +20,9 @@ import { HuddleStore } from '@mempengy/features/huddle/server/store';
 import { meetingMain } from '@mempengy/features/meeting/main';
 import { workerMain } from '@mempengy/features/worker/main';
 import { migrations as workerMigrations } from '@mempengy/features/worker/data/migrations';
-import { WorkerStore, type WorkerDatabase } from '@mempengy/features/worker/server/store';
-import { openFeatureDatabases } from '../support/db-fixture';
+import { createWorkerData, type WorkerDatabase } from '@mempengy/features/worker/data/database';
+import { WorkerStore } from '@mempengy/features/worker/server/store';
+import { openFeatureDatabases, dataSideOf } from '../support/db-fixture';
 import { openStores } from '../support/stores';
 
 const ALICE = 'hub:alice';
@@ -47,6 +49,7 @@ async function startProcess() {
     const context = {
       settings: { read: <Value>(defaults: Value) => defaults, write: () => undefined },
       database: async () => database,
+      dataClient: () => createWorkerData(dataSideOf(database as FeatureDb<WorkerDatabase>)),
       rootOf: () => null,
       isRunningElsewhere: async (threadId: string) => runsElsewhere.has(threadId),
       core: {
@@ -288,7 +291,9 @@ test('workers stay with their user, survive closing, and only those nothing runs
   const process = await startProcess();
   const openStore = (ownerId: string) =>
     runAsOwner(ownerId, async () => {
-      const store = new WorkerStore(process.workerDatabase, process.directory, async (threadId) => process.runsElsewhere.has(threadId));
+      const store = new WorkerStore(createWorkerData(dataSideOf(process.workerDatabase)), process.directory, async (threadId) =>
+        process.runsElsewhere.has(threadId)
+      );
       await store.whenReady();
 
       return store;

@@ -59,10 +59,7 @@ const NOT_YET_CONVERTED: string[] = [
   'packages/features/src/huddle/server/data.ts',
   'packages/features/src/huddle/server/db-types.ts',
   'packages/features/src/huddle/server/records.ts',
-  'packages/features/src/huddle/server/row-ids.ts',
-  'packages/features/src/worker/main.ts',
-  'packages/features/src/worker/server/feature.ts',
-  'packages/features/src/worker/server/store.ts'
+  'packages/features/src/huddle/server/row-ids.ts'
 ];
 
 function sourceFiles(): string[] {

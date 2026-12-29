@@ -1,22 +1,15 @@
 import type { FinishedWork } from '@mempengy/shared/feature-api/shared';
-import {
-  type FeatureContext,
-  type FeatureDb,
-  type FeatureRuntime,
-  type FirstPartyStartDeps,
-  implement,
-  type Settings,
-  type ThreadStore
-} from '@mempengy/feature-api/main';
+import { type FeatureContext, type FeatureRuntime, type FirstPartyStartDeps, implement, type Settings, type ThreadStore } from '@mempengy/feature-api/main';
 import { workerContract } from '@mempengy/shared/features/worker/common/ipc';
 import { workerCopy } from '@mempengy/shared/features/worker/copy';
 import { workerModelHooks, workerModelOf } from './build-model';
-import { WorkerStore, type WorkerDatabase } from './store';
+import type { WorkerData } from '../data/operations';
+import { WorkerStore } from './store';
 import { workerBrief, workerTools } from './tools';
 
 interface WorkerDeps {
   context: FeatureContext;
-  database: FeatureDb<WorkerDatabase>;
+  kept: WorkerData;
   threads: ThreadStore;
   settings: Settings;
   notifyWhenAway: (title: () => string, body: string) => void;
@@ -29,14 +22,14 @@ interface WorkerDeps {
 /** The background workers as a feature: tools, the chats' folder and model, and telling the parent when one ends. */
 export async function createWorker({
   context,
-  database,
+  kept,
   threads,
   settings,
   worktreesDir,
   notifyWhenAway,
   isRunningElsewhere
 }: WorkerDeps): Promise<FeatureRuntime> {
-  const workers = new WorkerStore(database, worktreesDir, isRunningElsewhere);
+  const workers = new WorkerStore(kept, worktreesDir, isRunningElsewhere);
   await workers.whenReady();
   let started: FirstPartyStartDeps | undefined;
 
