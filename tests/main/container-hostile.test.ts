@@ -3,12 +3,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { sql, type Kysely } from 'kysely';
+import { WebSocket } from 'ws';
 import { containerOperationSet, REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
 import { CONTAINER_OPERATIONS } from '@mempengy/core/container/operations';
 import { CONTAINER_PATHS, PLUGIN_RECORD_FILE } from '@mempengy/core/container/protocol';
 import type { FeatureData } from '@mempengy/core/data/database/feature-data';
 import type { DataOperation } from '@mempengy/core/data/operation-table';
+import { DATA_INTERFACE_VERSION, decodeMessage, encodeMessage } from '@mempengy/core/data/wire';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { mainFeatures } from '@mempengy/features/main';
 import { joinContainer, startControlPlane, type TestControlPlane } from '../support/control-plane';
@@ -529,4 +532,69 @@ test('nothing that only a window or the control plane may do is answered to a co
       assert.ok(!answer.isOk && answer.error.message === `There is no operation ${operation}`, operation);
     }
   }
+});
+
+/** The status of a request, or `cut` when the server ended the connection before all of it was sent. */
+const sent = (request: Promise<Response>) =>
+  request.then(
+    async (response) => ({ status: response.status, text: await response.text() }),
+    () => ({ status: 'cut', text: '' })
+  );
+
+test('a malformed or oversized request changes nothing and leaves the server answering', async () => {
+  const plane = await startControlPlane('every_operation');
+  const alice = await joinContainer(plane, 'alice');
+  const envelope = (fields: object) => encodeMessage({ version: DATA_INTERFACE_VERSION, operation: 'projects.tree', args: [], ...fields });
+  const malformed: [string, string][] = [
+    ['not JSON', '{"version":'],
+    ['not a request', '[1,2]'],
+    ['another version', envelope({ version: DATA_INTERFACE_VERSION + 1 })],
+    ['no such operation', envelope({ operation: 'projects.everything' })],
+    ['a name every object has', envelope({ operation: 'constructor' })],
+    ['a field more', envelope({ ownerId: 'bob' })],
+    ['too many arguments', envelope({ args: Array.from({ length: 21 }, () => 1) })],
+    ['arguments for another', envelope({ args: ['x'] })],
+    ['a write without an ID', envelope({ operation: 'projects.seed' })],
+    ['a read with a write ID', envelope({ writeId: randomUUID() })],
+    ['a longer request than the operation takes', envelope({ args: ['x'.repeat(1_100_000)] })]
+  ];
+  const before = await rowsOfAlice(plane);
+  for (const [name, body] of malformed) {
+    const answer = await sent(alice.request(CONTAINER_PATHS.operations, { method: 'POST', body }));
+    assert.equal(answer.status, 200, name);
+    assert.equal((decodeMessage(answer.text) as { isOk: boolean }).isOk, false, name);
+  }
+
+  const oversized: [string, RequestInit & { path: string }][] = [
+    ['an operation', { path: CONTAINER_PATHS.operations, method: 'POST', body: 'x'.repeat(41 * 1024 * 1024) }],
+    ['a part of saved work', { path: `${CONTAINER_PATHS.savedWork}/project/part`, method: 'PUT', body: new Uint8Array(101 * 1024 * 1024) }]
+  ];
+  for (const [name, { path, ...init }] of oversized) {
+    const { status } = await sent(alice.request(path, init));
+    assert.ok(status === 429 || status === 'cut', `${name}: ${status}`);
+  }
+
+  for (const body of ['x'.repeat(20_000), 'not JSON', '{"joinToken":1}']) {
+    const { status } = await sent(fetch(`${plane.url}${CONTAINER_PATHS.join}`, { method: 'POST', body }));
+    assert.ok(status === 401 || status === 'cut', String(status));
+  }
+
+  assert.equal(await rowsOfAlice(plane), before);
+  assert.ok((await alice.ask('projects.tree', [])).isOk);
+});
+
+test('a malformed or oversized frame ends at most its own connection', async () => {
+  const plane = await startControlPlane('every_operation');
+  const alice = await joinContainer(plane, 'alice');
+  const frames = ['not JSON', '{"type":"made-up"}', '{"type":"event","sequence":"first"}', 'x'.repeat(41 * 1024 * 1024)];
+  for (const frame of frames) {
+    const socket = new WebSocket(`${plane.url.replace('http', 'ws')}${CONTAINER_PATHS.events}`, { headers: alice.headers });
+    socket.on('error', () => undefined);
+    await once(socket, 'open');
+    const closed = once(socket, 'close');
+    socket.send(frame);
+    await closed;
+  }
+
+  assert.ok((await alice.ask('projects.tree', [])).isOk);
 });
