@@ -123,7 +123,13 @@ function openServices(parts: UserControlParts, ownerId: string, copy: DocumentCo
 type Services = ReturnType<typeof openServices>;
 
 /** The features' side, set up once: what they hold goes on between calls. */
-async function openFeatures(parts: UserControlParts, ownerId: string, copy: DocumentCopy, { settings, openExternal }: Services, stores: CallStores) {
+interface FeatureSide {
+  copy: DocumentCopy;
+  services: Services;
+  stores: CallStores;
+}
+
+async function openFeatures(parts: UserControlParts, ownerId: string, { copy, services: { settings, openExternal }, stores }: FeatureSide) {
   return createControlFeatureHost({
     ownerId,
     features: parts.features,
@@ -179,7 +185,13 @@ function storesOpener(parts: UserControlParts) {
 type Opened = ReturnType<ReturnType<typeof storesOpener>>;
 type FeatureHost = Awaited<ReturnType<typeof createControlFeatureHost>>;
 
-function controlDeps(parts: UserControlParts, ownerId: string, services: Services, opened: Opened, features: FeatureHost): ControlDeps {
+interface CallSide {
+  services: Services;
+  opened: Opened;
+  features: FeatureHost;
+}
+
+function controlDeps(parts: UserControlParts, ownerId: string, { services, opened, features }: CallSide): ControlDeps {
   const { records, rootBlobs } = parts;
   const { settings, providers, providerAuth, connections, mcp } = services;
   const { threads, transcripts, sessions, stores } = opened;
@@ -226,7 +238,7 @@ export async function openUserControl(parts: UserControlParts, ownerId: string) 
   await runAsOwner(ownerId, () => copy.load());
   const services = openServices(parts, ownerId, copy);
   const callStores = new CallStores();
-  const features = await runAsOwner(ownerId, () => openFeatures(parts, ownerId, copy, services, callStores));
+  const features = await runAsOwner(ownerId, () => openFeatures(parts, ownerId, { copy, services, stores: callStores }));
   const open = storesOpener(parts);
   const { settings, providers, providerAuth, mcp } = services;
 
@@ -241,7 +253,7 @@ export async function openUserControl(parts: UserControlParts, ownerId: string) 
         const stores: FeatureStores = { threads: opened.threads, artifacts: opened.stores.artifacts };
 
         return callStores.run(stores, async () => {
-          const handlers = createControlHandlers(controlDeps(parts, ownerId, services, opened, features));
+          const handlers = createControlHandlers(controlDeps(parts, ownerId, { services, opened, features }));
           features.registerIpc((name, listener) => {
             handlers.answers[name] = listener;
             handlers.atRest[name] = listener;

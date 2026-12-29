@@ -1,6 +1,7 @@
 // The address a repository is cloned from: what counts as one, and how one is kept.
 
 const REMOTE_GIT_URL = /^(?:https?:\/\/|ssh:\/\/|git@)[^\s]+$/;
+
 export const MAX_REMOTE_URL = 2000;
 
 export function isRemoteGitUrl(value: unknown): value is string {

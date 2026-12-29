@@ -22,7 +22,7 @@ interface Shown {
 /** A vendor that lists one model, and a connector that asks for no sign-in. */
 async function standIn() {
   const { url } = await listen((_incoming, response) => {
-    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ id: 'small' }] }));
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ['data']: [{ id: 'small' }] }));
   });
 
   return url;
@@ -37,7 +37,11 @@ async function twoServers() {
   return { first, second };
 }
 
-const rowsOf = async (plane: TestControlPlane, ownerId: string) => [...(await plane.documents.rows(ownerId)).keys()].sort();
+const rowsOf = async (plane: TestControlPlane, ownerId: string) => {
+  const rows = await plane.documents.rows(ownerId);
+
+  return [...rows.keys()].sort();
+};
 
 test('two servers that add different providers and connectors at once lose neither, and each thing has a row of its own', async () => {
   const { first, second } = await twoServers();
