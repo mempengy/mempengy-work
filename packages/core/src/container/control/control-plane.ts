@@ -16,7 +16,8 @@ import type { Cipher } from '../../settings';
 import type { BlobStore } from '../../storage';
 import type { NoticeTopic } from '../protocol';
 import { UserArchives } from './archives';
-import { CONTAINER_OPERATIONS, createContainerData } from './container-data';
+import { CONTAINER_OPERATIONS } from '../operations';
+import { createContainerData } from './container-data';
 import { UserDocuments } from './documents';
 import { createGateway } from './gateway';
 import { createSecretSource, type GatewaySecretParts } from './gateway-secrets';
@@ -54,6 +55,14 @@ export interface ControlPlaneParts {
   secrets?: Pick<GatewaySecretParts, 'lentKey' | 'managed' | 'refresh'>;
 }
 
+/** The public hosts anyone may clone from, and those the user keeps a credential for, within what the server allows. */
+async function gitHostsOf({ gitCredentials, gitPolicy }: Pick<ControlPlaneParts, 'gitCredentials' | 'gitPolicy'>, ownerId: string): Promise<string[]> {
+  const hosts = new Set(['github.com', 'gitlab.com', ...(await gitCredentials.hostsOf(ownerId))]);
+  const allowed = gitPolicy?.allowedHosts ?? [];
+
+  return [...hosts].filter((host) => !allowed.length || allowed.includes(host));
+}
+
 export function createContainerControlPlane(parts: ControlPlaneParts) {
   const { appDb, features, featureDatabases, rootBlobs, cipher, server, addresses } = parts;
   const stores = createDatabaseData(appDb);
@@ -82,7 +91,10 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   const archives = new UserArchives(appDb, rootBlobs.scope('archives'), (ownerId) => hub.notify(ownerId, 'extensions'));
   const savedWork = new SavedWorkStore(appDb, rootBlobs.scope('saved-work'), async (projectId) => !!(await stores.projects.get(projectId)));
 
-  const own = { table: CONTAINER_OPERATIONS, implementation: createContainerData({ documents, archives, savedWork, cipher }) };
+  const own = {
+    table: CONTAINER_OPERATIONS,
+    implementation: createContainerData({ documents, archives, savedWork, cipher, gitHosts: (ownerId) => gitHostsOf(parts, ownerId) })
+  };
   const readers = new Map<string, Promise<OperationReader>>();
   const readerFor = (ownerId: string) => {
     let reader = readers.get(ownerId);

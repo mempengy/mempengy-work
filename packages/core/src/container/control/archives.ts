@@ -2,10 +2,10 @@
 import { createHash } from 'node:crypto';
 import type { AppDb } from '../../domains';
 import { runAsOwner } from '../../ownership';
-import { isSkillName, MAX_BYTES } from '../../skills-library';
 import type { BlobStore } from '../../storage';
 import { afterCommit } from '../../storage/transactions';
 import type { ContainerArchive } from '../protocol';
+import { checkArchive } from './archive-check';
 
 export class UserArchives {
   constructor(
@@ -30,24 +30,32 @@ export class UserArchives {
     });
   }
 
+  /** Keeps an archive in place of the one of that name. `isEnabled` counts only for a new one: after that the switch is the user's. */
   async put(ownerId: string, kind: ContainerArchive['kind'], name: string, bytes: Uint8Array): Promise<{ hash: string }> {
-    if (!isSkillName(name) || bytes.byteLength > MAX_BYTES) {
-      throw new Error(`The ${kind} has a name or a size that cannot be kept.`);
-    }
-
+    const { isEnabled } = await checkArchive(kind, name, bytes);
     const hash = createHash('sha256').update(bytes).digest('hex');
     const earlier = await this.blobKeyOf(kind, name);
     const blobKey = await this.blobs.put(bytes, { ownerId, filename: `${name}.archive`, contentType: 'application/octet-stream' });
     const values = { hash, blob_key: blobKey, size: bytes.byteLength, updated_at: Date.now() };
     await this.db
       .insertInto('user_archives')
-      .values({ owner_id: ownerId, kind, name, is_enabled: 1, ...values })
+      .values({ owner_id: ownerId, kind, name, is_enabled: isEnabled ? 1 : 0, ...values })
       .onConflict((conflict) => conflict.columns(['owner_id', 'kind', 'name']).doUpdateSet(values))
       .execute();
     this.forget(earlier);
     this.announce(ownerId);
 
     return { hash };
+  }
+
+  async setEnabled(ownerId: string, kind: ContainerArchive['kind'], name: string, isEnabled: boolean): Promise<void> {
+    await this.db
+      .updateTable('user_archives')
+      .set({ is_enabled: isEnabled ? 1 : 0, updated_at: Date.now() })
+      .where('kind', '=', kind)
+      .where('name', '=', name)
+      .execute();
+    this.announce(ownerId);
   }
 
   async remove(ownerId: string, kind: ContainerArchive['kind'], name: string): Promise<void> {

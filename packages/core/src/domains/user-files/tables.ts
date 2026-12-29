@@ -7,7 +7,7 @@ export interface UserDocumentsTable {
 
 export interface UserArchivesTable {
   owner_id: string;
-  kind: 'skill' | 'plugin';
+  kind: 'skill' | 'plugin' | 'marketplace';
   name: string;
   hash: string;
   blob_key: string;
