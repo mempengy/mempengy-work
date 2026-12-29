@@ -1,4 +1,5 @@
 import { fenced } from '../run-leases';
+import { runUnscoped } from '../ownership';
 import { MemorySaver, type BaseCheckpointSaver } from '@langchain/langgraph';
 import type { Selectable, Transaction } from 'kysely';
 import type { AppDatabase, AppDb, LgCheckpointsTable, LgWritesTable } from '../domains';
@@ -74,7 +75,8 @@ export class DatabaseSaver extends MemorySaver {
 
   static async open(db: AppDb): Promise<DatabaseSaver> {
     const saver = new DatabaseSaver(db);
-    await saver.hydrate();
+    // The runs of every user's chats: which chat is whose is checked before a run of it is asked for.
+    await runUnscoped(() => saver.hydrate());
 
     return saver;
   }

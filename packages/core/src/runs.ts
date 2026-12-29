@@ -46,6 +46,11 @@ export class RunCoordinator extends RunSteering {
     return this.wakes.canWake(threadId);
   }
 
+  /** Whether anything is about to happen that no chat's status shows: a run being prepared or recorded, or a wake-up on its way. */
+  hasPendingWork(): boolean {
+    return this.preparing.size > 0 || this.ending.size > 0 || this.wakes.hasPending();
+  }
+
   /** Chats whose last run is still being recorded. */
   private ending = new Set<string>();
 

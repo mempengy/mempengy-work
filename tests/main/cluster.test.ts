@@ -5,9 +5,13 @@ import { test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { followOtherServers } from '@mempengy/core/boot/routing';
+import { announceChanges, type AppUserContainer } from '@mempengy/core/boot/user';
+import { UserContainers } from '@mempengy/core/boot/user-containers';
 import { Changed } from '@mempengy/core/changes';
 import { Cluster, Synced } from '@mempengy/core/cluster';
-import { scopeStoreToOwner } from '@mempengy/core/owned-stores';
+import { runAsOwner } from '@mempengy/core/ownership';
+import { Shutdown } from '@mempengy/core/shutdown';
 import { Settings } from '@mempengy/core/settings';
 import { createDatabaseRuntimeStore } from '@mempengy/core/compute-store';
 import { createComputeRuntime, createLinkPair, RuntimeRegistry } from '@mempengy/core/workspace/remote';
@@ -206,21 +210,30 @@ test('the chats and settings one server changes are read again by the other', { 
   try {
     first.threads.joinCluster(first.cluster);
     second.threads.joinCluster(second.cluster);
-    const settingsOf = (server: typeof first) => {
+    const openSettings = () => new Settings(dir, { available: () => false, encrypt: (text) => text, decrypt: (text) => text });
+    // Each server has the local user's container open, as one that had served them would.
+    const settingsOf = async (server: typeof first) => {
       const changes: number[] = [];
-      const { store } = scopeStoreToOwner(
-        dir,
-        (folder) => new Settings(folder, { available: () => false, encrypt: (text) => text, decrypt: (text) => text }),
-        () => new Changed(),
-        { synced: new Synced(server.cluster, 'settings') }
-      );
+      const store = openSettings();
+      const synced = { settings: new Synced(server.cluster, 'settings'), connectors: new Synced(server.cluster, 'connectors') };
+      announceChanges(synced, 'local', { settings: store, mcp: { changed: new Changed() } });
       store.changed.on(() => changes.push(Date.now()));
+      const containers = new UserContainers<AppUserContainer>(
+        async (ownerId) =>
+          ({
+            ownerId,
+            run: (work: () => unknown) => runAsOwner(ownerId, work),
+            scope: { parts: { models: { settings: store } } }
+          }) as unknown as AppUserContainer
+      );
+      await containers.of('local');
+      followOtherServers(synced, containers, new Shutdown());
 
       return { store, changes };
     };
 
-    const one = settingsOf(first);
-    const two = settingsOf(second);
+    const one = await settingsOf(first);
+    const two = await settingsOf(second);
     // Listening starts in the background: wait for one change to get through.
     const thread = await first.threads.create(null, 'm');
     await waitFor(() => second.threads.cached(thread.id) !== null);

@@ -77,9 +77,11 @@ export class ProjectStore {
   constructor(
     private readonly db: AppDb,
     private readonly dataDir: string,
-    private readonly privateDirs: string[] = []
+    private readonly privateDirs: string[] = [],
+    /** False for a further store on a database that `openLibrary` has set up: a second user's starts empty, and none seeds twice. */
+    { isSeeding = true }: { isSeeding?: boolean } = {}
   ) {
-    this.initPromise = this.seed().then(() => this.backfillWorkspaceIds());
+    this.initPromise = isSeeding ? this.seed().then(() => this.backfillWorkspaceIds()) : Promise.resolve();
   }
 
   /** Ensures initial workspace seeding and backfill have completed. Safe to await multiple times. */

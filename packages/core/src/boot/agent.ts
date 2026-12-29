@@ -5,7 +5,6 @@ import { theme } from '@mempengy/themes/active';
 import { DatabaseSaver } from '../agent/checkpointer';
 import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
-import { createFeatureHost } from '../contrib-host/host';
 import type { MainFeature } from '../contrib-host/types';
 import { coreTools } from '../core-tools';
 import type { Status } from '@mempengy/shared/transcript';
@@ -16,7 +15,8 @@ import { getEventHub, push } from '../push';
 import { createCodeAttach } from './code-attach';
 import { localAccessOf } from './local-access';
 import type { Extensions } from './extensions';
-import type { Models } from './models';
+import { createFeatureDatabases, createFeatureHost, registerFeatureStatics } from '../contrib-host/host';
+import type { Models, ProcessModels } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
@@ -38,6 +38,9 @@ export interface AgentPlatform {
 }
 
 export interface AgentParts {
+  /** Whose agent this is. Everything here but `services`, `state` and the process halves of `models` and `stores` is theirs alone. */
+  ownerId: string;
+  state: AgentState;
   /** Every main feature of this app. The entry point decides the list; the core does not know the registry. */
   mainFeatures: readonly MainFeature[];
   paths: AppPaths;
@@ -50,6 +53,7 @@ export interface AgentParts {
   stopRun: (threadId: string) => void;
   canWake: (threadId: string) => boolean;
   sessionStatus: (threadId: string) => Status | null;
+  /** Where what closing this user's agent and features has to stop is added. */
   shutdown: Shutdown;
   /** False on a server that only coordinates: its users' commands run on computers they have joined, never on this machine. Default true. */
   hasLocalCompute?: boolean;
@@ -101,6 +105,8 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
 
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = await createFeatureHost(featureList, {
+    ownerId: parts.ownerId,
+    databases: parts.state.databases,
     settingsDir: join(paths.config, 'contrib'),
     secretsOf: (feature) => settings.featureSecrets(feature),
     core: {
@@ -120,7 +126,6 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     },
     dataDir: join(paths.history, 'contrib'),
     cacheDir: join(paths.cache, 'contrib'),
-    openDatabase: models.openFeature,
     blobs: stores.rootBlobs,
     chat: (id) => {
       const cached = threads.cached(id);
@@ -130,6 +135,8 @@ async function createTools(parts: AgentParts, workspace: Workspace, invalidateAg
     resourceIdOf: (id) => threads.cachedResourceThreadId(id),
     runForChat: (id, work) => threads.runForChat(id, work),
     canSeeChat: (id) => threads.isVisibleToCaller(id),
+    // A container that opens here must not take over what another server on this database is running.
+    isRunningElsewhere: (id) => models.leases.isHeldElsewhere(id),
     rootOf: stores.rootOfThread,
     // Language servers and the like run where shell commands do, with no network.
     spawnIsolated: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }),
@@ -216,10 +223,27 @@ function wireComputerFolders({ stores, services, hasLocalCompute }: AgentParts) 
   };
 }
 
-export async function createAgent(parts: AgentParts) {
-  const { paths, models, stores, services, extensions } = parts;
-  const { appDb, threads, settings, providers, sandbox } = models;
-  const codeAttach = createCodeAttach(services.provisioning, threads);
+/**
+ * What every user's agent works on: the machine or their computer, the saved graph state, the chat cache and the feature databases.
+ * None of it holds anything of a user's but by chat or owner, so there is one for the process.
+ */
+export async function openAgentState(
+  {
+    models,
+    stores,
+    services,
+    features,
+    hasLocalCompute
+  }: {
+    models: ProcessModels;
+    stores: Pick<Stores, 'snapshots'>;
+    services: Services;
+    features: readonly MainFeature[];
+    hasLocalCompute?: boolean;
+  },
+  shutdown: Shutdown
+) {
+  const { appDb, threads, sandbox } = models;
   // What each chat's output files were when they were last stored, so the same file is not stored again at the end of every turn.
   const publishedOutputs = new Map<string, Map<string, string>>();
   const local = createLocalWorkspace({ sandbox, jobs: services.jobs, search: services.search, snapshots: stores.snapshots });
@@ -233,14 +257,25 @@ export async function createAgent(parts: AgentParts) {
 
       return services.runtimes.runtimeFor(ownerId, chat?.workspaceId ?? '')?.workspace;
     },
-    {
-      hasLocalCompute: parts.hasLocalCompute,
-      ...codeAttach
-    }
+    { hasLocalCompute, ...createCodeAttach(services.provisioning, threads) }
   );
-  await stores.projects.ready();
   await threads.hydrateCache();
   const checkpointer = await DatabaseSaver.open(appDb);
+  // Their engines and part rules are code with no state, and each database is migrated once: both are every user's.
+  registerFeatureStatics(features);
+  const databases = createFeatureDatabases(models.openFeature);
+  shutdown.add('feature databases', () => databases.close());
+
+  return { workspace, checkpointer, publishedOutputs, databases };
+}
+
+export type AgentState = Awaited<ReturnType<typeof openAgentState>>;
+
+export async function createAgent(parts: AgentParts) {
+  const { paths, models, stores, services, extensions, ownerId } = parts;
+  const { threads, settings, providers } = models;
+  const { workspace, checkpointer, publishedOutputs } = parts.state;
+  await stores.projects.ready();
   const { skills, plugins, mcp } = extensions;
   const { features, appTools } = await createTools(parts, workspace, () => agent.invalidate());
   const contributedProfiles = parts.mainFeatures.flatMap((feature) => feature.profiles ?? []);
@@ -291,8 +326,8 @@ export async function createAgent(parts: AgentParts) {
     diagnostics: { exec: workspace.exec, context: workspace.context, getSandboxSettings: threadSandbox(settings, threads) }
   });
 
-  // Only sweep after loading the full set of live chats.
-  await features.sweepOrphans(new Set(threads.cachedIds()));
+  // Only sweep after loading the full set of live chats, and only against this user's: their features hold nothing of another's.
+  await features.sweepOrphans(new Set(threads.cachedIds().filter((chatId) => threads.ownerOf(chatId) === ownerId)));
   return { agent, features, workspace };
 }
 

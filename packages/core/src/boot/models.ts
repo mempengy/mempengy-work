@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { Cluster, Synced } from '../cluster';
+import { Cluster } from '../cluster';
 import { nodeIdIn, RunLeases } from '../run-leases';
 import type { MainFeature } from '../contrib-host/types';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders, type ModelProvider } from '../agent/providers';
@@ -11,8 +11,8 @@ import { createNodeCipher } from '../platform/node-platform';
 import { broadcast } from '../push';
 import { SandboxManager } from '../sandbox';
 import { Settings, type Cipher } from '../settings';
-import { Changed } from '../changes';
-import { scopeStoreToOwner } from '../owned-stores';
+import { runAsOwner } from '../ownership';
+import { ownerDirectory } from '../owned-stores';
 import type { Shutdown } from '../shutdown';
 import { toolSetup } from '../tool-setup';
 import { TranscriptStore } from '../transcript-store';
@@ -44,15 +44,13 @@ function defaultModelsPlatform(): ModelsPlatform {
   };
 }
 
-/** The sandbox, the settings, the model providers and the database: what everything else is built on. */
-export function createModels(
+/** What the whole process shares: the sandbox, the database and what is kept about chats. Nothing here is one user's. */
+export function createProcessModels(
   paths: AppPaths,
   shutdown: Shutdown,
   { estimateDatabaseBytes, openFeature, appDb, threads, notifications }: Library,
-  mainFeatures: readonly MainFeature[],
   platform: ModelsPlatform = defaultModelsPlatform()
 ) {
-  const { cipher, openExternal } = platform;
   // Who runs a chat. The name is kept in the config folder, so a restarted server takes back the chats it was running.
   // Servers that share a configuration folder (replicas on one volume) must not share a name: each sets its own.
   const leases = new RunLeases(appDb, { holderId: process.env['PENGY_NODE_ID']?.trim() || nodeIdIn(join(paths.config, 'node-id')) });
@@ -71,42 +69,61 @@ export function createModels(
   // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
   const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
-  const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? []), ...(platform.providers ?? [])];
-  // One settings store per user on a Hub; the local user's is the plain config directory.
-  const { store: settings } = scopeStoreToOwner(
-    paths.config,
-    (dir) => {
-      const opened = new Settings(
-        dir,
-        cipher,
-        () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
-        () => builtinProviders.map((provider) => provider.meta)
-      );
-      opened.sessionModel = platform.lent?.sessionModel;
-      opened.sessionVariant = platform.lent?.sessionVariant;
-
-      return opened;
-    },
-    () => new Changed(),
-    cluster && { synced: new Synced(cluster, 'settings') }
-  );
-  // oxlint-disable-next-line prefer-const -- read by a callback that may run before the store exists, which a const would not allow
-  let usage: UsageStore | undefined;
-  const providers = new ProviderRegistry(settings, {
-    providers: builtinProviders,
-    fetch: createRejectedRequestFetch(join(paths.history, 'rejected-requests')),
-    callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : [])
-  });
-  const providerAuth = new ProviderAuthManager(settings, providers, { openExternal });
-  shutdown.add('sign-in', () => providerAuth.cancel());
-  providers.onUsage((limits) => broadcast('providers:usage', limits));
-  providerAuth.onStateChange((state) => broadcast('providers:authState', state));
   const transcripts = new TranscriptStore(appDb, threads);
   shutdown.add('transcripts', () => transcripts.flushAll());
   const usageStore = new UsageStore(appDb);
-  usage = usageStore;
+  const { cipher } = platform;
 
-  return { cluster, cipher, sandbox, settings, providers, providerAuth, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, usageStore, leases };
+  return { platform, cluster, cipher, sandbox, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, usageStore, leases };
 }
 
-export type Models = ReturnType<typeof createModels>;
+export type ProcessModels = ReturnType<typeof createProcessModels>;
+
+/** A user's settings, read from their own folder. The local user's is the plain config directory. */
+function openSettings(paths: AppPaths, { cipher, sandbox, platform }: ProcessModels, ownerId: string, providers: ModelProvider[]): Settings {
+  const settings = new Settings(
+    ownerDirectory(paths.config, ownerId),
+    cipher,
+    () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
+    () => providers.map((provider) => provider.meta)
+  );
+  settings.sessionModel = platform.lent?.sessionModel;
+  settings.sessionVariant = platform.lent?.sessionVariant;
+
+  return settings;
+}
+
+/** One user's settings, model providers and sign-ins. */
+export function createUserModels(
+  paths: AppPaths,
+  processModels: ProcessModels,
+  { ownerId, mainFeatures, cleanup }: { ownerId: string; mainFeatures: readonly MainFeature[]; cleanup: Shutdown }
+) {
+  const { platform, usageStore } = processModels;
+  // Built-in and feature providers keep what they last heard of an account, so each user gets their own. Managed ones are shared.
+  const builtinProviders = [...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? []), ...(platform.providers ?? [])];
+  const settings = openSettings(paths, processModels, ownerId, builtinProviders);
+  const providers = new ProviderRegistry(settings, {
+    providers: builtinProviders,
+    fetch: createRejectedRequestFetch(join(paths.history, 'rejected-requests')),
+    callbacksFor: (provider, model) => [usageStore.recorder(provider, model, ownerId)]
+  });
+  const providerAuth = new ProviderAuthManager(settings, providers, { openExternal: platform.openExternal });
+  cleanup.add('providers', () => {
+    providerAuth.dispose();
+    providers.dispose();
+  });
+  // Said as this user, whichever request or timer it was that heard it, so it reaches their windows only.
+  cleanup.add(
+    'usage notices',
+    providers.onUsage((limits) => runAsOwner(ownerId, () => broadcast('providers:usage', limits)))
+  );
+  cleanup.add(
+    'sign-in notices',
+    providerAuth.onStateChange((state) => runAsOwner(ownerId, () => broadcast('providers:authState', state)))
+  );
+
+  return { settings, providers, providerAuth };
+}
+
+export type Models = ProcessModels & ReturnType<typeof createUserModels>;

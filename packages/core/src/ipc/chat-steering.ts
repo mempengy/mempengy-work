@@ -1,4 +1,5 @@
-import { currentOwnerId, runAsOwner } from '../ownership';
+import { currentOwnerId } from '../ownership';
+import { answerRemoteCalls } from './remote-calls';
 import type { Deps } from './types';
 
 /** The chat actions that must run where the chat is being run: they steer a run, its queue or its approvals. */
@@ -20,6 +21,11 @@ export const CHAT_ACTIONS = [
 
 export type ChatAction = (typeof CHAT_ACTIONS)[number];
 
+/** Whether a call from another server is one of these: the app that serves the cluster asks before any user's handlers exist. */
+export function isChatCall(method: string): boolean {
+  return method === 'chat:snapshot' || (CHAT_ACTIONS as readonly string[]).includes(method);
+}
+
 /** What can start a run, and so needs the server that holds the owner's computer. */
 const STARTS: ReadonlySet<string> = new Set(['chat:submit', 'agent:send', 'agent:resumeLost', 'agent:compact']);
 
@@ -37,17 +43,10 @@ export function steerChatActions(deps: Deps, local: LocalActions): Record<ChatAc
   }
 
   // Another server asks this one; it runs the action as the same person.
-  cluster.serve(
-    async (method, args, ownerId) => {
-      const handle = local[method as ChatAction | 'chat:snapshot'];
-      if (!handle) {
-        throw new Error(`Unknown call: ${method}`);
-      }
-
-      return runAsOwner(ownerId, () => handle({ sender: '' }, ...args));
-    },
-    (method) => method in local
-  );
+  answerRemoteCalls(deps, {
+    accepts: (method) => method in local,
+    handle: async (method, args) => local[method as ChatAction | 'chat:snapshot']({ sender: '' }, ...args)
+  });
 
   return Object.fromEntries(
     CHAT_ACTIONS.map((name) => [

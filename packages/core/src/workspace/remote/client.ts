@@ -166,7 +166,7 @@ export class RemoteRuntime {
         Object.assign(this, { runtimeId: frame.runtimeId, workspaceRoot: frame.workspaceRoot ?? null });
         this.send({ type: 'welcome', apiVersion: API_VERSION });
         this.becameReady();
-        void this.sendConfig();
+        void this.sendConfig().catch((error: unknown) => console.warn('[compute] Could not tell a computer about git credentials:', error));
 
         return;
       }

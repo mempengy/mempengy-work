@@ -20,38 +20,18 @@ const NOOP_FRAMES: FrameServer = { serve: () => undefined };
 export interface StoreOptions {
   /** What each user may store. Read at each save, so a change of policy applies at once. Left out, there are no limits. */
   limits?: () => StorageLimits;
-  frames?: FrameServer;
   blobs?: BlobStore;
   blobUrl?: string;
 }
 
-/** What is saved for the chats. */
-export function createStores(paths: AppPaths, models: Models, projects: ProjectStore, options: StoreOptions = {}) {
-  const { appDb } = models;
+/** Where everyone's files are kept. Each read and write is narrowed to whoever is asking. */
+export function createProcessStores(paths: AppPaths, { appDb }: Pick<Models, 'appDb'>, options: StoreOptions = {}) {
   const limits: () => StorageLimits = options.limits ?? (() => ({}));
   const ledger = new BlobLedger(appDb);
   const rawBlobs = options.blobs ?? storageRegistry.createLazyBlobStore(options.blobUrl, { defaultDir: paths.history });
   // The owner's view is outermost, so a blob that is not the caller's is never reached by the ledger or the limits.
   const rootBlobs = scopeBlobsToOwner(trackBlobs(rawBlobs, ledger, limits));
   const blobs = rootBlobs.scope('blobs');
-  const artifacts = new ArtifactStore(appDb, Date.now, blobs);
-  const comments = new CommentStore(appDb);
-  artifacts.anchors = new AnchorFollower(comments, async (threadId, docId) => {
-    const moved = await artifacts.get(threadId, docId);
-    if (moved) {
-      artifacts.onChange?.(threadId, docId, moved.version, moved.actor);
-    }
-  });
-  const bus = new EventBus();
-  const attachments = new AttachmentStore(rootBlobs.scope('attachments'));
-  const frames = options.frames ?? (tryElectron() ? serveFrames() : NOOP_FRAMES);
-  const rootOfThread = async (threadId: string) => {
-    try {
-      return await projects.rootOf(threadId);
-    } catch {
-      return null;
-    }
-  };
 
   // One for the app: two would write to the same private repository at once.
   const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
@@ -63,7 +43,41 @@ export function createStores(paths: AppPaths, models: Models, projects: ProjectS
     return quotaBytes === undefined && maxUploadBytes === undefined ? undefined : storageUsageOf(ledger, limits());
   };
 
-  return { storageUsage, rootBlobs, blobs, artifacts, comments, projects, bus, attachments, frames, rootOfThread, snapshots };
+  return { storageUsage, rootBlobs, blobs, snapshots };
 }
 
-export type Stores = ReturnType<typeof createStores>;
+export type ProcessStores = ReturnType<typeof createProcessStores>;
+
+/** One user's documents, comments, attachments and projects. Features attach to these, so each user has their own set. */
+export function createUserStores(
+  { rootBlobs, blobs }: ProcessStores,
+  { appDb }: Pick<Models, 'appDb'>,
+  { projects, frames }: { projects: ProjectStore; frames: FrameServer }
+) {
+  const artifacts = new ArtifactStore(appDb, Date.now, blobs);
+  const comments = new CommentStore(appDb);
+  artifacts.anchors = new AnchorFollower(comments, async (threadId, docId) => {
+    const moved = await artifacts.get(threadId, docId);
+    if (moved) {
+      artifacts.onChange?.(threadId, docId, moved.version, moved.actor);
+    }
+  });
+  const bus = new EventBus();
+  const attachments = new AttachmentStore(rootBlobs.scope('attachments'));
+  const rootOfThread = async (threadId: string) => {
+    try {
+      return await projects.rootOf(threadId);
+    } catch {
+      return null;
+    }
+  };
+
+  return { artifacts, comments, projects, bus, attachments, frames, rootOfThread };
+}
+
+/** The frame server of an app with one user: Electron's, or nothing outside it. */
+export function createAppFrames(): FrameServer {
+  return tryElectron() ? serveFrames() : NOOP_FRAMES;
+}
+
+export type Stores = ProcessStores & ReturnType<typeof createUserStores>;

@@ -1,0 +1,169 @@
+// What one user's container is made of, for every app that has one (docs/user-scopes.md).
+import type { WebFrameMain } from 'electron';
+import type { Synced } from '../cluster';
+import type { ChatAccess } from '../chat-access';
+import type { FrameServer } from '../frame-scheme';
+import type { AppPaths } from '../paths';
+import type { ProjectStore } from '../projects';
+import type { MainFeature } from '../contrib-host/types';
+import type { RemoteAnswer } from '../ipc/remote-calls';
+import { runAsOwner } from '../ownership';
+import type { RemoteManager } from '../remote/manager';
+import type { SessionStore } from '../sessions';
+import type { Settings } from '../settings';
+import { Shutdown } from '../shutdown';
+import { createAgent, type AgentPlatform, type AgentState } from './agent';
+import { createUserExtensions, type ProcessExtensions } from './extensions';
+import type { HandlerParts } from './handlers';
+import { createUserModels, type ProcessModels } from './models';
+import { connectSessions, createRuns, type Runs } from './runs';
+import type { Services } from './services';
+import { createUserStores, type ProcessStores } from './stores';
+import type { UserContainer } from './user-containers';
+
+/** What the process makes once. Nothing in it is one user's, except behind an owner or a chat whose owner is checked. */
+export interface ProcessScope {
+  paths: AppPaths;
+  mainFeatures: readonly MainFeature[];
+  models: ProcessModels;
+  stores: ProcessStores;
+  extensions: ProcessExtensions;
+  services: Services;
+  sessions: SessionStore;
+  agentState: AgentState;
+  /** With several servers on shared files: how each tells the others that a user's settings or connectors changed. */
+  synced?: { settings: Synced; connectors: Synced };
+}
+
+export interface UserOptions {
+  projects: ProjectStore;
+  /** Puts in the user's settings what the app gives everyone, before anything is made from them. */
+  prepareSettings?: (settings: Settings) => Promise<void>;
+  /** Where this user's features answer for the pages they serve. */
+  frames: FrameServer;
+  agentPlatform: AgentPlatform;
+  access?: ChatAccess;
+  hasLocalCompute?: boolean;
+  remote?: RemoteManager;
+  appVersion?: string;
+  captureMainFrame?: () => WebFrameMain | undefined;
+}
+
+/** One user's services, with their process parts. */
+export interface UserScope {
+  ownerId: string;
+  parts: HandlerParts;
+  isBusy(): boolean;
+  close(): Promise<void>;
+}
+
+/** Whether closing the user's container now would cut something off. */
+function isUserBusy(processScope: ProcessScope, ownerId: string, { models, agent, runs }: HandlerParts): boolean {
+  const { threads } = processScope.models;
+  const hasWork = (chatId: string) => {
+    const status = processScope.sessions.statusOf(chatId);
+
+    return status === 'running' || status === 'approval' || processScope.services.jobs.list(chatId).some((job) => job.status === 'running');
+  };
+
+  return (
+    runs.runs.hasPendingWork() ||
+    threads.cachedIds().some((chatId) => threads.ownerOf(chatId) === ownerId && hasWork(chatId)) ||
+    models.providers.isBusy() ||
+    models.providerAuth.isBusy() ||
+    agent.features.isBusy()
+  );
+}
+
+/** Tells the other servers, which share the files, that this user's settings or connectors changed. */
+export function announceChanges(
+  synced: NonNullable<ProcessScope['synced']>,
+  ownerId: string,
+  { settings, mcp }: { settings: Pick<Settings, 'changed' | 'persisted'>; mcp: { changed: Settings['changed'] } }
+): void {
+  // What is written to its files, changed for the agent or not, is what another server must read again.
+  const announceSettings = () => synced.settings.announce({ ownerId });
+  settings.changed.on(announceSettings);
+  settings.persisted.on(announceSettings);
+  mcp.changed.on(() => synced.connectors.announce({ ownerId }));
+}
+
+async function buildUserScope(processScope: ProcessScope, ownerId: string, options: UserOptions, cleanup: Shutdown): Promise<UserScope> {
+  const { paths, mainFeatures, services, sessions, agentState } = processScope;
+  const userModels = createUserModels(paths, processScope.models, { ownerId, mainFeatures, cleanup });
+  const models = { ...processScope.models, ...userModels };
+  await options.prepareSettings?.(models.settings);
+  const stores = { ...processScope.stores, ...createUserStores(processScope.stores, models, options) };
+  const extensions = { ...processScope.extensions, ...createUserExtensions(paths, processScope.extensions, models, { ownerId, cleanup }) };
+
+  // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
+  let runs: Runs | undefined;
+  const agent = await createAgent({
+    ownerId,
+    state: agentState,
+    mainFeatures,
+    paths,
+    models,
+    stores,
+    extensions,
+    services,
+    startRun: (id, text) => runs!.runs.start(id, text),
+    stopRun: (id) => runs!.runs.stop(id),
+    canWake: (id) => runs!.runs.canWake(id),
+    sessionStatus: (id) => sessions.statusOf(id),
+    shutdown: cleanup,
+    hasLocalCompute: options.hasLocalCompute,
+    platform: options.agentPlatform
+  });
+
+  connectSessions({ models, stores, extensions, agent, sessions }, cleanup);
+  runs = createRuns({ paths, models, stores, services, agent, sessions, access: options.access });
+  const { remote, appVersion, captureMainFrame } = options;
+  const parts: HandlerParts = { remote, appVersion, captureMainFrame, paths, models, stores, extensions, services, agent, sessions, runs };
+  if (processScope.synced) {
+    announceChanges(processScope.synced, ownerId, { settings: models.settings, mcp: extensions.mcp });
+  }
+
+  return {
+    ownerId,
+    parts,
+    isBusy: () => isUserBusy(processScope, ownerId, parts),
+    close: () => cleanup.run()
+  };
+}
+
+/** Makes one user's services. Call it as that user, so that everything started here stays theirs. */
+export async function openUserScope(processScope: ProcessScope, ownerId: string, options: UserOptions): Promise<UserScope> {
+  const cleanup = new Shutdown();
+  try {
+    return await buildUserScope(processScope, ownerId, options, cleanup);
+  } catch (error) {
+    await cleanup.run();
+    throw error;
+  }
+}
+
+export interface AppUserContainer extends UserContainer {
+  readonly scope: UserScope;
+  /** What another server asks of this user. */
+  answerRemote(method: string, args: unknown[]): Promise<unknown>;
+}
+
+export function createUserContainer(scope: UserScope, handlers: UserContainer['handlers'], remoteAnswers: readonly RemoteAnswer[] = []): AppUserContainer {
+  return {
+    ownerId: scope.ownerId,
+    run: (work) => runAsOwner(scope.ownerId, work),
+    handlers,
+    scope,
+    isBusy: () => scope.isBusy(),
+    close: () => scope.close(),
+    answerRemote: async (method, args) => {
+      const answer = remoteAnswers.find((candidate) => candidate.accepts(method));
+      if (!answer) {
+        throw new Error(`Unknown call: ${method}`);
+      }
+
+      return answer.handle(method, args);
+    }
+  };
+}

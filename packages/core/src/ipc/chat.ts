@@ -1,9 +1,75 @@
 import { steerChatActions, type LocalActions } from './chat-steering';
 import type { Deps, Handlers } from './types';
 
+/** The `jobs` channels. Jobs are one list for everyone, so each call is held to the chat the job is in. */
+function jobHandlers({ jobs, sessions }: Deps) {
+  /** A job that is not there is left to the call itself to answer. */
+  const assertOwnedJob = async (jobId: string) => {
+    const job = jobs.get(jobId);
+    if (job) {
+      await sessions.assertOwned(job.threadId);
+    }
+  };
+
+  return {
+    'jobs:list': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+
+      return jobs.list(threadId);
+    },
+    'jobs:output': async (_e, id, from) => {
+      await assertOwnedJob(id);
+
+      return jobs.read(id, from);
+    },
+    'jobs:kill': async (_e, id) => {
+      await assertOwnedJob(id);
+      jobs.kill(id);
+    },
+    'jobs:clear': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+      jobs.clearFinished(threadId);
+    }
+  } satisfies Partial<Handlers>;
+}
+
+/** What steers a chat's waiting messages and sub-agents. The queue is kept in memory, so the owner is asked for before it is touched. */
+function queueHandlers({ sessions, runs }: Deps) {
+  return {
+    'queue:remove': async (_e, threadId, id) => {
+      await sessions.assertOwned(threadId);
+      sessions.unqueue(threadId, id);
+    },
+    'queue:sendNow': async (_e, threadId, id) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.sendNow(threadId, id);
+    },
+    'queue:clear': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+      sessions.clearQueue(threadId);
+    },
+    'queue:release': async (_e, threadId, id) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.releaseToChat(threadId, id);
+    },
+    'subagent:steer': async (_e, threadId, task, text) => {
+      await sessions.assertOwned(threadId);
+
+      return runs.messageSubagent(threadId, task, text);
+    },
+    'queue:resume': async (_e, threadId) => {
+      await sessions.assertOwned(threadId);
+      sessions.resumeQueue(threadId);
+      runs.resumeQueue(threadId);
+    }
+  } satisfies Partial<Handlers>;
+}
+
 /** The `chat` channels. */
 export const chatHandlers = (deps: Deps) => {
-  const { jobs, sessions, runs, submission, sinkFor } = deps;
+  const { sessions, runs, submission, sinkFor } = deps;
   const typed = {
     'chat:snapshot': async (_e, id) => {
       await sessions.ensure(id);
@@ -34,15 +100,7 @@ export const chatHandlers = (deps: Deps) => {
 
       return runs.stop(threadId);
     },
-    'queue:remove': (_e, threadId, id) => sessions.unqueue(threadId, id),
-    'queue:sendNow': (_e, threadId, id) => runs.sendNow(threadId, id),
-    'queue:clear': (_e, threadId) => sessions.clearQueue(threadId),
-    'queue:release': (_e, threadId, id) => runs.releaseToChat(threadId, id),
-    'subagent:steer': (_e, threadId, task, text) => runs.messageSubagent(threadId, task, text),
-    'queue:resume': (_e, threadId) => {
-      sessions.resumeQueue(threadId);
-      runs.resumeQueue(threadId);
-    },
+    ...queueHandlers(deps),
     'agent:resumeLost': async (_e, threadId) => {
       await sessions.assertOwned(threadId);
 
@@ -59,14 +117,7 @@ export const chatHandlers = (deps: Deps) => {
   const steered = steerChatActions(deps, local);
 
   return {
-    'jobs:list': async (_e, threadId) => {
-      await sessions.assertOwned(threadId);
-
-      return jobs.list(threadId);
-    },
-    'jobs:output': (_e, id, from) => jobs.read(id, from),
-    'jobs:kill': (_e, id) => jobs.kill(id),
-    'jobs:clear': (_e, threadId) => jobs.clearFinished(threadId),
+    ...jobHandlers(deps),
     'chat:attach': (e) => {
       const sink = sinkFor(e.sender);
       sessions.detach(sink);
