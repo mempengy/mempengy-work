@@ -27,10 +27,11 @@ Start with [ARCHITECTURE.md](../ARCHITECTURE.md) for how the code is organised a
 
 ## Plans for work that is not finished
 
-| Document                                           | What is left                                                                                                                                                                        |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [stage-3-hub-plan.md](./stage-3-hub-plan.md)       | The original Hub plan with a status table at the top, and the Kubernetes and LDAP design exercises. Open: separate loop role, `stage` delivery, per-group quotas, connector catalog |
-| [cross-platform-plan.md](./cross-platform-plan.md) | Windows and Linux desktop support                                                                                                                                                   |
-| [computer-use-plan.md](./computer-use-plan.md)     | Computer use: phase 1 is built, later phases are planned                                                                                                                            |
+| Document                                                     | What is left                                                                                                                                                                        |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [stage-3-hub-plan.md](./stage-3-hub-plan.md)                 | The original Hub plan with a status table at the top, and the Kubernetes and LDAP design exercises. Open: separate loop role, `stage` delivery, per-group quotas, connector catalog |
+| [spike-agent-in-container.md](./spike-agent-in-container.md) | Proposal, not decided: one container per user with the agent loop inside, replacing the shared server loop and the `solo` and `team` deployments                                    |
+| [cross-platform-plan.md](./cross-platform-plan.md)           | Windows and Linux desktop support                                                                                                                                                   |
+| [computer-use-plan.md](./computer-use-plan.md)               | Computer use: phase 1 is built, later phases are planned                                                                                                                            |
 
 Keep a plan only while it has open work. When the work is done, move what is true into the area's README, `ARCHITECTURE.md` or the provisioning guide, and delete the plan.
