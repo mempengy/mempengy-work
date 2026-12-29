@@ -315,6 +315,52 @@ test('readLocalFileLines reads a file at a revision and from the working tree', 
   await assert.rejects(() => readLocalFileLines(repo, '../outside.txt', 'HEAD'));
 });
 
+test('a review opened by the address of a project’s repository reads its clone and is saved under the address', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-cr-address-'));
+  const clone = mkdtempSync(join(tmpdir(), 'pengy-cr-clone-'));
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Person', '-c', 'user.email=person@example.test', ...args], { cwd: clone });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(clone, 'a.ts'), 'one\n');
+  git('add', 'a.ts');
+  git('commit', '-qm', 'init');
+  writeFileSync(join(clone, 'a.ts'), 'two\n');
+
+  const address = 'https://git.example.test/team/app.git';
+  const host = await createFeatureHost([codeReviewMain], {
+    settingsDir: join(dir, 'config'),
+    dataDir: join(dir, 'data'),
+    openDatabase: openFeatureDatabases(join(dir, 'databases')),
+    chat: () => undefined,
+    resourceIdOf: (id) => id,
+    rootOf: () => null,
+    spawnIsolated: () => {
+      throw new Error('not used');
+    },
+    astGrep: async () => null,
+    invalidateAgents: () => undefined,
+    windowOfSender: () => undefined,
+    send: () => 0,
+    isFolderHere: (folder) => folder === clone,
+    openRepository: async (source) => (source === address ? clone : undefined)
+  });
+  const handlers = new Map<string, (e: unknown, ...args: unknown[]) => unknown>();
+  host.registerIpc((channel, listener) => void handlers.set(channel, listener));
+  const call = async <T>(method: string, ...args: unknown[]) => (await handlers.get(channelOf('code-review', method))!(null, ...args)) as T;
+
+  const refs = await call<{ branches: string[] }>('listGitRefs', address);
+  assert.deepEqual(refs.branches, ['main']);
+  const review = await call<{ session: { id: string; repoPath: string }; files: { path: string }[] }>('loadGitDiff', {
+    repoPath: address,
+    baseRef: 'HEAD',
+    headRef: WORKING_TREE_REF
+  });
+  assert.equal(review.session.repoPath, address);
+  assert.equal(review.files[0].path, 'a.ts');
+  assert.deepEqual(await call('readFileLines', { sessionId: review.session.id, filePath: 'a.ts' }), ['two']);
+  await assert.rejects(call('listGitRefs', 'https://git.example.test/team/other.git'), /not one of yours/);
+  await host.dispose();
+});
+
 test('codeReviewMain IPC host manages config, GitLab servers, and local git review lifecycle', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-cr-host-'));
   const sent: ContribEvent[] = [];

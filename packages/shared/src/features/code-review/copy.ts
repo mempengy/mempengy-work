@@ -115,6 +115,7 @@ export const copy = {
     reviewUncommitted: 'Review uncommitted changes',
     selectRepo: 'Choose a repository',
     pickGitFolder: 'Pick a Git repository folder to compare branches.',
+    openingRepository: 'Getting the repository ready…',
     allRepos: 'All repositories',
     allProjects: 'All projects',
     findServer: 'Find a server…',

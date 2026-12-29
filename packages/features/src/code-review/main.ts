@@ -27,6 +27,12 @@ import { codeReviewData } from './data';
 import { accountHandlers, codeReviewControl, recordHandlers } from './server/control';
 import { codeReview, codeReviewContract } from '@mempengy/shared/features/code-review/shared';
 
+/** A repository on this machine: what the window and the records call it, and where it is now. */
+interface LocalRepository {
+  source: string;
+  folder: string;
+}
+
 export const codeReviewMain: MainFeature = {
   manifest: codeReview,
   gatewaySecrets: gitAccountGatewaySecrets,
@@ -63,15 +69,15 @@ export const codeReviewMain: MainFeature = {
     const verifyLocalRepoForRemote = async (
       localRepoPath: string | null | undefined,
       expected: { source: 'github' | 'gitlab'; host: string; repoSlug: string }
-    ): Promise<string | null> => {
+    ): Promise<LocalRepository | null> => {
       if (!localRepoPath) {
         return null;
       }
 
       try {
-        context.assertFolderHere(localRepoPath);
+        const folder = await context.openFolder(localRepoPath);
         const knownGitLabHosts = auth.readSettings().gitlabServers.map((server) => server.baseUrl);
-        const detected = await detectGitRemotes(localRepoPath, knownGitLabHosts);
+        const detected = await detectGitRemotes(folder, knownGitLabHosts);
         const matched = detected.some(
           (remote) =>
             remote.source === expected.source &&
@@ -79,7 +85,7 @@ export const codeReviewMain: MainFeature = {
             normalizeHost(remote.host) === normalizeHost(expected.host)
         );
 
-        return matched ? localRepoPath : null;
+        return matched ? { source: localRepoPath, folder } : null;
       } catch {
         return null;
       }
@@ -91,13 +97,13 @@ export const codeReviewMain: MainFeature = {
       }
 
       try {
-        context.assertFolderHere(input.repoPath);
+        const folder = await context.openFolder(input.repoPath);
         const knownGitLabHosts = auth.readSettings().gitlabServers.map((server) => server.baseUrl);
         const [headSha, baseSha, upstreamSha, remotes] = await Promise.all([
-          resolveLocalCommitSha(input.repoPath, input.headRef),
-          resolveLocalCommitSha(input.repoPath, input.baseRef),
-          resolveLocalUpstreamSha(input.repoPath, input.headRef),
-          detectGitRemotes(input.repoPath, knownGitLabHosts)
+          resolveLocalCommitSha(folder, input.headRef),
+          resolveLocalCommitSha(folder, input.baseRef),
+          resolveLocalUpstreamSha(folder, input.headRef),
+          detectGitRemotes(folder, knownGitLabHosts)
         ]);
 
         if (!headSha || remotes.length === 0) {
@@ -247,8 +253,8 @@ export const codeReviewMain: MainFeature = {
     };
 
     const openLocalDiff = async ({ repoPath, baseRef, headRef }: { repoPath: string; baseRef: string; headRef: string }): Promise<LoadedReview> => {
-      context.assertFolderHere(repoPath);
-      const data = await loadLocalGitDiff(repoPath, baseRef, headRef);
+      const folder = await context.openFolder(repoPath);
+      const data = await loadLocalGitDiff(folder, baseRef, headRef);
       const { session, localThreads, privateNotes, latestRun } = await kept.sessions.open({
         id: `git:${repoPath}:${baseRef}..${headRef}`,
         source: 'git',
@@ -269,7 +275,7 @@ export const codeReviewMain: MainFeature = {
         latestRun,
         estimatedTokens: estimateDiffTokens(data.files)
       };
-      activeContexts.set(session.id, { review, lookup: createLocalCodeLookup(repoPath, headRef) });
+      activeContexts.set(session.id, { review, lookup: createLocalCodeLookup(folder, headRef), folder });
 
       return review;
     };
@@ -284,7 +290,7 @@ export const codeReviewMain: MainFeature = {
         id: `gh:${slug}#${input.number}`,
         source: 'github',
         title: data.title,
-        repoPath: verifiedLocalRepo,
+        repoPath: verifiedLocalRepo?.source ?? null,
         hostId: 'github.com',
         repoSlug: slug,
         externalId: String(input.number),
@@ -311,7 +317,7 @@ export const codeReviewMain: MainFeature = {
         cloneUrl: `https://github.com/${slug}.git`,
         headSha: data.diffRefs.headSha,
         fallbackRef: `refs/pull/${input.number}/head`,
-        localRepoPath: verifiedLocalRepo,
+        localRepoPath: verifiedLocalRepo?.folder ?? null,
         resolveAuthHeader: async () => {
           const token = await auth.requireGitHubToken();
 
@@ -321,7 +327,7 @@ export const codeReviewMain: MainFeature = {
         blameRemoteFile: (filePath, startLine, endLine) => github.blameFile(input.owner, input.repo, data.diffRefs.headSha, filePath, startLine, endLine)
       });
 
-      activeContexts.set(session.id, { review, lookup, fetchRemoteFile });
+      activeContexts.set(session.id, { review, lookup, fetchRemoteFile, folder: verifiedLocalRepo?.folder });
 
       return review;
     };
@@ -337,7 +343,7 @@ export const codeReviewMain: MainFeature = {
         id: `gl:${input.serverId}:${input.projectPath}!${input.iid}`,
         source: 'gitlab',
         title: data.title,
-        repoPath: verifiedLocalRepo,
+        repoPath: verifiedLocalRepo?.source ?? null,
         hostId: input.serverId,
         repoSlug: input.projectPath,
         externalId: String(input.iid),
@@ -368,7 +374,7 @@ export const codeReviewMain: MainFeature = {
               cloneUrl: `${server.baseUrl}/${input.projectPath}.git`,
               headSha: data.diffRefs.headSha,
               fallbackRef: `refs/merge-requests/${input.iid}/head`,
-              localRepoPath: verifiedLocalRepo,
+              localRepoPath: verifiedLocalRepo?.folder ?? null,
               resolveAuthHeader: async () => {
                 const token = await auth.requireGitLabToken(input.serverId);
 
@@ -380,7 +386,7 @@ export const codeReviewMain: MainFeature = {
             })
           : undefined;
 
-      activeContexts.set(session.id, { review, lookup, fetchRemoteFile });
+      activeContexts.set(session.id, { review, lookup, fetchRemoteFile, folder: verifiedLocalRepo?.folder });
 
       return review;
     };
@@ -429,16 +435,12 @@ export const codeReviewMain: MainFeature = {
           return loadGitLabMr({ serverId: server.id, projectPath: parsed.projectPath, iid: parsed.iid, localRepoPath });
         },
 
-        listGitRefs: async (repoPath) => {
-          context.assertFolderHere(repoPath);
-
-          return listGitRefs(repoPath);
-        },
+        listGitRefs: async (repoPath) => listGitRefs(await context.openFolder(repoPath)),
         detectRemote: async (repoPath) => {
-          context.assertFolderHere(repoPath);
+          const folder = await context.openFolder(repoPath);
           const servers = auth.readSettings().gitlabServers;
           const detected = await detectGitRemote(
-            repoPath,
+            folder,
             servers.map((server) => server.baseUrl)
           );
           if (detected?.source === 'gitlab') {
@@ -704,19 +706,19 @@ export const codeReviewMain: MainFeature = {
         },
 
         readFileLines: async ({ sessionId, filePath }) => {
-          const { review, lookup, fetchRemoteFile } = await requireActive(sessionId);
+          const { review, lookup, fetchRemoteFile, folder } = await requireActive(sessionId);
           if (lookup) {
             return lookup.readFileLines(filePath);
           }
 
-          const { repoPath, source, headRef } = review.session;
+          const { source, headRef } = review.session;
           if (fetchRemoteFile) {
             const content = await fetchRemoteFile(filePath);
 
             return content ? splitFileLines(content) : null;
           }
 
-          return repoPath && source === 'git' ? readLocalFileLines(repoPath, filePath, headRef) : null;
+          return folder && source === 'git' ? readLocalFileLines(folder, filePath, headRef) : null;
         },
 
         startFullDiffReview: async ({ sessionId, modelRef, skillIds, instructions }) => {

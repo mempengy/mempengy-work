@@ -1,9 +1,10 @@
 import { Check, ChevronDown, Cloud, Monitor } from 'lucide-preact';
 import type { Place } from '@mempengy/shared/places';
 import { places, placeOf } from '../state/library';
-import { useEffect, useState } from 'preact/hooks';
+import { hasRepositoryProjects } from '../state/project-source';
+import { useEffect, useId, useState } from 'preact/hooks';
 import type { ProjectInfo } from '@mempengy/shared/ipc';
-import { appMode, baseName, createProject, updateProject, workspaceTree } from '@/state';
+import { appMode, baseName, createProject, sourceOf, updateProject, workspaceTree } from '@/state';
 import { Modal } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -91,7 +92,7 @@ function useProjectForm(open: boolean, project: ProjectInfo | null, workspaceId:
     setName(project?.name ?? '');
     setWsId(project?.workspaceId ?? workspaceId);
     setInstructions(project?.instructions ?? '');
-    setFolders(project ? [...(project.folderPath ? [project.folderPath] : []), ...project.extraFolders] : []);
+    setFolders(project ? [sourceOf(project), ...project.extraFolders].filter((source) => source !== null) : []);
     setFolderError('');
     setMissing([]);
     if (project) {
@@ -155,6 +156,48 @@ function ProjectTarget({ hosts, target, onPick }: { hosts: Place[]; target: stri
   );
 }
 
+interface CloudSourceProps {
+  source: string | null;
+  /** The host has no folders to choose from: only a repository's address will do. */
+  isRepository: boolean;
+  onSource: (source: string) => void;
+  onBrowse: () => void;
+}
+
+/** What a code project on a server works on. */
+function CloudSource({ source, isRepository, onSource, onBrowse }: CloudSourceProps) {
+  const words = copy.dialogs.project;
+  const inputId = useId();
+
+  return (
+    <div class="space-y-1.5">
+      <Label htmlFor={inputId}>{isRepository ? words.repository : words.cloudCodeFolder}</Label>
+      <div class="flex items-center gap-2">
+        <Input
+          id={inputId}
+          placeholder={isRepository ? words.repositoryPlaceholder : words.cloudCodePlaceholder}
+          value={source ?? ''}
+          onInput={(event) => onSource((event.target as HTMLInputElement).value)}
+        />
+        {!isRepository && (
+          <Button type="button" variant="outline" onClick={onBrowse}>
+            {words.browseComputer}
+          </Button>
+        )}
+      </div>
+      <p class="text-xs text-muted-foreground">{isRepository ? words.repositoryHint : words.cloudCodeHint}</p>
+    </div>
+  );
+}
+
+function CloudWorkNote({ host }: { host: Place | undefined }) {
+  return (
+    <p class="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+      {host ? copy.sidebar.footer.cloudProjectNote(host.name, host.capabilities.includes('livestreamBrowser')) : copy.dialogs.project.cloudWorkNote}
+    </p>
+  );
+}
+
 export function ProjectDialog({
   open,
   onOpenChange,
@@ -175,6 +218,8 @@ export function ProjectDialog({
   const hosts = places.value.filter((host) => workspaceTree.value.workspaces.some((workspace) => placeOf(workspace.id) === host.id));
   const target = placeOf(wsId);
   const isCloudWeb = renderSurface() === 'web' || !!target;
+  const isRepository = hasRepositoryProjects(target);
+  const codeDetail = isRepository ? copy.dialogs.project.repositoryDetail : copy.dialogs.project.codeDetail;
   const workspaces = workspaceTree.value.workspaces;
   const selectPlace = (id: string) => {
     if (id === (target ?? '')) {
@@ -208,7 +253,7 @@ export function ProjectDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={project ? copy.dialogs.project.settings : copy.dialogs.project.new}
-      description={code ? copy.dialogs.project.codeDetail : copy.dialogs.project.workDetail}
+      description={code ? codeDetail : copy.dialogs.project.workDetail}
     >
       <form onSubmit={submit} class="space-y-4">
         <NameFields name={name} onName={setName} workspaceId={wsId} onWorkspace={setWsId} />
@@ -216,38 +261,14 @@ export function ProjectDialog({
 
         {isCloudWeb ? (
           code ? (
-            <div class="space-y-1.5">
-              <Label>{copy.dialogs.project.cloudCodeFolder}</Label>
-              <div class="flex items-center gap-2">
-                <Input
-                  placeholder={copy.dialogs.project.cloudCodePlaceholder}
-                  value={folderPath ?? ''}
-                  onInput={(event) => {
-                    const next = (event.target as HTMLInputElement).value;
-                    setFolders(next.trim() ? [next] : []);
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void chooseComputerFolder(wsId).then((chosen) => chosen && setFolders([chosen, ...folders.slice(1)]))}
-                >
-                  {copy.dialogs.project.browseComputer}
-                </Button>
-              </div>
-              <p class="text-xs text-muted-foreground">{copy.dialogs.project.cloudCodeHint}</p>
-            </div>
+            <CloudSource
+              source={folderPath}
+              isRepository={isRepository}
+              onSource={(next) => setFolders(next.trim() ? [next] : [])}
+              onBrowse={() => void chooseComputerFolder(wsId).then((chosen) => chosen && setFolders([chosen, ...folders.slice(1)]))}
+            />
           ) : (
-            <p class="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              {(() => {
-                const selectedHost = target ? hosts.find((host) => host.id === target) : null;
-                if (!selectedHost) {
-                  return copy.dialogs.project.cloudWorkNote;
-                }
-
-                return copy.sidebar.footer.cloudProjectNote(selectedHost.name, selectedHost.capabilities.includes('livestreamBrowser'));
-              })()}
-            </p>
+            <CloudWorkNote host={hosts.find((host) => host.id === target)} />
           )
         ) : (
           <FolderField isCode={code} folders={folders} missing={missing} error={folderError} onFolders={setFolders} onPick={(at) => void pick(at)} />

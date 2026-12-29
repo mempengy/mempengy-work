@@ -171,6 +171,7 @@ export default {
     cannotAdd: (path: string | number | null | undefined) => `${path} cannot be added to a project.`,
     notYours: (path: string | number | null | undefined) =>
       `${path} is not a folder you can use on this server. Leave the folder empty to get one of your own.`,
+    notRepository: (address: string) => `${address} is not a Git repository URL. Use one like https://github.com/org/repo.git.`,
     notHere: 'This folder is not one of yours on this machine, so this cannot be done here.',
     needFolder: 'A code project needs a linked folder.',
     chatNeedsFolder: 'A code chat needs a project with a linked folder. Move it into one.',

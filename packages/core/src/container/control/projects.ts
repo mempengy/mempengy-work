@@ -10,7 +10,7 @@ import { ProjectStore } from '../../projects';
 /** The address to keep for what a window gave as a folder. Anything else it may give names a folder this server does not have. */
 function remoteUrlFrom(folder: string): string {
   if (!isRemoteGitUrl(folder)) {
-    throw new Error(copy.system.projects.notYours(folder));
+    throw new Error(copy.system.projects.notRepository(folder));
   }
 
   return withoutRemoteSignIn(folder);

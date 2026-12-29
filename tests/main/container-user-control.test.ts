@@ -99,7 +99,7 @@ test('a repository named for a project is kept as its address, without the sign-
   const relinked = await project();
   assert.equal(relinked.remoteUrl, 'git@git.example:a/other.git');
 
-  await assert.rejects(ask(plane, 'alice', 'projects:create', workspace, 'Mine', '', '/etc', 'work', []), /etc/);
+  await assert.rejects(ask(plane, 'alice', 'projects:create', workspace, 'Mine', '', '/etc', 'code', []), /\/etc is not a Git repository URL/);
   await assert.rejects(ask(plane, 'alice', 'projects:update', made.createdId, { extraFolders: ['/etc'] }), /etc/);
   await ask(plane, 'alice', 'projects:create', workspace, 'Empty', '', null, 'code', []);
   assert.equal(startedBy(plane), 0);

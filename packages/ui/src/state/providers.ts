@@ -1,4 +1,5 @@
 /** Connecting to model providers, and what is left of their usage limits. */
+import { renderSurface } from '../surface';
 import { useMemo } from 'preact/hooks';
 import { computed, signal } from '@preact/signals';
 import type { Connected, ProviderAuthState, ProviderId, ProviderUsage } from '@mempengy/shared/ipc';
@@ -80,15 +81,17 @@ async function connected(scope: SettingsScope, pending: Promise<Connected>) {
   return true;
 }
 
-function providerActions(scope: SettingsScope) {
+export function providerActions(scope: SettingsScope) {
   const { api, applySettings } = scope;
   const { providerAuthStates, providerUsage, usageLoading } = stateFor(scope.placeId);
+  // Only then does the page it opens appear in front of the person. A server would open it on itself.
+  const isHostOnThisComputer = renderSurface() !== 'web' && scope.placeId === null;
 
   async function startDeviceAuth(providerId: ProviderId) {
     const st = await guarded(api.providers.startDeviceAuth(providerId));
     if (st) {
       providerAuthStates.value = { ...providerAuthStates.value, [providerId]: st };
-      if (st.status === 'pending') {
+      if (st.status === 'pending' && isHostOnThisComputer) {
         void guarded(api.providers.openAuthUrl(providerId));
       }
     }
@@ -101,8 +104,12 @@ function providerActions(scope: SettingsScope) {
     providerAuthStates.value = { ...providerAuthStates.value, [providerId]: { providerId, status: 'idle' } };
   }
 
-  async function openProviderAuthUrl(providerId: ProviderId) {
-    await guarded(api.providers.openAuthUrl(providerId));
+  async function openProviderAuthUrl(providerId: ProviderId, address?: string) {
+    if (isHostOnThisComputer) {
+      await guarded(api.providers.openAuthUrl(providerId));
+    } else if (address && /^https?:\/\//.test(address)) {
+      window.open(address, '_blank', 'noopener,noreferrer');
+    }
   }
 
   const saveKey = async (providerId: ProviderId, key: string) => {

@@ -1,3 +1,4 @@
+import { folderName } from './codeFolders';
 import { GitBranch, GitPullRequest, MessageSquare } from 'lucide-preact';
 import { cn, Waiting } from '@mempengy/feature-api/renderer';
 import { Badge } from '@mempengy/ui/components/ui/badge';
@@ -14,9 +15,7 @@ function placeOf(session: ReviewSessionSummary): string {
     return session.repoSlug;
   }
 
-  const folders = (session.repoPath ?? '').split('/').filter(Boolean);
-
-  return folders[folders.length - 1] ?? '';
+  return folderName(session.repoPath ?? '');
 }
 
 function RecentCard({ session }: { session: ReviewSessionSummary }) {

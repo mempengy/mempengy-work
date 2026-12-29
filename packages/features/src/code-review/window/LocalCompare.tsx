@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Folder, FolderOpen, GitBranch, GitMerge, GitPullRequest } from 'lucide-preact';
+import { ArrowLeftRight, Folder, FolderOpen, GitBranch, GitMerge, GitPullRequest, Loader2 } from 'lucide-preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { cn, pickProjectFolder, renderSurface } from '@mempengy/feature-api/renderer';
 import { Alert } from '@mempengy/ui/components/ui/alert';
@@ -225,6 +225,13 @@ export function LocalCompare() {
 
       <Collapse open={!folder && !error}>
         <p class="pt-3 text-xs text-muted-foreground">{copy.home.pickGitFolder}</p>
+      </Collapse>
+
+      <Collapse open={Boolean(folder) && !refs && !error}>
+        <p class="flex items-center gap-1.5 pt-3 text-xs text-muted-foreground">
+          <Loader2 size={12} class="animate-spin" />
+          {copy.home.openingRepository}
+        </p>
       </Collapse>
 
       <Collapse open={Boolean(error)}>

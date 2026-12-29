@@ -107,10 +107,11 @@ export interface FeatureContext {
    */
   blobs: BlobStore;
   /**
-   * Throws unless the folder is on this machine and the user may work in it. Call it before opening, or running git in, any folder that
-   * the window or a chat names: on a shared server it may be another user's, or the server's own.
+   * The folder on this machine for what a window or a saved record names: a folder, or the address of a project's repository, which is
+   * cloned if it is not here yet. Throws unless the user may work in it: on a shared server a folder may be another user's, or the
+   * server's own. Call it before opening, or running git in, any folder a window or a chat names, and use what it returns.
    */
-  assertFolderHere(folder: string): void;
+  openFolder(source: string): Promise<string>;
   /** Whether the chat is the caller's. Use it for an id that comes from the window and is not a contract's chat argument (the host checks those). */
   isOwnChat(threadId: string): boolean;
   /** Throws `Chat not found` unless the chat is the caller's. */

@@ -1,3 +1,4 @@
+import { folderName } from './codeFolders';
 import { ArrowLeft, ChevronRight, Columns2, GitMerge, GitPullRequest, PanelLeft, Rows2, Search, SlidersHorizontal } from 'lucide-preact';
 import { cn, headerCollapsedPl, personaName, sidebarOpen } from '@mempengy/feature-api/renderer';
 import { Badge } from '@mempengy/ui/components/ui/badge';
@@ -18,9 +19,7 @@ function repositoryLabel(review: LoadedReview): string {
     return review.session.repoSlug;
   }
 
-  const folders = (review.session.repoPath ?? '').split('/').filter(Boolean);
-
-  return folders[folders.length - 1] ?? '';
+  return folderName(review.session.repoPath ?? '');
 }
 
 function LayoutToggle({ layout }: { layout: DiffLayout }) {

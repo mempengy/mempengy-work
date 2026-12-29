@@ -1,6 +1,6 @@
 import { ChevronRight, Folder, FolderPlus, MoreHorizontal, Plus, Settings, Trash2 } from 'lucide-preact';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '@mempengy/shared/ipc';
-import { collapsedProjects, deleteProject, newThread, toggleProjectCollapsed } from '@/state';
+import { collapsedProjects, deleteProject, newThread, sourceOf, toggleProjectCollapsed } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Tip } from '../ui/tooltip';
@@ -48,7 +48,7 @@ export function ProjectSection({ project, pThreads, onSettings, projects, worksp
       <div class="group flex min-h-7 items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
         <button class="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => toggleProjectCollapsed(project.id)}>
           <ChevronRight size={12} class={cn('shrink-0 transition-transform', !isCollapsed && 'rotate-90')} />
-          <Folder size={13} class={cn('shrink-0', project.folderPath ? 'text-primary' : 'text-muted-foreground')} />
+          <Folder size={13} class={cn('shrink-0', sourceOf(project) ? 'text-primary' : 'text-muted-foreground')} />
           <span class="min-w-0 flex-1 truncate text-[13px] font-medium">{project.name}</span>
         </button>
         <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex">

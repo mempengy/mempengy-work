@@ -9,17 +9,6 @@ import { Input } from '../ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { escapeOnly } from './shared';
 import { copy } from '@mempengy/themes/active';
-import { renderSurface } from '../../surface';
-
-function openAuthPage(openProviderAuthUrl: (id: string) => Promise<void>, providerId: string, uri?: string) {
-  if (renderSurface() === 'web' && uri && /^https?:\/\//.test(uri)) {
-    window.open(uri, '_blank', 'noopener,noreferrer');
-
-    return;
-  }
-
-  void openProviderAuthUrl(providerId);
-}
 
 /** Signing in to one provider: a browser sign-in, an API key, or a choice between them. */
 
@@ -70,7 +59,7 @@ function DeviceCode({ providerId, code, uri }: { providerId: string; code: strin
             {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
             {copied ? copy.common.copied : copy.common.copy}
           </Button>
-          <Button type="button" size="sm" class="h-8 px-2.5 text-xs" onClick={() => openAuthPage(openProviderAuthUrl, providerId, uri)}>
+          <Button type="button" size="sm" class="h-8 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId, uri)}>
             <ExternalLink size={12} />
             {copy.settings.providers.openBrowser}
           </Button>
@@ -118,7 +107,7 @@ function PendingSignIn({ providerId, state }: { providerId: string; state: Extra
             size="sm"
             variant="outline"
             class="h-8 shrink-0 px-2.5 text-xs"
-            onClick={() => openAuthPage(openProviderAuthUrl, providerId, state.verificationUri)}
+            onClick={() => void openProviderAuthUrl(providerId, state.verificationUri)}
           >
             <ExternalLink size={12} />
             {copy.settings.providers.openBrowser}
