@@ -38,9 +38,20 @@ The credential is an opaque random value, kept as a hash with the user, the cont
 - `RunLeases` are for the old design. In the new one the container's epoch is the fence, and a chat has at most one run because the user has one container.
 - **Control plane work stays out:** the lists over all users, recovery of runs that were cut off (done by the control plane when it raises the epoch), clearing, export and import.
 
+An operation never goes on after a database error: on PostgreSQL the error ends the transaction, which here is the container's
+whole write. It checks under a lock, or says in the query what a conflict does (`on conflict`).
+
 `ContainerData` is declared in `packages/core/src/container/operations.ts`, which both sides import. Its `setup.read` also names the
 hosts that git is pointed at, the git credentials a chat may ask for, and the built-in marketplaces that were added once. A `chat` notice carries the chat or null; other
 notices carry nothing.
+
+### Settings, keys and sign-ins
+
+Settings, connectors, their sign-ins and features' settings are rows of `user_documents`, one for each thing that changes apart
+from the others: a provider's key, a connector, a connector's sign-in, a feature's secret. The control plane reads them into memory
+for a call and writes no copy to its disk. A change is made on what the rows hold, under the user's lock, in one transaction, and
+writes only what it changed. Nobody is told that a change is saved before it is. A sign-in that is under way is held in memory; its
+result is saved the same way.
 
 ### Skills and plugins
 
@@ -88,7 +99,8 @@ A change is sent as that change (this field, this note added or removed, this sw
 
 ## Events and window calls
 
-One WebSocket per container. `packages/core/src/container/placement.ts` says for every core window channel who answers it (`Placement`), and each feature's contract says it for its own methods (`placement`), since the core does not name features; the types fail the build when a channel is missing. [The sorted list](./spike-agent-in-container-calls.md) is where it starts from.
+One WebSocket per container, whose frames the control plane takes one at a time, in the order sent. A frame it cannot read, or one
+over 40 MB, ends that connection and nothing else. `packages/core/src/container/placement.ts` says for every core window channel who answers it (`Placement`), and each feature's contract says it for its own methods (`placement`), since the core does not name features; the types fail the build when a channel is missing. [The sorted list](./spike-agent-in-container-calls.md) is where it starts from.
 
 - **`data`, `secret`:** handled in the control plane, by handlers that hold no agent, no project files and no feature's working half.
 - **`live`:** what the container holds is what counts while it runs: a run, its jobs and waiting questions, the queue, what was fetched and not installed, a feature's records in memory. If a container is ready it answers; else the control plane answers from its data as for a chat at rest. Never starts one.
@@ -104,6 +116,18 @@ Events for windows are numbered and kept in the container until the control plan
 
 Notices tell the container that a copy it holds is old. It reads again.
 
+## More than one control-plane server
+
+A container is connected to one server; a window may be on any. All of them share the database, the files and `Cluster`.
+
+- A window's call, and its cancel, are passed to the server that holds the container, so that a yes to a git credential is taken
+  where git is served. So is every notice. Each server tells the others which of a user's chats run, at each `status`.
+- Events and `app:openExternal` reach windows on other servers by the server's own event bus.
+- A connector's sign-in comes back to a public address, so to any server: the one that took the call announces its `state`, and
+  the server the browser reaches passes the address back to it.
+- What stays on one server, held in memory: a provider's sign-in under way (cancelling it, or opening its page again, works only
+  there), and a key lent from Desktop (see the gateway).
+
 ## The gateway
 
 `<gateway>/<kind>/<id>/<scheme>/<host>/<path>`: the address says which secret and which target. The methods are `GET`, `HEAD`,
@@ -115,7 +139,8 @@ Notices tell the container that a copy it holds is old. It reads again.
 - **An internal address is refused** after looking the name up, and the connection goes to the address that was checked. A name
   with any internal address is refused. The operator can allow hosts, or `host:port`, with `PENGY_ALLOWED_INTERNAL_HOSTS`. A server
   set to send its requests through an outgoing proxy (`NODE_USE_ENV_PROXY`) refuses to start the new design: a proxy looks names up
-  itself. The same rules hold for the control plane's own requests, such as renewing a sign-in.
+  itself. The same rules hold for the control plane's own requests, such as renewing a sign-in, asking a connector how it signs in,
+  and those of a feature's control half, which makes them with `context.fetch`.
 - **Headers:** those that carry credentials or name the account that pays are dropped from the request and replaced; cookies are
   dropped both ways. `key` is dropped from a provider's query. The rest pass, except to a managed model.
 - Requests and answers are streamed at the reader's pace, and a closed connection on one side closes the other. A service that has
