@@ -1,6 +1,6 @@
 # Design spike: one container per user, with the agent loop inside
 
-Status: **decided, nothing built. Phase 0 is done** (see its results below). The decisions were taken on 2026-12-29 and are listed at the end. "Follows from this" marks what the author derived from them. "Not verified" lists what was not tried.
+Status: **Phase 0 is done** (see its results below) **and Phase 1 is built except for splitting the handlers that both read data and do work** (see the plan). The decisions were taken on 2026-12-29 and are listed at the end. "Follows from this" marks what the author derived from them. "Not verified" lists what was not tried.
 
 ## The design in short
 
@@ -239,6 +239,12 @@ The current server keeps working until Phase 5.
 **Phase 0: answer the open questions.** Done, see below.
 
 **Phase 1: the data interface, on Desktop.** Move the core stores, then each feature, behind typed operations. Nothing changes for people, and a test forbids database access from the loop. This is the longest phase and is useful on its own.
+
+Built: the loop and every feature reach kept data through typed operations (`packages/core/src/data/`, `packages/features/src/<id>/data/`), a dispatcher and a loopback client; a rule test forbids the database elsewhere outside the control plane; the whole test suite passes through the loopback client.
+
+Not done in Phase 1: the window handlers under "Both" in [the calls document](./spike-agent-in-container-calls.md) are not yet split into a data part and a working part, except where an operation now carries the data part (code review's opening of a review and private question, a chat's fork, rewind and delete).
+
+Phase 2 has to add: the network transport and authentication of the dispatcher, with the owner taken from the connection; deduplication of writes by their write ID; checking the lease a request carries; one dispatcher over the core's table and every feature's; the chat change notices over the network; and the split of the handlers above.
 
 **Phase 2: the control plane.** Data operations on Postgres, settings and archives, the gateway, git, approvals, container leases. Tested with a hostile client: another user's data, an old lease number, repeated and malformed calls, a changed address, an internal address.
 

@@ -78,7 +78,7 @@ export const diceContract = defineContract<DiceApi, DiceEvents>(dice.id);
 // packages/features/src/dice/main.ts
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { implement, safe, threadOf, type MainFeature } from '../../packages/feature-api/src/main';
+import { implement, safe, threadOf, type MainFeature } from '@mempengy/feature-api/main';
 import { dice, diceContract } from './shared';
 
 export const diceMain: MainFeature = {
@@ -486,7 +486,7 @@ the tests, and would not follow dark mode.
 | The feature's settings                        | `context.settings`                                                            | no                     | no                                  |
 | Binary assets (images, frames, files)         | `context.blobs` (scoped to `contrib:<id>`)                                    | yes                    | via feature export/blobs            |
 | Small files that belong to chats              | files in `context.dataDir()`                                                  | yes                    | yes (as files)                      |
-| Data that needs queries, indexes or many rows | the feature's own database via Kysely (`data/schema.ts` + `data/migrations/`) | yes                    | yes (as JSON, through `exportData`) |
+| Data that needs queries, indexes or many rows | the feature's data half (`data/`: tables, migrations, operations)             | yes                    | yes (as JSON, through `exportData`) |
 
 Use `readJson` and `writeJson` from `packages/core/src/json-file`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
 `scratchpad/store.ts` is a small store to copy. For data that belongs to chats:
@@ -502,7 +502,7 @@ Features that need relational tables define a declarative schema in `packages/fe
 1. **Define your tables in `data/schema.ts`:**
 
 ```ts
-import { col, defineSchema } from '../../../packages/feature-api/src/main';
+import { col, defineSchema } from '@mempengy/feature-api/main';
 
 export const schema = defineSchema({
   note: {
@@ -536,31 +536,30 @@ npm run make:migration -- --check
 
 This creates `data/migrations/0001_initial.ts` (and subsequent `0002_...ts` files), updates `data/migrations/_snapshot.json`, and regenerates `data/migrations/index.ts` with static imports (so it bundles cleanly into Electron `app.asar` and single-binary servers). Never edit a migration that has shipped — edit `schema.ts` and run `npm run make:migration` again.
 
-3. **Open and query via `FeatureDb<Schema>` (Kysely):**
+3. **Declare the data half.** The working half of a feature never gets the database. It calls typed operations on plain values (JSON and `Uint8Array`), so that the data can be on another machine:
+
+- `data/operations.ts`: an interface of families of asynchronous methods, and an `OperationTable` giving each method its kind (`read` or `write`), a zod schema for its arguments and, for big ones, the largest request. What has to happen together is one method. It imports no database.
+- `data/database.ts`: the implementation, `(side: FeatureDataSide<Schema>) => Families`. `side.db` is this user's view of the database, `side.blobs` the feature's blobs. Only files under `data/` may use the database (`@mempengy/feature-api/data`); `tests/data-boundary.test.ts` checks it.
+- `data/index.ts`: `{ migrations, operations, implement }`, typed `FeatureData<Schema, Families>`.
 
 ```ts
-import { migrations } from './data/migrations';
+export const notesMain: MainFeature = {
+  manifest: notes,
+  dataHalf: notesData,
+  setup(context) {
+    const kept = context.dataClient(notesData.operations);
 
-interface NotesDatabase {
-  note: { id: number; chat: string; body: string; created_at: number };
-}
-
-async setup(context) {
-  const db = await context.database<NotesDatabase>(migrations);
-  return {
-    onThreadDeleted: async (chatId) => void await db.run(db.kysely.deleteFrom('note').where('chat', '=', chatId)),
-    sweepOrphans: async (liveChatIds) => {
-      for (const { chat } of await db.all(db.kysely.selectFrom('note').select('chat').distinct())) {
-        if (!liveChatIds.has(chat)) {
-          await db.run(db.kysely.deleteFrom('note').where('chat', '=', chat));
-        }
-      }
-    },
-    exportData: () => db.all(db.kysely.selectFrom('note').select(['chat', 'body'])),
-    importData: (exported, importedChatIds) => { /* validate and insert via db.kysely.insertInto('note')... */ }
-  };
-}
+    return {
+      onThreadDeleted: (chatId) => kept.notes.dropChat(chatId),
+      sweepOrphans: (liveChatIds) => kept.notes.sweep([...liveChatIds]),
+      exportData: () => kept.notes.export(),
+      importData: (exported, importedChatIds) => kept.notes.import(exported, [...importedChatIds])
+    };
+  }
+};
 ```
+
+[Write your first feature](../../docs/write-your-first-feature.md#3-store-the-rolls) builds a whole one.
 
 - The database is isolated from the app's tables, so no foreign key reaches a chat. Delete what belongs to a chat in `onThreadDeleted`;
   `sweepOrphans` is called once at start with the ids of every chat, for what a crash left behind.
@@ -578,7 +577,7 @@ Tests enforce these, most of them in `tests/architecture.test.ts`:
   `@/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it. To use something else, add its name to the
   facade in the same change, one name at a time: the core then has to keep it working. npm packages are free to use.
 - A file named after a component is capitalized and exports it: `DiceTab.tsx` exports `DiceTab`.
-- No file in `packages/features/` may import `node:sqlite` or reference `DatabaseSync` — use `context.database<Schema>()` (Kysely) and `data/schema.ts` + `npm run make:migration`.
+- No file in `packages/features/` may import `node:sqlite` or reference `DatabaseSync` — declare a data half in `data/` and generate its migrations with `npm run make:migration`.
 - No new `any`, literal colours, or text written directly in JSX. Take the app's name from `theme.brand` in `packages/themes/src/active`.
 
 ## Troubleshooting

@@ -23,7 +23,7 @@ Set `PENGY_DATABASE_URL` for the server to a PostgreSQL or MySQL URL containing 
 
 PostgreSQL uses one schema per contrib feature (`contrib_<id>`). MySQL uses one database per contrib feature (`<db>_contrib_<id>`). The database account needs permission to create these namespaces, migrate tables and indexes, and read and write data.
 
-The host awaits setup, migration, import, export, and shutdown. Feature code uses `await context.database<Schema>(migrations)` for relational tables and `context.blobs` for binary objects. Inside `db.transaction(async (tx) => { ... })`, use the supplied transaction for every query. The huddle keeps a hydrated view for synchronous run hooks and serializes database writes. The host waits for pending writes after feature IPC and before closing the database.
+The host awaits setup, migration, import, export, and shutdown. A feature's data half (`data/`) is given the database for relational tables and the blob store for binary objects; its working half calls typed operations. Inside `db.transaction(async (tx) => { ... })`, use the supplied transaction for every query. The huddle keeps a hydrated view for synchronous run hooks and serializes its writes. The host waits for pending writes after feature IPC and before closing the database.
 
 ## Row-level security
 

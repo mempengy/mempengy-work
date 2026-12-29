@@ -1,6 +1,6 @@
 # Window calls, sorted for the container design
 
-Part of [spike-agent-in-container.md](./spike-agent-in-container.md). Each call the server answers today, and who answers it in the new design. Sorted by reading the core handlers and, for features, mostly by name, so Phase 1 has to confirm each one as it is moved. `code-review` calls listed under data also use a review held in memory today; that state moves to the database.
+Part of [spike-agent-in-container.md](./spike-agent-in-container.md). Each call the server answers today, and who answers it in the new design. Sorted by reading the core handlers and, for features, mostly by name, so Phase 1 has to confirm each one as it is moved. Phase 1 moved the data behind operations and checked only `code-review` against this sorting: `listRecentSessions`, `setFileViewed` and `dismissPrivateNote` now need stored data only. `createComment`, `replyComment`, `setThreadResolved` and `deleteComment` act on the open review; one that is no longer in memory is opened again from its stored session, which for a local diff reads the repository and so needs the container. They belong under "Both" rather than under "Control plane, with a secret" until the review's remote state is kept. The other calls have not been re-checked.
 
 ## Control plane, from its data (109)
 

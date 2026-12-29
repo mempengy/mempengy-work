@@ -20,9 +20,9 @@ packages/features/src/dice/
   main.ts              the main half
   renderer.ts          the window half
   common/roll.ts       pure logic, no Electron
-  data/schema.ts     declarative table definitions
+  data/schema.ts       declarative table definitions
+  data/operations.ts   what may be asked of the data, and database.ts and index.ts that answer it
   data/migrations/   generated Kysely migrations (`0001_initial.ts`, `_snapshot.json`, `index.ts`)
-  server/store.ts      async Kysely queries
   server/tools.ts      the agent's tool
   window/DiceTab.tsx   the tab
   window/DiceResult.tsx  the card in the chat
@@ -37,7 +37,7 @@ The manifest says what the feature adds. Its `id` is the folder's name, and ever
 
 ```ts
 // packages/features/src/dice/shared.ts
-import { defineContract, type FeatureManifest } from '../../packages/feature-api/src/shared';
+import { defineContract, type FeatureManifest } from '@mempengy/shared/feature-api/contract';
 
 export const dice: FeatureManifest = {
   id: 'dice',
@@ -90,7 +90,7 @@ Features never import `node:sqlite` or write raw `CREATE TABLE` SQL. Instead, de
 
 ```ts
 // packages/features/src/dice/data/schema.ts
-import { col, defineSchema } from '../../../packages/feature-api/src/main';
+import { col, defineSchema } from '@mempengy/feature-api/main';
 
 export const schema = defineSchema({
   roll: {
@@ -108,34 +108,93 @@ npm run make:migration -- dice
 
 This creates `packages/features/src/dice/data/migrations/0001_initial.ts`, updates `_snapshot.json`, and generates `index.ts` exporting `migrations` with static imports (so it bundles cleanly into Electron and standalone server builds). For later schema changes, edit `data/schema.ts` and run `npm run make:migration -- dice` again—never edit a migration that has already shipped. Use `col.string(191, ...)` for indexed/key string columns and `col.bigint({ notNull: true })` for epoch-millisecond timestamps so they fit in PostgreSQL and MySQL too.
 
-Next, write an async store using Kysely (`FeatureDb<DiceDatabase>`):
+Those tables are part of the feature's **data half**, `data/`. The other half of the feature (`server/`, `main.ts`) never gets the database: it calls typed operations with plain values (JSON and `Uint8Array`), so that the data can later live on another machine. First say what the operations are, with what each one's arguments may look like:
 
 ```ts
-// packages/features/src/dice/server/store.ts
+// packages/features/src/dice/data/operations.ts
+import { z } from 'zod';
+import { read, write, type OperationTable } from '@mempengy/feature-api/main';
+
+export interface DiceData {
+  rolls: {
+    add(chat: string, value: number): Promise<void>;
+    list(chat: string): Promise<number[]>;
+    copy(from: string, to: string): Promise<void>;
+    remove(chat: string): Promise<void>;
+    /** Removes the rolls of every chat that is not among these. */
+    sweep(liveChatIds: string[]): Promise<void>;
+    /** Every roll, for an export. */
+    all(): Promise<{ chat: string; value: number }[]>;
+  };
+}
+
+const chat = z.string().max(200);
+
+export const diceOperations: OperationTable<DiceData> = {
+  'rolls.add': write(z.tuple([chat, z.number().int()])),
+  'rolls.list': read(z.tuple([chat])),
+  'rolls.copy': write(z.tuple([chat, chat])),
+  'rolls.remove': write(z.tuple([chat])),
+  'rolls.sweep': write(z.tuple([z.array(chat)]), 10_000_000),
+  'rolls.all': read(z.tuple([]))
+};
+```
+
+`read` changes nothing and `write` does; the optional number is the most characters a request may take. What has to happen together is one operation. Then implement them on the database, and declare the half:
+
+```ts
+// packages/features/src/dice/data/database.ts
 import type { Generated } from 'kysely';
-import type { FeatureDb } from '../../../packages/feature-api/src/main';
+import type { FeatureDb } from '@mempengy/feature-api/data';
+import type { FeatureDataSide } from '@mempengy/feature-api/main';
+import type { DiceData } from './operations';
 
 export interface DiceDatabase {
   roll: { id: Generated<number>; chat: string; value: number };
 }
 
-export function createRollStore(db: FeatureDb<DiceDatabase>) {
-  const rolls = db.kysely.selectFrom('roll').orderBy('id');
-  const add = async (chat: string, value: number) => void (await db.run(db.kysely.insertInto('roll').values({ chat, value })));
-  const list = async (chat: string) => (await db.all(rolls.select('value').where('chat', '=', chat))).map((row) => row.value);
+export function createDiceData({ db }: FeatureDataSide<DiceDatabase>): DiceData {
+  const rolls = db.kysely;
+  const list = async (chat: string) => (await db.all(rolls.selectFrom('roll').orderBy('id').select('value').where('chat', '=', chat))).map((row) => row.value);
+  const remove = async (chat: string) => void (await db.run(rolls.deleteFrom('roll').where('chat', '=', chat)));
 
   return {
-    add,
-    list,
-    remove: async (chat: string) => void (await db.run(db.kysely.deleteFrom('roll').where('chat', '=', chat))),
-    copy: async (from: string, to: string) => {
-      for (const value of await list(from)) await add(to, value);
-    },
-    chats: async () => (await db.all(db.kysely.selectFrom('roll').select('chat').distinct())).map((row) => row.chat),
-    all: () => db.all(rolls.select(['chat', 'value']))
+    rolls: {
+      list,
+      remove,
+      all: () => db.all(rolls.selectFrom('roll').orderBy('id').select(['chat', 'value'])),
+      add: async (chat, value) => void (await db.run(rolls.insertInto('roll').values({ chat, value }))),
+      copy: (from, to) =>
+        db.transaction(async (tx) => {
+          const copied = await tx.selectFrom('roll').select('value').where('chat', '=', from).orderBy('id').execute();
+          for (const { value } of copied) {
+            await tx.insertInto('roll').values({ chat: to, value }).execute();
+          }
+        }),
+      sweep: async (liveChatIds) => {
+        const live = new Set(liveChatIds);
+        for (const { chat } of await db.all(rolls.selectFrom('roll').select('chat').distinct())) {
+          if (!live.has(chat)) {
+            await remove(chat);
+          }
+        }
+      }
+    }
   };
 }
 ```
+
+```ts
+// packages/features/src/dice/data/index.ts
+import type { FeatureData } from '@mempengy/feature-api/main';
+import { createDiceData, type DiceDatabase } from './database';
+import { migrations } from './migrations';
+import { diceOperations, type DiceData } from './operations';
+
+export const diceData: FeatureData<DiceDatabase, DiceData> = { migrations, operations: diceOperations, implement: createDiceData };
+```
+
+The database is one user's view: an operation reads and writes that user's rows only, whatever ids it is given.
 
 The feature owns its tables and removes what belongs to a deleted chat itself (step 5). For a few small values, `context.settings` or a JSON file in `context.dataDir()` is enough: see [storing data](../packages/features/README.md#storing-data).
 
@@ -157,19 +216,19 @@ export const copy = {
 // packages/features/src/dice/server/tools.ts
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { safe, threadOf, type FeatureContext } from '../../../packages/feature-api/src/main';
+import { safe, threadOf, type FeatureContext } from '@mempengy/feature-api/main';
 import { rollDie } from '../common/roll';
 import { diceContract } from '../shared';
-import type { createRollStore } from './store';
+import type { DiceData } from '../data/operations';
 
-export function createDiceTools(context: FeatureContext, rolls: ReturnType<typeof createRollStore>) {
+export function createDiceTools(context: FeatureContext, kept: DiceData) {
   return [
     tool(
       safe(async ({ sides }: { sides: number }, config) => {
         // Side chats and helpers share their parent's rolls, so everything is stored under the chat that owns them.
         const threadId = threadOf(config, context.resourceIdOf);
         const value = rollDie(sides);
-        await rolls.add(threadId, value);
+        await kept.rolls.add(threadId, value);
         context.push(diceContract, 'rolled', { threadId, value });
 
         return JSON.stringify({ sides, value });
@@ -193,37 +252,31 @@ export function createDiceTools(context: FeatureContext, rolls: ReturnType<typeo
 
 ```ts
 // packages/features/src/dice/main.ts
-import { implement, type MainFeature } from '../../packages/feature-api/src/main';
+import { implement, type MainFeature } from '@mempengy/feature-api/main';
 import { createDiceTools } from './server/tools';
-import { createRollStore, type DiceDatabase } from './server/store';
-import { migrations } from './data/migrations';
+import { diceData } from './data';
 import { dice, diceContract } from './shared';
 
 export const diceMain: MainFeature = {
   manifest: dice,
-  async setup(context) {
-    const rolls = createRollStore(await context.database<DiceDatabase>(migrations));
+  dataHalf: diceData,
+  setup(context) {
+    const kept = context.dataClient(diceData.operations);
 
     return {
-      tools: () => createDiceTools(context, rolls),
+      tools: () => createDiceTools(context, kept),
       // Every id that comes from the window is checked with `context.chat` before it is used.
-      ipc: implement(diceContract, { list: (threadId) => (context.chat(threadId) ? rolls.list(context.resourceIdOf(threadId)) : []) }),
-      onThreadDeleted: (threadId) => rolls.remove(threadId),
-      onThreadForked: (fromThreadId, toThreadId) => rolls.copy(fromThreadId, toThreadId),
+      ipc: implement(diceContract, { list: (threadId) => (context.chat(threadId) ? kept.rolls.list(context.resourceIdOf(threadId)) : []) }),
+      onThreadDeleted: (threadId) => kept.rolls.remove(threadId),
+      onThreadForked: (fromThreadId, toThreadId) => kept.rolls.copy(fromThreadId, toThreadId),
       // Once at start, with every chat that exists: drop what a crash left behind.
-      sweepOrphans: async (liveChatIds) => {
-        for (const chatId of await rolls.chats()) {
-          if (!liveChatIds.has(chatId)) {
-            await rolls.remove(chatId);
-          }
-        }
-      },
-      exportData: () => rolls.all(),
+      sweepOrphans: (liveChatIds) => kept.rolls.sweep([...liveChatIds]),
+      exportData: () => kept.rolls.all(),
       importData: async (exported, importedChatIds) => {
         // Whoever wrote the file may not be this app, so check each row.
         for (const row of Array.isArray(exported) ? exported : []) {
           if (typeof row?.chat === 'string' && importedChatIds.has(row.chat) && Number.isInteger(row.value)) {
-            await rolls.add(row.chat, row.value);
+            await kept.rolls.add(row.chat, row.value);
           }
         }
       }
@@ -262,7 +315,7 @@ What is code and holds nothing, `providers`, `fileEngines` and `partRules`, goes
 ```tsx
 // packages/features/src/dice/window/DiceTab.tsx
 import { useEffect, useState } from 'preact/hooks';
-import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '../../../packages/feature-api/src/renderer';
+import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '@mempengy/feature-api/renderer';
 import { copy } from '../copy';
 import { diceContract } from '../shared';
 
@@ -295,7 +348,7 @@ export default function DiceTab({ threadId }: BodyProps<ContribTab>) {
 
 ```tsx
 // packages/features/src/dice/window/DiceResult.tsx
-import type { ToolViewProps } from '../../../packages/feature-api/src/renderer';
+import type { ToolViewProps } from '@mempengy/feature-api/renderer';
 
 /** A pure drawing of what the call returned: it is drawn again each time the chat opens. */
 export default function DiceResult({ output }: ToolViewProps) {
@@ -308,7 +361,7 @@ export default function DiceResult({ output }: ToolViewProps) {
 ```ts
 // packages/features/src/dice/renderer.ts
 import { Dices } from 'lucide-preact';
-import type { RendererFeature } from '../../packages/feature-api/src/renderer';
+import type { RendererFeature } from '@mempengy/feature-api/renderer';
 import { copy } from './copy';
 import { dice } from './shared';
 
