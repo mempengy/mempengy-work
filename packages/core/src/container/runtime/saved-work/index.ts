@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { currentCallSignal, runWithCallSignal } from '../../../call-signal';
 import { gitExec } from '../../../git';
 import { isWithin } from '../../../folder-access';
+import { isRemoteGitUrl, withoutRemoteSignIn } from '../../../git-remote';
 import { readJson, writeJson } from '../../../json-file';
 import { CONTAINER_PATHS, type ContainerData, type SavedWork } from '../../protocol';
 import { Refused, type ControlSession } from '../session';
@@ -25,12 +26,16 @@ interface Project {
   folder: string;
   /** What was last saved of each repository, so that nothing unchanged is sent again. */
   saved: Map<string, string>;
+  /** Set until a project made without an address has one kept. */
+  recordRemoteUrl?: (remoteUrl: string) => Promise<void>;
 }
 
 export interface ProjectCopy {
   projectId: string;
   folder: string;
   remoteUrl: string;
+  /** Keeps the address a repository made here was pushed to. Left out for a project that has one. */
+  recordRemoteUrl?: (remoteUrl: string) => Promise<void>;
 }
 
 const versionOf = (work: SavedWork) => work.files.part;
@@ -136,7 +141,7 @@ export class SavedWorkKeeper {
       told = await this.build(copy, saved);
     }
 
-    this.projects.set(projectId, { folder, saved: new Map() });
+    this.projects.set(projectId, { folder, saved: new Map(), recordRemoteUrl: copy.recordRemoteUrl });
 
     return told;
   }
@@ -330,6 +335,10 @@ export class SavedWorkKeeper {
       }
 
       project.saved.delete(path);
+      // With nothing left to save no commit carries the address, and without it the next container would have nothing to clone.
+      if (path === '.') {
+        await recordPushedRemote(project);
+      }
 
       return;
     }
@@ -362,6 +371,20 @@ export class SavedWorkKeeper {
     } finally {
       snapshot.dispose();
     }
+  }
+}
+
+/** Only an address that was pushed to, or cloned from, is worth keeping: the caller knows nothing is missing there. */
+async function recordPushedRemote(project: Project): Promise<void> {
+  if (!project.recordRemoteUrl) {
+    return;
+  }
+
+  const read = await gitExec(project.folder, ['config', '--get', 'remote.origin.url'], { acceptExitCodes: [0, 1] });
+  const remoteUrl = read.stdout.trim();
+  if (isRemoteGitUrl(remoteUrl)) {
+    await project.recordRemoteUrl(withoutRemoteSignIn(remoteUrl));
+    project.recordRemoteUrl = undefined;
   }
 }
 

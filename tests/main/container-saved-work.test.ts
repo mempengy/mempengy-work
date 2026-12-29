@@ -404,3 +404,28 @@ test('a folder that outlived its container and is not what was saved is moved as
   assert.equal(readFileSync(join(aside, 'stale.txt'), 'utf8'), 'stale\n');
   assert.equal(readFileSync(join(second.folder, 'saved.txt'), 'utf8'), 'saved\n');
 });
+
+test('a repository made here gets its address kept when a turn pushed everything and nothing is left to save', async (context) => {
+  const { control, container } = await setUp(context);
+  const first = await container();
+  const recorded: string[] = [];
+  await first.keeper.open({ ...first.copy, remoteUrl: '', recordRemoteUrl: async (url) => void recorded.push(url) });
+  mkdirSync(first.folder, { recursive: true });
+  control.createRepository(HOST, 'team/made.git', { 'seed.txt': 'seed\n' });
+  git(first.folder, 'init', '-q', '-b', 'main');
+  git(first.folder, 'remote', 'add', 'origin', `https://${HOST}/team/made.git`);
+  // Not `git`, which would wait for the server this very process is.
+  await promisify(execFile)('git', ['fetch', '-q', 'origin'], { cwd: first.folder });
+  git(first.folder, 'reset', '-q', '--hard', 'origin/main');
+  git(first.folder, 'branch', '-q', '--set-upstream-to', 'origin/main');
+  writeFileSync(join(first.folder, 'own.txt'), 'made here\n');
+  git(first.folder, 'add', '.');
+  git(first.folder, 'commit', '-qm', 'made here');
+  await promisify(execFile)('git', ['push', '-q', 'origin', 'main'], { cwd: first.folder });
+
+  assert.deepEqual(await first.keeper.saveAll(), []);
+  assert.equal(control.saved.get('ada/p1')?.length ?? 0, 0, 'everything is on the remote');
+  assert.deepEqual(recorded, [`https://${HOST}/team/made.git`]);
+  await first.keeper.saveAll();
+  assert.equal(recorded.length, 1);
+});

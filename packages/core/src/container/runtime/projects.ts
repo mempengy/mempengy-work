@@ -44,7 +44,9 @@ export class ContainerProjects extends ProjectStore {
     const folder = this.mainFolderOf(project);
     let isStarting = false;
     try {
-      const notes = await this.keeper.open({ projectId: project.id, folder, remoteUrl: remoteUrlOf(project) }, () => {
+      const remoteUrl = remoteUrlOf(project);
+      const recordRemoteUrl = remoteUrl ? undefined : (pushedTo: string) => this.kept.recordRemoteUrl(project.id, pushedTo);
+      const notes = await this.keeper.open({ projectId: project.id, folder, remoteUrl, recordRemoteUrl }, () => {
         isStarting = true;
         this.progress.starting(chatId);
       });
