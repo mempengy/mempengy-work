@@ -88,6 +88,8 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
   const refusals: Refusal[] = [];
   const losses: { match: (name: string) => boolean; times: number }[] = [];
   const setups = new Map<string, ContainerSetup>();
+  /** Where each project is cloned from: the data half keeps this once projects have a `remote_url`. */
+  const remotes = new Map<string, string>();
 
   const log = {
     frames: [] as (ContainerFrame & { ownerId: string })[],
@@ -154,10 +156,20 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
   const dispatchers = new Map<string, Promise<DataDispatcher>>();
   const buildDispatcher = async (ownerId: string): Promise<DataDispatcher> => {
     const table: Record<string, DataOperation> = { ...CORE_OPERATIONS, ...CONTAINER_OPERATIONS };
+    const stored = createDatabaseData(appDb);
+    const { projects } = stored;
     const implementation: Record<string, unknown> = {
-      ...createDatabaseData(appDb),
+      ...stored,
       ...createDatabaseFiles(appDb, { artifacts: scoped.scope('artifacts'), attachments: scoped.scope('attachments') }),
-      ...containerData(ownerId)
+      ...containerData(ownerId),
+      projects: Object.assign(Object.create(projects) as typeof projects, {
+        placeOf: async (threadId: string) => {
+          const place = await projects.placeOf(threadId);
+          const remoteUrl = place.project && remotes.get(place.project.id);
+
+          return remoteUrl ? { ...place, project: { ...place.project, remoteUrl } } : place;
+        }
+      })
     };
     for (const { manifest, dataHalf } of mainFeatures) {
       if (!dataHalf) {
@@ -521,6 +533,7 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
     writes,
     until,
     setup: setupOf,
+    setRemote: (projectId: string, url: string) => remotes.set(projectId, url),
     /** The data as one user's operations see it, for arranging a test and looking at what was kept. */
     dataOf(ownerId: string): CoreData {
       const data = {
@@ -548,6 +561,8 @@ export async function startControl({ orphanExitMs = 60_000 } = {}) {
       epochs.set(ownerId, epoch);
       const token = randomBytes(24).toString('hex');
       tokens.set(token, { ownerId, epoch });
+      // The one before is out of date from here on, whether or not its connection has closed yet.
+      containers.delete(ownerId);
 
       return token;
     },

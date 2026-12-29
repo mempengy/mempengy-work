@@ -71,7 +71,8 @@ export class SavedWorkKeeper {
     const saved = await this.data.savedWork.list(projectId);
     const isCloned = existsSync(join(folder, '.git'));
     const told: string[] = [];
-    if (!isCloned) {
+    // A project with no remote and nothing saved is a plain folder, and stays one.
+    if (!isCloned && (remoteUrl || saved.length)) {
       onStart();
       await this.clone(remoteUrl, folder);
       // Outer repositories first, so an inner one is not inside a folder that is still to be cloned into.

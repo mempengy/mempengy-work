@@ -18,6 +18,7 @@ import { localAccessOf } from './local-access';
 import type { Extensions } from './extensions';
 import { createFeatureHost, type FeatureDatabases, type HostDeps } from '../contrib-host/host';
 import type { Models } from './models';
+import type { CoreData } from '../data/types';
 import type { Services } from './services';
 import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
@@ -30,9 +31,12 @@ import { createFilesHereGuard, toolsThatNeedFilesHere } from '../agent/tools/fil
 import type { ProvisionAccess } from '../agent/tools/provision-tools';
 import type { RunLeases } from '../run-leases';
 
-export type AgentModels = Pick<Models, 'threads' | 'transcripts' | 'settings' | 'providers' | 'sandbox' | 'appData'> & { leases?: RunLeases };
+export type AgentModels = Pick<Models, 'threads' | 'transcripts' | 'settings' | 'providers' | 'sandbox'> & {
+  appData: Omit<CoreData, 'artifacts' | 'attachments'>;
+  leases?: RunLeases;
+};
 
-export type AgentServices = Pick<Services, 'jobs' | 'search' | 'networkApprovals'> & { git: Pick<Services['git'], 'access'> };
+export type AgentServices = Pick<Services, 'jobs' | 'search' | 'networkApprovals'> & { git: { access(): ReturnType<Services['git']['access']> | undefined } };
 
 export interface AgentState {
   workspace: Workspace;

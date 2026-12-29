@@ -10,7 +10,7 @@ import type { ContainerSetup } from '../protocol';
 export const GATEWAY_KEY = 'pengy-gateway';
 
 /** Answers every stored secret with the placeholder, and stores none. */
-const PLACEHOLDERS = { available: () => false, encrypt: (plain: string) => plain, decrypt: () => GATEWAY_KEY };
+export const PLACEHOLDERS = { available: () => false, encrypt: (plain: string) => plain, decrypt: () => GATEWAY_KEY };
 
 export class ContainerSettings extends Settings {
   private constructor(
