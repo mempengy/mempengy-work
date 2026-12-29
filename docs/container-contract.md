@@ -81,6 +81,9 @@ Everything a container writes to its own disk, and where it has to go:
 | Settings, connectors and marketplace state copied from the control plane | May go: copies                                                                              |
 | Anything else in a folder that is no git repository                      | May go, by decision; the person is told in the chat that first writes such a file           |
 
+A container can never change the address of a connector or provider that exists: it has no operation that writes a provider, and
+`setup.addConnector` is refused for a name that is taken or still has a sign-in, which would otherwise be sent to the new address.
+
 A change is sent as that change (this field, this note added or removed, this switch) and made on the current row under its lock. No two copies are compared, and applying one twice does nothing more.
 
 ## Events and window calls
