@@ -47,10 +47,12 @@ carries the chat or null; other notices carry nothing.
 One WebSocket per container. `packages/core/src/container/placement.ts` says for every core window channel who answers it (`Placement`), and each feature's contract says it for its own methods (`placement`), since the core does not name features; the types fail the build when a channel is missing. [The sorted list](./spike-agent-in-container-calls.md) is where it starts from.
 
 - **`data`, `secret`:** handled in the control plane, by handlers that hold no agent, no project files and no feature's working half.
-- **`live`:** what is running right now belongs to the container (the text being written, jobs, questions waiting for an answer). If one is ready it answers; else the control plane answers from its data as for a chat at rest.
+- **`live`:** what the container holds is what counts while it runs: a run, its jobs and waiting questions, the queue, what was fetched and not installed, a feature's records in memory. If a container is ready it answers; else the control plane answers from its data as for a chat at rest. Never starts one.
 - **`container`:** starts a container if there is none, waits for `ready`, and passes the call on.
-- **`split`:** two functions. The first runs in the control plane and returns plain values; the second gets them, in the container. The first must leave a sound state if the second never runs. Where only the first matters when no container is running (deleting a chat, say), none is started.
+- **`split`:** two functions (`ipc/split.ts`). The first runs in the control plane and returns either the answer or plain values; the second gets those, in the container, as the call's one argument. The first must leave a sound state if the second never runs. It may also give a way to finish alone, which the control plane takes when no container is ready: then none is started (a comment that mentions nobody, a rewind that puts no files back). There are four: `comments:add`, `comments:reply`, `threads:rewind`, `threads:rewindPreview`. No feature has one.
 - **Desktop** runs both parts one after the other in one process, from the same functions.
+
+The control plane's handlers are made by `createControlHandlers` (`ipc/control.ts`) and each feature's `controlSetup`; the container's by `createWorkingHandlers` (`ipc/working.ts`), which imports nothing of the control plane's.
 
 An answer that is lost is asked for again with the same call ID, so the container remembers the answers of its last calls and does not do them twice.
 

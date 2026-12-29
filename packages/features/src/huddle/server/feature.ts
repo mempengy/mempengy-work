@@ -19,7 +19,7 @@ import {
 import { HuddleAddressing } from './addressing';
 import type { HuddleRecords } from './records';
 import { huddleAgentExtension } from './agent-extension';
-import { ChatHatStore, HatStore, TeamStore, hatLookup } from './hat-store';
+import { ChatHatStore, HatStore, TeamStore, expertNamesOf, hatLookup } from './hat-store';
 import { huddleIpc } from './ipc';
 import { huddleRunHooks } from './run-hooks';
 import { readLimitsFrom } from './limits';
@@ -66,10 +66,6 @@ function expertStores(db: HuddleRecords, settings: Settings) {
 
   return { hats, chatHats, hatOf: hatLookup(hats, chatHats) };
 }
-
-/** Whether an expert, in any chat, goes by a name. */
-const expertNamesOf = (hats: HatStore, chatHats: ChatHatStore) => (name: string) =>
-  [...PRESET_HATS, ...hats.list(), ...chatHats.listAll()].some((hat) => hat.name.toLowerCase() === name.toLowerCase());
 
 /** A member's claims are named after it, and outlast their time while it waits for an answer. */
 const claimStoreOf = (claimData: CoreData['claims'], huddles: HuddleStore, isWaiting: (threadId: string) => boolean) => {

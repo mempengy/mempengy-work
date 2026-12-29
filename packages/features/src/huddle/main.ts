@@ -1,5 +1,6 @@
 import type { MainFeature } from '@mempengy/feature-api/main';
 import { huddleData } from './data';
+import { huddleControl } from './server/control';
 import { HuddleRecords } from './server/records';
 import { createHuddle } from './server/feature';
 import { huddlesRunningElsewhere } from './server/elsewhere';
@@ -11,6 +12,7 @@ import { huddle } from '@mempengy/shared/features/huddle/shared';
 export const huddleMain: MainFeature = {
   manifest: huddle,
   dataHalf: huddleData,
+  controlSetup: huddleControl,
   async setup(context) {
     const { appData, threads, transcripts, settings } = context.core!;
     const kept = context.dataClient(huddleData.operations);

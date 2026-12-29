@@ -136,7 +136,10 @@ export type Placement =
   | 'live'
   /** The container. Starts one. */
   | 'container'
-  /** First a data part in the control plane, then a working part in the container with what the first gives it. */
+  /**
+   * First a data part in the control plane, then a working part in the container with what the first gives it. The first part may finish
+   * the call alone when no container runs (`ipc/split.ts`).
+   */
   | 'split'
   /** Nobody on a server: Desktop's own. */
   | 'desktop';

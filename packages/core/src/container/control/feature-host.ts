@@ -1,0 +1,144 @@
+// The features' side of the control plane, for one user: `controlSetup` of each, and the window calls it answers.
+import { channelOf, type ContribEvent } from '@mempengy/shared/contrib';
+import type { ContentHit } from '@mempengy/shared/ipc/chats';
+import { openDataHalf } from '../../contrib-host/data-half';
+import type { FeatureDatabases } from '../../contrib-host/feature-databases';
+import { blobsOfOwner, boundTo, type RunAsHostOwner } from '../../contrib-host/owner-binding';
+import type { ControlContext, ControlHalf, FeatureSkills, MainFeature } from '../../contrib-host/types';
+import type { TextFiles } from '../../json-file';
+import { runAsOwner } from '../../ownership';
+import { createSettingsFile } from '../../settings-file';
+import type { BlobStore } from '../../storage';
+import { DOCUMENTS_DIR } from './documents';
+
+export interface ControlFeatureParts {
+  ownerId: string;
+  features: readonly MainFeature[];
+  databases: FeatureDatabases;
+  /** Where every user's files are, counted against their limit. */
+  rootBlobs: BlobStore;
+  /** The user's documents as they were read for the call being answered. */
+  files: TextFiles;
+  core: NonNullable<ControlContext['core']>;
+  skills: FeatureSkills;
+  secretsOf: (feature: string) => ControlContext['secrets'];
+  /** To every window of the user's. */
+  send: (event: ContribEvent) => number;
+  /** Opens a page in the person's browser, when the server can ask a window to. */
+  openExternal: (url: string) => void;
+}
+
+interface Opened {
+  id: string;
+  half: ControlHalf;
+  hasCoreStores: boolean;
+}
+
+function contextFor(parts: ControlFeatureParts, id: string, connected: { operations: unknown; client: unknown } | undefined, hasCoreStores: boolean) {
+  const { ownerId, core } = parts;
+  const run: RunAsHostOwner = (work) => runAsOwner(ownerId, work);
+  const settingsFile = createSettingsFile(DOCUMENTS_DIR, id, parts.files);
+  const canSee = (threadId: string) => core.threads.isVisibleToCaller(threadId);
+  const assertChat = (threadId: string) => {
+    if (!canSee(threadId)) {
+      throw new Error('Chat not found');
+    }
+  };
+
+  const context: ControlContext = {
+    settings: settingsFile,
+    files: parts.files,
+    secrets: parts.secretsOf(id),
+    dataClient: <Families>(operations: unknown): Families => {
+      if (connected?.operations !== operations) {
+        throw new Error(`${id} did not declare these operations.`);
+      }
+
+      return connected!.client as Families;
+    },
+    chat: boundTo(run, (threadId: string) => {
+      const cached = canSee(threadId) ? core.threads.cached(threadId) : undefined;
+
+      return cached ? { id: cached.id, mode: cached.mode, title: cached.title } : undefined;
+    }),
+    isOwnChat: boundTo(run, canSee),
+    assertChat: boundTo(run, assertChat),
+    resourceIdOf: boundTo(run, (threadId: string) => core.threads.cachedResourceThreadId(threadId)),
+    skills: parts.skills,
+    openExternal: boundTo(run, parts.openExternal),
+    personaName: boundTo(run, () => core.settings.public().profile.personaName),
+    push: (contract, name, payload) => run(() => parts.send({ feature: contract.id, name, payload })),
+    ...(hasCoreStores ? { core } : {})
+  };
+
+  return context;
+}
+
+export async function createControlFeatureHost(parts: ControlFeatureParts) {
+  const { ownerId, features, databases, rootBlobs } = parts;
+  const run: RunAsHostOwner = (work) => runAsOwner(ownerId, work);
+  const opened: Opened[] = [];
+  for (const {
+    manifest: { id, capabilities = [] },
+    dataHalf,
+    controlSetup
+  } of features) {
+    if (!controlSetup) {
+      continue;
+    }
+
+    const hasCoreStores = capabilities.includes('core-stores');
+    const half = await run(async () => {
+      const connected = dataHalf
+        ? await openDataHalf(id, dataHalf, {
+            ownerId,
+            openView: (featureId, migrations) => databases.viewFor(ownerId, featureId, migrations),
+            blobs: blobsOfOwner(run, rootBlobs.scope(`contrib:${id}`))
+          })
+        : undefined;
+
+      return controlSetup(contextFor(parts, id, connected, hasCoreStores));
+    });
+    opened.push({ id, half, hasCoreStores });
+  }
+
+  return {
+    /** Gives `handle` each feature channel this side answers. A call naming a chat that is not the caller's is refused. */
+    registerIpc(handle: (channel: string, listener: (senderId: string, ...args: unknown[]) => unknown) => void): void {
+      for (const { half } of opened) {
+        const { ipc } = half;
+        for (const [method, handler] of Object.entries(ipc?.handlers ?? {})) {
+          handle(channelOf(ipc!.id, method), (_senderId, ...args) =>
+            run(() => {
+              for (const position of ipc!.chats?.[method] ?? []) {
+                const threadId = args[position];
+                if (typeof threadId === 'string' && !parts.core.threads.isVisibleToCaller(threadId)) {
+                  throw new Error('Chat not found');
+                }
+              }
+
+              return handler(...args);
+            })
+          );
+        }
+      }
+    },
+    async isNameTaken(name: string): Promise<boolean> {
+      for (const { half } of opened) {
+        if (await run(async () => half.isNameTaken?.(name))) {
+          return true;
+        }
+      }
+
+      return false;
+    },
+    async search(query: string, limit: number): Promise<ContentHit[]> {
+      const hits: ContentHit[] = [];
+      for (const { half } of opened) {
+        hits.push(...((await run(async () => half.search?.(query, limit))) ?? []));
+      }
+
+      return hits;
+    }
+  };
+}

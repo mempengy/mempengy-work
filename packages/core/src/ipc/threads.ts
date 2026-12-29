@@ -4,19 +4,29 @@ import { exportFileName, threadToMarkdown } from '@mempengy/shared/export';
 import { PERMISSION_MODES, type PermissionMode } from '@mempengy/shared/events';
 import { chatModelOf } from '@mempengy/shared/ipc/settings';
 import type { Deps, Handlers } from './types';
+import type { FirstHalves, SecondHalves } from './split';
+import { createSideChat, deleteRecords, rewindRecords } from '../thread-records';
+import { hasSnapshots } from '../thread-service';
 import { joinHits } from '../search-hits';
 import { copy } from '@mempengy/themes/active';
 
 const SEARCH_LIMIT = 20;
 const PERMISSIONS: string[] = PERMISSION_MODES.map((mode) => mode.id);
 
-/** The channels for creating a chat and changing how it is set up. */
-const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfAny, searchFeatures }: Deps) =>
+/** The channels for creating a chat and changing how it is set up, from the data. */
+const setupHandlers = ({
+  settings,
+  threads,
+  transcripts,
+  projects,
+  isBusy,
+  searchFeatures
+}: Pick<Deps, 'settings' | 'threads' | 'transcripts' | 'projects' | 'isBusy' | 'searchFeatures'>) =>
   ({
     'threads:list': () => threads.list(),
     'threads:page': (_e, offset, size) => threads.page(offset, size),
     'threads:titles': (_e, query, mode) => threads.searchTitles(query, mode),
-    'threads:search': async (_e, query) => joinHits(await transcripts.search(query), searchFeatures(query, SEARCH_LIMIT), SEARCH_LIMIT),
+    'threads:search': async (_e, query) => joinHits(await transcripts.search(query), await searchFeatures(query, SEARCH_LIMIT), SEARCH_LIMIT),
     // A chat in a project is always in the project's mode, whatever the caller says.
     'threads:create': async (_e, ...[title, projectId, workspaceId, mode, deferCodeProject, permission]) => {
       const project = projectId ? await projects.getProject(projectId) : undefined;
@@ -45,17 +55,12 @@ const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfA
       threads.setPermission(id, permission);
     },
     'threads:setSandbox': async (_e, id, isEnabled) => {
-      if ((await threads.sandboxFollowers(id)).some((follower) => runs.isBusy(follower))) {
+      if ((await threads.sandboxFollowers(id)).some(isBusy)) {
         throw new Error(copy.system.chats.sandboxLocked);
       }
 
       await threads.setSandbox(id, !!isEnabled);
     },
-    'threads:environment': async (_e, id) => ({
-      folder: await rootIfAny(id),
-      sandbox: await threads.sandboxChoice(id),
-      isSandboxLocked: (await threads.sandboxFollowers(id)).some((follower) => runs.isBusy(follower))
-    }),
     'threads:move': async (_e, id, projectId) => {
       const to = projectId ? await projects.getProject(projectId) : undefined;
       const from = (await threads.get(id))?.mode;
@@ -72,8 +77,8 @@ const setupHandlers = ({ settings, threads, transcripts, projects, runs, rootIfA
     'threads:moveWorkspace': (_e, id, workspaceId) => threads.moveWorkspace(id, workspaceId)
   }) satisfies Partial<Handlers>;
 
-/** The channels for workspaces and projects. */
-const projectHandlers = ({ settings, projects }: Deps) =>
+/** The channels for workspaces and projects, from the data. */
+const projectHandlers = ({ settings, projects }: Pick<Deps, 'settings' | 'projects'>) =>
   ({
     'workspaces:list': () => projects.tree(),
     'workspaces:create': async (_e, name) => {
@@ -91,7 +96,6 @@ const projectHandlers = ({ settings, projects }: Deps) =>
 
       return projects.tree();
     },
-    'projects:missingFolders': (_e, id) => projects.missingFolders(id),
     'projects:create': async (_e, ...[workspaceId, name, instructions, folderPath, mode, extraFolders]) => {
       const created = await projects.createProject(workspaceId, name, { instructions, folderPath, mode: mode === 'code' ? 'code' : 'work', extraFolders });
 
@@ -107,6 +111,104 @@ const projectHandlers = ({ settings, projects }: Deps) =>
 
       return projects.tree();
     },
+    'projects:activate': async (_e, id) => {
+      const project = id ? await projects.getProject(id) : undefined;
+
+      return settings.setWorkspace(project?.folderPath ?? null);
+    }
+  }) satisfies Partial<Handlers>;
+
+/** The channels for a chat's history and attachments, from the data. */
+const historyHandlers = (deps: Pick<Deps, 'threads' | 'transcripts' | 'attachments' | 'sessions'>) => {
+  const { threads, transcripts, attachments } = deps;
+
+  return {
+    'threads:rename': (_e, id, title) => threads.rename(id, title),
+    'threads:load': (_e, id) => transcripts.load(id),
+    'threads:exportMarkdown': async (_e, id, options) => {
+      const row = await threads.get(id);
+      if (!row) {
+        throw new Error(copy.system.chats.notFound);
+      }
+
+      return {
+        filename: exportFileName(row.title),
+        content: threadToMarkdown(row.title, await transcripts.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls })
+      };
+    },
+    'threads:createSideChat': (_e, id, userIndex, source) => createSideChat(deps, id, userIndex, source),
+    'sideChats:list': (_e, id) => threads.sideChats(id),
+    'attachments:add': (_e, name, mime, bytes) => attachments.add(name, mime, bytes),
+    'attachments:data': async (_e, id) => (await attachments.dataUrl(id)) ?? null,
+    'attachments:remove': (_e, id) => attachments.remove(id)
+  } satisfies Partial<Handlers>;
+};
+
+/** The `threads` channels that need stored data only. */
+export const threadDataHandlers = (
+  deps: Pick<Deps, 'settings' | 'threads' | 'transcripts' | 'projects' | 'isBusy' | 'searchFeatures' | 'attachments' | 'sessions'>
+) => ({ ...setupHandlers(deps), ...projectHandlers(deps), ...historyHandlers(deps) }) satisfies Partial<Handlers>;
+
+/** What a chat's environment is, seen from here. `folderOf` finds the folder it works in, where this process can. */
+const environmentOf = async ({ threads, isBusy }: Pick<Deps, 'threads' | 'isBusy'>, id: string, folderOf: () => Promise<string | null> | string | null) => ({
+  folder: await folderOf(),
+  sandbox: await threads.sandboxChoice(id),
+  isSandboxLocked: (await threads.sandboxFollowers(id)).some(isBusy)
+});
+
+/** The `threads` channels that need the agent or the chat's files. */
+export const threadWorkingHandlers = ({
+  threads,
+  projects,
+  threadService,
+  rootIfAny,
+  isBusy
+}: Pick<Deps, 'threads' | 'projects' | 'threadService' | 'rootIfAny' | 'isBusy'>) =>
+  ({
+    'threads:delete': (_e, id) => threadService.delete(id),
+    'threads:fork': (_e, id, userIndex) => threadService.fork(id, userIndex),
+    'threads:environment': (_e, id) => environmentOf({ threads, isBusy }, id, () => rootIfAny(id)),
+    'projects:missingFolders': (_e, id) => projects.missingFolders(id)
+  }) satisfies Partial<Handlers>;
+
+/** The same calls for a chat at rest, with no agent: only its data is there. */
+export const threadRestHandlers = (deps: Pick<Deps, 'threads' | 'transcripts' | 'projects' | 'isBusy' | 'sessions'>) =>
+  ({
+    'threads:delete': (_e, id) => deleteRecords(deps, id),
+    // A folder linked to the project is named as the project has it. One the app makes is only there where the agent is.
+    'threads:environment': (_e, id) =>
+      environmentOf(deps, id, async () => {
+        const thread = await deps.threads.get(id);
+        const project = thread?.projectId ? await deps.projects.getProject(thread.projectId) : undefined;
+
+        return project?.folderPath ?? null;
+      })
+  }) satisfies Partial<Handlers>;
+
+export const threadFirstHalves = (deps: Pick<Deps, 'threads' | 'transcripts' | 'sessions'>) =>
+  ({
+    'threads:rewindPreview': async (_e, ...[id, userIndex]) => {
+      const turns = await deps.transcripts.turnsFrom(id as string, userIndex as number);
+
+      return hasSnapshots(turns) ? { handover: { threadId: id as string, turns } } : { value: { recorded: false, files: [] } };
+    },
+    'threads:rewind': async (_e, ...[id, userIndex, restoreFiles]) => {
+      const handover = { threadId: id as string, userIndex: userIndex as number, restoreFiles: !!restoreFiles };
+
+      // Putting files back needs the machine they are on, so only a rewind of the chat alone can be done without one.
+      return restoreFiles ? { handover } : { handover, alone: () => rewindRecords(deps, handover.threadId, handover.userIndex) };
+    }
+  }) satisfies Partial<FirstHalves>;
+
+export const threadSecondHalves = ({ threadService }: Pick<Deps, 'threadService'>) =>
+  ({
+    'threads:rewindPreview': (_e, { threadId, turns }) => threadService.previewTurns(threadId, turns),
+    'threads:rewind': (_e, { threadId, userIndex, restoreFiles }) => threadService.rewind(threadId, userIndex, restoreFiles)
+  }) satisfies Partial<SecondHalves>;
+
+/** The `threads` channels that open a window of the system's. */
+export const threadDesktopHandlers = ({ threads, transcripts }: Pick<Deps, 'threads' | 'transcripts'>) =>
+  ({
     'projects:pickFolder': async (e) => {
       const { BrowserWindow, dialog } = requireDesktop('Folder picker');
       const win = BrowserWindow.fromWebContents(e.sender);
@@ -115,19 +217,6 @@ const projectHandlers = ({ settings, projects }: Deps) =>
 
       return choice.canceled || !choice.filePaths[0] ? null : choice.filePaths[0];
     },
-    'projects:activate': async (_e, id) => {
-      const project = id ? await projects.getProject(id) : undefined;
-
-      return settings.setWorkspace(project?.folderPath ?? null);
-    }
-  }) satisfies Partial<Handlers>;
-
-/** The channels for a chat's history and attachments. */
-const historyHandlers = ({ threads, transcripts, attachments, threadService }: Deps) =>
-  ({
-    'threads:rename': (_e, id, title) => threads.rename(id, title),
-    'threads:delete': (_e, id) => threadService.delete(id),
-    'threads:load': (_e, id) => transcripts.load(id),
     'threads:export': async (e, id, options) => {
       const row = await threads.get(id);
       if (!row) {
@@ -153,27 +242,5 @@ const historyHandlers = ({ threads, transcripts, attachments, threadService }: D
       );
 
       return choice.filePath;
-    },
-    'threads:exportMarkdown': async (_e, id, options) => {
-      const row = await threads.get(id);
-      if (!row) {
-        throw new Error(copy.system.chats.notFound);
-      }
-
-      return {
-        filename: exportFileName(row.title),
-        content: threadToMarkdown(row.title, await transcripts.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls })
-      };
-    },
-    'threads:rewindPreview': (_e, id, userIndex) => threadService.rewindPreview(id, userIndex),
-    'threads:rewind': (_e, id, userIndex, restoreFiles) => threadService.rewind(id, userIndex, restoreFiles),
-    'threads:fork': (_e, id, userIndex) => threadService.fork(id, userIndex),
-    'threads:createSideChat': (_e, id, userIndex, source) => threadService.createSideChat(id, userIndex, source),
-    'sideChats:list': (_e, id) => threads.sideChats(id),
-    'attachments:add': (_e, name, mime, bytes) => attachments.add(name, mime, bytes),
-    'attachments:data': async (_e, id) => (await attachments.dataUrl(id)) ?? null,
-    'attachments:remove': (_e, id) => attachments.remove(id)
+    }
   }) satisfies Partial<Handlers>;
-
-/** The `threads` channels. */
-export const threadsHandlers = (deps: Deps) => ({ ...setupHandlers(deps), ...projectHandlers(deps), ...historyHandlers(deps) }) satisfies Partial<Handlers>;

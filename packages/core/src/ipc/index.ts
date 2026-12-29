@@ -1,78 +1,69 @@
 import type { BrowserWindow as ElectronBrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron';
 import type { Channel } from '@mempengy/shared/ipc';
-import { coreRouting } from '@mempengy/shared/ipc/routing';
 import { getEventHub, push } from '../push';
 import type { Sink } from '../sessions';
+import { asCall, type Call } from './call';
 import { captureHandlers } from './capture';
-import { chatHandlers } from './chat';
-import { dataHandlers } from './data';
-import { tryElectron } from './electron-ui';
-import { extensionsHandlers } from './extensions';
-import { filesHandlers } from './files';
-import { computeHandlers } from './compute';
-import { gitCredentialHandlers } from './git-credentials';
-import { settingsHandlers } from './settings';
-import { shellHandlers } from './shell';
 import { refuseOtherChats } from './chat-ownership';
-import { forwardWorkspaceChannels } from './workspace-forwarding';
-import { threadsHandlers } from './threads';
+import { computeHandlers } from './compute';
+import { controlDataHandlers } from './control';
+import { dataDesktopHandlers } from './data';
+import { tryElectron } from './electron-ui';
+import { extensionsDesktopHandlers } from './extensions';
+import { commentFirstHalves, filesDesktopHandlers } from './files';
+import { changeOf, DOC_SAVES, withWindowNotices } from './notices';
+import { settingsDesktopHandlers } from './settings';
+import { shellHandlers } from './shell';
+import { joinHalves } from './split';
+import { threadDesktopHandlers, threadFirstHalves } from './threads';
 import type { Deps, Handlers } from './types';
+import { secondHalves, workingHandlers } from './working';
+import { forwardWorkspaceChannels } from './workspace-forwarding';
 
-export type IpcDeps = Omit<Deps, 'rootIfAny' | 'sinkFor'>;
+export type IpcDeps = Omit<Deps, 'rootIfAny' | 'sinkFor' | 'isBusy'>;
 
+/** Both sides of every channel in one process: the two halves of a split call run one after the other. */
 function domainHandlers(deps: Deps): Handlers {
+  const first = { ...commentFirstHalves(deps), ...threadFirstHalves(deps) };
+  const second = secondHalves(deps);
+  const joined = Object.fromEntries(
+    (Object.keys(first) as (keyof typeof first)[]).map((channel) => [channel, joinHalves(first[channel] as never, second[channel] as never)])
+  );
   const handlers = {
-    ...chatHandlers(deps),
-    ...settingsHandlers(deps),
+    ...controlDataHandlers(deps),
+    ...workingHandlers(deps),
+    ...joined,
     ...computeHandlers(deps),
-    ...gitCredentialHandlers(deps),
     ...shellHandlers(deps),
-    ...dataHandlers(deps),
-    ...extensionsHandlers(deps),
-    ...filesHandlers(deps),
-    ...threadsHandlers(deps),
-    ...captureHandlers(deps)
-  } as Handlers;
+    ...captureHandlers(deps),
+    ...dataDesktopHandlers(deps),
+    ...settingsDesktopHandlers(deps),
+    ...extensionsDesktopHandlers(deps),
+    ...filesDesktopHandlers(deps),
+    ...threadDesktopHandlers(deps)
+  } as unknown as Handlers;
 
   return refuseOtherChats(handlers, deps.threads);
 }
+
+const depsOf = (base: IpcDeps, sinkFor: Deps['sinkFor']): Deps => ({
+  ...base,
+  rootIfAny: (threadId) => base.files.root(threadId),
+  isBusy: (threadId) => base.runs.isBusy(threadId),
+  sinkFor
+});
 
 /**
  * Builds the complete channel handler map without binding Electron's `ipcMain` (shared by Electron and `mempengy-server`).
  * The sinks are the app's, not the user's: a window that stays connected is one sink however often its user's handlers are built.
  */
-export function createHandlers(base: IpcDeps, sinkFor = nodeSinkRegistry()): Record<string, (senderId: string, ...args: unknown[]) => unknown> {
-  const deps: Deps = {
-    ...base,
-    rootIfAny: (threadId) => base.files.root(threadId),
-    sinkFor
-  };
-
+export function createHandlers(base: IpcDeps, sinkFor = nodeSinkRegistry()): Record<string, Call> {
+  const deps = depsOf(base, sinkFor);
   const handlers = domainHandlers(deps);
 
-  const out: Record<string, (senderId: string, ...args: unknown[]) => unknown> = {};
-  for (const ch of Object.keys(handlers) as Channel[]) {
-    const handle = handlers[ch] as (e: unknown, ...rest: unknown[]) => unknown;
-    const change = changeOf(ch);
-    if (DOC_SAVES.has(ch)) {
-      out[ch] = async (senderId, ...args) => {
-        const result = await handle({ sender: senderId }, ...args);
-        if (typeof args[0] === 'string' && typeof args[1] === 'number') {
-          getEventHub()?.broadcastExcept(senderId, 'artifact:saved', { threadId: args[0], docId: args[1] });
-        }
-
-        return result;
-      };
-    } else if (change) {
-      out[ch] = async (senderId, ...args) => {
-        const result = await handle({ sender: senderId }, ...args);
-        getEventHub()?.broadcastExcept(senderId, change, null);
-
-        return result;
-      };
-    } else {
-      out[ch] = (senderId, ...args) => handle({ sender: senderId }, ...args);
-    }
+  const out: Record<string, Call> = {};
+  for (const channel of Object.keys(handlers) as Channel[]) {
+    out[channel] = withWindowNotices(channel, asCall(handlers[channel] as (event: unknown, ...args: unknown[]) => unknown));
   }
 
   forwardWorkspaceChannels(deps, out);
@@ -90,13 +81,7 @@ export function createWindowHandlers(base: IpcDeps, sinkFor: Deps['sinkFor'] = e
   }
 
   const { BrowserWindow } = electron;
-  const deps: Deps = {
-    ...base,
-    rootIfAny: (threadId) => base.files.root(threadId),
-    sinkFor
-  };
-
-  const handlers = domainHandlers(deps);
+  const handlers = domainHandlers(depsOf(base, sinkFor));
   const out: Record<string, WindowHandler> = {};
   for (const ch of Object.keys(handlers) as Channel[]) {
     const handle = handlers[ch] as WindowHandler;
@@ -111,9 +96,6 @@ export function createWindowHandlers(base: IpcDeps, sinkFor: Deps['sinkFor'] = e
   return out;
 }
 
-/** The user's own saves of a document. Another window showing it reloads it, or says it changed when it has unsaved edits. */
-const DOC_SAVES = new Set<Channel>(['artifacts:save', 'artifacts:saveBlocks', 'artifacts:saveBytes']);
-
 function tellDocSaved<Result>(BrowserWindow: typeof ElectronBrowserWindow, sender: WebContents, threadId: unknown, docId: unknown, result: Result): Result {
   if (typeof threadId === 'string' && typeof docId === 'number') {
     for (const win of BrowserWindow.getAllWindows()) {
@@ -124,16 +106,6 @@ function tellDocSaved<Result>(BrowserWindow: typeof ElectronBrowserWindow, sende
   }
 
   return result;
-}
-
-/** What the other windows are told after a call, if anything. */
-function changeOf(ch: Channel) {
-  const { changes } = coreRouting[ch];
-  if (changes === 'library') {
-    return 'library:changed';
-  }
-
-  return changes === 'settings' ? 'settings:changed' : null;
 }
 
 function tellOtherWindows<Result>(

@@ -2,7 +2,7 @@ import { implement, type MainFeature } from '@mempengy/feature-api/main';
 import { estimateDiffTokens } from '@mempengy/shared/features/code-review/common/diff-parser';
 import { hasPersonaMention } from '@mempengy/shared/features/code-review/common/mention-guard';
 import { normalizeHost, parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
-import type { LoadedReview, MatchedRemotePull, ReviewSessionSummary, ReviewSkillItem } from '@mempengy/shared/features/code-review/common/types';
+import type { LoadedReview, MatchedRemotePull, ReviewSessionSummary } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import { gitAccountGatewaySecrets } from './server/gateway';
 import { ReviewAuthManager } from './server/auth';
@@ -24,12 +24,14 @@ import { RepoCacheManager } from './server/repo-cache';
 import { ReviewRunner, type ActiveReviewContext } from './server/review-runner';
 import { settleWithin } from './server/settle';
 import { codeReviewData } from './data';
+import { accountHandlers, codeReviewControl, recordHandlers } from './server/control';
 import { codeReview, codeReviewContract } from '@mempengy/shared/features/code-review/shared';
 
 export const codeReviewMain: MainFeature = {
   manifest: codeReview,
   gatewaySecrets: gitAccountGatewaySecrets,
   dataHalf: codeReviewData,
+  controlSetup: codeReviewControl,
   async setup(context) {
     const kept = context.dataClient(codeReviewData.operations);
     const auth = new ReviewAuthManager(context);
@@ -401,33 +403,8 @@ export const codeReviewMain: MainFeature = {
       // is only held so that it can be acted on, and is opened again as after a restart.
       isBusy: () => auth.isBusy() || runner.isBusy(),
       ipc: implement(codeReviewContract, {
-        getConfig: () => auth.getConfigView(),
-        setPreferences: (patch) => auth.setPreferences(patch),
-        listSkills: (repoPath) => {
-          const all = context.skills.list(repoPath ?? null).filter((skill) => skill.enabled && !skill.error);
-
-          return all.map<ReviewSkillItem>((skill) => {
-            let estimatedTokens = 250;
-            try {
-              const body = context.skills.read(skill.id, repoPath ?? null);
-              estimatedTokens = Math.max(50, Math.ceil(body.length / 4));
-            } catch {
-              // Keep fallback estimate
-            }
-
-            return { id: skill.id, name: skill.name, description: skill.description, estimatedTokens };
-          });
-        },
-
-        startGitHubSignIn: () => auth.startGitHubSignIn(),
-        signInGitHubWithToken: (token) => auth.signInGitHubWithToken(token),
-        cancelSignIn: (flowId) => auth.cancelSignIn(flowId),
-        signOutGitHub: () => auth.signOutGitHub(),
-        saveGitLabServer: (input) => auth.saveGitLabServer(input),
-        removeGitLabServer: (serverId) => auth.removeGitLabServer(serverId),
-        startGitLabSignIn: (serverId) => auth.startGitLabSignIn(serverId),
-        signInGitLabWithToken: ({ serverId, token }) => auth.signInGitLabWithToken(serverId, token),
-        signOutGitLab: (serverId) => auth.signOutGitLab(serverId),
+        ...accountHandlers(auth, github, gitlab),
+        ...recordHandlers(context.skills, kept),
 
         openUrl: async ({ url, localRepoPath }) => {
           const parsed = parseReviewUrl(url);
@@ -452,7 +429,6 @@ export const codeReviewMain: MainFeature = {
           return loadGitLabMr({ serverId: server.id, projectPath: parsed.projectPath, iid: parsed.iid, localRepoPath });
         },
 
-        listRecentSessions: (source) => kept.sessions.list(source),
         listGitRefs: async (repoPath) => {
           context.assertFolderHere(repoPath);
 
@@ -475,11 +451,6 @@ export const codeReviewMain: MainFeature = {
         },
 
         detectLocalPull: (input) => detectRemotePullForLocalDiff(input),
-
-        listGitHubRepos: () => github.listRepos(),
-        listGitHubPrs: (query) => github.listPullRequests(query),
-        listGitLabProjects: (serverId) => gitlab.listProjects(serverId),
-        listGitLabMrs: (query) => gitlab.listMergeRequests(query),
 
         loadGitDiff: async (input) => {
           const review = await openLocalDiff(input);
@@ -533,8 +504,6 @@ export const codeReviewMain: MainFeature = {
 
         loadGitHubPr,
         loadGitLabMr,
-
-        setFileViewed: ({ sessionId, filePath, viewed }) => kept.sessions.setFileViewed(sessionId, filePath, viewed),
 
         createComment: async (input) => {
           const active = await requireActive(input.sessionId);
@@ -749,8 +718,6 @@ export const codeReviewMain: MainFeature = {
 
           return repoPath && source === 'git' ? readLocalFileLines(repoPath, filePath, headRef) : null;
         },
-
-        dismissPrivateNote: ({ noteId }) => kept.notes.dismiss(noteId),
 
         startFullDiffReview: async ({ sessionId, modelRef, skillIds, instructions }) => {
           const active = await requireActive(sessionId);

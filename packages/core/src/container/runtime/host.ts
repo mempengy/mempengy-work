@@ -28,6 +28,7 @@ import type { ChatNoticeFeed, ContainerClients } from './data';
 import { providerTransport } from './gateway';
 import type { ControlSession } from './session';
 import { ContainerSettings } from './settings';
+import { ThreadService } from '../../thread-service';
 
 export interface HostOptions {
   session: ControlSession;
@@ -114,22 +115,39 @@ interface CallParts {
   runs: Runs;
   sessions: SessionStore;
   stores: ReturnType<typeof openStores>['stores'];
-  settings: ContainerSettings;
-  threads: ThreadStore;
-  jobs: JobManager;
+  models: { settings: ContainerSettings; threads: ThreadStore; transcripts: TranscriptStore };
+  services: { jobs: JobManager; networkApprovals: NetworkApprovals };
   extensions: Awaited<ReturnType<typeof openExtensions>>['extensions'];
   core: ContainerClients['core'];
 }
 
 /** What the handlers of window calls work with, and the features' handlers started on the same. */
-function openCallDeps({ agent, runs, sessions, stores, settings, threads, jobs, extensions, core }: CallParts) {
+function openCallDeps({ agent, runs, sessions, stores, models, services, extensions, core }: CallParts) {
+  const { settings, threads, transcripts } = models;
+  const { jobs, networkApprovals } = services;
   const { projects, artifacts, snapshots } = stores;
   const { skills, plugins, mcp } = extensions;
   const { runs: coordinator, submission, commentAsks, tracker } = runs;
   const privileged = agent.features.privileged.start({ artifacts, comments: core.comments, runs: coordinator, sessions, usage: core.usage });
   const files = new WorkspaceFiles({ projects, snapshots, workspace: agent.workspace, openFolder: () => projects.usableFolder(settings.workspace) });
   const fileSearch = new FileSearch({ projects, threads, search: agent.workspace.search, panel: agent.workspace.panel });
+  const threadService = new ThreadService({
+    threads,
+    transcripts,
+    sessions,
+    agent: agent.agent,
+    jobs,
+    networkApprovals,
+    tracker,
+    projects,
+    snapshots,
+    hooks: [
+      ...agent.features.privileged.threadHooks,
+      { onDeleted: agent.features.threadDeleted, onFork: ({ from, to }) => agent.features.threadForked(from, to) }
+    ]
+  });
   const callDeps = {
+    threadService,
     sessions,
     runs: coordinator,
     submission,
@@ -194,7 +212,8 @@ export async function openAgentHost(options: HostOptions) {
     sessions,
     cleanup
   });
-  const { privileged, callDeps } = openCallDeps({ agent, runs, sessions, stores, settings, threads, jobs, extensions, core });
+  const models = { settings, threads, transcripts };
+  const { privileged, callDeps } = openCallDeps({ agent, runs, sessions, stores, models, services: { jobs, networkApprovals }, extensions, core });
 
   return {
     ownerId,

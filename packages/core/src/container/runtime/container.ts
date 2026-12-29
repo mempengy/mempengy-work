@@ -10,7 +10,8 @@ import type { Sink } from '../../sessions';
 import { ISOLATION_VARIABLE } from '../../sandbox/container';
 import type { ChatNotice, ControlFrame } from '../protocol';
 import { watchActivity } from './activity';
-import { createCalls, type Call } from './calls';
+import type { Call } from '../../ipc/call';
+import { createWorkingHandlers } from '../../ipc/working';
 import { ControlConnection } from './connection';
 import { ChatNoticeFeed, createClients } from './data';
 import { ContainerHub } from './events';
@@ -67,10 +68,14 @@ export async function runContainer({ env = process.env, ...options }: ContainerO
   return runAsOwner(session.ownerId, () => serve(session, { ...options, env }));
 }
 
+/** Calls that put a skill in place here, which is kept only once the control plane has it. */
+const INSTALLS_SKILLS = new Set(['skills:installGithub']);
+
 /** The windows' calls the container answers, the features' among them. */
 function answerWindows(host: AgentHost, connection: ControlConnection): Record<string, Call> {
   const sinks = new Map<string, Sink>();
-  const calls = createCalls(host.callDeps, (senderId) => {
+  const sinkFor = (sender: unknown) => {
+    const senderId = String(sender);
     let sink = sinks.get(senderId);
     if (!sink) {
       sink = { send: (delta) => connection.sendEvent(senderId, 'chat:delta', delta), alive: () => true };
@@ -78,12 +83,23 @@ function answerWindows(host: AgentHost, connection: ControlConnection): Record<s
     }
 
     return sink;
-  });
-  host.features.registerIpc((channel, listener) => {
-    calls[channel] = (senderId, ...args) => listener({ sender: senderId } as never, ...args);
-  }, host.privilegedIpc);
+  };
 
-  return calls;
+  const calls = createWorkingHandlers({ ...host.callDeps, sinkFor }, (handle) => host.features.registerIpc(handle, host.privilegedIpc));
+
+  return Object.fromEntries(
+    Object.entries(calls).map(([channel, call]): [string, Call] => [
+      channel,
+      INSTALLS_SKILLS.has(channel)
+        ? async (senderId, ...args) => {
+            const answer = await call(senderId, ...args);
+            await host.archives.sendSkillChanges();
+
+            return answer;
+          }
+        : call
+    ])
+  );
 }
 
 /** What still waits to be saved when a newer container takes over is refused, and nobody waits for it. */

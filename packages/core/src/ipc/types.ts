@@ -70,14 +70,16 @@ export interface Deps {
   submission: MessageSubmission;
   commentAsks: CommentAsks;
   threadService: ThreadService;
-  isNameTaken: (name: string) => boolean;
+  isNameTaken: (name: string) => boolean | Promise<boolean>;
   /** What the features found for a search, to join the hits in the transcripts. */
-  searchFeatures: (query: string, limit: number) => ContentHit[];
+  searchFeatures: (query: string, limit: number) => ContentHit[] | Promise<ContentHit[]>;
   tracker: WorkspaceTracker;
   git: WorkspaceGit;
   capture: { choose: (source: CaptureSource) => void };
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
   rootIfAny: (threadId?: string) => Promise<string | null> | string | null;
+  /** Whether a chat is running, as far as this process knows. */
+  isBusy: (threadId: string) => boolean;
   /** The window that asked, as somewhere to send chat changes. */
   sinkFor: (wc: WebContents) => Sink;
 }

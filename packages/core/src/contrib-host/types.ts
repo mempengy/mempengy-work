@@ -1,4 +1,5 @@
 import type { ImportShift } from '../transfer/shift';
+import type { TextFiles } from '../json-file';
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
 import type { CommentData, CoreData } from '../data/types';
 import type { DeclaredDataHalf } from '../data/database/feature-data';
@@ -240,8 +241,38 @@ export interface GatewaySecretRule {
   find(request: { id: string; target: URL }, kept: KeptByFeature): { origins: readonly string[]; headers: Record<string, string> } | undefined;
 }
 
+/** `implement` for the methods one side of a server answers: the control plane's, which are `data`, `secret` and `live` at rest. */
+export const implementPart = <Api, Events>(contract: Contract<Api, Events>, handlers: Partial<FeatureHandlers<Api>>): FeatureIpc => ({
+  id: contract.id,
+  handlers: handlers as unknown as FeatureIpc['handlers'],
+  chats: contract.chats
+});
+
+/**
+ * What a feature is given where no agent is: the control plane of a server whose users have containers. Everything in it reads and
+ * writes kept data; nothing is kept in memory from one call to the next unless the feature does that itself.
+ */
+export interface ControlContext extends Pick<
+  FeatureContext,
+  'settings' | 'secrets' | 'dataClient' | 'chat' | 'isOwnChat' | 'assertChat' | 'resourceIdOf' | 'skills' | 'openExternal' | 'personaName' | 'push'
+> {
+  /** Small files of the feature's own, kept with the user's documents. A name may not repeat one of another feature's. */
+  files: TextFiles;
+  /** The app's stored data, for a feature with the `core-stores` capability. */
+  core?: Pick<CoreAccess, 'appData' | 'threads' | 'settings' | 'artifacts'>;
+}
+
+export interface ControlHalf {
+  /** Handlers of the `data` and `secret` methods, and of the `live` ones as answered when no container is ready. */
+  ipc?: FeatureIpc;
+  isNameTaken?: (name: string) => boolean | Promise<boolean>;
+  search?: (query: string, limit: number) => ContentHit[] | Promise<ContentHit[]>;
+}
+
 export interface MainFeature {
   manifest: FeatureManifest;
+  /** The feature's side in the control plane. Set up once for each user, apart from `setup`, which runs where the agent is. */
+  controlSetup?: (context: ControlContext) => ControlHalf | Promise<ControlHalf>;
   /** Asked before anything else is made, because settings need to know every provider. */
   providers?: () => ModelProvider[];
   profiles?: readonly ModelProfile[];

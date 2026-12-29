@@ -1,21 +1,36 @@
-import { implement, type MainFeature } from '@mempengy/feature-api/main';
+import { implement, implementPart, type FeatureContext, type MainFeature } from '@mempengy/feature-api/main';
 import { theme } from '@mempengy/shared/feature-api/shared';
 import { scratchpad, scratchpadContract } from '@mempengy/shared/features/scratchpad/shared';
 import { ScratchpadStore } from './store';
 import { scratchpadTools } from './tools';
 
+/** What a window does with the notes, over wherever they are kept. */
+function noteHandlers(context: Pick<FeatureContext, 'settings' | 'chat' | 'resourceIdOf'>, store: ScratchpadStore) {
+  const ownerOf = (threadId: string) => {
+    if (!context.chat(threadId)) {
+      throw new Error('No such chat.');
+    }
+
+    return context.resourceIdOf(threadId);
+  };
+
+  return {
+    isEnabled: () => context.settings.read({ enabled: false }).enabled,
+    setEnabled: (on: boolean) => context.settings.write({ enabled: !!on }),
+    read: (threadId: string) => store.read(ownerOf(threadId)),
+    write: (threadId: string, text: string) => store.writeByUser(ownerOf(threadId), String(text))
+  };
+}
+
 export const scratchpadMain: MainFeature = {
   manifest: scratchpad,
+  controlSetup: (context) => ({
+    ipc: implementPart(scratchpadContract, noteHandlers(context, new ScratchpadStore(() => 'scratchpad', context.files)))
+  }),
   setup(context) {
     const store = new ScratchpadStore(context.dataDir);
     const isEnabled = () => context.settings.read({ enabled: false }).enabled;
-    const ownerOf = (threadId: string) => {
-      if (!context.chat(threadId)) {
-        throw new Error('No such chat.');
-      }
-
-      return context.resourceIdOf(threadId);
-    };
+    const handlers = noteHandlers(context, store);
 
     return {
       tools: () => (isEnabled() ? scratchpadTools(store, context) : []),
@@ -27,13 +42,11 @@ export const scratchpadMain: MainFeature = {
             : []
       },
       ipc: implement(scratchpadContract, {
-        isEnabled,
+        ...handlers,
         setEnabled: (on) => {
-          context.settings.write({ enabled: !!on });
+          handlers.setEnabled(on);
           context.invalidateAgents();
-        },
-        read: (threadId) => store.read(ownerOf(threadId)),
-        write: (threadId, text) => store.writeByUser(ownerOf(threadId), String(text))
+        }
       }),
       onThreadDeleted: store.remove,
       onThreadForked: (from, to) => store.copy(from, to)
