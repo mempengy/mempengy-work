@@ -20,10 +20,10 @@ export class ControlProjectStore extends ProjectStore {
   constructor(
     private readonly kept: ProjectData,
     /** Never made: only names where a folder would be. */
-    scratchDir: string,
-    { isSeeding }: { isSeeding: boolean }
+    scratchDir: string
   ) {
-    super(kept, scratchDir, [], { isSeeding, mayUse: () => false });
+    // Whoever opens the store seeds the user's first workspace, and waits for it.
+    super(kept, scratchDir, [], { isSeeding: false, mayUse: () => false });
   }
 
   /** Its container makes a folder for a project that names none. */

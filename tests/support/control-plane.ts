@@ -19,6 +19,7 @@ import { storageRegistry } from '@mempengy/core/storage';
 import { mainFeatures } from '@mempengy/features/main';
 import { openControlDatabase } from './control-database';
 import { openFeatureDatabases } from './db-fixture';
+import { databaseFor } from './postgres';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -45,9 +46,11 @@ export async function listen(handle: (incoming: IncomingMessage, response: Serve
 }
 
 export async function startControlPlane(database: string, overrides: Partial<ControlPlaneParts> = {}) {
-  const { appDb } = await openControlDatabase(database);
+  const { appDb, backend } = await openControlDatabase(database);
   const dir = mkdtempSync(join(tmpdir(), 'pengy-control-'));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  // Where a server keeps features' tables: on PostgreSQL in the same database as everything else, so a write's transaction covers them.
+  const openFeature = databaseFor(database) ? backend.openFeature.bind(backend) : openFeatureDatabases(join(dir, 'databases'));
   const started: ProvisionStart[] = [];
   const sent: { ownerId: string; senderId: string | null; channel: string; payload: unknown }[] = [];
   // Set below, before any request can arrive.
@@ -68,7 +71,7 @@ export async function startControlPlane(database: string, overrides: Partial<Con
   plane = createContainerControlPlane({
     appDb,
     features: mainFeatures,
-    featureDatabases: createFeatureDatabases(openFeatureDatabases(join(dir, 'databases'))),
+    featureDatabases: createFeatureDatabases(openFeature),
     rootBlobs: scopeBlobsToOwner(storageRegistry.createLazyBlobStore('memory:')),
     cipher: testCipher,
     provisioner: { id: 'stand-in', profiles: () => [], start: async (request) => void started.push(request), stopAll: () => undefined },
@@ -81,7 +84,7 @@ export async function startControlPlane(database: string, overrides: Partial<Con
   });
   cleanups.push(() => plane.close());
 
-  return { ...plane, appDb, url, started, sent, gitCredentials, gitApprovals };
+  return { ...plane, appDb, openFeature, url, started, sent, gitCredentials, gitApprovals };
 }
 
 export type TestControlPlane = Awaited<ReturnType<typeof startControlPlane>>;

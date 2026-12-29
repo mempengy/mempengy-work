@@ -15,6 +15,8 @@ interface Held {
   isOpen: boolean;
   /** The schema the connection looks in now (Postgres), so it is changed only when a query is of another. */
   searchPath: string | undefined;
+  /** Who the connection was last told is asking (`SessionScope.key`), once it was told. */
+  scopeKey: string | undefined;
   /** The savepoints under way, oldest first. */
   savepoints: { name: string; isReleased: boolean }[];
   savepointCount: number;
@@ -49,15 +51,31 @@ export function afterCommit(work: () => void): void {
   }
 }
 
+/** Who is asking, for an engine whose database narrows rows by what its connection was told. */
+export interface SessionScope {
+  key: string;
+  /** Tells the connection, until the transaction ends. */
+  statement: CompiledQuery;
+}
+
 class JoinedConnection implements DatabaseConnection {
   constructor(
     readonly held: Held,
     /** The schema this database's queries are of, on an engine that has them. */
-    private readonly searchPath: string | undefined
+    private readonly searchPath: string | undefined,
+    private readonly readScope: (() => SessionScope) | undefined
   ) {}
 
   executeQuery<Row>(query: CompiledQuery): Promise<QueryResult<Row>> {
+    // Read where the query was made: the connection was told who asks when the transaction began, and code inside one may ask as
+    // somebody else, or as nobody in particular.
+    const scope = this.readScope?.();
     const result = this.held.tail.then(async () => {
+      if (scope && this.held.scopeKey !== scope.key) {
+        await this.held.connection.executeQuery(scope.statement);
+        this.held.scopeKey = scope.key;
+      }
+
       if (this.searchPath !== undefined && this.held.searchPath !== this.searchPath) {
         const path = this.searchPath === DEFAULT_SEARCH_PATH ? this.searchPath : `"${this.searchPath}"`;
         await this.held.connection.executeQuery(CompiledQuery.raw(`SET LOCAL search_path TO ${path}`));
@@ -80,7 +98,8 @@ class JoiningDriver implements Driver {
   constructor(
     private readonly inner: Driver,
     private readonly key: unknown,
-    private readonly searchPath: string | undefined
+    private readonly searchPath: string | undefined,
+    private readonly readScope: (() => SessionScope) | undefined
   ) {}
 
   init(): Promise<void> {
@@ -90,7 +109,7 @@ class JoiningDriver implements Driver {
   async acquireConnection(): Promise<DatabaseConnection> {
     const held = heldFor(this.key);
 
-    return held ? new JoinedConnection(held, this.searchPath) : this.inner.acquireConnection();
+    return held ? new JoinedConnection(held, this.searchPath, this.readScope) : this.inner.acquireConnection();
   }
 
   async beginTransaction(connection: DatabaseConnection, settings: TransactionSettings): Promise<void> {
@@ -131,8 +150,9 @@ class JoiningDriver implements Driver {
     await connection.executeQuery(CompiledQuery.raw(`ROLLBACK TO SAVEPOINT ${savepoint.name}`));
     await connection.executeQuery(CompiledQuery.raw(`RELEASE SAVEPOINT ${savepoint.name}`));
     held.savepoints.splice(index);
-    // A change of schema made since the savepoint was undone with it.
+    // What the connection was told since the savepoint was undone with it.
     held.searchPath = undefined;
+    held.scopeKey = undefined;
   }
 
   async releaseConnection(connection: DatabaseConnection): Promise<void> {
@@ -154,17 +174,19 @@ export interface JoinOptions {
   key: unknown;
   /** For an engine with schemas: the one this dialect's queries are of, or `null` for the connection's own. */
   schema?: string | null;
+  /** For an engine with row security: who is asking where a query is made. */
+  readScope?: () => SessionScope;
 }
 
 /** The dialect, with its queries joining a transaction opened by `runJoined` on the same database. */
-export function joiningDialect(dialect: Dialect, { key, schema }: JoinOptions): Dialect {
+export function joiningDialect(dialect: Dialect, { key, schema, readScope }: JoinOptions): Dialect {
   const searchPath = schema === undefined ? undefined : (schema ?? DEFAULT_SEARCH_PATH);
 
   return {
     // Kysely hands out one connection at a time for an engine that has one, which what joins would wait for. The engine's own driver
     // already does the waiting, so Kysely is told there may be several.
     createAdapter: () => Object.create(dialect.createAdapter(), { supportsMultipleConnections: { value: true } }),
-    createDriver: () => new JoiningDriver(dialect.createDriver(), key, searchPath),
+    createDriver: () => new JoiningDriver(dialect.createDriver(), key, searchPath, readScope),
     createIntrospector: (db) => dialect.createIntrospector(db),
     createQueryCompiler: () => dialect.createQueryCompiler()
   };
@@ -190,6 +212,7 @@ export async function runJoined<Schema, Result>(db: Kysely<Schema>, key: unknown
       connection,
       isOpen: true,
       searchPath: DEFAULT_SEARCH_PATH,
+      scopeKey: undefined,
       savepoints: [],
       savepointCount: 0,
       tail: Promise.resolve(),

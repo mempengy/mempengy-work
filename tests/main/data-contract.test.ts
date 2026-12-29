@@ -8,14 +8,16 @@ import { createLoopbackData, createLoopbackNotices } from '@mempengy/core/data/l
 import { CORE_OPERATIONS } from '@mempengy/core/data/operations';
 import type { ChatChange, ChatNotices, CoreData, NewChat } from '@mempengy/core/data/types';
 import { NO_BLOCK } from '@mempengy/shared/block-ids';
-import { runAsOwner } from '@mempengy/core/ownership';
+import { currentOwnerId, runAsOwner } from '@mempengy/core/ownership';
 import { openAppDatabase, type AppDb } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
 import { LeaseLostError, runWithLease } from '@mempengy/core/run-lease-context';
 import { RunLeases } from '@mempengy/core/run-leases';
+import { startControlPlane } from '../support/control-plane';
 import { openTestDb } from '../support/db-fixture';
 import { databaseFor } from '../support/postgres';
 import { artifactsOn } from '../support/stores';
+import { throughContainers } from '../support/through-containers';
 
 type Connection = CoreData & { notices: ChatNotices };
 
@@ -25,16 +27,27 @@ const filesOn = (db: AppDb) =>
     attachments: storageRegistry.createLazyBlobStore('memory:')
   });
 
-const connections: Record<string, (db: AppDb) => Connection> = {
-  database: (db) => {
-    const database = { ...createDatabaseData(db), ...filesOn(db) };
+/** A new, empty database with the data operations reached one way. */
+type Connect = () => Promise<{ appDb: AppDb; kept: Connection }>;
 
-    return { ...database, notices: database.threads };
+const connections: Record<string, Connect> = {
+  database: async () => {
+    const appDb = await openDatabase();
+    const database = { ...createDatabaseData(appDb), ...filesOn(appDb) };
+
+    return { appDb, kept: { ...database, notices: database.threads } };
   },
-  loopback: (db) => {
-    const database = { ...createDatabaseData(db), ...filesOn(db) };
+  loopback: async () => {
+    const appDb = await openDatabase();
+    const database = { ...createDatabaseData(appDb), ...filesOn(appDb) };
 
-    return { ...createLoopbackData(CORE_OPERATIONS, database), notices: createLoopbackNotices(database.threads) };
+    return { appDb, kept: { ...createLoopbackData(CORE_OPERATIONS, database), notices: createLoopbackNotices(database.threads) } };
+  },
+  container: async () => {
+    const plane = await startControlPlane('contract');
+    const kept = throughContainers(plane)(CORE_OPERATIONS, plane.core, currentOwnerId);
+
+    return { appDb: plane.appDb, kept: { ...kept, notices: createLoopbackNotices(plane.stores.threads) } };
   }
 };
 
@@ -66,8 +79,8 @@ afterEach(async () => {
 });
 
 /** Alice's and Bob's chats, each with a document. */
-async function setUp(connect: (db: AppDb) => Connection) {
-  const appDb = await openDatabase();
+async function setUp(connect: Connect) {
+  const { appDb, kept } = await connect();
   const artifacts = artifactsOn(appDb);
   const documentOf = async (ownerId: string) => {
     const chat = `${ownerId}s-chat`;
@@ -82,7 +95,7 @@ async function setUp(connect: (db: AppDb) => Connection) {
   const alices = await documentOf('alice');
   const bobs = await documentOf('bob');
 
-  return { kept: connect(appDb), leases: new RunLeases(appDb, { holderId: 'here' }), alices, bobs };
+  return { kept, leases: new RunLeases(appDb, { holderId: 'here' }), alices, bobs };
 }
 
 const asAlice = <Result>(work: () => Promise<Result>) => runAsOwner('alice', work);
@@ -228,19 +241,22 @@ for (const [name, connect] of Object.entries(connections)) {
     assert.deepEqual(await asAlice(() => kept.transcripts.load('alices-chat')), []);
   });
 
-  test(`${name}: a run whose chat was taken over writes nothing more`, async () => {
-    const { kept, leases } = await setUp(connect);
-    const epoch = await asAlice(() => leases.acquire('alices-chat'));
-    const run = <Result>(work: () => Promise<Result>) => asAlice(() => runWithLease({ threadId: 'alices-chat', epoch }, work));
-    await run(() => kept.transcripts.append('alices-chat', userItem('first')));
-    await asAlice(() => leases.acquire('alices-chat'));
-    await assert.rejects(
-      run(() => kept.transcripts.append('alices-chat', userItem('late'))),
-      LeaseLostError
-    );
-    const items = await asAlice(() => kept.transcripts.load('alices-chat'));
-    assert.equal(items.length, 1);
-  });
+  // A chat's lease fences the old design's runs. A container is fenced by its own (container-leases and the control-plane tests).
+  if (name !== 'container') {
+    test(`${name}: a run whose chat was taken over writes nothing more`, async () => {
+      const { kept, leases } = await setUp(connect);
+      const epoch = await asAlice(() => leases.acquire('alices-chat'));
+      const run = <Result>(work: () => Promise<Result>) => asAlice(() => runWithLease({ threadId: 'alices-chat', epoch }, work));
+      await run(() => kept.transcripts.append('alices-chat', userItem('first')));
+      await asAlice(() => leases.acquire('alices-chat'));
+      await assert.rejects(
+        run(() => kept.transcripts.append('alices-chat', userItem('late'))),
+        LeaseLostError
+      );
+      const items = await asAlice(() => kept.transcripts.load('alices-chat'));
+      assert.equal(items.length, 1);
+    });
+  }
 }
 
 test('arguments of the wrong shape or size do not reach the data', async () => {
