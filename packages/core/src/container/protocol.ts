@@ -142,11 +142,36 @@ export interface ContainerArchive {
   isEnabled: boolean;
 }
 
+export interface ContainerSetup {
+  /** The settings as `settings.json` holds them. No secret is among them. */
+  settings: Record<string, unknown>;
+  providers: ContainerProvider[];
+  connectors: ContainerConnector[];
+  archives: ContainerArchive[];
+  /** The hosts served at `<git>/<host>/`, such as `github.com`: git in the container is pointed at the control plane for these. */
+  gitHosts: string[];
+}
+
+/** What a `chat` notice carries: the chat as it is now, or null when it is gone. The other notices carry nothing: what they name is read again. */
+export interface ChatNotice {
+  id: string;
+  chat: unknown;
+}
+
+/**
+ * An archive is a zip of the folder's files, without the folder itself. A plugin's also holds this file at its root: its record as
+ * `plugins/records.ts` writes it.
+ */
+export const PLUGIN_RECORD_FILE = 'pengy-record.json';
+
+/** The name of an uploaded part of saved work: chosen by the container, new for every upload. */
+export const SAVED_PART_NAME = /^[A-Za-z0-9._-]{1,100}$/;
+
 /** What only containers ask, beside the core's and the features' data operations and in the same kind of table. */
 export interface ContainerData {
   setup: {
     /** Everything the loop starts from: the settings as saved, with no secret in them. */
-    read(): Promise<{ settings: Record<string, unknown>; providers: ContainerProvider[]; connectors: ContainerConnector[]; archives: ContainerArchive[] }>;
+    read(): Promise<ContainerSetup>;
     /** Skills the agent made or changed, packed. The user's own changes come from the window. */
     putSkill(name: string, archive: Uint8Array): Promise<{ hash: string }>;
     removeSkill(name: string): Promise<void>;
