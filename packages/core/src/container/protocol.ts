@@ -184,9 +184,14 @@ export interface ContainerData {
   savedWork: {
     /** What is saved of a project, newest first. The parts are fetched over HTTP. */
     list(projectId: string): Promise<SavedWork[]>;
-    /** Makes parts that were uploaded the project's saved work, in place of what was saved for that folder. */
-    commit(projectId: string, work: Omit<SavedWork, 'savedAt'>): Promise<void>;
-    clear(projectId: string, folder: string): Promise<void>;
+    /**
+     * Makes parts that were uploaded the project's saved work, in place of what was saved for that folder. `replaces` is the version
+     * that is there (`files.part`), or null where there is none. Another one refuses the call: only a container that restored, or
+     * saved, exactly what is kept may replace it.
+     */
+    commit(projectId: string, work: Omit<SavedWork, 'savedAt'>, replaces: string | null): Promise<void>;
+    /** Drops the saved work of a folder, if it is still the version named. */
+    clear(projectId: string, folder: string, replaces: string): Promise<void>;
   };
 }
 
