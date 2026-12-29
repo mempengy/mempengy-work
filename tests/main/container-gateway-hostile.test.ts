@@ -35,7 +35,7 @@ test('no way of writing an address or a request takes a secret anywhere but to i
   const vendorSaw: Seen[] = [];
   const attackerSaw: Seen[] = [];
   const attacker = await listen(recording(attackerSaw));
-  const { plane, alice, vendor, providerId } = await startVendorPlane('hostile-targets', recording(vendorSaw));
+  const { plane, alice, vendor, providerId } = await startVendorPlane('gateway_hostile', recording(vendorSaw));
   await plane.documents.update('alice', (files) => {
     openSettings(files, testCipher).featureSecrets('search').set('brave', 'brave-key-0123456789');
     files.write('/documents/mcp.json', JSON.stringify({ mcpServers: { tracker: { url: `${vendor.url}/mcp`, headers: { 'x-team': 'team-secret' } } } }));
@@ -103,7 +103,7 @@ test('no way of writing an address or a request takes a secret anywhere but to i
 
 test('one user’s key or sign-in is never used for another', async () => {
   const saw: Seen[] = [];
-  const { plane, alice, vendor, through } = await startVendorPlane('hostile-users', recording(saw));
+  const { plane, alice, vendor, through } = await startVendorPlane('gateway_hostile', recording(saw));
   const bob = await joinContainer(plane, 'bob');
   const path = through('/v1/models');
   const { status } = await askRaw(plane, path, bob.headers);
@@ -138,7 +138,7 @@ test('when something fails, neither the answer nor a log line holds any part of 
     context.mock.method(console, level, (...values: unknown[]) => void lines.push(values.map((value) => format(value)).join(' ')));
   }
 
-  const { plane, alice, vendor, providerId, through } = await startVendorPlane('hostile-logs', (incoming, response) => {
+  const { plane, alice, vendor, providerId, through } = await startVendorPlane('gateway_hostile', (incoming, response) => {
     const key = incoming.headers.authorization!.slice('Bearer '.length);
     if (incoming.url === '/v1/breaks') {
       incoming.socket.destroy();

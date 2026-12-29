@@ -38,7 +38,7 @@ test('a lent key is held while its chat runs, and not after, and not for long wh
 });
 
 test('a window’s message brings the key, which serves that chat’s requests to its provider’s own host and nothing else', async () => {
-  const plane = await startControlPlane('lent-keys', {
+  const plane = await startControlPlane('lent', {
     // The provider's real name resolves to nothing here, so a request that is let through says it could not be looked up.
     addresses: { allowedInternalHosts: ['127.0.0.1'], resolve: async () => [] }
   });
@@ -139,7 +139,7 @@ providers:
 }
 
 test('a managed model is asked with the operator’s headers, for who may use it, and recorded under its configured name', async () => {
-  const { plane, calls, ask, bob } = await startManaged('managed-models');
+  const { plane, calls, ask, bob } = await startManaged('lent');
   assert.equal(await fieldOf(ask({ model: 'upstream-model', messages: [] }), 'status'), 200);
   const [call] = calls;
   assert.equal(call.headers.authorization, 'Bearer hook-token-123456');
@@ -167,7 +167,7 @@ test('a managed model is asked with the operator’s headers, for who may use it
 });
 
 test('the errors of the operator’s service are not passed on', async () => {
-  const { state, ask } = await startManaged('managed-errors');
+  const { state, ask } = await startManaged('lent');
   state.status = 429;
   const answer = await ask({ model: 'upstream-model' });
   assert.equal(answer.status, 429);

@@ -29,7 +29,7 @@ async function readAll(answer: IncomingMessage): Promise<Buffer> {
 
 test('pieces arrive as they are sent, not at the end', async () => {
   let sent: ServerResponse | undefined;
-  const { open } = await startVendorPlane('gateway-streaming', (_incoming, response) => {
+  const { open } = await startVendorPlane('streaming', (_incoming, response) => {
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.write('data: {"n":1}\n\n');
     sent = response;
@@ -44,7 +44,7 @@ test('pieces arrive as they are sent, not at the end', async () => {
 
 test('a compressed answer passes piece by piece, decoded, and is counted', async () => {
   let zip: ReturnType<typeof createGzip> | undefined;
-  const { open, usageRows } = await startVendorPlane('gateway-streaming', (_incoming, response) => {
+  const { open, usageRows } = await startVendorPlane('streaming', (_incoming, response) => {
     response.writeHead(200, { 'content-type': 'text/event-stream', 'content-encoding': 'gzip' });
     zip = createGzip();
     zip.pipe(response);
@@ -64,7 +64,7 @@ test('a reader that does not read slows the vendor', async () => {
   const piece = Buffer.alloc(64 * 1024, 'a');
   const total = 1024 * piece.length;
   let written = 0;
-  const { open } = await startVendorPlane('gateway-streaming', (_incoming, response) => {
+  const { open } = await startVendorPlane('streaming', (_incoming, response) => {
     response.writeHead(200, { 'content-type': 'application/octet-stream' });
     const write = () => {
       while (written < total) {
@@ -98,7 +98,7 @@ test('a reader that does not read slows the vendor', async () => {
 test('a container that goes away closes the vendor’s side at once, before the headers and in the middle', async () => {
   const closed: string[] = [];
   const arrived: string[] = [];
-  const { open } = await startVendorPlane('gateway-streaming', (incoming, response) => {
+  const { open } = await startVendorPlane('streaming', (incoming, response) => {
     arrived.push(incoming.url!);
     response.on('close', () => closed.push(incoming.url!));
     if (incoming.url === '/v1/streams') {
@@ -119,7 +119,7 @@ test('a container that goes away closes the vendor’s side at once, before the 
 
 test('a vendor that breaks off closes the container’s side, and the answer does not look finished', async () => {
   let sent: ServerResponse | undefined;
-  const { open } = await startVendorPlane('gateway-streaming', (_incoming, response) => {
+  const { open } = await startVendorPlane('streaming', (_incoming, response) => {
     response.writeHead(200, { 'content-type': 'text/event-stream' });
     response.write('data: 1\n\n');
     sent = response;
@@ -132,7 +132,7 @@ test('a vendor that breaks off closes the container’s side, and the answer doe
 
 test('a vendor that does not begin to answer is given up with a clear error, and a long answer is not cut', async () => {
   const { open } = await startVendorPlane(
-    'gateway-streaming',
+    'streaming',
     (incoming, response) => {
       if (incoming.url === '/v1/slow-stream') {
         response.writeHead(200);
@@ -158,7 +158,7 @@ test('a vendor that does not begin to answer is given up with a clear error, and
 test('a large upload passes whole', async () => {
   let received = 0;
   const { open } = await startVendorPlane(
-    'gateway-streaming',
+    'streaming',
     (incoming, response) => {
       incoming.on('data', (chunk: Buffer) => (received += chunk.length));
       incoming.on('end', () => response.end('ok'));
@@ -175,7 +175,7 @@ test('a large upload passes whole', async () => {
 });
 
 test('nothing of the key comes back: not echoed, not split in two pieces, not in a header or an error', async () => {
-  const { open } = await startVendorPlane('gateway-streaming', (incoming, response) => {
+  const { open } = await startVendorPlane('streaming', (incoming, response) => {
     const sent = incoming.headers.authorization!;
     if (incoming.url === '/v1/echo') {
       response.writeHead(200, { 'x-echo': sent, location: `/next?key=${VENDOR_KEY}` });

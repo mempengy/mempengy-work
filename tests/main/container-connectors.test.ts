@@ -91,7 +91,7 @@ async function setUp(database: string, entry: (url: string) => object, signIn?: 
 const SIGNED_IN = { clientInfo: { client_id: 'registered' }, tokens: { access_token: 'token-run-out', token_type: 'Bearer', refresh_token: 'refresh-0' } };
 
 test('the headers a connector was added with are put on, and the container’s own are not passed', async () => {
-  const { connector, ask } = await setUp('connector-headers', (url) => ({ url: `${url}/mcp`, headers: { 'X-Team-Key': 'team-secret-value' } }));
+  const { connector, ask } = await setUp('connectors', (url) => ({ url: `${url}/mcp`, headers: { 'X-Team-Key': 'team-secret-value' } }));
   const answer = await ask(undefined, 'tracker', { cookie: 'mine=1', 'x-api-key': 'from-container' });
   assert.equal(answer.status, 200);
   const [call] = connector.calls;
@@ -100,7 +100,7 @@ test('the headers a connector was added with are put on, and the container’s o
 });
 
 test('a user name and password in the address sign in, without the container knowing them', async () => {
-  const { connector, ask } = await setUp('connector-basic', (url) => ({ url: `${url.replace('//', '//robot:p%40ss-word@')}/mcp` }));
+  const { connector, ask } = await setUp('connectors', (url) => ({ url: `${url.replace('//', '//robot:p%40ss-word@')}/mcp` }));
   const answer = await ask();
   assert.equal(answer.status, 200);
   assert.equal(connector.calls[0].headers.authorization, `Basic ${Buffer.from('robot:p@ss-word').toString('base64')}`);
@@ -108,7 +108,7 @@ test('a user name and password in the address sign in, without the container kno
 });
 
 test('a sign-in the connector refuses is renewed once, saved, and the request sent again', async () => {
-  const { connector, ask, saved } = await setUp('connector-oauth', (url) => ({ url: `${url}/mcp`, auth: { type: 'oauth' } }), SIGNED_IN);
+  const { connector, ask, saved } = await setUp('connectors', (url) => ({ url: `${url}/mcp`, auth: { type: 'oauth' } }), SIGNED_IN);
   const answers = await Promise.all([ask(), ask(), ask()]);
   assert.deepEqual(
     answers.map((answer) => answer.status),
@@ -125,7 +125,7 @@ test('a sign-in the connector refuses is renewed once, saved, and the request se
 });
 
 test('a sign-in that is over is cleared and the refusal passed on', async () => {
-  const { connector, ask, saved } = await setUp('connector-over', (url) => ({ url: `${url}/mcp`, auth: { type: 'oauth' } }), SIGNED_IN);
+  const { connector, ask, saved } = await setUp('connectors', (url) => ({ url: `${url}/mcp`, auth: { type: 'oauth' } }), SIGNED_IN);
   connector.state.refused = 'invalid_grant';
   assert.equal(await fieldOf(ask(), 'status'), 401);
   assert.equal(await fieldOf(saved(), 'tokens'), undefined);
@@ -133,7 +133,7 @@ test('a sign-in that is over is cleared and the refusal passed on', async () => 
 });
 
 test('a connector signed in to as this server’s client gets a token, keeps it, and gets a new one when refused', async () => {
-  const { connector, ask } = await setUp('connector-client', (url) => ({
+  const { connector, ask } = await setUp('connectors', (url) => ({
     url: `${url}/mcp`,
     auth: { type: 'client_credentials', clientId: 'this-server', clientSecret: 'the-client-secret' }
   }));
@@ -147,7 +147,7 @@ test('a connector signed in to as this server’s client gets a token, keeps it,
 });
 
 test('nothing of a connector goes to another origin, whatever the address says', async () => {
-  const { connector, ask } = await setUp('connector-origin', (url) => ({ url: `${url}/mcp`, headers: { 'X-Team-Key': 'team-secret-value' } }));
+  const { connector, ask } = await setUp('connectors', (url) => ({ url: `${url}/mcp`, headers: { 'X-Team-Key': 'team-secret-value' } }));
   const other = await startConnector();
   const port = Number(new URL(connector.url).port);
   for (const target of [`${other.url}/mcp`, `http://localhost:${port}/mcp`, `https://127.0.0.1:${port}/mcp`, `http://127.0.0.1.:${port + 1}/mcp`]) {
