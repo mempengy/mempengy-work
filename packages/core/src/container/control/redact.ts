@@ -8,11 +8,23 @@ const MIN_SECRET = 6;
 const PART = 8;
 const MASK = 0x2a;
 
+/** The password inside a `Basic` header: a service may quote it as it was before it was encoded. */
+function passwordOf(value: string): string[] {
+  const encoded = /^Basic (.+)$/i.exec(value)?.[1];
+  if (!encoded) {
+    return [];
+  }
+
+  const pair = Buffer.from(encoded, 'base64').toString();
+
+  return [pair.slice(pair.indexOf(':') + 1)];
+}
+
 export class Redactor {
   private readonly secrets: Buffer[];
 
   constructor(values: Iterable<string>) {
-    const forms = [...values].flatMap((value) => [value, value.replace(/^(Bearer|Basic|Token) /i, '')]);
+    const forms = [...values].flatMap((value) => [value, value.replace(/^(Bearer|Basic|Token) /i, ''), ...passwordOf(value)]);
     this.secrets = [...new Set(forms.flatMap((value) => [value, JSON.stringify(value).slice(1, -1), encodeURIComponent(value)]))]
       .filter((value) => value.length >= MIN_SECRET)
       .map((value) => Buffer.from(value));
