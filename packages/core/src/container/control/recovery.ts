@@ -5,10 +5,10 @@ import type { AppDb } from '../../domains';
 import { recoverLostRuns } from '../../session-recovery';
 import { TranscriptStore } from '../../transcript-store';
 
-export async function recoverCutOffRuns(appDb: AppDb, data: Pick<DatabaseData, 'threads' | 'transcripts'>, ownerId: string): Promise<string[]> {
+export async function recoverCutOffRuns(appDb: AppDb, stores: Pick<DatabaseData, 'threads' | 'transcripts'>, ownerId: string): Promise<string[]> {
   return recoverLostRuns({
-    threads: data.threads,
-    transcripts: new TranscriptStore(data.transcripts, { ownerOf: () => ownerId }),
+    threads: stores.threads,
+    transcripts: new TranscriptStore(stores.transcripts, { ownerOf: () => ownerId }),
     findOrphans: () => findOrphanedRuns(appDb, ownerId),
     // The lease was just raised or ended: nothing is running them.
     isRunning: () => false
