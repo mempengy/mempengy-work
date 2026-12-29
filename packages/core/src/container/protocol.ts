@@ -146,7 +146,12 @@ export interface ContainerSetup {
   gitHosts: string[];
   /** The built-in marketplaces that were added once, so one that the user removed does not come back. */
   addedBuiltins: string[];
+  /** Features' own small files by name: each one's settings (`<feature>.json`) and what a feature keeps beside them. */
+  documents: Record<string, string>;
 }
+
+/** A connector the agent adds: an address or a command, never a key. */
+export type NewConnector = { url: string } | { command: string; args: string[] };
 
 /** What a `chat` notice carries: the chat as it is now, or null when it is gone. The other notices carry nothing: what they name is read again. */
 export interface ChatNotice {
@@ -180,6 +185,17 @@ export interface ContainerData {
     putMarketplace(name: string, archive: Uint8Array): Promise<{ hash: string }>;
     removeMarketplace(name: string): Promise<void>;
     setBuiltinMarketplaces(repos: string[]): Promise<void>;
+    /**
+     * A feature's file that its working half changed: only one the feature declares (`agentDocuments`). `base` is what the container
+     * changed it from (null for a new one), so that what was changed elsewhere meanwhile is kept.
+     */
+    writeDocument(name: string, base: string | null, text: string): Promise<void>;
+    /** The skills the agent switched off. */
+    setDisabledSkills(ids: string[]): Promise<void>;
+    setPluginEnabled(folder: string, isEnabled: boolean): Promise<void>;
+    /** Refused when the name is taken, or a sign-in is still kept for it: an address can never take over another's secrets. */
+    addConnector(name: string, connector: NewConnector): Promise<void>;
+    removeConnector(name: string): Promise<void>;
   };
   savedWork: {
     /** What is saved of a project, newest first. The parts are fetched over HTTP. */
