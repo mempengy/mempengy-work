@@ -28,5 +28,23 @@ export const schema = defineSchema({
       created_at: col.bigint({ notNull: true })
     },
     indexes: [{ name: 'server_bus_overflow_created', columns: ['created_at'] }]
+  },
+  /** Single-use redirect sign-in attempts shared across replicas between `begin` and `complete`. */
+  server_login_states: {
+    columns: {
+      state_key: col.string(191, { primaryKey: true }),
+      attempt: col.text({ notNull: true }),
+      expires_at: col.bigint({ notNull: true })
+    },
+    indexes: [{ name: 'server_login_states_expiry', columns: ['expires_at'] }]
+  },
+  /** Short-lived shared cache entries for authenticators (such as SAML replay protection) across replicas. */
+  server_auth_cache: {
+    columns: {
+      cache_key: col.string(191, { primaryKey: true }),
+      value: col.text({ notNull: true }),
+      expires_at: col.bigint({ notNull: true })
+    },
+    indexes: [{ name: 'server_auth_cache_expiry', columns: ['expires_at'] }]
   }
 });

@@ -2,9 +2,21 @@
 import type { HubConfig } from './hub/config';
 import { createHubAuth } from './hub/registry';
 import type { HttpServerOptions } from './http-server';
+import type { ServerState } from './state';
 
-export function hubFactory(config: HubConfig | undefined): HttpServerOptions['createHub'] {
-  return config ? (auth) => createHubAuth({ config, auth, sessionKey: process.env['PENGY_SESSION_KEY'] }) : undefined;
+export function hubFactory(config: HubConfig | undefined, state?: Pick<ServerState, 'loginState' | 'cacheFor'>): HttpServerOptions['createHub'] {
+  if (!config) {
+    return undefined;
+  }
+
+  return (auth) =>
+    createHubAuth({
+      config,
+      auth,
+      sessionKey: process.env['PENGY_SESSION_KEY'],
+      loginState: state?.loginState,
+      cacheFor: state?.cacheFor
+    });
 }
 
 export function printAccess(url: string, token: string, hubConfig: HubConfig | undefined): void {

@@ -2,7 +2,7 @@
 import type { ModelLend } from '@mempengy/shared/model-lend';
 import type { LentModel } from '../../chat-lends';
 import type { Cluster } from '../../cluster';
-import type { ComputeProvisioner } from '../../provisioning/types';
+import type { ComputeProvisioner, ProvisionStart } from '../../provisioning/types';
 import type { CallTokens } from './call-tokens';
 import type { ContainerLeases, ServerAddress } from './leases';
 
@@ -39,6 +39,9 @@ export interface WindowCall {
   signal?: AbortSignal;
 }
 
+/** Per-user provisioning context resolved before starting a user's container (identity, mounts, workspace root, profile). */
+export type ContainerStartContext = Pick<ProvisionStart, 'identity' | 'locations' | 'workspaceRoot' | 'profile' | 'username'>;
+
 export interface ContainerHubParts {
   leases: ContainerLeases;
   server: ServerAddress;
@@ -59,4 +62,6 @@ export interface ContainerHubParts {
   callTokens?: CallTokens;
   /** Human-readable identifier (username, email, or subject) exposed in the container's environment. */
   usernameOf?: (ownerId: string) => string | undefined;
+  /** Resolves per-user identity, mounted locations, workspace root, and profile for container provisioning. */
+  startContextOf?: (ownerId: string) => Promise<ContainerStartContext> | ContainerStartContext;
 }

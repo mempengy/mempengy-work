@@ -77,6 +77,8 @@ export const NOT_EXPORTED: readonly string[] = [
   'server_sessions',
   'server_pairing_codes',
   'server_bus_overflow',
+  'server_login_states',
+  'server_auth_cache',
   'migrations_state',
   'migrations_state_lock',
   // The container each user has on this server and what it asked for: facts about this deployment.

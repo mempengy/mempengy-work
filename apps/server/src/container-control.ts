@@ -7,8 +7,10 @@ import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
 import { createContainerControlPlane, type ContainerControlPlane } from '@mempengy/core/container/control/control-plane';
+import type { ContainerStartContext } from '@mempengy/core/container/control/hub-parts';
 import { openServerStorage, type ServerStorage } from '@mempengy/core/container/control/server-storage';
 import { readAddressPolicy } from '@mempengy/core/container/control/environment';
+import { mountedFor, renderTemplate, type PersonIdentity } from '@mempengy/core/provisioning/locations';
 import { withWindowNotices } from '@mempengy/core/ipc/notices';
 import { setEventHub } from '@mempengy/core/push';
 import { PLACED_CHANNELS } from '@mempengy/core/container/placement';
@@ -48,13 +50,19 @@ export interface ControlOptions {
 const isProvisionerKind = (kind: string): kind is ProvisionerKind => ['process', 'docker', 'kubernetes'].includes(kind);
 
 /** What the administrator set, or a sentence that says what is missing. */
-function readSettings({ deployment, hubConfig }: { deployment: Deployment; hubConfig: HubConfig | undefined }, environment = process.env) {
-  const databaseUrl = environment.PENGY_DATABASE_URL;
-  if (!databaseUrl || !/^postgres(ql)?:/.test(databaseUrl)) {
-    throw new DeploymentError('The server keeps everything in PostgreSQL: set PENGY_DATABASE_URL to its address.');
+export function readSettings({ deployment, hubConfig }: { deployment: Deployment; hubConfig: HubConfig | undefined }, environment = process.env) {
+  const isMultiReplica = Boolean(environment.PENGY_PEER_URL?.trim()) || environment.PENGY_MULTI_REPLICA === 'true';
+  const databaseUrl = environment.PENGY_DATABASE_URL?.trim() || undefined;
+  const isPostgres = Boolean(databaseUrl && /^postgres(ql)?:/.test(databaseUrl));
+  if (isMultiReplica && !isPostgres) {
+    throw new DeploymentError('Multi-replica servers keep shared state in PostgreSQL: set PENGY_DATABASE_URL to its address.');
   }
 
-  const blobProblem = remoteBlobProblem(environment.PENGY_BLOB_URL);
+  if (databaseUrl && !isPostgres && !/^(sqlite|file):/.test(databaseUrl)) {
+    throw new DeploymentError('PENGY_DATABASE_URL must be a PostgreSQL (postgres://) or SQLite (sqlite:// / file:) address.');
+  }
+
+  const blobProblem = remoteBlobProblem(environment.PENGY_BLOB_URL, { isMultiReplica });
   if (blobProblem) {
     throw new DeploymentError(blobProblem);
   }
@@ -75,7 +83,7 @@ function readSettings({ deployment, hubConfig }: { deployment: Deployment; hubCo
     throw new DeploymentError(trust);
   }
 
-  return { databaseUrl, kind, addresses: readAddressPolicy(environment) };
+  return { databaseUrl, kind, isMultiReplica, addresses: readAddressPolicy(environment) };
 }
 
 /** How long a container with nothing to do is kept. 0 keeps it. The variable says it over the Hub config, which always has a value. */
@@ -216,6 +224,27 @@ function usernameForOwner(ownerId: string): string {
   return ownerId;
 }
 
+/** Resolves per-user provisioning context (identity, mounted locations, workspace root, default profile, and username). */
+export function startContextForOwner(ownerId: string, hubConfig: HubConfig | undefined, settings: Partial<ComputeStartConfig>): ContainerStartContext {
+  const user = getUser();
+  const isCurrentUser = user.id === ownerId;
+  const identity: PersonIdentity = {
+    groups: isCurrentUser ? (user.groups ?? []) : [],
+    attributes: isCurrentUser ? (user.attributes ?? {}) : {}
+  };
+  const locations = hubConfig?.locations.length ? mountedFor(hubConfig.locations, identity) : undefined;
+  const workspaceRoot = settings.workspaceRoot ? renderTemplate(settings.workspaceRoot, { attributes: identity.attributes, workspaceId: ownerId }) : undefined;
+  const profile = settings.profiles?.[0]?.id;
+
+  return {
+    ...(identity.groups.length || Object.keys(identity.attributes).length ? { identity } : {}),
+    ...(locations?.length ? { locations } : {}),
+    ...(workspaceRoot ? { workspaceRoot } : {}),
+    ...(profile ? { profile } : {}),
+    username: usernameForOwner(ownerId)
+  };
+}
+
 /** The control plane over what is stored, with what starts containers and the models this server has beside people's own. */
 async function openPlane(
   { storage, platform, events }: { storage: ServerStorage; platform: Node['platform']; events: Node['events'] },
@@ -223,6 +252,14 @@ async function openPlane(
 ) {
   const settings = provisionerSettings(hubConfig?.compute);
   const { provisioner, hubUrl, where } = createProvisioner(kind, settings, { dataDir, port });
+  if (hubConfig?.locations.length && provisioner.serves) {
+    for (const location of hubConfig.locations) {
+      const service = provisioner.serves(location);
+      if (!service.mount && !service.stage) {
+        throw new DeploymentError(`Location "${location.id}" cannot be served by ${provisioner.id}: ${service.reason ?? 'not supported'}`);
+      }
+    }
+  }
   const oauthCallbackHub = new OAuthCallbackHub();
   const providersFile = argValue('--providers') ?? process.env.PENGY_PROVIDERS_FILE;
   const managedProviders = providersFile ? await loadManagedModels(providersFile) : [];
@@ -256,6 +293,7 @@ async function openPlane(
     oauthCallback: publicUrl ? { url: connectorCallbackUrl(publicUrl)!, hub: oauthCallbackHub } : undefined,
     builtinSkillsDir: join(process.cwd(), 'skills'),
     usernameOf: usernameForOwner,
+    startContextOf: (ownerId) => startContextForOwner(ownerId, hubConfig, settings),
     peerUrl: process.env.PENGY_PEER_URL?.trim() || undefined,
     timing: { idleStopMs: idleStopMs(settings), ...(settings.readyTimeoutSec ? { readyTimeoutMs: settings.readyTimeoutSec * 1000 } : {}) }
   });
@@ -306,7 +344,7 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
       isReady: () => isDatabaseReady(storage.appDb),
       roles: [...deployment.roles],
       state,
-      createHub: hubFactory(hubConfig),
+      createHub: hubFactory(hubConfig, state),
       staticDir: existsSync(staticDir) ? staticDir : undefined,
       host: {
         name: process.env.PENGY_SERVER_NAME ?? `${theme.brand.shortName} Server`,

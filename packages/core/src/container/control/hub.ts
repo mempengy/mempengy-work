@@ -366,9 +366,10 @@ export class ContainerHub {
   }
 
   private async provision(ownerId: string, container: Held, joinToken: string, containerId: string): Promise<void> {
-    const { leases, server, provisioner, usernameOf } = this.parts;
-    const username = usernameOf?.(ownerId);
+    const { leases, server, provisioner, usernameOf, startContextOf } = this.parts;
     try {
+      const startContext = (await startContextOf?.(ownerId)) ?? {};
+      const username = startContext.username ?? usernameOf?.(ownerId);
       await leases.provision(container.identity, () =>
         provisioner.start({
           role: 'agent',
@@ -378,6 +379,10 @@ export class ContainerHub {
           label: 'Container',
           hubUrl: server.serverUrl,
           joinToken,
+          ...(startContext.identity ? { identity: startContext.identity } : {}),
+          ...(startContext.locations?.length ? { locations: startContext.locations } : {}),
+          ...(startContext.workspaceRoot ? { workspaceRoot: startContext.workspaceRoot } : {}),
+          ...(startContext.profile ? { profile: startContext.profile } : {}),
           ...(username ? { username } : {})
         })
       );

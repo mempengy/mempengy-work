@@ -6,6 +6,7 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '@mempengy/shared/ipc';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '@mempengy/core/agent/providers/types';
 import { getUser } from './identity';
+import { resolveEnvironmentReferences } from './hub/config';
 import { object, string, identifier, endpoint, headers, models, type ManagedModel } from './managed-config';
 import { ModelAuthorizationCache, type ModelAuthorizer } from './model-authorizer';
 import { createModuleContext, createRedactingLogger, type ModuleLogger } from '@mempengy/hub-sdk/context';
@@ -79,7 +80,10 @@ async function loadAuthorizers(
     let authorizer: ModelAuthorizer;
     try {
       const loaded = await loadModule(moduleSpec, { kind: 'model-authorizer', configDir, modulesDir, bundled: bundledModules, allow, logger });
-      authorizer = await loaded.instantiate<ModelAuthorizer>(definition.options ?? {}, createModuleContext({ configDir, logger }));
+      authorizer = await loaded.instantiate<ModelAuthorizer>(
+        resolveEnvironmentReferences(definition.options ?? {}),
+        createModuleContext({ configDir, logger })
+      );
     } catch (error) {
       // Only the loader's own messages are safe to log; a module's factory errors can contain credentials.
       if (error instanceof ModuleLoadError) {

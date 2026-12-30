@@ -87,6 +87,8 @@ export interface ControlPlaneParts {
   builtinSkillsDir?: string;
   /** Human-readable identifier (username, email, or subject) exposed in a provisioned container's environment. */
   usernameOf?: ContainerHubParts['usernameOf'];
+  /** Resolves per-user identity, mounted locations, workspace root, and profile for container provisioning. */
+  startContextOf?: ContainerHubParts['startContextOf'];
   /** This replica's own reachable address for containers when another replica holds the user's container (multi-replica tunnels). */
   peerUrl?: string;
 }
@@ -295,6 +297,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     cluster: parts.cluster,
     sendToWindows: parts.sendToWindows,
     usernameOf: parts.usernameOf,
+    startContextOf: parts.startContextOf,
     ...parts.timing
   });
 

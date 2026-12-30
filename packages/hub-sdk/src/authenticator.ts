@@ -54,9 +54,18 @@ export interface Authenticator {
   metadata?(): { contentType: string; body: string };
 }
 
+/** Optional short-lived key-value store shared across control-plane replicas (e.g., for SAML replay protection). */
+export interface SharedCache {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, ttlMs: number): Promise<void>;
+  delete(key: string): Promise<string | null>;
+}
+
 /** Authenticators additionally receive the callback URL the server allocated for them. */
 export interface AuthenticatorContext extends ModuleContext {
   readonly callbackUrl: string;
+  /** Present when the server has a shared store across replicas; omit or fall back to in-memory when absent. */
+  readonly cache?: SharedCache;
 }
 
 export type AuthenticatorFactory = (options: unknown, context: AuthenticatorContext) => Authenticator | Promise<Authenticator>;

@@ -1,7 +1,9 @@
 import type { BusChannel } from '@mempengy/core/container/control/control-bus';
 import type { AppDb } from '@mempengy/core/domains';
+import type { SharedCache } from '@mempengy/hub-sdk/authenticator';
+import type { LoginStateStore } from '../hub/login-state';
 import { InMemoryEventBus, type EventBus } from './event-bus';
-import { DatabasePairingStore, DatabaseSessionStore } from './shared';
+import { DatabaseLoginStateStore, DatabasePairingStore, DatabaseSessionStore, DatabaseSharedCache } from './shared';
 import { InMemoryPairingStore, type PairingStore } from './pairing-store';
 import { InMemorySessionStore, type SessionStore } from './session-store';
 
@@ -15,6 +17,8 @@ export interface ServerState {
   sessions: SessionStore;
   pairing: PairingStore;
   bus: EventBus;
+  loginState?: LoginStateStore;
+  cacheFor?: (authenticatorId: string) => SharedCache;
 }
 
 /** Single-replica state: everything in this process. */
@@ -27,6 +31,8 @@ export function createSharedStateFromBus(db: AppDb, windowEvents: BusChannel): S
   return {
     sessions: new DatabaseSessionStore(db),
     pairing: new DatabasePairingStore(db),
+    loginState: new DatabaseLoginStateStore(db),
+    cacheFor: (authenticatorId) => new DatabaseSharedCache(db, `auth:${authenticatorId}`),
     bus: {
       publish: (envelope) => windowEvents.publish(JSON.stringify(envelope)),
       subscribe: (listener) => windowEvents.subscribe((text) => listener(JSON.parse(text)))

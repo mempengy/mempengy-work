@@ -51,7 +51,7 @@ async function doctorInput(deployment: Deployment, hubConfig: HubConfig | undefi
 async function main() {
   if (process.argv[2] === 'outgoing-proxy') {
     const { createOutgoingProxy } = await import('./outgoing-proxy');
-    createOutgoingProxy(process.env.PENGY_PROXY_HOSTS).listen(3128, '0.0.0.0');
+    createOutgoingProxy(process.env.PENGY_PROXY_HOSTS, undefined, { allowedPorts: process.env.PENGY_PROXY_ALLOWED_PORTS }).listen(3128, '0.0.0.0');
 
     return;
   }

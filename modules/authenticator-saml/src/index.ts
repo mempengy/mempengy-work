@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { InMemoryCacheProvider, SAML, SamlStatusError, ValidateInResponseTo, type Profile } from '@node-saml/node-saml';
+import { InMemoryCacheProvider, SAML, SamlStatusError, ValidateInResponseTo, type CacheItem, type CacheProvider, type Profile } from '@node-saml/node-saml';
 import { AuthenticationError, ModuleConfigError } from '@mempengy/hub-sdk/errors';
-import type { AuthCallbackRequest, AuthResult, Authenticator, AuthenticatorContext } from '@mempengy/hub-sdk/authenticator';
+import type { AuthCallbackRequest, AuthResult, Authenticator, AuthenticatorContext, SharedCache } from '@mempengy/hub-sdk/authenticator';
 import type { Json } from '@mempengy/hub-sdk/json';
 
 /** The contract version this module was written for. */
@@ -106,6 +106,45 @@ function describeFailure(error: unknown): AuthenticationError {
   return new AuthenticationError('invalid', 'The response was rejected');
 }
 
+const REPLAY_TTL_MS = 15 * 60 * 1000;
+
+function cacheProviderFor(shared: SharedCache | undefined): CacheProvider {
+  if (!shared) {
+    return new InMemoryCacheProvider({ keyExpirationPeriodMs: REPLAY_TTL_MS });
+  }
+
+  return {
+    async saveAsync(key: string, value: string): Promise<CacheItem | null> {
+      const existing = await shared.get(key);
+      if (existing !== null) {
+        return null;
+      }
+
+      const item: CacheItem = { value, createdAt: Date.now() };
+      await shared.set(key, JSON.stringify(item), REPLAY_TTL_MS);
+
+      return item;
+    },
+    async getAsync(key: string): Promise<string | null> {
+      const raw = await shared.get(key);
+      if (raw === null) {
+        return null;
+      }
+
+      return (JSON.parse(raw) as CacheItem).value;
+    },
+    async removeAsync(key: string | null): Promise<string | null> {
+      if (key === null) {
+        return null;
+      }
+
+      const raw = await shared.delete(key);
+
+      return raw === null ? null : (JSON.parse(raw) as CacheItem).value;
+    }
+  };
+}
+
 /** SAML 2.0 sign-in: the Hub is the service provider, the browser posts the signed response back. */
 class SamlAuthenticator implements Authenticator {
   readonly apiVersion = 1 as const;
@@ -132,8 +171,8 @@ class SamlAuthenticator implements Authenticator {
       // Every response must answer a request this Hub made and no assertion is accepted twice.
       validateInResponseTo: ValidateInResponseTo.always,
       rejectReplayedAssertions: true,
-      cacheProvider: new InMemoryCacheProvider({ keyExpirationPeriodMs: 15 * 60 * 1000 }),
-      requestIdExpirationPeriodMs: 15 * 60 * 1000,
+      cacheProvider: cacheProviderFor(context.cache),
+      requestIdExpirationPeriodMs: REPLAY_TTL_MS,
       ...(options.signingPrivateKey ? { privateKey: options.signingPrivateKey, publicCert: options.signingCert, signatureAlgorithm: 'sha256' as const } : {})
     });
   }
