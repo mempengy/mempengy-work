@@ -1,13 +1,12 @@
 import { Files, GitCompareArrows, MoreHorizontal, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-react';
 
-import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
 import { keyOf, layoutOf, openTab, type Tab } from '@/tabs';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { labelOf, tabMeta } from './tab-labels';
-import { menuTabs } from '@/contrib-host/registry';
+import { isTabOffered, menuTabs } from '@/contrib-host/registry';
 import { useMenuOverNativeView } from './use-menu-over-native-view';
 import { copy } from '@mempengy/themes/active';
 import { usePaneId, usePaneMode, usePaneThread } from '@/pane-context';
@@ -22,26 +21,6 @@ function JobsItem({ id }: { id: string }) {
           {runningBackground(id)}
         </Badge>
       )}
-    </MenuItem>
-  );
-}
-
-/** The tab of a feature that plugs into the chat, while it is offered. */
-function PaneTabItem({ id }: { id: string }) {
-  const thread = usePaneThread();
-  const mode = usePaneMode();
-  const slot = chatSlots.paneTab;
-  if (!slot?.isOffered(thread, mode)) {
-    return null;
-  }
-
-  const tab = { kind: slot.kind };
-  const Icon = tabMeta(tab, id).icon;
-
-  return (
-    <MenuItem onSelect={() => openTab(id, tab)}>
-      <Icon size={13} />
-      <span className="flex-1">{labelOf(tab, id)}</span>
     </MenuItem>
   );
 }
@@ -70,6 +49,7 @@ function RecentlyClosed({ id }: { id: string }) {
 /** The … menu: everything that exists (open or not) and what was closed recently. */
 export function OpenMenu({ id, activeTab }: { id: string; activeTab?: Tab }) {
   const thread = usePaneThread();
+  const mode = usePaneMode();
   const { open, onOpenChange, release } = useMenuOverNativeView(activeTab);
 
   return (
@@ -100,8 +80,7 @@ export function OpenMenu({ id, activeTab }: { id: string; activeTab?: Tab }) {
           <MessageSquare size={13} />
           <span className="flex-1">{copy.pane.tabs.sideChats}</span>
         </MenuItem>
-        <PaneTabItem id={id} />
-        {menuTabs().map(({ kind, create }) => {
+        {menuTabs(thread, mode).map(({ kind, create }) => {
           const Icon = tabMeta({ kind }, id).icon;
 
           return (

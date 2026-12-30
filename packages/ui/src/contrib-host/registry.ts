@@ -4,6 +4,7 @@ import { currentPlace, hostCapabilities } from '../api';
 import type { ContribTab } from '@/tabs';
 import { renderSurface } from '@/surface';
 import type { AgentEvent, Decision, ThreadMode } from '@mempengy/shared/events';
+import type { ThreadRow } from '@mempengy/shared/ipc';
 import type { HostCapability } from '@mempengy/shared/places';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
@@ -51,7 +52,14 @@ export const tabForAddress = (url: string, threadId: string): ContribTab | undef
     .find((tab) => tab.forAddress)
     ?.forAddress?.(url, threadId);
 
-export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
+export const menuTabs = (thread?: ThreadRow, mode?: ThreadMode): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.(thread, mode));
+
+/** Whether the pane may list or reopen a tab of this kind. Only a feature tab whose `inMenu` predicate returns false can be withheld. */
+export const isTabOffered = (kind: string, thread?: ThreadRow, mode?: ThreadMode): boolean => {
+  const tab = featureTab(kind as ContribTab['kind']);
+
+  return !tab?.inMenu || tab.inMenu(thread, mode);
+};
 
 export const experimentalFeatures = (capabilities: HostCapability[] | null): (FeatureToggle & { id: string })[] =>
   availableFeatures(capabilities).flatMap((feature) => (feature.experimental ? [{ ...feature.experimental, id: feature.manifest.id }] : []));

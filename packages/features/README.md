@@ -192,7 +192,7 @@ Add the feature to the list in each registry it has a half for:
 
 | File                                        | Add                                                                                                   |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `packages/shared/src/features/registry.ts`  | `import { dice, diceContract } from './dice/shared'`, `dice` in `manifests`, `diceContract` in `contracts` |
+| `packages/shared/src/features/registry.ts`  | `import { dice } from './dice/shared'` and `dice` in `manifests` (`contracts` is derived automatically) |
 | `packages/features/src/main.ts`             | `import { diceMain } from './dice/main'`, and `diceMain` in `mainFeatures`                            |
 | `packages/features/src/renderer.ts`         | `import { diceRenderer } from './dice/renderer'`, and `diceRenderer` in `rendererFeatures`            |
 

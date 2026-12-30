@@ -35,7 +35,7 @@ function defaultExtensionsPlatform(): ExtensionsPlatform {
 }
 
 /** What is installed on disk for everyone: plugins and skills, and the copy of the skills that shell commands read. */
-export function createProcessExtensions(paths: AppPaths, _models: unknown, shutdown: Shutdown, platform: ExtensionsPlatform = defaultExtensionsPlatform()) {
+export function createProcessExtensions(paths: AppPaths, shutdown: Shutdown, platform: ExtensionsPlatform = defaultExtensionsPlatform()) {
   const plugins = new PluginManager(join(paths.user, 'plugins'));
   shutdown.add('plugins', () => plugins.dispose());
   shutdown.add(

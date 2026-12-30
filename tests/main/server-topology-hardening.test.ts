@@ -12,6 +12,7 @@ import { readSettings, startContextForOwner } from '@mempengy/server/container-c
 import { parseHubConfig } from '@mempengy/server/hub/config';
 import { runAsUser } from '@mempengy/server/identity';
 import { parseAllowedPorts } from '@mempengy/server/outgoing-proxy';
+import { deriveSessionKey, SecretBox } from '@mempengy/server/hub/secret-box';
 import { resolveDeployment } from '@mempengy/server/roles';
 import { DatabaseLoginStateStore, DatabaseSharedCache } from '@mempengy/server/state/shared';
 import { createTestDb, migrateDatabase, wrapTestDb } from '../support/db-fixture';
@@ -200,4 +201,16 @@ test('parseAllowedPorts supports custom enterprise ports and falls back safely',
   assert.deepEqual(parseAllowedPorts(undefined, [443]), [443]);
   assert.deepEqual(parseAllowedPorts('443, 8443, 8080, 443', [443]), [443, 8443, 8080]);
   assert.deepEqual(parseAllowedPorts('invalid,0,99999', [443]), [443]);
+});
+
+test('deriveSessionKey produces deterministic 32-byte keys usable across replicas', () => {
+  const first = deriveSessionKey('shared-secret-key');
+  const second = deriveSessionKey('shared-secret-key');
+  const other = deriveSessionKey('different-secret-key');
+  assert.equal(first.length, 32);
+  assert.deepEqual(first, second);
+  assert.notDeepEqual(first, other);
+
+  const sealed = new SecretBox(first).seal({ token: 'abc' });
+  assert.deepEqual(new SecretBox(second).open(sealed), { token: 'abc' });
 });

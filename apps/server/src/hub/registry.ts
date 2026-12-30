@@ -22,7 +22,7 @@ export interface CreateHubAuthOptions {
   config: HubConfig;
   auth: ServerAuth;
   /** Encrypts session secrets. Without one a random key is made, so sessions end at restart, which suits a single replica. */
-  sessionKey?: string;
+  sessionKey?: string | Buffer;
   loginState?: LoginStateStore;
   /** Optional shared TTL cache factory (scoped per authenticator ID) for multi-replica deployments. */
   cacheFor?: (authenticatorId: string) => SharedCache;

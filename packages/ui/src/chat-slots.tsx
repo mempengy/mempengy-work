@@ -8,9 +8,7 @@ import type { Actor } from '@mempengy/shared/actor';
 import type { AgentEvent, ThreadMode, ToolCall } from '@mempengy/shared/events';
 import type { ThreadRow } from '@mempengy/shared/ipc';
 import type { Block } from '@mempengy/shared/transcript';
-import type { ToolWords } from './contrib-host/types';
 import type { Item } from './groups';
-import type { ContribTab } from './tabs';
 import type { AvatarLook } from '@mempengy/themes/avatar-ids';
 
 /** How an agent beside the persona is shown. */
@@ -123,31 +121,6 @@ export interface ModeSlot {
   Toggle: ComponentType;
 }
 
-/** A right-pane tab of the feature's own, listed in the … menu and the empty pane while it is offered. */
-export interface PaneTabSlot {
-  kind: ContribTab['kind'];
-  /** `mode` is the pane's, for a new chat that has no thread yet. */
-  isOffered: (thread: ThreadRow | undefined, mode?: ThreadMode) => boolean;
-}
-
-export interface SettingsSlot {
-  id: `contrib:${string}`;
-  label: string;
-  blurb: (personaName: string) => string;
-  icon: LucideIcon;
-  isShown: (placeId: string | null) => boolean;
-  Component: ComponentType;
-}
-
-/** The feature's switch among the experimental ones. */
-export interface ExperimentalSlot {
-  icon: LucideIcon;
-  title: string;
-  body: (personaName: string) => string;
-  isEnabled: (placeId: string | null) => boolean;
-  setEnabled: (isOn: boolean, placeId: string | null) => void;
-}
-
 /** Calls of the feature's tools that the transcript folds into one line, named `label`: "Hatched 3 experts". */
 export interface ToolGroupSlot {
   /** The tools, by name; or all whose name starts with `prefix`. */
@@ -213,11 +186,6 @@ export interface ChatSlots {
   /** Whom the @ word at the end of the draft may name. A hook, called on every render of the message box. */
   useMentions?: (draft: string, isSlashing: boolean, isSlashMenuOpen: boolean) => MentionEntry[];
   mode?: ModeSlot;
-  paneTab?: PaneTabSlot;
-  settings?: SettingsSlot;
-  experimental?: ExperimentalSlot;
-  /** How the transcript says each of the feature's tool calls, by tool. */
-  toolWords?: Readonly<Record<string, ToolWords>>;
   toolGroups?: readonly ToolGroupSlot[];
   /** Under the transcript's rows, where a feature shows what the run is doing live. */
   TranscriptTail?: ComponentType<{ threadId: string | null; blocks: Block[] }>;
@@ -289,7 +257,6 @@ const MERGED_SLOTS = new Set<keyof ChatSlots>([
   'ChatStrip',
   'TranscriptTail',
   'approvalCards',
-  'toolWords',
   'draftLabels',
   'toolGroups',
   'approvalWarnings',
@@ -313,7 +280,6 @@ export function fillChatSlots(slots: ChatSlots) {
     ChatStrip,
     TranscriptTail,
     approvalCards,
-    toolWords,
     draftLabels,
     toolGroups,
     approvalWarnings,
@@ -344,13 +310,9 @@ export function fillChatSlots(slots: ChatSlots) {
   chatSlots.chatViews = { ...chatViews, ...slots.chatViews };
   chatSlots.workedViews = [...(workedViews ?? []), ...(slots.workedViews ?? [])];
   chatSlots.approvalCards = { ...approvalCards, ...slots.approvalCards };
-  chatSlots.toolWords = { ...toolWords, ...slots.toolWords };
   chatSlots.draftLabels = { ...draftLabels, ...slots.draftLabels };
   chatSlots.toolGroups = [...(toolGroups ?? []), ...(slots.toolGroups ?? [])];
   chatSlots.approvalWarnings = [...(approvalWarnings ?? []), ...(slots.approvalWarnings ?? [])];
 }
 
 export const isFeatureLive = (threadId: string | null) => chatSlots.isLive?.(threadId) ?? false;
-
-/** Whether the pane may list a tab of this kind. Only the feature's own tab can be withheld. */
-export const isTabOffered = (kind: string, thread: ThreadRow | undefined) => kind !== chatSlots.paneTab?.kind || chatSlots.paneTab.isOffered(thread);

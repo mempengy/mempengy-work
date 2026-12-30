@@ -10,7 +10,10 @@ import { readPathAliases, repositoryRoot } from './aliases';
 
 export const webRoot = resolve(repositoryRoot, 'apps/web');
 
-/** Automatically instruments React components with `@preact/signals-react` tracking so signal reads through helpers (e.g. `stateOf()`) subscribe cleanly. */
+/**
+ * Automatically instruments every `.tsx` React component with `@preact/signals-react` (`mode: 'all'`).
+ * Transforming `.tsx` callers is sufficient: `.value` reads inside `.ts` hooks/helpers (e.g. `stateOf()`) subscribe the calling component.
+ */
 function preactSignalsReact(): Plugin {
   return {
     name: 'pengy:signals-react',

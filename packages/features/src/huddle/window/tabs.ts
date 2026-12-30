@@ -1,7 +1,8 @@
 import { ScrollText, Users } from 'lucide-react';
-import { type FeatureTab, personaName, stateOf } from '@mempengy/feature-api/renderer';
+import { type FeatureTab, focusedNewChat, personaName, stateOf } from '@mempengy/feature-api/renderer';
 import { EXPERT_TAB, EXPERTS_TAB, FACILITATOR_TAB } from './tab-kinds';
 import { findMemberById, findMemberName } from './members';
+import { hasHuddleMode } from './mode';
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
 
 /** The right-pane tabs a huddle adds: the list of experts, the facilitator's work log, and an expert's. */
@@ -11,6 +12,7 @@ export const huddleTabs: FeatureTab[] = [
     meta: () => ({ icon: Users, fallback: huddleCopy.paneTab }),
     label: () => huddleCopy.paneTab,
     busy: () => false,
+    inMenu: (thread, mode) => hasHuddleMode(thread?.mode ?? mode ?? focusedNewChat().mode),
     load: () => import('./tab-bodies').then((bodies) => ({ default: bodies.ExpertsTab }))
   },
   {

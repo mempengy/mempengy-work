@@ -295,6 +295,308 @@ function attachJobEvidence(result: unknown, callId: string | undefined, evidence
   }
 }
 
+async function trackSafely(snapshots: VerificationSnapshots | undefined, root: string): Promise<string | null> {
+  try {
+    return (await snapshots?.track(root)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function diffRootToEvent(
+  snapshots: VerificationSnapshots | undefined,
+  request: CallRequest,
+  requestId: string,
+  ordinal: number,
+  params: { root: string; start: string | null; end: string | null; label: string }
+): Promise<VerificationEvent | null> {
+  const { root, start, end, label } = params;
+  if (start === null || end === null) {
+    return eventForRoot(request, requestId, ordinal, { kind: 'uncertain', root, reason: `snapshot unavailable around ${label}` });
+  }
+
+  if (start === end) {
+    return null;
+  }
+
+  try {
+    const diff = await snapshots!.diff(root, start, end);
+    const paths = diff.files.map((file) => file.path).slice(0, MAX_PATHS);
+    if (diff.truncated || diff.files.length > MAX_PATHS) {
+      return eventForRoot(request, requestId, ordinal, { kind: 'uncertain', root, reason: `${label} changed more files than evidence can list` });
+    }
+
+    return paths.length ? eventForRoot(request, requestId, ordinal, { kind: 'changed', root, paths, revision: end }) : null;
+  } catch {
+    return eventForRoot(request, requestId, ordinal, { kind: 'uncertain', root, reason: `snapshot diff unavailable after ${label}` });
+  }
+}
+
+interface WrapContext<Result = unknown> {
+  rawRequest: unknown;
+  request: CallRequest;
+  config: NonNullable<NonNullable<CallRequest['runtime']>['configurable']> & { workspace: string };
+  history: RequestMessage[];
+  requestId: string;
+  snapshots?: VerificationSnapshots;
+  run: () => Promise<Result>;
+}
+
+async function wrapReviewerTask<Result>({ request, history, requestId, snapshots, run }: WrapContext<Result>): Promise<Result> {
+  const prior = await verificationForCurrentFiles(history, snapshots);
+  const result = await run();
+  const messages = toolMessagesOf(result);
+  if (messages.some((message) => message.status !== 'error')) {
+    const events: VerificationEvent[] = [];
+    for (const root of prior.roots.values()) {
+      const currentPass =
+        root.checks.size > 0 &&
+        root.checkScope === 'all' &&
+        !root.unmatched.length &&
+        !root.uncertain &&
+        [...root.checks.values()].every((row) => row.status === 'passed') &&
+        root.checkRevision === root.revision &&
+        root.revision;
+      if (!currentPass) {
+        continue;
+      }
+
+      const revision = await trackSafely(snapshots, root.root);
+      if (revision === root.revision) {
+        events.push(eventForRoot(request, requestId, events.length, { kind: 'reviewed', root: root.root, revision, passed: true }));
+      }
+    }
+
+    if (events.length) {
+      appendEvents(result, events, request.toolCall.id);
+    }
+  }
+
+  return result;
+}
+
+async function wrapBash<Result>({ request, config, requestId, snapshots, run }: WrapContext<Result>): Promise<Result> {
+  const roots = [...new Set([config.workspace, ...writableFoldersOf({ configurable: config })])];
+  const before = new Map<string, string | null>();
+  for (const root of roots) {
+    before.set(root, await trackSafely(snapshots, root));
+  }
+
+  const result = await run();
+  const messages = toolMessagesOf(result);
+  const selected = request.toolCall.id ? messages.filter((message) => message.tool_call_id === request.toolCall.id) : messages;
+  const outcome = selected.map(shellOutcomeOf).find((candidate) => candidate?.executed);
+  if (!outcome) {
+    return result;
+  }
+
+  const events: VerificationEvent[] = [];
+  if (outcome.unsandboxed) {
+    events.push(eventForRoot(request, requestId, 0, { kind: 'uncertain', reason: 'unsandboxed shell may have changed files outside observed roots' }));
+  } else {
+    for (const root of roots) {
+      const end = await trackSafely(snapshots, root);
+      const event = await diffRootToEvent(snapshots, request, requestId, events.length, {
+        root,
+        start: before.get(root) ?? null,
+        end,
+        label: 'shell command'
+      });
+      if (event) {
+        events.push(event);
+      }
+    }
+  }
+
+  return events.length ? appendEvents(result, events, request.toolCall.id) : result;
+}
+
+async function wrapBashStart<Result>({ request, config, requestId, snapshots, run }: WrapContext<Result>): Promise<Result> {
+  const startingRevision = await trackSafely(snapshots, config.workspace);
+  const result = await run();
+  const messages = toolMessagesOf(result);
+  const selected = request.toolCall.id ? messages.filter((message) => message.tool_call_id === request.toolCall.id) : messages;
+  const job = selected.map(jobStartOf).find((candidate) => !!candidate);
+  if (job) {
+    attachJobEvidence(result, request.toolCall.id, {
+      version: 1,
+      kind: 'started',
+      requestId,
+      namespace: request.runtime?.configurable?.checkpoint_ns ?? 'lead',
+      callId: request.toolCall.id ?? 'unknown-call',
+      jobId: job.id,
+      root: config.workspace,
+      startingRevision
+    });
+  }
+
+  return result;
+}
+
+async function wrapBashObserve<Result>({ request, config, history, requestId, snapshots, run }: WrapContext<Result>): Promise<Result> {
+  const result = await run();
+  const messages = toolMessagesOf(result);
+  const selected = request.toolCall.id ? messages.filter((message) => message.tool_call_id === request.toolCall.id) : messages;
+  const statuses = selected.flatMap(jobStatesOf);
+  const starts = history.flatMap(evidencesOf).filter((entry) => entry.kind === 'started');
+  const events: VerificationEvent[] = [];
+  if (!statuses.length && typeof request.toolCall.args?.job_id === 'string') {
+    const start = starts.find((entry) => entry.jobId === request.toolCall.args?.job_id);
+    if (start) {
+      events.push(eventForRoot(request, requestId, events.length, { kind: 'uncertain', root: start.root, reason: 'background job status is unavailable' }));
+      attachJobEvidence(result, request.toolCall.id, {
+        ...start,
+        kind: 'observed',
+        observedRequestId: requestId,
+        callId: request.toolCall.id ?? 'unknown-call',
+        status: 'lost',
+        exitCode: null,
+        terminal: true,
+        tracked: true
+      });
+    }
+  }
+
+  for (const job of statuses) {
+    const start = starts.find((entry) => entry.jobId === job.id);
+    if (!start) {
+      attachJobEvidence(result, request.toolCall.id, {
+        version: 1,
+        kind: 'observed',
+        requestId,
+        namespace: request.runtime?.configurable?.checkpoint_ns ?? 'lead',
+        callId: request.toolCall.id ?? 'unknown-call',
+        jobId: job.id,
+        root: config.workspace,
+        startingRevision: null,
+        status: job.status,
+        exitCode: job.exitCode,
+        terminal: job.status !== 'running',
+        tracked: false
+      });
+      continue;
+    }
+
+    const terminal = job.status !== 'running';
+    let currentRevision: string | null = null;
+    if (terminal) {
+      currentRevision = await trackSafely(snapshots, start.root);
+      const event = await diffRootToEvent(snapshots, request, requestId, events.length, {
+        root: start.root,
+        start: start.startingRevision,
+        end: currentRevision,
+        label: 'background job'
+      });
+      if (event) {
+        events.push(event);
+      }
+    }
+
+    attachJobEvidence(result, request.toolCall.id, {
+      ...start,
+      kind: 'observed',
+      observedRequestId: requestId,
+      callId: request.toolCall.id ?? 'unknown-call',
+      status: job.status,
+      exitCode: job.exitCode,
+      endedAt: job.endedAt,
+      terminal,
+      currentRevision
+    });
+  }
+
+  return events.length ? appendEvents(result, events, request.toolCall.id) : result;
+}
+
+async function wrapFileEdit<Result>({ request, config, requestId, snapshots, run }: WrapContext<Result>, given: string): Promise<Result> {
+  const at = rootFor(config.workspace, foldersOf({ configurable: config }), given);
+  const before = await trackSafely(snapshots, at.root);
+  const result = await run();
+  const messages = toolMessagesOf(result);
+  if (!messages.some((message) => message.status !== 'error')) {
+    return result;
+  }
+
+  const after = await trackSafely(snapshots, at.root);
+  if (!before || !after) {
+    return appendEvents(
+      result,
+      [eventForRoot(request, requestId, 0, { kind: 'uncertain', root: at.root, reason: 'snapshot unavailable around file change' })],
+      request.toolCall.id
+    );
+  }
+
+  if (before === after) {
+    return appendEvents(
+      result,
+      [eventForRoot(request, requestId, 0, { kind: 'uncertain', root: at.root, reason: 'snapshot did not show the successful write' })],
+      request.toolCall.id
+    );
+  }
+
+  try {
+    const diff = await snapshots!.diff(at.root, before, after);
+    const path = relativeTarget(at.root, config.workspace, at.path, at.added);
+    const paths = diff.files.map((file) => file.path).slice(0, MAX_PATHS);
+    const pathMatches = paths.includes(path) || paths.includes(path.replace(/\\/g, '/'));
+    if (diff.truncated || !pathMatches || paths.some((candidate) => candidate !== path && candidate !== path.replace(/\\/g, '/'))) {
+      return appendEvents(
+        result,
+        [eventForRoot(request, requestId, 0, { kind: 'uncertain', root: at.root, reason: 'snapshot diff includes an unclassified change' })],
+        request.toolCall.id
+      );
+    }
+
+    return appendEvents(result, [eventForRoot(request, requestId, 0, { kind: 'changed', root: at.root, paths: [path], revision: after })], request.toolCall.id);
+  } catch {
+    return appendEvents(
+      result,
+      [eventForRoot(request, requestId, 0, { kind: 'uncertain', root: at.root, reason: 'snapshot diff unavailable after file change' })],
+      request.toolCall.id
+    );
+  }
+}
+
+async function wrapRunChecks<Result>({ request, config, requestId, snapshots, run }: WrapContext<Result>): Promise<Result> {
+  const target = typeof request.toolCall.args?.folder === 'string' ? request.toolCall.args.folder : config.workspace;
+  const targetRoot = rootFor(config.workspace, foldersOf({ configurable: config }), target).root;
+  const before = await trackSafely(snapshots, targetRoot);
+  const result = await run();
+  const messages = toolMessagesOf(result);
+  const events: VerificationEvent[] = [];
+  for (const message of messages) {
+    const report = reportOf(message);
+    if (!report) {
+      continue;
+    }
+
+    const root = rootFor(config.workspace, foldersOf({ configurable: config }), report.root || targetRoot).root;
+    const after = await trackSafely(snapshots, root);
+    const stable = root === targetRoot && before !== null && after !== null && before === after;
+    events.push(
+      eventForRoot(request, requestId, events.length, {
+        kind: 'checked',
+        root,
+        revision: stable ? before : null,
+        scope: report.scope,
+        unmatched: report.unmatched,
+        rows: report.rows
+      })
+    );
+    if (!stable) {
+      events.push(
+        eventForRoot(request, requestId, events.length, {
+          kind: 'uncertain',
+          root,
+          reason: before === null || after === null ? 'snapshot unavailable around check' : 'workspace changed while checks ran'
+        })
+      );
+    }
+  }
+
+  return events.length ? appendEvents(result, events, request.toolCall.id) : result;
+}
+
 /** Records only successful file mutations and revision-bound structured check outcomes. */
 export function verificationMiddleware(snapshots?: VerificationSnapshots) {
   return createMiddleware({
@@ -308,358 +610,37 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
         return handler(rawRequest);
       }
 
-      // A completed reviewer earns credit only for already passing, current evidence.
+      const context = {
+        rawRequest,
+        request,
+        config: { ...config, workspace: config.workspace },
+        history,
+        requestId,
+        snapshots,
+        run: async () => handler(rawRequest)
+      };
       if (request.toolCall.name === 'task' && request.toolCall.args?.subagent_type === 'reviewer') {
-        const prior = await verificationForCurrentFiles(history, snapshots);
-        const result = await handler(rawRequest);
-        const messages = toolMessagesOf(result);
-        if (messages.some((message) => message.status !== 'error')) {
-          const events: VerificationEvent[] = [];
-          for (const root of prior.roots.values()) {
-            const currentPass =
-              root.checks.size > 0 &&
-              root.checkScope === 'all' &&
-              !root.unmatched.length &&
-              !root.uncertain &&
-              [...root.checks.values()].every((row) => row.status === 'passed') &&
-              root.checkRevision === root.revision &&
-              root.revision;
-            if (!currentPass) {
-              continue;
-            }
-
-            let revision: string | null = null;
-            try {
-              revision = (await snapshots?.track(root.root)) ?? null;
-            } catch {
-              revision = null;
-            }
-
-            if (revision === root.revision) {
-              events.push(eventForRoot(request, requestId, events.length, { kind: 'reviewed', root: root.root, revision, passed: true }));
-            }
-          }
-
-          if (events.length) {
-            appendEvents(result, events, request.toolCall.id);
-          }
-        }
-
-        return result;
+        return wrapReviewerTask(context);
       }
 
       if (request.toolCall.name === 'bash') {
-        const roots = [...new Set([config.workspace, ...writableFoldersOf({ configurable: config })])];
-        const before = new Map<string, string | null>();
-        for (const root of roots) {
-          try {
-            before.set(root, (await snapshots?.track(root)) ?? null);
-          } catch {
-            before.set(root, null);
-          }
-        }
-
-        const result = await handler(rawRequest);
-        const messages = toolMessagesOf(result);
-        const selected = request.toolCall.id ? messages.filter((message) => message.tool_call_id === request.toolCall.id) : messages;
-        const outcome = selected.map(shellOutcomeOf).find((candidate) => candidate?.executed);
-        if (!outcome) {
-          return result;
-        }
-
-        const events: VerificationEvent[] = [];
-        if (outcome.unsandboxed) {
-          events.push(eventForRoot(request, requestId, 0, { kind: 'uncertain', reason: 'unsandboxed shell may have changed files outside observed roots' }));
-        } else {
-          for (const root of roots) {
-            const start = before.get(root) ?? null;
-            let end: string | null = null;
-            try {
-              end = (await snapshots?.track(root)) ?? null;
-            } catch {
-              end = null;
-            }
-
-            if (start === null || end === null) {
-              events.push(eventForRoot(request, requestId, events.length, { kind: 'uncertain', root, reason: 'snapshot unavailable around shell command' }));
-              continue;
-            }
-
-            if (start === end) {
-              continue;
-            }
-
-            try {
-              const diff = await snapshots!.diff(root, start, end);
-              const paths = diff.files.map((file) => file.path).slice(0, MAX_PATHS);
-              if (diff.truncated || diff.files.length > MAX_PATHS) {
-                events.push(
-                  eventForRoot(request, requestId, events.length, { kind: 'uncertain', root, reason: 'shell changed more files than evidence can list' })
-                );
-              } else if (paths.length) {
-                events.push(eventForRoot(request, requestId, events.length, { kind: 'changed', root, paths, revision: end }));
-              }
-            } catch {
-              events.push(
-                eventForRoot(request, requestId, events.length, { kind: 'uncertain', root, reason: 'snapshot diff unavailable after shell command' })
-              );
-            }
-          }
-        }
-
-        return events.length ? appendEvents(result, events, request.toolCall.id) : result;
+        return wrapBash(context);
       }
 
       if (request.toolCall.name === 'bash_start') {
-        let startingRevision: string | null = null;
-        try {
-          startingRevision = (await snapshots?.track(config.workspace)) ?? null;
-        } catch {
-          startingRevision = null;
-        }
-
-        const result = await handler(rawRequest);
-        const messages = toolMessagesOf(result);
-        const selected = request.toolCall.id ? messages.filter((message) => message.tool_call_id === request.toolCall.id) : messages;
-        const job = selected.map(jobStartOf).find((candidate) => !!candidate);
-        if (job) {
-          attachJobEvidence(result, request.toolCall.id, {
-            version: 1,
-            kind: 'started',
-            requestId,
-            namespace: request.runtime?.configurable?.checkpoint_ns ?? 'lead',
-            callId: request.toolCall.id ?? 'unknown-call',
-            jobId: job.id,
-            root: config.workspace,
-            startingRevision
-          });
-        }
-
-        return result;
+        return wrapBashStart(context);
       }
 
       if (['bash_status', 'bash_output', 'bash_kill'].includes(request.toolCall.name)) {
-        const result = await handler(rawRequest);
-        const messages = toolMessagesOf(result);
-        const selected = request.toolCall.id ? messages.filter((message) => message.tool_call_id === request.toolCall.id) : messages;
-        const statuses = selected.flatMap(jobStatesOf);
-        const starts = history.flatMap(evidencesOf).filter((entry) => entry.kind === 'started');
-        const events: VerificationEvent[] = [];
-        if (!statuses.length && typeof request.toolCall.args?.job_id === 'string') {
-          const start = starts.find((entry) => entry.jobId === request.toolCall.args?.job_id);
-          if (start) {
-            events.push(
-              eventForRoot(request, requestId, events.length, { kind: 'uncertain', root: start.root, reason: 'background job status is unavailable' })
-            );
-            attachJobEvidence(result, request.toolCall.id, {
-              ...start,
-              kind: 'observed',
-              observedRequestId: requestId,
-              callId: request.toolCall.id ?? 'unknown-call',
-              status: 'lost',
-              exitCode: null,
-              terminal: true,
-              tracked: true
-            });
-          }
-        }
-
-        for (const job of statuses) {
-          const start = starts.find((entry) => entry.jobId === job.id);
-          if (!start) {
-            attachJobEvidence(result, request.toolCall.id, {
-              version: 1,
-              kind: 'observed',
-              requestId,
-              namespace: request.runtime?.configurable?.checkpoint_ns ?? 'lead',
-              callId: request.toolCall.id ?? 'unknown-call',
-              jobId: job.id,
-              root: config.workspace,
-              startingRevision: null,
-              status: job.status,
-              exitCode: job.exitCode,
-              terminal: job.status !== 'running',
-              tracked: false
-            });
-            continue;
-          }
-
-          const terminal = job.status !== 'running';
-          let currentRevision: string | null = null;
-          if (terminal) {
-            try {
-              currentRevision = (await snapshots?.track(start.root)) ?? null;
-            } catch {
-              currentRevision = null;
-            }
-
-            if (!start.startingRevision || !currentRevision) {
-              events.push(
-                eventForRoot(request, requestId, events.length, { kind: 'uncertain', root: start.root, reason: 'snapshot unavailable around background job' })
-              );
-            } else if (start.startingRevision !== currentRevision) {
-              try {
-                const diff = await snapshots!.diff(start.root, start.startingRevision, currentRevision);
-                const paths = diff.files.map((file) => file.path).slice(0, MAX_PATHS);
-                if (diff.truncated || diff.files.length > MAX_PATHS) {
-                  events.push(
-                    eventForRoot(request, requestId, events.length, {
-                      kind: 'uncertain',
-                      root: start.root,
-                      reason: 'background job changed more files than evidence can list'
-                    })
-                  );
-                } else if (paths.length) {
-                  events.push(eventForRoot(request, requestId, events.length, { kind: 'changed', root: start.root, paths, revision: currentRevision }));
-                }
-              } catch {
-                events.push(
-                  eventForRoot(request, requestId, events.length, {
-                    kind: 'uncertain',
-                    root: start.root,
-                    reason: 'snapshot diff unavailable after background job'
-                  })
-                );
-              }
-            }
-          }
-
-          attachJobEvidence(result, request.toolCall.id, {
-            ...start,
-            kind: 'observed',
-            observedRequestId: requestId,
-            callId: request.toolCall.id ?? 'unknown-call',
-            status: job.status,
-            exitCode: job.exitCode,
-            endedAt: job.endedAt,
-            terminal,
-            currentRevision
-          });
-        }
-
-        return events.length ? appendEvents(result, events, request.toolCall.id) : result;
+        return wrapBashObserve(context);
       }
 
       const given = editedPath(request.toolCall.name, request.toolCall.args);
       if (given) {
-        const at = rootFor(config.workspace, foldersOf({ configurable: config }), given);
-        let before: string | null = null;
-        try {
-          before = (await snapshots?.track(at.root)) ?? null;
-        } catch {
-          before = null;
-        }
-
-        const result = await handler(rawRequest);
-        const messages = toolMessagesOf(result);
-        if (!messages.some((message) => message.status !== 'error')) {
-          return result;
-        }
-
-        let after: string | null = null;
-        try {
-          after = (await snapshots?.track(at.root)) ?? null;
-        } catch {
-          after = null;
-        }
-
-        if (!before || !after) {
-          return appendEvents(
-            result,
-            [eventForRoot(request, requestId, 0, { kind: 'uncertain', root: at.root, reason: 'snapshot unavailable around file change' })],
-            request.toolCall.id
-          );
-        }
-
-        if (before === after) {
-          return appendEvents(
-            result,
-            [eventForRoot(request, requestId, 0, { kind: 'uncertain', root: at.root, reason: 'snapshot did not show the successful write' })],
-            request.toolCall.id
-          );
-        }
-
-        try {
-          const diff = await snapshots!.diff(at.root, before, after);
-          const path = relativeTarget(at.root, config.workspace, at.path, at.added);
-          const paths = diff.files.map((file) => file.path).slice(0, MAX_PATHS);
-          const pathMatches = paths.includes(path) || paths.includes(path.replace(/\\/g, '/'));
-          if (diff.truncated || !pathMatches || paths.some((candidate) => candidate !== path && candidate !== path.replace(/\\/g, '/'))) {
-            return appendEvents(
-              result,
-              [eventForRoot(request, requestId, 0, { kind: 'uncertain', root: at.root, reason: 'snapshot diff includes an unclassified change' })],
-              request.toolCall.id
-            );
-          }
-
-          return appendEvents(
-            result,
-            [eventForRoot(request, requestId, 0, { kind: 'changed', root: at.root, paths: [path], revision: after })],
-            request.toolCall.id
-          );
-        } catch {
-          return appendEvents(
-            result,
-            [eventForRoot(request, requestId, 0, { kind: 'uncertain', root: at.root, reason: 'snapshot diff unavailable after file change' })],
-            request.toolCall.id
-          );
-        }
+        return wrapFileEdit(context, given);
       }
 
-      if (request.toolCall.name !== 'run_checks') {
-        return handler(rawRequest);
-      }
-
-      const target = typeof request.toolCall.args?.folder === 'string' ? request.toolCall.args.folder : config.workspace;
-      const targetRoot = rootFor(config.workspace, foldersOf({ configurable: config }), target).root;
-      let before: string | null = null;
-      try {
-        before = (await snapshots?.track(targetRoot)) ?? null;
-      } catch {
-        before = null;
-      }
-
-      const result = await handler(rawRequest);
-      const messages = toolMessagesOf(result);
-      const events: VerificationEvent[] = [];
-      for (const message of messages) {
-        const report = reportOf(message);
-        if (!report) {
-          continue;
-        }
-
-        const root = rootFor(config.workspace, foldersOf({ configurable: config }), report.root || targetRoot).root;
-        let after: string | null = null;
-        try {
-          after = (await snapshots?.track(root)) ?? null;
-        } catch {
-          after = null;
-        }
-
-        const stable = root === targetRoot && before !== null && after !== null && before === after;
-        const ordinal = events.length;
-        events.push(
-          eventForRoot(request, requestId, ordinal, {
-            kind: 'checked',
-            root,
-            revision: stable ? before : null,
-            scope: report.scope,
-            unmatched: report.unmatched,
-            rows: report.rows
-          })
-        );
-        if (!stable) {
-          events.push(
-            eventForRoot(request, requestId, events.length, {
-              kind: 'uncertain',
-              root,
-              reason: before === null || after === null ? 'snapshot unavailable around check' : 'workspace changed while checks ran'
-            })
-          );
-        }
-      }
-
-      return events.length ? appendEvents(result, events, request.toolCall.id) : result;
+      return request.toolCall.name === 'run_checks' ? wrapRunChecks(context) : handler(rawRequest);
     }
   });
 }

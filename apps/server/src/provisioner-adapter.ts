@@ -1,5 +1,5 @@
 import { ProvisionError } from '@mempengy/hub-sdk/errors';
-import type { Provisioner, RuntimeHandle, SpawnRequest } from '@mempengy/hub-sdk/provisioner';
+import { computeEnvironment, type Provisioner, type RuntimeHandle, type SpawnRequest } from '@mempengy/hub-sdk/provisioner';
 import {
   DEFAULT_WORKSPACE_ROOT,
   ProvisionRefused,
@@ -38,9 +38,13 @@ export function adaptModuleProvisioner(id: string, module: Provisioner, options:
         workspace: { path: request.workspaceRoot ?? DEFAULT_WORKSPACE_ROOT },
         locations: (request.locations ?? []).map((location) => ({ ...location, delivery: 'mount' })),
         env: {
-          PENGY_HUB_URL: request.hubUrl,
-          PENGY_JOIN_TOKEN: request.joinToken,
-          ...(request.username ? { PENGY_USERNAME: request.username } : {}),
+          ...computeEnvironment({
+            hubUrl: request.hubUrl,
+            joinToken: request.joinToken,
+            workspaceRoot: request.workspaceRoot ?? DEFAULT_WORKSPACE_ROOT,
+            outgoingProxy: process.env['PENGY_OUTGOING_PROXY'],
+            username: request.username
+          }),
           ...(request.profile ? { PENGY_PROFILE: request.profile } : {})
         }
       };

@@ -6,7 +6,9 @@ import type { Provisioner, RuntimeHandle, SpawnRequest } from '@mempengy/hub-sdk
 import { ProvisionRefused } from '@mempengy/core/provisioning/types';
 import { parseHubConfig } from '@mempengy/server/hub/config';
 import { adaptModuleProvisioner } from '@mempengy/server/provisioner-adapter';
-import { loadProvisioner } from '@mempengy/server/provisioners';
+import { loadProvisioner, provisionerSettings } from '@mempengy/server/provisioners';
+import { runChecks } from '../../apps/server/src/doctor';
+import { resolveDeployment } from '../../apps/server/src/roles';
 
 const BASE = `version: 1
 authenticators:
@@ -98,8 +100,9 @@ test('adaptModuleProvisioner translates start, release, stopAll, serves, and Pro
   assert.equal(spawned[0].runtimeId, 'c-1');
   assert.deepEqual(spawned[0].user, { id: 'oidc:alice', name: 'alice', groups: ['eng'], attributes: { username: 'alice', uid: 1001 } });
   assert.equal(spawned[0].workspace.path, '/homes/alice/work');
-  assert.equal(spawned[0].env.PENGY_HUB_URL, 'http://hub:47800');
+  assert.equal(spawned[0].env.PENGY_CONTAINER_HUB_URL, 'http://hub:47800');
   assert.equal(spawned[0].env.PENGY_JOIN_TOKEN, 'tok-1');
+  assert.equal(spawned[0].env.PENGY_WORKSPACE_ROOT, '/homes/alice/work');
   assert.equal(spawned[0].env.PENGY_PROFILE, 'gpu');
 
   await adapted.release?.('c-1', 'oidc:alice');
@@ -154,4 +157,31 @@ test('loadProvisioner loads an external hub-sdk provisioner module and resolves 
   assert.equal(loaded.provisioner.id, '@acme/provisioner-nomad');
   assert.equal(loaded.hubUrl, 'http://hub:47800');
   assert.deepEqual(receivedOptions, { token: 'secret-nomad-token' });
+});
+
+test('provisionerSettings reads PENGY_DOCKER_URL and PENGY_DOCKER_SOCKET_PATH', () => {
+  const settings = provisionerSettings(undefined, {
+    PENGY_DOCKER_URL: 'http://socket-proxy:2375',
+    PENGY_DOCKER_SOCKET_PATH: '/custom/docker.sock'
+  });
+  assert.equal(settings.dockerUrl, 'http://socket-proxy:2375');
+  assert.equal(settings.socketPath, '/custom/docker.sock');
+});
+
+test('doctor allows local or omitted blob URL in single-replica mode and rejects it in multi-replica mode', async () => {
+  const deployment = resolveDeployment({ preset: 'docker' });
+  const probes = {
+    isDirectoryWritable: () => true,
+    database: async () => ({ dialect: 'sqlite' }),
+    blobStore: async () => {},
+    pathExists: () => true
+  };
+
+  for (const blobUrl of [undefined, 'file:///data/blobs']) {
+    const single = await runChecks({ deployment, dataDir: '/tmp', blobUrl, isMultiUser: false, isMultiReplica: false, probes });
+    assert.equal(single.find((check) => check.id === 'blobs')?.status, 'ok');
+
+    const multi = await runChecks({ deployment, dataDir: '/tmp', blobUrl, isMultiUser: false, isMultiReplica: true, probes });
+    assert.equal(multi.find((check) => check.id === 'blobs')?.status, 'fail');
+  }
 });

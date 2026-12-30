@@ -1,10 +1,9 @@
 import { Files, GitCompareArrows, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-react';
 
-import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
 import { keyOf, layoutOf, openTab, type ContribTab } from '@/tabs';
 import { labelOf, tabMeta } from './tab-labels';
-import { menuTabs } from '@/contrib-host/registry';
+import { isTabOffered, menuTabs } from '@/contrib-host/registry';
 import { Badge } from '../ui/badge';
 import { copy } from '@mempengy/themes/active';
 import { usePaneId, usePaneMode, usePaneThread } from '@/pane-context';
@@ -15,7 +14,7 @@ export function EmptyState({ id }: { id: string }) {
   const closed = layoutOf(id, usePaneId()).closed.filter((tab) => isTabOffered(tab.kind, thread));
   // The tab of a feature that plugs into the chat, then those from `contrib/`.
   const mode = usePaneMode();
-  const featureTabs = [...(chatSlots.paneTab?.isOffered(thread, mode) ? [{ kind: chatSlots.paneTab.kind }] : []), ...menuTabs()];
+  const featureTabs = menuTabs(thread, mode);
   const row =
     'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
   const head = 'px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground';

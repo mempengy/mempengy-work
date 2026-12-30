@@ -18,6 +18,10 @@ export interface DoctorInput {
   blobUrl?: string;
   /** The server has a sign-in layer with several users. */
   isMultiUser: boolean;
+  /** Multiple server replicas share state (requires remote Postgres and S3 blobs). Defaults to true when omitted. */
+  isMultiReplica?: boolean;
+  /** Active compute provisioner kind (`process`, `docker`, `kubernetes`, `module`, `none`). */
+  provisioner?: string;
   /** `--public-url`. */
   publicUrl?: string;
   /** The address the Hub config says browsers use. */
@@ -88,7 +92,8 @@ async function controlChecks(input: DoctorInput, probes: Probes): Promise<Check[
     }
   }
 
-  const blobProblem = remoteBlobProblem(input.blobUrl);
+  const isMultiReplica = input.isMultiReplica ?? true;
+  const blobProblem = remoteBlobProblem(input.blobUrl, { isMultiReplica });
   if (blobProblem) {
     checks.push(fail('blobs', blobProblem));
   } else {
@@ -113,9 +118,16 @@ async function controlChecks(input: DoctorInput, probes: Probes): Promise<Check[
     );
   }
 
-  const trust = sharedTrustProblem(input.deployment, input.isMultiUser);
+  const trust = sharedTrustProblem(input.provisioner === 'process' ? { ...input.deployment, hasLocalCompute: true } : input.deployment, input.isMultiUser);
   checks.push(trust ? fail('shared-trust', trust) : ok('shared-trust', "Where users' commands run matches how many users there are."));
-  checks.push(ok('compute', "Each user's agent runs in its own container, not on this server."));
+  checks.push(
+    ok(
+      'compute',
+      input.provisioner === 'process'
+        ? "Each user's agent runs as a local process of this server."
+        : "Each user's agent runs in its own container, not on this server."
+    )
+  );
 
   return checks;
 }

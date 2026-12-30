@@ -321,10 +321,10 @@ What is code and holds nothing, `providers`, `fileEngines` and `partRules`, goes
 
 ```tsx
 // packages/features/src/dice/window/DiceTab.tsx
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '@mempengy/feature-api/renderer';
-import { copy } from '../copy';
-import { diceContract } from '../shared';
+import { copy } from '@mempengy/shared/features/dice/copy';
+import { diceContract } from '@mempengy/shared/features/dice/shared';
 
 const api = contribClient(diceContract);
 
@@ -349,7 +349,7 @@ export default function DiceTab({ threadId }: BodyProps<ContribTab>) {
     };
   }, [threadId]);
 
-  return <div class="p-4 text-[13px]">{rolls.length ? rolls.join(', ') : copy.empty}</div>;
+  return <div className="p-4 text-[13px]">{rolls.length ? rolls.join(', ') : copy.empty}</div>;
 }
 ```
 
@@ -361,16 +361,16 @@ import type { ToolViewProps } from '@mempengy/feature-api/renderer';
 export default function DiceResult({ output }: ToolViewProps) {
   const { value } = JSON.parse(output) as { value: number };
 
-  return <div class="grid size-12 place-items-center rounded-xl border bg-card text-xl">{value}</div>;
+  return <div className="grid size-12 place-items-center rounded-xl border bg-card text-xl">{value}</div>;
 }
 ```
 
 ```ts
 // packages/features/src/dice/renderer.ts
-import { Dices } from 'lucide-preact';
+import { Dices } from 'lucide-react';
 import type { RendererFeature } from '@mempengy/feature-api/renderer';
-import { copy } from './copy';
-import { dice } from './shared';
+import { copy } from '@mempengy/shared/features/dice/copy';
+import { dice } from '@mempengy/shared/features/dice/shared';
 
 export const diceRenderer: RendererFeature = {
   manifest: dice,
@@ -405,7 +405,7 @@ Add the feature to each of the three lists.
 
 | File                                        | Add                                                                                                        |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `packages/shared/src/features/registry.ts`  | `import { dice, diceContract } from './dice/shared';`, `dice` in `manifests`, `diceContract` in `contracts` |
+| `packages/shared/src/features/registry.ts`  | `import { dice } from './dice/shared';` and `dice` in `manifests` (`contracts` is derived automatically)   |
 | `packages/features/src/main.ts`             | `import { diceMain } from './dice/main';` and `diceMain` in `mainFeatures`                                 |
 | `packages/features/src/renderer.ts`         | `import { diceRenderer } from './dice/renderer';` and `diceRenderer` in `rendererFeatures`                 |
 

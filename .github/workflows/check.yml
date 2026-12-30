@@ -24,6 +24,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run check:database
+      - run: npm run make:migration -- --check
 
   # The data interface across an encoded transport, as it will be across a network: agent runs, huddle, worker and code review.
   data-loopback:

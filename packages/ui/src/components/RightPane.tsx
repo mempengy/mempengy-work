@@ -1,6 +1,5 @@
 import { Maximize2, Minimize2, PanelRight } from 'lucide-react';
 import { useEffect } from 'react';
-import { isTabOffered } from '@/chat-slots';
 import { usePaneContext, usePaneId, usePaneThread, usePaneThreadId } from '@/pane-context';
 import { usePaneView } from './pane-view';
 import {
@@ -20,7 +19,7 @@ import {
 } from '@/layout';
 import { useDocSync } from '@/docs';
 import { closeTab, isContribTab, isTabOpenElsewhere, keyOf, layoutOf, reopenTab, type Tab } from '@/tabs';
-import { featureTab } from '@/contrib-host/registry';
+import { featureTab, isTabOffered } from '@/contrib-host/registry';
 import { Button } from './ui/button';
 import { ResizeHandle } from './ui/resize';
 import { Tip } from './ui/tooltip';

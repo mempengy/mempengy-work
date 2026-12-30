@@ -1,6 +1,5 @@
 /** The huddle's one way into the window: it fills the chat's slots. Its tabs are listed with the other tabs of the right pane. */
-import { Users } from 'lucide-react';
-import { activeId, fillChatSlots, focusedNewChat } from '@mempengy/feature-api/renderer';
+import { activeId, fillChatSlots } from '@mempengy/feature-api/renderer';
 import { loadFocus, loadHuddle } from './api';
 import { BudgetCard, isBudgetCardShown } from './components/BudgetCard';
 import { FocusChip } from './components/FocusChip';
@@ -15,15 +14,14 @@ import { ReplyingLine } from './components/ReplyingLine';
 import { drawHuddleRow, ModeratorFrame } from './components/transcript-rows';
 import { awaitedExperts, onEvent, onMoment, onStop } from './events';
 import { findMemberName, isHuddleLive, lookNamed, lookOf, profileNamed, profileOf } from './members';
-import { canStartHuddle, hasHuddleMode, toggleHuddle } from './mode';
+import { canStartHuddle, toggleHuddle } from './mode';
 import { findReplyQuotes } from './reply-quotes';
 import { createRowMarker, huddleRowHeight } from './rows';
 import { HUDDLE_TOOL_SLOTS } from './tool-words';
-import { isHuddleEnabled, huddleSettings, updateHuddleSettings } from './settings';
+import { isHuddleEnabled, huddleSettings } from './settings';
 import { hatList, huddleOf, loadHats, memberNames, replyingOf } from './state';
 import { useMentionList } from './use-mention-list';
 import { huddleClient } from './client';
-import { EXPERTS_TAB } from './tab-kinds';
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
 
 /** A member says for itself; an expert asked outside a huddle is in the list of those the user waits for. */
@@ -38,6 +36,8 @@ function activityOf(threadId: string, name: string) {
 
 /** What waits for the user in a huddle. A used-up budget comes first: nothing goes on until it is settled. */
 const HuddleCard = ({ threadId }: { threadId: string | null }) => (isBudgetCardShown(threadId) ? <BudgetCard /> : <QuestionCard />);
+
+export const HuddleSettingsPage = () => <Hats header={<HuddleLimits />} />;
 
 export function registerHuddle() {
   huddleSettings.start();
@@ -82,22 +82,6 @@ export function registerHuddle() {
     ComposerChip: FocusChip,
     useMentions: useMentionList,
     mode: { command: '/huddle', hint: huddleCopy.commandHint, isOffered: canStartHuddle, toggle: toggleHuddle, Toggle: HuddleToggle },
-    paneTab: { kind: EXPERTS_TAB, isOffered: (thread, mode) => hasHuddleMode(thread?.mode ?? mode ?? focusedNewChat().mode) },
-    settings: {
-      id: 'contrib:huddle',
-      label: huddleCopy.settingsTab.label,
-      blurb: huddleCopy.settingsTab.blurb,
-      icon: Users,
-      isShown: isHuddleEnabled,
-      Component: () => <Hats header={<HuddleLimits />} />
-    },
-    ...HUDDLE_TOOL_SLOTS,
-    experimental: {
-      icon: Users,
-      title: huddleCopy.featureTitle,
-      body: (name) => huddleCopy.featureDetail(name),
-      isEnabled: isHuddleEnabled,
-      setEnabled: (isEnabled, placeId) => void updateHuddleSettings({ isEnabled }, placeId)
-    }
+    ...HUDDLE_TOOL_SLOTS
   });
 }

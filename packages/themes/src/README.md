@@ -53,7 +53,7 @@ Strings for the model (prompts, tool descriptions, tool errors) are not copy and
 
 ## Never themed
 
-Identifiers that saved data depends on keep their names, whatever the theme. The list is in [docs/theming-plan.md](../../docs/theming-plan.md).
+Identifiers that saved data depends on (storage keys, IPC channel names, database column values) keep their names, whatever the theme.
 
 ## Tests
 

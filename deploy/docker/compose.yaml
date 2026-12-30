@@ -63,7 +63,7 @@ services:
       PENGY_SECRET_KEY: ${PENGY_SECRET_KEY:?Set PENGY_SECRET_KEY in .env}
       PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
       PENGY_DATABASE_URL: postgres://pengy:${POSTGRES_PASSWORD}@postgres:5432/pengy
-      PENGY_BLOB_URL: ${PENGY_BLOB_URL:?Set PENGY_BLOB_URL to an S3-compatible store}
+      PENGY_BLOB_URL: ${PENGY_BLOB_URL:-file:///data/blobs}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_REGION: ${AWS_REGION:-us-east-1}

@@ -1,6 +1,5 @@
 import { FlaskConical } from 'lucide-react';
 import { experimentalFeatures } from '@/contrib-host/registry';
-import { chatSlots } from '../../chat-slots';
 import { Switch } from '../ui/switch';
 import { useSettingsScope } from '../../state/settings-scope';
 import { capabilitiesForPlace } from '../../state/library';
@@ -9,28 +8,14 @@ import { copy } from '@mempengy/themes/active';
 /** Switches for features that are still taking shape. Each one that is on gets its own page under Experimental. */
 export function Features() {
   const { placeId, personaName } = useSettingsScope();
-  const items = [
-    ...(chatSlots.experimental
-      ? [
-          {
-            id: 'chat-feature',
-            icon: chatSlots.experimental.icon,
-            title: chatSlots.experimental.title,
-            body: chatSlots.experimental.body,
-            enabled: chatSlots.experimental.isEnabled(placeId),
-            setEnabled: (isOn: boolean) => chatSlots.experimental?.setEnabled(isOn, placeId)
-          }
-        ]
-      : []),
-    ...experimentalFeatures(capabilitiesForPlace(placeId)).map((feature) => ({
-      id: `contrib:${feature.id}`,
-      icon: feature.icon,
-      title: feature.title,
-      body: feature.body,
-      enabled: feature.enabled(placeId),
-      setEnabled: (isOn: boolean) => void feature.setEnabled(isOn, placeId)
-    }))
-  ];
+  const items = experimentalFeatures(capabilitiesForPlace(placeId)).map((feature) => ({
+    id: `contrib:${feature.id}`,
+    icon: feature.icon,
+    title: feature.title,
+    body: feature.body,
+    enabled: feature.enabled(placeId),
+    setEnabled: (isOn: boolean) => void feature.setEnabled(isOn, placeId)
+  }));
 
   return (
     <div className="space-y-4">

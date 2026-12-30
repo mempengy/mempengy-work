@@ -7,7 +7,7 @@ How the Desktop app talks to a Mempengy server (a "cloud" in the interface, a **
 The window never talks to a server. It calls the Desktop main process, and the main process holds every connection, credential and retry. A cloud is another place that runs the same handlers the local app runs, so one typed channel contract serves both:
 
 ```
-window (Preact)                Desktop main process                      Server
+window (React)                 Desktop main process                      Server
 api.threads.list()  ──►  places:invoke(placeId, channel, args)  ──►  POST /api/rpc  ──►  the same handler as local
         ▲                        RemoteManager / RemoteTransport              │
         └── places:event ◄── scoped events ◄── WebSocket /api/events ◄───────┘

@@ -149,7 +149,7 @@ apps/desktop/             Electron main process and preload bridge
 apps/server/              Headless HTTP control plane and container entrypoint
 apps/web/                 Web & Electron renderer entrypoint
 apps/cli/                 The `mempengy` CLI
-modules/                  Bundled auth and model-authorizer modules (`@mempengy/*`)
+modules/                  Bundled auth, provisioner and model-authorizer modules (`@mempengy/*`)
 tests/                    Tests
 tools/bench/              Performance benchmarks
 tools/evals/              Agent evaluations against real models
@@ -165,7 +165,7 @@ Everything beyond the plain chat is a feature in [`packages/features/`](packages
 
 - A file named after one component is capitalized and exports that component: `ArtifactEditor.tsx`.
 - Every other file is lower-case with dashes: `tool-display.tsx`, `change-tracker.ts`. So are the files in `components/ui/` and `components/settings/`.
-- In `packages/core/src/agent/`, tools go in `tools/` and the code that reads documents lives in `documents/`.
+- In `packages/core/src/agent/`, subsystems are grouped under `checkpoints/`, `documents/`, `mcp/`, `profiles/`, `providers/`, `streaming/`, `tools/`, and `verification/`.
 
 ## Building a release
 

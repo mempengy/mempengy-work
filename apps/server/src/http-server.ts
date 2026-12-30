@@ -1,12 +1,8 @@
-import { requestClient } from '@mempengy/core/platform/node-platform';
 import { assertWithinLimits, type StorageLimits } from '@mempengy/core/blob-quota';
 import { debugKeySharing, shortId } from '@mempengy/core/debug-key-sharing';
 import { runAsUser } from './identity';
 import type { DesktopKeys } from './byok';
 import type { HostCapability } from '@mempengy/shared/places';
-import { parseModelLend, type ModelLend } from '@mempengy/shared/model-lend';
-import { routingOf } from '@mempengy/shared/place-rpc';
-import { carryingLend } from './turn-keys';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { basename, extname } from 'node:path';
@@ -14,29 +10,25 @@ import { pipeline, Readable, type Duplex } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
-import { encodeRpcValue, type HostDiscovery, type RpcRequest, LATE_ANSWER_HEADER, type RpcResponse, type WebBootstrap } from '@mempengy/shared/transport';
+import { encodeRpcValue, type HostDiscovery, type RpcResponse, type WebBootstrap } from '@mempengy/shared/transport';
 import type { BlobStore } from '@mempengy/core/storage';
 import type { EventHub } from '@mempengy/core/platform/types';
 import { theme } from '@mempengy/themes/active';
 import { formatSessionCookie, isSecureRequest, readCookie, ServerAuth, SESSION_COOKIE_NAME } from './auth';
+import { handleBinaryRpc, handleJsonRpc } from './http/rpc';
 import {
   failureOf,
   isAllowedWsOrigin,
-  isBinaryResult,
   isLoopbackRequest,
   isSecurePairingRequest,
-  LendRefused,
   MAX_AUTH_BYTES,
   MAX_BLOB_BYTES,
-  MAX_RPC_BYTES,
   MIME_BY_EXT,
   PayloadTooLargeError,
   readBody,
-  resolveBlobArgs,
   sendJson,
   serveStatic
 } from './http/utils';
-import { replyInTime, type RpcAnswer } from './late-answers';
 import { PairingCodes } from './pairing';
 import type { ServerState, SessionRecord } from './state';
 import { sessionAccount } from './account-identity';
@@ -127,27 +119,6 @@ function describeHost(options: HttpServerOptions, gate: Pick<SessionGate, 'descr
     version: options.host?.version ?? '0.1.0',
     capabilities: discoveryCapabilities(options, allowByokHttp)
   };
-}
-
-/**
- * The key a call carries for its turn. Only a call that can use a model takes one, and only over a connection that keeps it private
- * (the same rule as lending a key to list models). A call that takes none says so, so the chat knows nobody is lending now.
- */
-function lendOfCall(body: RpcRequest, { isPrivate, canLend }: { isPrivate: boolean; canLend: boolean }): { applies: boolean; lend?: ModelLend } {
-  const usesModel = routingOf(body.channel)?.usesModel === true;
-  if (body.lend === undefined) {
-    return { applies: canLend && usesModel };
-  }
-
-  if (!usesModel || !canLend || !isPrivate) {
-    throw new LendRefused('Key sharing requires an allowed connection, and a call that uses a model.');
-  }
-
-  try {
-    return { applies: true, lend: parseModelLend(body.lend) };
-  } catch {
-    throw new LendRefused('Invalid key.');
-  }
 }
 
 function createAuthServices(options: HttpServerOptions): { auth: ServerAuth; pairing: PairingCodes } {
@@ -462,98 +433,26 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
       // Binary-return RPC dispatch: POST /api/rpc/binary (streams Uint8Array directly without JSON bloat)
       if (request.method === 'POST' && pathname === '/api/rpc/binary') {
-        const cleanupKeys: string[] = [];
-        try {
-          const raw = await readBody(request, MAX_RPC_BYTES);
-          const body = JSON.parse(raw.toString('utf8')) as RpcRequest;
-          const handler = options.handlers[body.channel];
-          if (!handler) {
-            sendJson(response, 404, { ok: false, error: `Unknown channel: ${body.channel}` } satisfies RpcResponse);
-
-            return;
-          }
-
-          const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
-          const { resolved, cleanupKeys: keys } = await runAsUser(user, () => resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs));
-          cleanupKeys.push(...keys);
-          const { applies, lend } = lendOfCall(body, { canLend: !!options.desktopKeys, isPrivate: allowByokHttp || isSecurePairingRequest(request) });
-          const call = () => requestClient.run(senderId, () => handler(senderId, ...resolved));
-          const result = await runAsUser(user, () => (applies ? carryingLend(lend, call) : call()));
-          if (result === null || result === undefined) {
-            response.writeHead(204);
-            response.end();
-
-            return;
-          }
-
-          if (!isBinaryResult(result)) {
-            sendJson(response, 500, { ok: false, error: `Channel ${body.channel} did not return binary data` } satisfies RpcResponse);
-
-            return;
-          }
-
-          response.writeHead(200, {
-            'content-type': 'application/octet-stream',
-            'content-length': result.byteLength
-          });
-          response.end(result);
-        } catch (error) {
-          const { status, body: failure } = failureOf(error);
-          if (status >= 500) {
-            console.error('[rpc] POST /api/rpc failed:', error);
-          }
-
-          sendJson(response, status, failure satisfies RpcResponse);
-        } finally {
-          await runAsUser(user, () => Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined))));
-        }
+        await handleBinaryRpc(request, response, user, {
+          handlers: options.handlers,
+          blobs: options.blobs,
+          events: options.events,
+          desktopKeys: options.desktopKeys,
+          allowByokHttp
+        });
 
         return;
       }
 
       // JSON-RPC dispatch: POST /api/rpc
       if (request.method === 'POST' && pathname === '/api/rpc') {
-        const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
-        const answer = async (): Promise<RpcAnswer> => {
-          const cleanupKeys: string[] = [];
-          try {
-            const raw = await readBody(request, MAX_RPC_BYTES);
-            const body = JSON.parse(raw.toString('utf8')) as RpcRequest;
-            const handler = options.handlers[body.channel];
-            if (!handler) {
-              return { status: 404, body: { ok: false, error: `Unknown channel: ${body.channel}` } };
-            }
-
-            const { resolved, cleanupKeys: keys } = await runAsUser(user, () => resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs));
-            cleanupKeys.push(...keys);
-            const { applies, lend } = lendOfCall(body, { canLend: !!options.desktopKeys, isPrivate: allowByokHttp || isSecurePairingRequest(request) });
-            const call = () => requestClient.run(senderId, () => handler(senderId, ...resolved));
-            const result = await runAsUser(user, () => (applies ? carryingLend(lend, call) : call()));
-
-            return { status: 200, body: { ok: true, result: encodeRpcValue(result) } };
-          } catch (error) {
-            const failure = failureOf(error);
-            if (failure.status >= 500) {
-              console.error('[rpc] POST /api/rpc failed:', error);
-            }
-
-            return failure;
-          } finally {
-            await runAsUser(user, () => Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined))));
-          }
-        };
-
-        if (!request.headers[LATE_ANSWER_HEADER]) {
-          const { status, body } = await answer();
-          sendJson(response, status, body);
-
-          return;
-        }
-
-        const runAsCaller = (send: () => void) => runAsUser(user, send);
-        const { status, body, afterReply } = await replyInTime(answer(), { clientId: senderId, events: options.events, runAsCaller });
-        sendJson(response, status, body);
-        afterReply?.();
+        await handleJsonRpc(request, response, user, {
+          handlers: options.handlers,
+          blobs: options.blobs,
+          events: options.events,
+          desktopKeys: options.desktopKeys,
+          allowByokHttp
+        });
 
         return;
       }

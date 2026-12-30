@@ -102,6 +102,8 @@ export function provisionerSettings(
     hubUrl: settings?.hubUrl ?? environment['PENGY_COMPUTE_HUB_URL'],
     network: settings?.network ?? environment['PENGY_COMPUTE_NETWORK'],
     networkRange: settings?.networkRange ?? environment['PENGY_COMPUTE_NETWORK_RANGE'],
+    socketPath: settings?.socketPath ?? environment['PENGY_DOCKER_SOCKET_PATH'],
+    dockerUrl: settings?.dockerUrl ?? environment['PENGY_DOCKER_URL'],
     namespace: settings?.namespace ?? environment['PENGY_COMPUTE_NAMESPACE'],
     workspaceRoot: settings?.workspaceRoot ?? environment['PENGY_COMPUTE_WORKSPACE_ROOT']
   };

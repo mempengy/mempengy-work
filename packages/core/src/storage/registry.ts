@@ -27,7 +27,7 @@ export interface StorageRegistryOptions {
 
 /**
  * Single entry point for opening RDBMS and Blob storage backends.
- * New providers are onboarded solely inside `src/main/storage/providers/`.
+ * New providers are onboarded solely inside `packages/core/src/storage/providers/`.
  */
 export class StorageRegistry {
   private readonly rdbmsByScheme = new Map<string, RdbmsProvider>();

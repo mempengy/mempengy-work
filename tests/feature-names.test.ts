@@ -18,6 +18,7 @@ export const FEATURES: Record<string, RegExp> = {
   a2ui: /a2ui/i,
   browser: /\bbrowser_[a-z]|\bcontrib:browser\b|\bBrowser(?:Manager|Service|Tab|Card|Info|Event|Api)\b|\bbrowser(?:Api|Info|Previews)\b/,
   codegraph: /codegraph/i,
+  'code-review': /\bcode-review\b|\bcodeReview\b|\bCodeReview(?:Workspace|Tab|Panel|Store)\b|\bdiff_(?:review|finding)\b/,
   computer: /\bcomputer_[a-z]|\bcontrib:computer\b|\bcomputer(?:Access|Apps|Mode)\b|\bComputer(?:Mode|Banner|Card|Access)\b|desktop-control|'computer'/,
   flow: /\bflow_[a-z]|\bFlow(?:Editor|LinkCard)\b|@xyflow|reactflow/,
   git: /\bgit_[a-z]+/,

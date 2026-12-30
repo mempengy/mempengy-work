@@ -36,6 +36,9 @@ function deploymentOfProcess(): Deployment {
 
 async function doctorInput(deployment: Deployment, hubConfig: HubConfig | undefined): Promise<DoctorInput> {
   const dataDir = resolve(argValue('--data-dir') ?? process.env['PENGY_DATA_DIR'] ?? join(homedir(), '.mempengy-server'));
+  const isMultiReplica = Boolean(process.env.PENGY_PEER_URL?.trim()) || process.env.PENGY_MULTI_REPLICA === 'true';
+  const configuredProvisioner = hubConfig?.compute.provisioner;
+  const provisioner = configuredProvisioner && configuredProvisioner !== 'none' ? configuredProvisioner : (process.env.PENGY_PROVISIONER ?? 'none');
 
   return {
     deployment,
@@ -43,6 +46,8 @@ async function doctorInput(deployment: Deployment, hubConfig: HubConfig | undefi
     databaseUrl: process.env.PENGY_DATABASE_URL,
     blobUrl: process.env.PENGY_BLOB_URL,
     isMultiUser: !!hubConfig,
+    isMultiReplica,
+    provisioner,
     publicUrl: argValue('--public-url') ?? process.env['PENGY_PUBLIC_URL'],
     hubPublicUrl: hubConfig?.publicUrl
   };

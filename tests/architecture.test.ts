@@ -150,15 +150,18 @@ test('each side of a feature stays on its side', () => {
   const windowAndPage = `(?:${[uiSource, webSource].map((folder) => folder.replaceAll('/', '\\/')).join('|')})`;
   const own = (sides: string) => `${featuresSource.replaceAll('/', '\\/')}\\/[^/]+\\/(?:${sides})$`;
   const sides = {
-    main: { entry: (feature: string) => `${featuresSource}/${feature}/main.ts`, bad: new RegExp(`^(?:${windowAndPage}|${own('renderer|state')})`) },
-    renderer: { entry: (feature: string) => `${featuresSource}/${feature}/renderer.ts`, bad: new RegExp(`^(?:${engineAndShells}|${own('main|store|tools')})`) },
+    main: { entries: (feature: string) => [`${featuresSource}/${feature}/main.ts`], bad: new RegExp(`^(?:${windowAndPage}|${own('renderer|state')})`) },
+    renderer: {
+      entries: (feature: string) => [`${featuresSource}/${feature}/renderer.ts`, `${featuresSource}/${feature}/renderer.tsx`],
+      bad: new RegExp(`^(?:${engineAndShells}|${own('main|store|tools')})`)
+    },
     shared: {
-      entry: (feature: string) => `${sharedFeaturesSource}/${feature}/shared.ts`,
+      entries: (feature: string) => [`${sharedFeaturesSource}/${feature}/shared.ts`],
       bad: new RegExp(`^(?:${engineAndShells}|${windowAndPage}|${own('main|renderer')})`)
     }
   };
-  for (const [name, { entry, bad }] of Object.entries(sides)) {
-    const entries = features.map(entry).filter((file) => files(dirname(file)).includes(file));
+  for (const [name, { entries: entriesOf, bad }] of Object.entries(sides)) {
+    const entries = features.flatMap(entriesOf).filter((file) => files(dirname(file)).includes(file));
     assert.ok(entries.length > 0, `${name} entries were found`);
     assert.deepEqual(
       reaches(entries, (_, to) => bad.test(to)),
@@ -213,14 +216,20 @@ test('the facade only re-exports, so the core stays free to move what is behind 
 
 test('every half of a feature is listed in its registry', () => {
   const halves = [
-    { side: 'main', file: (feature: string) => `${featuresSource}/${feature}/main.ts`, registry: featureRegistries.main },
-    { side: 'renderer', file: (feature: string) => `${featuresSource}/${feature}/renderer.ts`, registry: featureRegistries.renderer },
-    { side: 'shared', file: (feature: string) => `${sharedFeaturesSource}/${feature}/shared.ts`, registry: featureRegistries.shared }
+    { side: 'main', files: (feature: string) => [`${featuresSource}/${feature}/main.ts`], registry: featureRegistries.main },
+    {
+      side: 'renderer',
+      files: (feature: string) => [`${featuresSource}/${feature}/renderer.ts`, `${featuresSource}/${feature}/renderer.tsx`],
+      registry: featureRegistries.renderer
+    },
+    { side: 'shared', files: (feature: string) => [`${sharedFeaturesSource}/${feature}/shared.ts`], registry: featureRegistries.shared }
   ];
   const missing = features.flatMap((feature) =>
-    halves
-      .filter(({ file, registry, side }) => filesOfFeature(feature).includes(file(feature)) && !importsOf(registry).includes(`./${feature}/${side}`))
-      .map(({ file, registry }) => `${file(feature)} is not listed in ${registry}`)
+    halves.flatMap(({ files: candidates, registry, side }) =>
+      candidates(feature)
+        .filter((candidate) => filesOfFeature(feature).includes(candidate) && !importsOf(registry).includes(`./${feature}/${side}`))
+        .map((candidate) => `${candidate} is not listed in ${registry}`)
+    )
   );
   assert.deepEqual(missing, []);
 });
@@ -442,15 +451,10 @@ test('the core does not name the huddle tables', () => {
   assert.deepEqual(naming, []);
 });
 
-// The huddle is a feature like any other: nothing outside the features names it, bar the two places that must. One says which feature may hold
-// capabilities, and one reads layouts saved before the huddle's tabs became a feature's.
+// The huddle is a feature like any other: nothing outside the features names it.
 test('the core does not name the huddle', () => {
-  const allowed = [`${coreSource}/contrib-host/privileged.ts`, `${uiSource}/tabs.ts`];
   const naming = coreSourceFiles().filter(
-    (file) =>
-      /\.(ts|tsx|css|html|json)$/.test(file) &&
-      !allowed.includes(file) &&
-      /huddle/i.test(readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*/g, ''))
+    (file) => /\.(ts|tsx|css|html|json)$/.test(file) && /huddle/i.test(readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*/g, ''))
   );
   assert.deepEqual(naming, []);
 });

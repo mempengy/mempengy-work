@@ -1,11 +1,15 @@
 // Run: npm test
+import './page-stub';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { activityPeekItem, groupBlocks, groupMs, summarize, toolMs, type GroupItem } from '@mempengy/ui/groups';
 import type { Block } from '@mempengy/shared/transcript';
 import { fillChatSlots } from '@mempengy/ui/chat-slots';
+import { provideFeatures } from '@mempengy/ui/contrib-host/registry';
+import { rendererFeatures } from '@mempengy/features/renderer';
 import { HUDDLE_TOOL_SLOTS } from '@mempengy/features/huddle/window/tool-words';
 
+provideFeatures(rendererFeatures); // the window hands the features in when it starts
 fillChatSlots(HUDDLE_TOOL_SLOTS); // the huddle fills these when the window starts
 
 let nextId = 1;

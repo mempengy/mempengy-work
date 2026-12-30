@@ -334,14 +334,32 @@ const REFUSED: [string, string[], RegExp][] = [
     ],
     /preset/
   ],
-  [
-    'SAML on several servers',
-    ['-f', join(chart, 'examples/auth-saml.yaml'), '--set', 'hub.replicaCount=2', '--set', 'database.secretName=db'],
-    /SAML authenticator keeps/
-  ],
   ['Hub settings without a Hub', ['--set', 'hub.config.storage.quota=1GB'], /only apply with hub.config.enabled/],
   ['no keys for the server', ['--set', 'secrets.create=false', '--set', 'secrets.existingSecret='], /secrets.existingSecret/]
 ];
+
+test('multi-replica SAML and proxy.allowedPorts render cleanly', { skip }, () => {
+  const saml = render(['-f', join(chart, 'examples/auth-saml.yaml'), '--set', 'hub.replicaCount=2', '--set', 'database.secretName=db']);
+  assert.equal(saml.error, '');
+
+  const proxy = render([
+    '-f',
+    join(chart, 'examples/provisioner.yaml'),
+    '--set',
+    'database.secretName=db',
+    '--set',
+    'networkPolicy.enabled=true',
+    '--set',
+    'proxy.enabled=true',
+    '--set',
+    'proxy.allowedPorts={443,8443}'
+  ]);
+  assert.equal(proxy.error, '');
+  const proxyDeployment = proxy.manifests.find((manifest) => manifest.kind === 'Deployment' && manifest.metadata.name.endsWith('-proxy'));
+  const containers = field<{ template: { spec: { containers: { env?: { name: string; value?: string }[] }[] } } }>(proxyDeployment, 'spec').template.spec
+    .containers;
+  assert.equal(containers[0].env?.find((entry) => entry.name === 'PENGY_PROXY_ALLOWED_PORTS')?.value, '443,8443');
+});
 
 for (const [name, valueArguments, reason] of REFUSED) {
   test(`the chart refuses ${name}`, { skip }, () => {

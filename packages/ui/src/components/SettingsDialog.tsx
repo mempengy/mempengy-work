@@ -30,7 +30,6 @@ import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { DialogFrame } from './ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { chatSlots, type SettingsSlot } from '../chat-slots';
 import { settingsSections, supportsHostEnvironment, type HostEnvironment } from '@/contrib-host/registry';
 import { copy } from '@mempengy/themes/active';
 
@@ -47,7 +46,7 @@ const Advanced = lazy(() => import('./settings/advanced').then((module) => ({ de
 const GitConnections = lazy(() => import('./settings/git-credentials').then((module) => ({ default: module.GitCredentialsSection })));
 const Usage = lazy(() => import('./settings/usage').then((module) => ({ default: module.Usage })));
 
-const tabs = (name: string, featurePage: SettingsSlot | undefined, placeId: string | null) =>
+const tabs = (name: string, placeId: string | null) =>
   [
     {
       id: 'providers',
@@ -125,17 +124,6 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined, placeId: stri
       icon: ToggleRight,
       blurb: copy.settings.tabs.features.blurb
     },
-    ...(featurePage
-      ? [
-          {
-            id: featurePage.id,
-            group: copy.settings.tabs.groups.experimental,
-            label: featurePage.label,
-            icon: featurePage.icon,
-            blurb: featurePage.blurb(name)
-          } as const
-        ]
-      : []),
     ...settingsSections(placeId, capabilitiesForPlace(placeId))
       .filter((section) => !section.group)
       .map((section) => ({
@@ -182,7 +170,7 @@ function SettingsNav({ entries, scope, onScope }: { entries: readonly ReturnType
 
 const PANEL_CLASS = 'outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]';
 
-function SettingsPanels({ featurePage, placeId }: { featurePage: SettingsSlot | undefined; placeId: string | null }) {
+function SettingsPanels({ placeId }: { placeId: string | null }) {
   return (
     <>
       <RadixTabs.Content value="providers" className={PANEL_CLASS}>
@@ -206,11 +194,6 @@ function SettingsPanels({ featurePage, placeId }: { featurePage: SettingsSlot | 
       <RadixTabs.Content value="features" className={PANEL_CLASS}>
         <Features />
       </RadixTabs.Content>
-      {featurePage && (
-        <RadixTabs.Content value={featurePage.id} className={PANEL_CLASS}>
-          <featurePage.Component />
-        </RadixTabs.Content>
-      )}
       {settingsSections(placeId, capabilitiesForPlace(placeId)).map((section) => (
         <RadixTabs.Content key={section.id} value={section.id} className={PANEL_CLASS}>
           <section.Component />
@@ -246,8 +229,7 @@ export function SettingsDialog() {
   }
 
   const scope = session.placeId ?? '';
-  const featurePage = chatSlots.settings?.isShown(session.placeId) ? chatSlots.settings : undefined;
-  const TABS = tabs(session.personaName(), featurePage, session.placeId).filter((entry) =>
+  const TABS = tabs(session.personaName(), session.placeId).filter((entry) =>
     supportsHostEnvironment((entry as { environments?: readonly HostEnvironment[] }).environments, Boolean(scope))
   );
   const tab = TABS.find((tab) => tab.id === settingsTab.value) ?? TABS[0];
@@ -289,9 +271,7 @@ export function SettingsDialog() {
                     </button>
                   </div>
                 )}
-                <Suspense fallback={copy.common.loading}>
-                  {isLoading ? copy.common.loading : <SettingsPanels key={scope} featurePage={featurePage} placeId={session.placeId} />}
-                </Suspense>
+                <Suspense fallback={copy.common.loading}>{isLoading ? copy.common.loading : <SettingsPanels key={scope} placeId={session.placeId} />}</Suspense>
               </div>
             </div>
           </RadixTabs.Root>

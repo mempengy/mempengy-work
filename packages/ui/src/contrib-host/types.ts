@@ -6,7 +6,7 @@ import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def';
 import type { ContribTab } from '@/tabs';
 import type { Contract, FeatureManifest } from '@mempengy/shared/contrib';
 import type { ArtifactKind } from '@mempengy/shared/artifact-kinds';
-import type { FileFormat } from '@mempengy/shared/ipc';
+import type { FileFormat, ThreadRow } from '@mempengy/shared/ipc';
 import type { RequestWords } from '@/components/chat/approval-words';
 
 export interface FeatureTab extends TabInfo<ContribTab> {
@@ -17,7 +17,7 @@ export interface FeatureTab extends TabInfo<ContribTab> {
   /** Buttons at the right of the pane's header while this tab is showing. */
   Actions?: ComponentType<{ tab: ContribTab; threadId: string | null }>;
   /** Present when the tab is offered in the … menu and the empty pane; return false to leave it out. */
-  inMenu?: () => boolean;
+  inMenu?: (thread?: ThreadRow, mode?: ThreadMode) => boolean;
   /** Called when a pane closes the tab and no other pane shows it. */
   onClose?: (tab: ContribTab) => void;
   /** The tab the menu and the empty pane open, when it needs more than its kind (an id of its own). */

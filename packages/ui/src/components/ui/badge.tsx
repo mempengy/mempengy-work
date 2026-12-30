@@ -17,6 +17,6 @@ const badgeVariants = cva('inline-flex shrink-0 items-center text-[11px]', {
   defaultVariants: { variant: 'muted', shape: 'square' }
 });
 
-export function Badge({ variant, shape, className: cls, className, ...props }: JSX.IntrinsicElements['span'] & VariantProps<typeof badgeVariants>) {
-  return <span {...props} className={cn(badgeVariants({ variant, shape }), cls as string, className as string)} />;
+export function Badge({ variant, shape, className, ...props }: JSX.IntrinsicElements['span'] & VariantProps<typeof badgeVariants>) {
+  return <span {...props} className={cn(badgeVariants({ variant, shape }), className)} />;
 }

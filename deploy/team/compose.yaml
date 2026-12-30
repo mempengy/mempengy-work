@@ -34,7 +34,7 @@ services:
       PENGY_SERVER_TOKEN: ${PENGY_SERVER_TOKEN:?Set PENGY_SERVER_TOKEN in .env}
       PENGY_SECRET_KEY: ${PENGY_SECRET_KEY:?Set PENGY_SECRET_KEY in .env}
       PENGY_DATABASE_URL: postgres://pengy:${POSTGRES_PASSWORD}@postgres:5432/pengy
-      PENGY_BLOB_URL: ${PENGY_BLOB_URL:?Set PENGY_BLOB_URL to an S3-compatible store}
+      PENGY_BLOB_URL: ${PENGY_BLOB_URL:-file:///data/blobs}
       PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
       PENGY_ACKNOWLEDGE_SHARED_TRUST: ${PENGY_ACKNOWLEDGE_SHARED_TRUST:-false}
     volumes:

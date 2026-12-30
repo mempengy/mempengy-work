@@ -38,10 +38,16 @@ spec:
             runAsUser: 1001
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
-          {{- with .Values.workspace.network.allowedHosts }}
+          {{- if or .Values.workspace.network.allowedHosts .Values.proxy.allowedPorts }}
           env:
+            {{- with .Values.workspace.network.allowedHosts }}
             - name: PENGY_PROXY_HOSTS
               value: {{ join "," . | quote }}
+            {{- end }}
+            {{- with .Values.proxy.allowedPorts }}
+            - name: PENGY_PROXY_ALLOWED_PORTS
+              value: {{ join "," . | quote }}
+            {{- end }}
           {{- end }}
           readinessProbe:
             tcpSocket: { port: 3128 }

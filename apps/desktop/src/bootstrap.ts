@@ -86,7 +86,7 @@ function scheduleMaintenance({
 async function bootProcess(paths: AppPaths, library: Library, shutdown: Shutdown): Promise<ProcessScope> {
   const models = createProcessModels(paths, shutdown, library);
   const stores = createProcessStores(paths, models);
-  const extensions = createProcessExtensions(paths, models, shutdown);
+  const extensions = createProcessExtensions(paths, shutdown);
   const services = createServices(models, shutdown, { paths }, notifyWhenAway);
   const agentState = await openAgentState({ models, stores, services, features: mainFeatures }, shutdown);
 

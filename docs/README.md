@@ -22,6 +22,7 @@ Start with [ARCHITECTURE.md](../ARCHITECTURE.md) for how the code is organised a
 | [write-your-first-feature.md](./write-your-first-feature.md)     | Add a feature step by step                                                                                                                                                  |
 | [stage-3-roles-and-topology.md](./stage-3-roles-and-topology.md) | Understand roles, the workspace executor, the channel, leases, shared state, the sandbox, git credentials, locations; has the status table of what is built and what is not |
 | [hub-tenancy-features.md](./hub-tenancy-features.md)             | Make a feature work with several people on one server                                                                                                                       |
+| [user-scopes.md](./user-scopes.md)                               | How per-user scopes and `AsyncLocalStorage` isolation work across core and features                                                                                         |
 | [../packages/hub-sdk/README.md](../packages/hub-sdk/README.md)   | Write an authenticator, provisioner or model-authorizer module                                                                                                              |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md)                         | Set up, test, benchmark                                                                                                                                                     |
 
