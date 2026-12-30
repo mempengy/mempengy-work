@@ -30,6 +30,13 @@ export interface GitCredentialsTable {
   path_prefix: Generated<string>;
   username: Generated<string>;
   secret: string;
+  auth_method: Generated<string>;
+  base_url: Generated<string>;
+  account: Generated<string>;
+  refresh_token: Generated<string>;
+  expires_at: number | null;
+  scopes: Generated<string>;
+  client_id: Generated<string>;
   auto_approve: Generated<number>;
   needs_sign_in: Generated<number>;
   created_at: number;

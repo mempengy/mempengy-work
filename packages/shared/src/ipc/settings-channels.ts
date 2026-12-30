@@ -4,6 +4,11 @@ import type {
   GitCredentialDraft,
   GitCredentialInfo,
   GitCredentialsView,
+  GitCredentialUpdate,
+  GitCredentialVerifyResult,
+  GitOAuthFlowStart,
+  GitOAuthStartRequest,
+  GitRemoteRepo,
   InstructionScope,
   Profile,
   ProjectInstructions,
@@ -49,9 +54,19 @@ export interface SettingsIpc {
   'gitCredentials:list': () => GitCredentialsView;
   /** Saves a credential for the signed-in person. The secret is encrypted on the server and never sent back. */
   'gitCredentials:add': (draft: GitCredentialDraft) => GitCredentialInfo;
+  /** Updates a credential's label, scope, client ID, or rotates its secret in place. */
+  'gitCredentials:update': (credentialId: string, patch: GitCredentialUpdate) => GitCredentialInfo;
   'gitCredentials:remove': (credentialId: string) => boolean;
   /** Lets chats use the credential without asking first, or asks again. */
   'gitCredentials:setAutoApproved': (credentialId: string, isAutoApproved: boolean) => boolean;
+  /** Verifies a saved credential against its host and refreshes its account/scope metadata. */
+  'gitCredentials:verify': (credentialId: string) => GitCredentialVerifyResult;
+  /** Starts a GitHub Device Flow or GitLab PKCE OAuth sign-in. Completion arrives via `gitCredentials:authFlow`. */
+  'gitCredentials:startOAuth': (request: GitOAuthStartRequest) => GitOAuthFlowStart;
+  /** Cancels an in-progress git OAuth sign-in flow. */
+  'gitCredentials:cancelOAuth': (flowId: string) => void;
+  /** Lists accessible repositories for a connected GitHub or GitLab credential. */
+  'gitCredentials:listRepos': (credentialId: string, query?: string) => GitRemoteRepo[];
   /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
   'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>;
   /** Starts an OAuth device-code sign-in flow for a provider. Progress arrives via `providers:authState`. */

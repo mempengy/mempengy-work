@@ -293,7 +293,9 @@ export class GitLabProvider {
       body: JSON.stringify({ body: input.body, position })
     });
 
-    return this.toThread(discussion, this.auth.getGitLabCredential(input.serverId)?.account);
+    const credential = await this.auth.getGitLabCredential(input.serverId);
+
+    return this.toThread(discussion, credential?.account || undefined);
   }
 
   async replyToDiscussion(input: { serverId: string; projectPath: string; iid: number; discussionId: string; body: string }): Promise<CommentThread> {
@@ -373,7 +375,7 @@ export class GitLabProvider {
   private async fetchDiscussions(serverId: string, projectPath: string, iid: number): Promise<CommentThread[]> {
     const encoded = encodeURIComponent(projectPath);
     const discussions = await this.rest<GitLabDiscussionDto[]>(serverId, `/projects/${encoded}/merge_requests/${iid}/discussions?per_page=100`);
-    const currentAccount = this.auth.getGitLabCredential(serverId)?.account;
+    const currentAccount = (await this.auth.getGitLabCredential(serverId))?.account || undefined;
 
     return discussions
       .filter((discussion) => discussion.notes.some((note) => !note.system && note.position))

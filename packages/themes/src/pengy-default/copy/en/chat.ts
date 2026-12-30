@@ -78,6 +78,7 @@ export default {
     noProject: 'No project',
     workingIn: 'Working in',
     addFolder: 'Add project folder…',
+    addRepository: 'New repository project…',
     chooseFolder: 'Choose a project',
     askCode: 'What shall we build today?',
     askWork: 'What shall we work on today?',

@@ -1,7 +1,6 @@
 import { signal } from '@preact/signals';
-import { contribClient, ipcErrorMessage, notice, onContribEvent } from '@mempengy/feature-api/renderer';
+import { contribClient, currentPlace, ipcErrorMessage, notice, onContribEvent, onGitCredentialEvent } from '@mempengy/feature-api/renderer';
 import type {
-  AuthFlowStart,
   CodeReviewConfigView,
   CommentThread,
   DiffLayout,
@@ -45,8 +44,6 @@ export const activeFilePath = signal<string | null>(null);
 /** The element the diff scrolls in, for cards that wait until they are near it to draw their lines. */
 export const diffScrollRoot = signal<HTMLElement | null>(null);
 export const streamingNoteDeltas = signal<Record<string, string>>({});
-export const activeAuthFlow = signal<{ provider: 'github' | 'gitlab'; serverId?: string; flow: AuthFlowStart } | null>(null);
-export const authFlowError = signal<string | null>(null);
 
 /** Draft reply box promoted from a standalone AI finding or opened via '+' on a line, keyed by id so it is undoable via Cancel. */
 export interface PendingDraftBox {
@@ -150,17 +147,11 @@ export function ensureReviewEventsConnected(): void {
 
   isConnected = true;
 
-  onContribEvent(codeReviewContract, 'authState', (event) => {
-    // Who is signed in changed, so what was listed for them is no longer right.
-    forgetAsyncLists();
-    if (event.error) {
-      authFlowError.value = event.error;
-    } else if (event.status.isConnected) {
-      activeAuthFlow.value = null;
-      authFlowError.value = null;
+  onGitCredentialEvent(currentPlace.peek(), {
+    onChanged: () => {
+      forgetAsyncLists();
+      void refreshConfig();
     }
-
-    void refreshConfig();
   });
 
   onContribEvent(codeReviewContract, 'noteChunk', (event) => {

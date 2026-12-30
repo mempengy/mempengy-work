@@ -112,8 +112,8 @@ export const codeReviewMain: MainFeature = {
 
         for (const remote of remotes) {
           if (remote.source === 'github') {
-            const cred = auth.getGitHubCredential();
-            if (!cred || cred.needsReauth) {
+            const cred = await auth.getGitHubCredential();
+            if (!cred || cred.needsSignIn) {
               continue;
             }
 
@@ -138,8 +138,8 @@ export const codeReviewMain: MainFeature = {
               continue;
             }
 
-            const cred = auth.getGitLabCredential(server.id);
-            if (!cred || cred.needsReauth) {
+            const cred = await auth.getGitLabCredential(server.id);
+            if (!cred || cred.needsSignIn) {
               continue;
             }
 

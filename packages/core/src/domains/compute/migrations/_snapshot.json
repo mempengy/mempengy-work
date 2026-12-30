@@ -52,7 +52,9 @@
       "indexes": [
         {
           "name": "compute_runtimes_owner",
-          "columns": ["owner_id"]
+          "columns": [
+            "owner_id"
+          ]
         }
       ]
     },
@@ -93,7 +95,9 @@
       "indexes": [
         {
           "name": "compute_join_tokens_owner",
-          "columns": ["owner_id"]
+          "columns": [
+            "owner_id"
+          ]
         }
       ]
     },
@@ -141,6 +145,44 @@
           "type": "text",
           "notNull": true
         },
+        "auth_method": {
+          "type": "string",
+          "length": 32,
+          "notNull": true,
+          "default": "pat"
+        },
+        "base_url": {
+          "type": "string",
+          "length": 500,
+          "notNull": true,
+          "default": ""
+        },
+        "account": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "refresh_token": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "expires_at": {
+          "type": "bigint"
+        },
+        "scopes": {
+          "type": "string",
+          "length": 500,
+          "notNull": true,
+          "default": ""
+        },
+        "client_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
         "auto_approve": {
           "type": "boolean",
           "notNull": true,
@@ -159,7 +201,9 @@
       "indexes": [
         {
           "name": "repo_credentials_owner",
-          "columns": ["owner_id"]
+          "columns": [
+            "owner_id"
+          ]
         }
       ]
     },
@@ -218,7 +262,10 @@
       "indexes": [
         {
           "name": "repo_credential_uses_owner",
-          "columns": ["owner_id", "created_at"]
+          "columns": [
+            "owner_id",
+            "created_at"
+          ]
         }
       ]
     },

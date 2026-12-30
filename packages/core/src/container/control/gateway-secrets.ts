@@ -4,6 +4,7 @@ import { lentProviderOf } from '@mempengy/shared/model-lend';
 import type { ModelProvider } from '../../agent/providers/types';
 import type { MainFeature } from '../../contrib-host/types';
 import type { UsageCall } from '../../data/types';
+import type { GitCredentials } from '../../git-credentials';
 import type { Cipher, Settings } from '../../settings';
 import type { AccessTokens } from './access-tokens';
 import { ConnectorSecrets } from './connector-secrets';
@@ -34,6 +35,8 @@ export interface GatewaySecretParts {
   access: Pick<TokenAccess, 'chatServed'>;
   /** The provider of that ID that the operator configured, if there is one. */
   managed?: (providerId: string) => ManagedRules | undefined;
+  /** Unified git credentials store for `git-account` gateway requests (with automatic OAuth refresh). */
+  gitCredentials?: Pick<GitCredentials, 'find' | 'use'>;
 }
 
 class GatewaySecrets {
@@ -56,11 +59,41 @@ class GatewaySecrets {
       case 'connector':
         return this.connectors.secretOf(request, rows);
       case 'feature':
-      case 'git-account':
         return this.featureSecret(request, rows, settings);
+      case 'git-account':
+        return (await this.gitAccountSecret(request)) ?? this.featureSecret(request, rows, settings);
       default:
         throw new ContainerRefusal('not_allowed', 'There is no such kind of secret.');
     }
+  }
+
+  /** Resolves a `git-account` gateway request from the unified Core git credentials store. */
+  private async gitAccountSecret({ identity, id: host, target }: GatewayRequest): Promise<GatewaySecret | undefined> {
+    if (!this.parts.gitCredentials) {
+      return undefined;
+    }
+
+    const credential = await this.parts.gitCredentials.find(identity.ownerId, host, target.pathname);
+    if (!credential) {
+      return undefined;
+    }
+
+    const resolved = await this.parts.gitCredentials.use(identity.ownerId, credential.id);
+    if (!resolved) {
+      return undefined;
+    }
+
+    const origins =
+      credential.kind === 'github' && credential.host === 'github.com'
+        ? ['https://api.github.com', 'https://uploads.github.com']
+        : [credential.baseUrl ? new URL(credential.baseUrl).origin : `https://${credential.host}`];
+
+    return {
+      origins,
+      apply: (headers) => {
+        headers.authorization = `Bearer ${resolved.secret}`;
+      }
+    };
   }
 
   /** A feature says itself which of its secrets goes where. */

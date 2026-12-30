@@ -6,6 +6,7 @@ import * as m_0003_repo_credentials from './0003_repo_credentials';
 import * as m_0004_runtime_node from './0004_runtime_node';
 import * as m_0005_runtime_workspace_root from './0005_runtime_workspace_root';
 import * as m_0006_compute_identities from './0006_compute_identities';
+import * as m_0007_repo_credential_oauth from './0007_repo_credential_oauth';
 
 export const migrations: NamedMigrations = {
   '0001_initial': m_0001_initial,
@@ -13,5 +14,6 @@ export const migrations: NamedMigrations = {
   '0003_repo_credentials': m_0003_repo_credentials,
   '0004_runtime_node': m_0004_runtime_node,
   '0005_runtime_workspace_root': m_0005_runtime_workspace_root,
-  '0006_compute_identities': m_0006_compute_identities
+  '0006_compute_identities': m_0006_compute_identities,
+  '0007_repo_credential_oauth': m_0007_repo_credential_oauth
 };

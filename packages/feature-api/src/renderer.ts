@@ -69,6 +69,8 @@ export type { RequestWords } from '@mempengy/ui/components/chat/approval-words';
 
 // What code review uses.
 export { activeProject, openPlugins, pickProjectFolder, pluginSection, sourceName, sourceOf, workspaceTree } from '@mempengy/ui/state';
+export { GitAuthModal, type GitAuthModalProps, type GitProviderKind } from '@mempengy/ui/components/git/GitAuthModal';
+export { onGitCredentialEvent } from '@mempengy/ui/components/git/git-events';
 export { Mark, Waiting } from '@mempengy/themes/active-visuals';
 
 // What the a2ui uses.

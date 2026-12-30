@@ -1,138 +1,214 @@
-import { useEffect, useState } from 'preact/hooks';
-import type { GitCredentialDraft, GitCredentialInfo, GitCredentialsView } from '@mempengy/shared/ipc/settings';
+import { ChevronDown, GitBranch, KeyRound, Plus, RefreshCw, ShieldCheck } from 'lucide-preact';
+import { useCallback, useEffect, useState } from 'preact/hooks';
+import type { GitCredentialInfo, GitCredentialsView } from '@mempengy/shared/ipc/settings';
 import { errorMessage } from '@mempengy/shared/errors';
-import { api } from '@/api';
 import { notice } from '@/state';
+import { useSettingsScope } from '@/state/settings-scope';
+import { hasRepositoryProjects } from '@/state/project-source';
+import { cn } from '@/lib/utils';
+import { copy } from '@mempengy/themes/active';
+import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
-import { copy } from '@mempengy/themes/active';
+import { Label } from '../ui/label';
+import { Collapse } from '../ui/motion';
+import { Switch } from '../ui/switch';
+import { Card, ConfirmRemove } from './shared';
+import { GitAuthModal, type GitProviderKind } from '../git/GitAuthModal';
+import { formatGitUseActivity, onGitCredentialEvent } from '../git/git-events';
 
-type Kind = GitCredentialInfo['kind'];
-
-const DEFAULT_HOSTS: Record<Kind, string> = { github: 'github.com', gitlab: 'gitlab.com', password: '' };
-
-function CredentialRow({
+function CredentialCard({
   credential,
   view,
+  isCloudScope,
   isBusy,
+  onReconnect,
+  onUpdate,
+  onVerify,
   onRemove,
-  onToggle
+  onToggleApproval
 }: {
   credential: GitCredentialInfo;
   view: GitCredentialsView;
+  isCloudScope: boolean;
   isBusy: boolean;
-  onRemove: () => void;
-  onToggle: () => void;
+  onReconnect: () => void;
+  onUpdate: (patch: { label: string; pathPrefix: string }) => Promise<void>;
+  onVerify: () => Promise<string>;
+  onRemove: () => Promise<void>;
+  onToggleApproval: (isAutoApproved: boolean) => Promise<void>;
 }) {
   const text = copy.settings.advanced.git;
+  const [isOpen, setOpen] = useState(false);
+  const [label, setLabel] = useState(credential.label);
+  const [pathPrefix, setPathPrefix] = useState(credential.pathPrefix.replace(/\/+$/, ''));
+  const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
+  const [isVerifying, setVerifying] = useState(false);
+  const isDirty = label.trim() !== credential.label || pathPrefix.trim() !== credential.pathPrefix.replace(/\/+$/, '');
+
+  useEffect(() => {
+    setLabel(credential.label);
+    setPathPrefix(credential.pathPrefix.replace(/\/+$/, ''));
+  }, [credential.label, credential.pathPrefix]);
+
+  const scopeSummary = credential.pathPrefix ? text.forPaths(credential.pathPrefix.replace(/\/+$/, '')) : text.allRepos;
+  const statusLine = [credential.account, credential.host, scopeSummary].filter(Boolean).join(' · ');
 
   return (
-    <div class="enter rounded-lg border bg-card px-3.5 py-3">
-      <div class="flex items-center gap-3">
-        <span class="min-w-0 flex-1 break-words text-xs">
-          {credential.label}
-          <span class="ml-2 text-muted-foreground">
-            {credential.host}
-            {credential.pathPrefix ? `/${text.forPaths(credential.pathPrefix.replace(/\/+$/, ''))}` : ''}
-          </span>
+    <Card
+      avatar={<GitBranch size={15} />}
+      on={!credential.needsSignIn}
+      isFaulty={credential.needsSignIn}
+      title={
+        <span class="flex flex-wrap items-center gap-1.5">
+          <span class="truncate">{credential.label}</span>
+          <Badge variant={credential.needsSignIn ? 'warning' : 'success'}>{credential.needsSignIn ? text.reconnectRequired : text.connected}</Badge>
+          <Badge variant="muted">{text.authMethod[credential.authMethod] ?? credential.authMethod}</Badge>
         </span>
-        <Button size="sm" variant="outline" disabled={isBusy} onClick={onRemove}>
-          {text.remove}
-        </Button>
-      </div>
-      {credential.needsSignIn && <p class="mt-1.5 text-xs text-destructive">{text.needsSignIn}</p>}
-      {view.isApprovalRequired && (
-        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          <input type="checkbox" checked={!credential.isAutoApproved} disabled={isBusy} onChange={onToggle} />
-          {text.askFirst}
-        </label>
+      }
+      status={<span class="truncate">{credential.needsSignIn ? text.needsSignIn : statusLine}</span>}
+      actions={
+        <div class="flex items-center gap-1.5">
+          {credential.needsSignIn && (
+            <Button size="sm" disabled={isBusy} onClick={onReconnect}>
+              <RefreshCw size={12} />
+              {text.reconnect}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" disabled={isBusy} onClick={() => setOpen((prev) => !prev)}>
+            {isOpen ? copy.common.close : text.manage}
+          </Button>
+        </div>
+      }
+    >
+      {isOpen && (
+        <div class="space-y-3 text-xs">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="space-y-1">
+              <Label>{text.label}</Label>
+              <Input value={label} onInput={(e) => setLabel((e.target as HTMLInputElement).value)} />
+            </div>
+            <div class="space-y-1">
+              <Label>{text.path}</Label>
+              <Input
+                value={pathPrefix}
+                placeholder={text.pathPlaceholder}
+                class="font-mono text-xs"
+                onInput={(e) => setPathPrefix((e.target as HTMLInputElement).value)}
+              />
+            </div>
+          </div>
+
+          {isCloudScope && view.isApprovalRequired && (
+            <div class="flex items-center justify-between gap-3 rounded-lg border bg-background px-3 py-2.5">
+              <div class="min-w-0">
+                <div class="font-medium text-foreground">{text.askFirst}</div>
+                <div class="text-muted-foreground">{text.askFirstDetail}</div>
+              </div>
+              <Switch on={!credential.isAutoApproved} disabled={isBusy} label={text.askFirst} onChange={(shouldAsk) => void onToggleApproval(!shouldAsk)} />
+            </div>
+          )}
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="flex flex-wrap items-center gap-2">
+              {isDirty && (
+                <Button size="xs" disabled={isBusy || !label.trim()} onClick={() => void onUpdate({ label: label.trim(), pathPrefix: pathPrefix.trim() })}>
+                  {text.saveChanges}
+                </Button>
+              )}
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={isBusy || isVerifying}
+                onClick={() => {
+                  setVerifying(true);
+                  setVerifyMessage(null);
+                  void onVerify()
+                    .then((message) => setVerifyMessage(message))
+                    .finally(() => setVerifying(false));
+                }}
+              >
+                {text.testConnection}
+              </Button>
+              <Button size="xs" variant="outline" disabled={isBusy} onClick={onReconnect}>
+                {text.reconnect}
+              </Button>
+              {verifyMessage && <span class="text-xs text-muted-foreground">{verifyMessage}</span>}
+            </div>
+
+            <ConfirmRemove label={text.disconnect} disabled={isBusy} onConfirm={() => void onRemove()} />
+          </div>
+        </div>
       )}
+    </Card>
+  );
+}
+
+function RecentActivity({ uses, credentials }: { uses: GitCredentialsView['uses']; credentials: readonly GitCredentialInfo[] }) {
+  const text = copy.settings.advanced.git;
+  const [isOpen, setOpen] = useState(false);
+  const labelOf = (credentialId: string) => credentials.find((credential) => credential.id === credentialId)?.label ?? '';
+
+  return (
+    <div class="overflow-hidden rounded-xl border bg-card">
+      <button
+        type="button"
+        class="flex w-full items-center justify-between px-4 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent/40"
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span>
+          {text.recent} {uses.length > 0 ? `(${uses.length})` : ''}
+        </span>
+        <ChevronDown size={14} class={cn('text-muted-foreground transition-transform duration-200', isOpen && 'rotate-180')} />
+      </button>
+      <Collapse open={isOpen}>
+        <div class="border-t">
+          {uses.length === 0 ? (
+            <p class="px-4 py-3 text-xs text-muted-foreground">{text.noUses}</p>
+          ) : (
+            <ul class="divide-y text-xs">
+              {uses.slice(0, 12).map((use) => {
+                const { verb, repoPath } = formatGitUseActivity(use.method, use.host, use.path);
+                const credLabel = labelOf(use.credentialId);
+
+                return (
+                  <li key={`${use.at}-${use.path}-${use.method}`} class="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <Badge variant="muted">{verb}</Badge>
+                      <span class="truncate font-mono text-foreground">{repoPath}</span>
+                      {credLabel && <span class="truncate text-muted-foreground">· {credLabel}</span>}
+                    </div>
+                    <span class={cn(use.outcome === 'rejected' || use.outcome === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
+                      {text.outcome[use.outcome] ?? use.outcome}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </Collapse>
     </div>
   );
 }
 
-/** The form that saves a credential. The secret goes to the server and is cleared from the page. */
-function AddCredentialForm({ isBusy, onAdd }: { isBusy: boolean; onAdd: (draft: GitCredentialDraft) => Promise<void> }) {
-  const text = copy.settings.advanced.git;
-  const [kind, setKind] = useState<Kind>('github');
-  const [label, setLabel] = useState('');
-  const [host, setHost] = useState(DEFAULT_HOSTS.github);
-  const [pathPrefix, setPathPrefix] = useState('');
-  const [username, setUsername] = useState('');
-  const [secret, setSecret] = useState('');
-  const read = (e: Event) => (e.target as HTMLInputElement).value;
-  const chooseKind = (next: Kind) => {
-    setKind(next);
-    setHost(DEFAULT_HOSTS[next]);
-  };
-
-  return (
-    <div class="space-y-2 rounded-lg border bg-card px-3.5 py-3">
-      <select
-        class="h-8 w-full rounded-md border bg-background px-2 text-xs"
-        value={kind}
-        onChange={(e) => chooseKind((e.target as HTMLSelectElement).value as Kind)}
-      >
-        {(Object.keys(text.kind) as Kind[]).map((option) => (
-          <option key={option} value={option}>
-            {text.kind[option]}
-          </option>
-        ))}
-      </select>
-      <Input value={label} placeholder={text.labelPlaceholder} aria-label={text.label} onInput={(e) => setLabel(read(e))} />
-      <Input value={host} placeholder={text.hostPlaceholder} aria-label={text.host} onInput={(e) => setHost(read(e))} />
-      <Input value={pathPrefix} placeholder={text.pathPlaceholder} aria-label={text.path} onInput={(e) => setPathPrefix(read(e))} />
-      {kind === 'password' && <Input value={username} placeholder={text.username} aria-label={text.username} onInput={(e) => setUsername(read(e))} />}
-      <Input
-        type="password"
-        autocomplete="off"
-        value={secret}
-        placeholder={text.secret[kind]}
-        aria-label={text.secret[kind]}
-        onInput={(e) => setSecret(read(e))}
-      />
-      <Button
-        size="sm"
-        disabled={isBusy || !label.trim() || !host.trim() || !secret}
-        onClick={() =>
-          void onAdd({ label: label.trim(), kind, host: host.trim(), pathPrefix: pathPrefix.trim(), username: username.trim(), secret }).then(() => {
-            setLabel('');
-            setPathPrefix('');
-            setUsername('');
-            setSecret('');
-          })
-        }
-      >
-        {text.add}
-      </Button>
-    </div>
-  );
-}
-
-/** What used the credentials lately, newest first. */
-function RecentUses({ uses }: { uses: GitCredentialsView['uses'] }) {
-  const text = copy.settings.advanced.git;
-  if (uses.length === 0) {
-    return <p class="text-xs text-muted-foreground">{text.noUses}</p>;
-  }
-
-  return (
-    <ul class="space-y-1 text-xs text-muted-foreground">
-      {uses.slice(0, 8).map((use) => (
-        <li key={`${use.at}-${use.path}`} class="break-all">
-          {text.outcome[use.outcome] ?? use.outcome}: {use.method} {use.host}
-          {use.path}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** The person's saved git credentials: add, remove, whether chats must ask first, and what used them lately. */
+/** Settings → Connections → Git: unified Git providers & credentials scoped to the active Place. */
 export function GitCredentialsSection() {
   const text = copy.settings.advanced.git;
+  const { api: scopedApi, placeId } = useSettingsScope();
+  const isCloudScope = hasRepositoryProjects(placeId);
   const [view, setView] = useState<GitCredentialsView | null>(null);
   const [isBusy, setBusy] = useState(false);
+  const [modalState, setModalState] = useState<{ open: boolean; kind: GitProviderKind; reconnect?: GitCredentialInfo | null }>({
+    open: false,
+    kind: 'github',
+    reconnect: null
+  });
+
+  const refresh = useCallback(async () => {
+    setView(await scopedApi.gitCredentials.list());
+  }, [scopedApi]);
+
   const attempt = async (work: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -145,60 +221,126 @@ export function GitCredentialsSection() {
     }
   };
 
-  const refresh = async () => setView(await api.gitCredentials.list());
-
   useEffect(() => {
     void attempt(refresh);
-  }, []);
+
+    return onGitCredentialEvent(placeId, { onChanged: () => void refresh().catch(() => undefined) });
+  }, [placeId, refresh]);
 
   if (!view) {
     return null;
   }
 
+  const hasPolicy = view.allowedHosts.length > 0 || Boolean(view.pushBranchPrefix) || (!view.isApprovalRequired && isCloudScope);
+
   return (
-    <section>
-      <h4 class="text-[13px] font-medium">{text.title}</h4>
-      <p class="mt-0.5 text-xs text-muted-foreground">{text.detail}</p>
-      {!view.isApprovalRequired && <p class="mt-1 text-xs text-muted-foreground">{text.approvalOffByAdmin}</p>}
-      {view.allowedHosts.length > 0 && <p class="mt-1 text-xs text-muted-foreground">{text.onlyHosts(view.allowedHosts.join(', '))}</p>}
-      <div class="mt-3 space-y-2">
-        {view.credentials.length === 0 && <p class="text-xs text-muted-foreground">{text.none}</p>}
-        {view.credentials.map((credential) => (
-          <CredentialRow
-            key={credential.id}
-            credential={credential}
-            view={view}
-            isBusy={isBusy}
-            onRemove={() =>
-              void attempt(async () => {
-                await api.gitCredentials.remove(credential.id);
-                await refresh();
-              })
-            }
-            onToggle={() =>
-              void attempt(async () => {
-                await api.gitCredentials.setAutoApproved(credential.id, !credential.isAutoApproved);
-                await refresh();
-              })
-            }
-          />
-        ))}
-        {view.canAdd ? (
-          <AddCredentialForm
-            isBusy={isBusy}
-            onAdd={(draft) =>
-              attempt(async () => {
-                await api.gitCredentials.add(draft);
-                await refresh();
-              })
-            }
-          />
+    <div class="space-y-5">
+      {hasPolicy && (
+        <div class="space-y-1 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-xs">
+          <div class="flex items-center gap-1.5 font-medium text-foreground">
+            <ShieldCheck size={14} class="text-primary" />
+            <span>{text.policyHeading}</span>
+          </div>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+            {view.allowedHosts.length > 0 && <span>{text.onlyHosts(view.allowedHosts.join(', '))}</span>}
+            {view.pushBranchPrefix && <span>{text.pushPrefix(view.pushBranchPrefix)}</span>}
+            {isCloudScope && !view.isApprovalRequired && <span>{text.approvalOffByAdmin}</span>}
+          </div>
+        </div>
+      )}
+
+      {!view.canAdd && view.reason && <div class="rounded-lg border border-warning/35 bg-warning/10 px-3.5 py-2.5 text-xs text-warning">{view.reason}</div>}
+
+      <section class="space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.connectedAccounts}</h4>
+          {view.canAdd && (
+            <Button size="sm" variant="outline" onClick={() => setModalState({ open: true, kind: 'github', reconnect: null })}>
+              <Plus size={13} />
+              {text.addConnection}
+            </Button>
+          )}
+        </div>
+
+        {view.credentials.length === 0 ? (
+          <div class="rounded-xl border bg-card px-4 py-6 text-center text-xs text-muted-foreground">{text.none}</div>
         ) : (
-          <p class="text-xs text-muted-foreground">{view.reason}</p>
+          <div class="grid gap-2.5">
+            {view.credentials.map((credential) => (
+              <CredentialCard
+                key={credential.id}
+                credential={credential}
+                view={view}
+                isCloudScope={isCloudScope}
+                isBusy={isBusy}
+                onReconnect={() => setModalState({ open: true, kind: credential.kind, reconnect: credential })}
+                onUpdate={(patch) =>
+                  attempt(async () => {
+                    await scopedApi.gitCredentials.update(credential.id, patch);
+                    await refresh();
+                  })
+                }
+                onVerify={async () => {
+                  const result = await scopedApi.gitCredentials.verify(credential.id);
+                  await refresh();
+
+                  return result.isValid ? text.verifiedAs(result.account) : (result.error ?? text.needsSignIn);
+                }}
+                onRemove={() =>
+                  attempt(async () => {
+                    await scopedApi.gitCredentials.remove(credential.id);
+                    await refresh();
+                  })
+                }
+                onToggleApproval={(isAutoApproved) =>
+                  attempt(async () => {
+                    await scopedApi.gitCredentials.setAutoApproved(credential.id, isAutoApproved);
+                    await refresh();
+                  })
+                }
+              />
+            ))}
+          </div>
         )}
-        <h5 class="pt-2 text-xs font-medium">{text.recent}</h5>
-        <RecentUses uses={view.uses} />
-      </div>
-    </section>
+      </section>
+
+      {view.canAdd && (
+        <section class="space-y-2">
+          <h4 class="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.connectAnother}</h4>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {(['github', 'gitlab', 'password'] as const).map((provider) => (
+              <button
+                key={provider}
+                type="button"
+                class="flex items-center gap-2.5 rounded-xl border bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/40"
+                onClick={() => setModalState({ open: true, kind: provider, reconnect: null })}
+              >
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-foreground">
+                  {provider === 'password' ? <KeyRound size={15} /> : <GitBranch size={15} />}
+                </span>
+                <span class="min-w-0">
+                  <span class="block text-xs font-medium text-foreground">{text.kind[provider]}</span>
+                  <span class="block truncate text-xs text-muted-foreground">{text.providerBlurb[provider]}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {isCloudScope && <RecentActivity uses={view.uses} credentials={view.credentials} />}
+
+      <GitAuthModal
+        open={modalState.open}
+        onOpenChange={(open) => setModalState((prev) => ({ ...prev, open }))}
+        placeId={placeId}
+        initialKind={modalState.kind}
+        reconnectCredential={modalState.reconnect}
+        allowedHosts={view.allowedHosts}
+        gitlabRedirectUri={view.gitlabRedirectUri}
+        isApprovalRequired={view.isApprovalRequired && isCloudScope}
+        onConnected={() => void refresh()}
+      />
+    </div>
   );
 }

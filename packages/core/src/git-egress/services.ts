@@ -1,6 +1,8 @@
+import type { GitOAuthFlowEvent } from '@mempengy/shared/ipc/settings';
 import type { GitAccess } from '../agent/tools/git-tools';
 import type { NetworkApprovals } from '../agent/network-approvals';
 import { duplexPair } from 'node:stream';
+import { createFeatureGitAuth, GitAuthService } from '../git-auth';
 import { bestMatch, GitCredentials, normalizeGitHost, type GitCredential } from '../git-credentials';
 import type { Cipher } from '../settings/secrets';
 import { GitApprovals } from './approvals';
@@ -18,11 +20,15 @@ export interface GitServicesOptions {
   policy?: EgressPolicy;
   /** Whose chat this is, when known. */
   ownerOfChat(chatId: string): string | undefined;
+  openExternal?: (ownerId: string, url: string) => void;
+  pushFlowEvent?: (ownerId: string, event: GitOAuthFlowEvent) => void;
+  pushChanged?: (ownerId: string) => void;
 }
 
 /** What the server needs for a person's git credentials, in one piece: the credentials, which chat may use them, and the way they are used. */
 export class GitServices {
   readonly credentials: GitCredentials;
+  readonly auth: GitAuthService;
   readonly approvals = new GitApprovals();
   readonly policy: EgressPolicy;
   /** For commands that run on this machine, where there is no channel. */
@@ -37,6 +43,14 @@ export class GitServices {
   constructor(private readonly options: GitServicesOptions) {
     this.policy = options.policy ?? DEFAULT_EGRESS_POLICY;
     this.credentials = new GitCredentials(options.db, options.cipher);
+    this.auth = new GitAuthService({
+      credentials: this.credentials,
+      policy: this.policy,
+      openExternal: options.openExternal ?? (() => undefined),
+      pushFlowEvent: options.pushFlowEvent ?? (() => undefined),
+      pushChanged: options.pushChanged ?? (() => undefined),
+      changed: (ownerId) => this.changed(ownerId)
+    });
     const authority = () => this.authorityOnce();
     // The egress and the handler use the authority only when a connection arrives, so it is made when first needed.
     this.egress = new GitEgress({
@@ -144,6 +158,11 @@ export class GitServices {
   /** The runs of this server, once they exist. */
   bind(parts: { isRunning(chatId: string): boolean }): void {
     this.isRunning = parts.isRunning;
+  }
+
+  /** Owner-scoped git auth facade exposed to features via `FeatureContext.gitAuth`. */
+  featureAuth(ownerId: string) {
+    return createFeatureGitAuth(ownerId, this.credentials, this.auth, () => this.options.pushChanged?.(ownerId));
   }
 
   /** Looks again at whether anyone has a credential, and makes the CA bundle commands on this machine trust. Call after any change. */

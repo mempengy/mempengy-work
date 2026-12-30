@@ -63,8 +63,19 @@ export function createServices(
     authorityFolder: git.paths.private,
     bundleFolder: join(git.paths.shared, 'egress'),
     policy: git.policy,
-    ownerOfChat: (chatId) => models.threads.ownerOf(chatId)
+    ownerOfChat: (chatId) => models.threads.ownerOf(chatId),
+    openExternal: (ownerId, url) => {
+      const electron = tryElectron();
+      if (electron) {
+        void electron.shell.openExternal(url);
+      } else {
+        runAsOwner(ownerId, () => broadcast('app:openExternal', url));
+      }
+    },
+    pushFlowEvent: (ownerId, event) => runAsOwner(ownerId, () => broadcast('gitCredentials:authFlow', event)),
+    pushChanged: (ownerId) => runAsOwner(ownerId, () => broadcast('gitCredentials:changed', null))
   });
+  shutdown.add('git-auth', () => gitServices.auth.dispose());
   sandbox.useEgress(gitServices.localPort);
 
   const networkApprovals = new NetworkApprovals();

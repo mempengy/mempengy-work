@@ -10,12 +10,14 @@ export type {
   ControlContext,
   ControlHalf,
   FeatureContext,
+  FeatureGitAuth,
   FeatureHooks,
   FeatureIpc,
   FeatureRuntime,
   MainFeature,
   SandboxHandle
 } from '@mempengy/core/contrib-host/types';
+export type { GitCredential } from '@mempengy/core/git-credentials';
 // By the files that declare them, not the storage layer's index: a feature's working half must not bring a database with it.
 export {
   col,

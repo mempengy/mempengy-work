@@ -5,6 +5,7 @@ import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { ChatDelta } from '../session';
 import type { JobEvent } from './chats';
 import type { DataProgress } from './data';
+import type { GitOAuthFlowEvent } from './settings';
 
 export interface IpcEvents {
   'mcp:waiting': { threadId: string; name: string; waiting: boolean };
@@ -28,6 +29,10 @@ export interface IpcEvents {
   'providers:usage': ProviderUsage;
   /** Where a provider's device-code sign-in stands. */
   'providers:authState': ProviderAuthState;
+  /** Progress or completion of a git provider OAuth sign-in flow. */
+  'gitCredentials:authFlow': GitOAuthFlowEvent;
+  /** Saved git credentials changed on this host: refresh lists and status pills. */
+  'gitCredentials:changed': null;
   /** Broadcast while a conversation drag is in flight so windows freeze native views under drop overlays. */
   'drag:active': boolean;
   /** Another window changed the chats, projects or workspaces: list them again. */

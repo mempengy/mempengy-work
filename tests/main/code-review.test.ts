@@ -15,6 +15,9 @@ import {
 } from '@mempengy/shared/features/code-review/common/diff-parser';
 import { hasPersonaMention, stripPersonaMention } from '@mempengy/shared/features/code-review/common/mention-guard';
 import { parseGitRemoteUrl, parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
+import { createFeatureGitAuth, GitAuthService } from '@mempengy/core/git-auth';
+import type { GitCredential, GitCredentials } from '@mempengy/core/git-credentials';
+import { DEFAULT_EGRESS_POLICY } from '@mempengy/core/git-egress/egress';
 import { ReviewAuthManager } from '@mempengy/features/code-review/server/auth';
 import {
   assertSafeRef,
@@ -442,7 +445,7 @@ function createMockAuthContext() {
 }
 
 test('ReviewAuthManager uses built-in GitHub client ID for Device Flow without user input', async () => {
-  const { context, opened } = createMockAuthContext();
+  const { opened } = createMockAuthContext();
   let capturedBody = '';
   const fetchFn: typeof fetch = async (input, init) => {
     const url = String(input);
@@ -464,20 +467,64 @@ test('ReviewAuthManager uses built-in GitHub client ID for Device Flow without u
     return new Response(JSON.stringify({ error: 'authorization_pending' }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
 
-  const auth = new ReviewAuthManager(context as never, fetchFn);
+  const rows = new Map<string, { credential: GitCredential; secret: string; refreshToken: string; expiresAt: number | null }>();
+  let seq = 1;
+  const credentials = {
+    canStore: () => true,
+    setSecretResolver: () => {},
+    list: async () => [...rows.values()].map((entry) => ({ ...entry.credential })),
+    get: async (_ownerId: string, id: string) => rows.get(id)?.credential ?? null,
+    getDecrypted: async (_ownerId: string, id: string) => rows.get(id) ?? null,
+    add: async (_ownerId: string, input: Parameters<GitCredentials['add']>[1]) => {
+      const id = `c-${seq++}`;
+      const credential: GitCredential = {
+        id,
+        label: input.label,
+        kind: input.kind,
+        authMethod: input.authMethod ?? 'pat',
+        host: input.host,
+        baseUrl: input.baseUrl ?? '',
+        pathPrefix: input.pathPrefix ?? '',
+        username: input.username ?? '',
+        account: input.account ?? '',
+        scopes: input.scopes ?? '',
+        ...(input.clientId ? { clientId: input.clientId } : {}),
+        isAutoApproved: false,
+        needsSignIn: false,
+        createdAt: Date.now()
+      };
+      rows.set(id, { credential, secret: input.secret, refreshToken: input.refreshToken ?? '', expiresAt: input.expiresAt ?? null });
+
+      return credential;
+    },
+    update: async (_ownerId: string, id: string) => rows.get(id)?.credential ?? null,
+    markNeedsSignIn: async () => {},
+    find: async (_ownerId: string, host: string) =>
+      [...rows.values()].map((entry) => entry.credential).find((credential) => credential.host === host && !credential.needsSignIn) ?? null
+  } as unknown as GitCredentials;
+
+  const gitAuth = new GitAuthService({
+    credentials,
+    policy: DEFAULT_EGRESS_POLICY,
+    openExternal: (_ownerId, url) => void opened.push(url),
+    pushFlowEvent: () => {},
+    pushChanged: () => {},
+    changed: async () => {},
+    fetchFn
+  });
   try {
-    const started = await auth.startGitHubSignIn();
+    const started = await gitAuth.startOAuth('local', { kind: 'github' });
     assert.equal(started.kind, 'device');
     assert.equal(started.userCode, 'ABCD-1234');
     assert.match(capturedBody, /client_id=Ov23lirFU9DcBeEOZ71S/);
     assert.deepEqual(opened, ['https://github.com/login/device']);
   } finally {
-    auth.dispose();
+    await gitAuth.dispose();
   }
 });
 
-test('ReviewAuthManager auto-registers self-hosted GitLab via DCR and caches client_id', async () => {
-  const { context, opened } = createMockAuthContext();
+test('GitAuthService auto-registers self-hosted GitLab via DCR', async () => {
+  const opened: string[] = [];
   let dcrCalls = 0;
   const fetchFn: typeof fetch = async (input) => {
     const url = String(input);
@@ -500,22 +547,67 @@ test('ReviewAuthManager auto-registers self-hosted GitLab via DCR and caches cli
     return new Response('{}', { status: 404 });
   };
 
-  const auth = new ReviewAuthManager(context as never, fetchFn);
+  const credentials = {
+    canStore: () => true,
+    setSecretResolver: () => {},
+    list: async () => [],
+    get: async () => null
+  } as unknown as GitCredentials;
+  const gitAuth = new GitAuthService({
+    credentials,
+    policy: DEFAULT_EGRESS_POLICY,
+    openExternal: (_ownerId, url) => void opened.push(url),
+    pushFlowEvent: () => {},
+    pushChanged: () => {},
+    changed: async () => {},
+    fetchFn
+  });
   try {
-    auth.saveGitLabServer({ baseUrl: 'https://gitlab.acme.internal' });
-    const started = await auth.startGitLabSignIn('gitlab.acme.internal');
+    const started = await gitAuth.startOAuth('local', { kind: 'gitlab', host: 'gitlab.acme.internal', baseUrl: 'https://gitlab.acme.internal' });
     assert.equal(started.kind, 'pkce');
     assert.equal(dcrCalls, 1);
     assert.match(started.verificationUri ?? '', /client_id=dcr-client-999/);
     assert.equal(opened.length, 1);
-    assert.equal(auth.getGitLabServer('gitlab.acme.internal')?.clientId, 'dcr-client-999');
   } finally {
-    auth.dispose();
+    await gitAuth.dispose();
   }
 });
 
-test('ReviewAuthManager falls back to pat_required when self-hosted GitLab disables DCR and accepts PAT sign-in', async () => {
+test('GitAuthService falls back to pat_required when self-hosted GitLab disables DCR and verifies PAT sign-in', async () => {
   const { context } = createMockAuthContext();
+  const rows = new Map<string, { credential: GitCredential; secret: string; refreshToken: string; expiresAt: number | null }>();
+  let seq = 1;
+  const credentials = {
+    canStore: () => true,
+    setSecretResolver: () => {},
+    list: async () => [...rows.values()].map((entry) => ({ ...entry.credential })),
+    get: async (_ownerId: string, id: string) => rows.get(id)?.credential ?? null,
+    getDecrypted: async (_ownerId: string, id: string) => rows.get(id) ?? null,
+    add: async (_ownerId: string, input: Parameters<GitCredentials['add']>[1]) => {
+      const id = `c-${seq++}`;
+      const credential: GitCredential = {
+        id,
+        label: input.label,
+        kind: input.kind,
+        authMethod: input.authMethod ?? 'pat',
+        host: input.host,
+        baseUrl: input.baseUrl ?? '',
+        pathPrefix: input.pathPrefix ?? '',
+        username: input.username ?? '',
+        account: input.account ?? '',
+        scopes: input.scopes ?? '',
+        isAutoApproved: false,
+        needsSignIn: false,
+        createdAt: Date.now()
+      };
+      rows.set(id, { credential, secret: input.secret, refreshToken: '', expiresAt: null });
+
+      return credential;
+    },
+    find: async (_ownerId: string, host: string) =>
+      [...rows.values()].map((entry) => entry.credential).find((credential) => credential.host === host && !credential.needsSignIn) ?? null
+  } as unknown as GitCredentials;
+
   const fetchFn: typeof fetch = async (input, init) => {
     const url = String(input);
     if (url === 'https://gitlab.locked.internal/api/v4/user') {
@@ -530,27 +622,49 @@ test('ReviewAuthManager falls back to pat_required when self-hosted GitLab disab
     return new Response('Forbidden', { status: 403 });
   };
 
-  const auth = new ReviewAuthManager(context as never, fetchFn);
+  const gitAuth = new GitAuthService({
+    credentials,
+    policy: DEFAULT_EGRESS_POLICY,
+    openExternal: () => {},
+    pushFlowEvent: () => {},
+    pushChanged: () => {},
+    changed: async () => {},
+    fetchFn
+  });
+  const auth = new ReviewAuthManager({ settings: context.settings, gitAuth: createFeatureGitAuth('local', credentials, gitAuth) });
   try {
-    auth.saveGitLabServer({ baseUrl: 'https://gitlab.locked.internal' });
-    const started = await auth.startGitLabSignIn('gitlab.locked.internal');
+    await auth.saveGitLabServer({ baseUrl: 'https://gitlab.locked.internal' });
+    const started = await gitAuth.startOAuth('local', { kind: 'gitlab', host: 'gitlab.locked.internal', baseUrl: 'https://gitlab.locked.internal' });
     assert.equal(started.kind, 'pat_required');
     assert.ok(started.reason);
 
-    await assert.rejects(() => auth.signInGitLabWithToken('gitlab.locked.internal', 'glpat-bad'), /rejected/);
+    const bad = await gitAuth.verifyRawToken('gitlab', 'gitlab.locked.internal', 'https://gitlab.locked.internal', 'glpat-bad');
+    assert.equal(bad.isValid, false);
 
-    const servers = await auth.signInGitLabWithToken('gitlab.locked.internal', 'glpat-valid-123');
-    const target = servers.find((server) => server.id === 'gitlab.locked.internal');
+    const good = await gitAuth.verifyRawToken('gitlab', 'gitlab.locked.internal', 'https://gitlab.locked.internal', 'glpat-valid-123');
+    assert.equal(good.isValid, true);
+    assert.equal(good.account, '@ada');
+    await credentials.add('local', {
+      label: 'gitlab.locked.internal',
+      kind: 'gitlab',
+      host: 'gitlab.locked.internal',
+      baseUrl: 'https://gitlab.locked.internal',
+      secret: 'glpat-valid-123',
+      account: good.account
+    });
+
+    const config = await auth.getConfigView();
+    const target = config.gitlabServers.find((server) => server.id === 'gitlab.locked.internal');
     assert.equal(target?.auth.isConnected, true);
     assert.equal(target?.auth.account, '@ada');
     assert.equal(await auth.requireGitLabToken('gitlab.locked.internal'), 'glpat-valid-123');
   } finally {
-    auth.dispose();
+    await gitAuth.dispose();
   }
 });
 
-test('ReviewAuthManager uses manual Application ID on self-hosted GitLab without calling DCR', async () => {
-  const { context, opened } = createMockAuthContext();
+test('GitAuthService uses manual Application ID on self-hosted GitLab without calling DCR', async () => {
+  const opened: string[] = [];
   let fetchCalled = false;
   const fetchFn: typeof fetch = async () => {
     fetchCalled = true;
@@ -558,15 +672,33 @@ test('ReviewAuthManager uses manual Application ID on self-hosted GitLab without
     return new Response('Forbidden', { status: 403 });
   };
 
-  const auth = new ReviewAuthManager(context as never, fetchFn);
+  const credentials = {
+    canStore: () => true,
+    setSecretResolver: () => {},
+    list: async () => [],
+    get: async () => null
+  } as unknown as GitCredentials;
+  const gitAuth = new GitAuthService({
+    credentials,
+    policy: DEFAULT_EGRESS_POLICY,
+    openExternal: (_ownerId, url) => void opened.push(url),
+    pushFlowEvent: () => {},
+    pushChanged: () => {},
+    changed: async () => {},
+    fetchFn
+  });
   try {
-    auth.saveGitLabServer({ baseUrl: 'https://gitlab.custom.internal', clientId: 'manual-app-42' });
-    const started = await auth.startGitLabSignIn('gitlab.custom.internal');
+    const started = await gitAuth.startOAuth('local', {
+      kind: 'gitlab',
+      host: 'gitlab.custom.internal',
+      baseUrl: 'https://gitlab.custom.internal',
+      clientId: 'manual-app-42'
+    });
     assert.equal(started.kind, 'pkce');
     assert.equal(fetchCalled, false);
     assert.match(started.verificationUri ?? '', /client_id=manual-app-42/);
     assert.equal(opened.length, 1);
   } finally {
-    auth.dispose();
+    await gitAuth.dispose();
   }
 });

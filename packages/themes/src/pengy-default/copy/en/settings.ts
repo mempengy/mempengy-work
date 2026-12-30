@@ -14,9 +14,15 @@ export default {
     },
     groups: {
       models: 'Models',
+      connections: 'Connections',
       system: 'System',
       personalize: 'Personalize',
       experimental: 'Experimental'
+    },
+    git: {
+      label: 'Git',
+      blurbCloud: 'Connect Git accounts for cloud code sessions and code review. Tokens stay encrypted on the server and are never exposed to containers.',
+      blurbLocal: 'Connect GitHub and GitLab accounts for Code Review on this computer. Local code sessions use your system Git setup.'
     },
     models: {
       label: 'Models',
@@ -134,26 +140,67 @@ export default {
       done: 'Done'
     },
     git: {
-      title: 'Git credentials',
-      detail:
-        'Let chats use git with your accounts. The token stays on the server and is added to requests there: commands and the model never see it. A chat asks you first, unless you turn that off for a credential.',
-      host: 'Host',
+      title: 'Git accounts',
+      detail: 'Connect Git accounts for cloud code sessions and code review. Tokens stay encrypted on the server and are never exposed to containers.',
+      connectedAccounts: 'Connected accounts',
+      addConnection: 'Add connection',
+      connectAnother: 'Connect a provider',
+      host: 'Git host',
       hostPlaceholder: 'github.com',
-      label: 'Name',
+      gitlabHostPlaceholder: 'gitlab.com or gitlab.company.com',
+      clientIdPlaceholder: 'Application ID',
+      label: 'Account name',
       labelPlaceholder: 'Work GitHub',
-      path: 'Only for paths starting with',
-      pathPlaceholder: 'acme (optional)',
-      kind: { github: 'GitHub token', gitlab: 'GitLab token', password: 'Username and password' },
+      path: 'Limit to org or repo (optional)',
+      pathPlaceholder: 'acme or acme/app',
+      allRepos: 'All repositories',
+      kind: { github: 'GitHub', gitlab: 'GitLab', password: 'Other Git host' },
+      authMethod: { oauth: 'OAuth', pat: 'Token', password: 'Password' },
+      methodChoice: { oauth: 'Browser sign-in (OAuth)', pat: 'Personal access token', clientId: 'OAuth app' },
       username: 'Username',
-      secret: { github: 'Personal access token', gitlab: 'Personal access token', password: 'Password or token' },
+      secret: { github: 'Personal access token', gitlab: 'Personal access token', password: 'Password or access token' },
+      secretPlaceholder: { github: 'github_pat_…', gitlab: 'glpat-…', password: 'Password or token' },
+      createTokenLink: 'Create token',
+      tokenHint: {
+        github: 'Needs Contents (Read & Write), plus Pull Requests for Code Review.',
+        gitlab: 'Needs api (or read_repository + write_repository) and read_user scopes.',
+        password: 'Used over HTTPS with your username. Stored encrypted on the server.'
+      },
+      oauthIntro: {
+        github: 'Sign in with GitHub in your browser to enable cloud Git operations and pull request review.',
+        gitlab: 'Sign in with GitLab in your browser to enable cloud Git operations and merge request review.'
+      },
+      continueBrowser: 'Continue in browser',
+      waitingBrowser: 'Waiting for browser approval…',
+      enterCode: 'Enter this code in your browser:',
+      copyCode: 'Copy code',
+      copied: 'Copied',
+      openBrowser: 'Open browser',
+      clientIdLabel: 'OAuth Application ID',
+      clientIdHint: 'Register an OAuth application on your GitLab server with the redirect URI below and paste its Application ID.',
+      redirectUriLabel: 'Redirect URI',
+      copyUrl: 'Copy URL',
+      verifyAndSave: 'Verify & save',
+      saveChanges: 'Save changes',
+      testConnection: 'Test connection',
+      verifiedAs: (account?: string) => (account ? `Verified as ${account}` : 'Connection verified'),
+      reconnect: 'Reconnect',
+      reconnectRequired: 'Reconnect required',
+      connected: 'Connected',
+      manage: 'Manage',
+      disconnect: 'Disconnect',
+      disconnectConfirm: 'Disconnect this Git account? Cloud sessions and Code Review will stop using it.',
       add: 'Save credential',
       remove: 'Remove',
       forPaths: (prefix: string) => `${prefix}/*`,
-      needsSignIn: 'The host refused it. Remove it and save a new token.',
-      askFirst: 'Ask before a chat uses it',
+      needsSignIn: 'The host refused this credential (401). Reconnect to resume.',
+      askFirst: 'Ask before a cloud chat uses this account',
+      askFirstDetail: 'When off, cloud chats can clone, fetch, and push without asking first.',
       approvalOffByAdmin: 'Your administrator lets chats use credentials without asking.',
-      onlyHosts: (hosts: string) => `Your administrator allows only: ${hosts}.`,
-      recent: 'Recent use',
+      onlyHosts: (hosts: string) => `Allowed hosts: ${hosts}`,
+      pushPrefix: (prefix: string) => `Push branch prefix: ${prefix}`,
+      policyHeading: 'Organization Git policy',
+      recent: 'Recent proxy activity',
       noUses: 'Nothing has used a credential yet.',
       outcome: {
         sent: 'Signed in',
@@ -163,7 +210,26 @@ export default {
         rejected: 'Refused by the host',
         failed: 'Could not reach the host'
       } as Record<string, string>,
-      none: 'No credentials yet.'
+      none: 'No Git accounts connected yet.',
+      providerBlurb: {
+        github: 'OAuth or token',
+        gitlab: 'gitlab.com or self-hosted',
+        password: 'Bitbucket, Gitea, HTTPS'
+      },
+      modalTitle: (kind: 'github' | 'gitlab' | 'password', isReconnect: boolean) =>
+        isReconnect
+          ? kind === 'github'
+            ? 'Reconnect GitHub'
+            : kind === 'gitlab'
+              ? 'Reconnect GitLab'
+              : 'Update Git credential'
+          : kind === 'github'
+            ? 'Connect GitHub'
+            : kind === 'gitlab'
+              ? 'Connect GitLab'
+              : 'Connect Git server',
+      modalDescription: 'Stored encrypted on the server for cloud code sessions and code review.',
+      scopeDisclosure: 'Limit to specific org or repo (optional)'
     },
     cli: {
       title: 'Command line',

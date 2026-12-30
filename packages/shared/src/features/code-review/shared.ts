@@ -1,7 +1,5 @@
 import { defineContract, type FeatureManifest } from '../../feature-api/contract';
 import type {
-  AuthFlowStart,
-  AuthStatus,
   CodeReviewConfigView,
   CommentThread,
   DetectedRemote,
@@ -34,25 +32,17 @@ export interface CreateCommentInput {
 }
 
 export interface CodeReviewApi {
-  getConfig: () => CodeReviewConfigView;
+  getConfig: () => Promise<CodeReviewConfigView>;
   setPreferences: (patch: {
     diffLayout?: DiffLayout;
     showPrivateNotes?: boolean;
     reviewModel?: string | null;
     reviewSkillIds?: string[];
-  }) => CodeReviewConfigView;
+  }) => Promise<CodeReviewConfigView>;
   listSkills: (repoPath?: string | null) => ReviewSkillItem[];
 
-  // OAuth 2.0 (GitHub Device Flow + GitLab PKCE / DCR) & Personal Access Token fallback
-  startGitHubSignIn: () => Promise<AuthFlowStart>;
-  signInGitHubWithToken: (token: string) => Promise<AuthStatus>;
-  cancelSignIn: (flowId: string) => void;
-  signOutGitHub: () => AuthStatus;
-  saveGitLabServer: (input: { id?: string; baseUrl: string; label?: string; clientId?: string }) => GitLabServerView[];
-  removeGitLabServer: (serverId: string) => GitLabServerView[];
-  startGitLabSignIn: (serverId: string) => Promise<AuthFlowStart>;
-  signInGitLabWithToken: (input: { serverId: string; token: string }) => Promise<GitLabServerView[]>;
-  signOutGitLab: (serverId: string) => GitLabServerView[];
+  saveGitLabServer: (input: { id?: string; baseUrl: string; label?: string; clientId?: string }) => Promise<GitLabServerView[]>;
+  removeGitLabServer: (serverId: string) => Promise<GitLabServerView[]>;
 
   // Launcher & discovery
   openUrl: (input: { url: string; localRepoPath?: string | null }) => Promise<LoadedReview>;
@@ -97,12 +87,6 @@ export interface CodeReviewApi {
 }
 
 export interface CodeReviewEvents {
-  authState: {
-    provider: 'github' | 'gitlab';
-    serverId?: string;
-    status: AuthStatus;
-    error?: string;
-  };
   noteChunk: { runId: string; sessionId: string; noteId: string; delta: string };
   noteDone: { runId: string; sessionId: string; note: PrivateNote };
   localCommentAdded: { sessionId: string; threadId: string; thread: CommentThread };
@@ -132,15 +116,8 @@ export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents
     listRecentSessions: 'control',
     setFileViewed: 'control',
     dismissPrivateNote: 'control',
-    startGitHubSignIn: 'control',
-    signInGitHubWithToken: 'control',
-    cancelSignIn: 'control',
-    signOutGitHub: 'control',
     saveGitLabServer: 'control',
     removeGitLabServer: 'control',
-    startGitLabSignIn: 'control',
-    signInGitLabWithToken: 'control',
-    signOutGitLab: 'control',
     listGitHubRepos: 'control',
     listGitHubPrs: 'control',
     listGitLabProjects: 'control',

@@ -13,7 +13,9 @@ import { runAsOwner } from '@mempengy/core/ownership';
 import { repoMap } from '@mempengy/core/repo-map';
 import { browserMain, partitionOf } from '@mempengy/features/browser/main';
 import { codeReviewMain } from '@mempengy/features/code-review/main';
-import { GITLAB_LOOPBACK_PORT, ReviewAuthManager } from '@mempengy/features/code-review/server/auth';
+import { GitAuthService, GITLAB_LOOPBACK_PORT } from '@mempengy/core/git-auth';
+import type { GitCredential, GitCredentials } from '@mempengy/core/git-credentials';
+import { DEFAULT_EGRESS_POLICY } from '@mempengy/core/git-egress/egress';
 import { CodeGraphService, type GraphLib } from '@mempengy/features/codegraph/service';
 import type { ComputerDriver } from '@mempengy/features/computer/server/driver';
 import { createComputer } from '@mempengy/features/computer/server/feature';
@@ -387,39 +389,70 @@ test('browser: each user but the local one has an Electron session of their own'
 
 /** A GitHub sign-in whose token has run out, with each renewal answered when the test says. */
 function expiredSignIn(token: string) {
-  const secrets = new Map([['github:oauth', JSON.stringify({ accessToken: 'old', refreshToken: `refresh-${token}`, expiresAt: 1 })]]);
+  let savedRefresh = `refresh-${token}`;
+  let savedSecret = 'old';
   let answer!: () => void;
   const asked: string[] = [];
-  const auth = new ReviewAuthManager(
-    {
-      settings: { read: (fallback) => fallback, write: () => {} },
-      secrets: {
-        get: (key) => secrets.get(key),
-        has: (key) => secrets.has(key),
-        set: (key, value) => void secrets.set(key, value),
-        remove: (key) => void secrets.delete(key)
-      },
-      openExternal: () => {},
-      push: () => 0
+  const credential: GitCredential = {
+    id: `gh-${token}`,
+    label: 'GitHub',
+    kind: 'github',
+    authMethod: 'oauth',
+    host: 'github.com',
+    baseUrl: '',
+    pathPrefix: '',
+    username: '',
+    account: `@${token}`,
+    scopes: 'repo',
+    isAutoApproved: false,
+    needsSignIn: false,
+    createdAt: 1
+  };
+  const credentials = {
+    canStore: () => true,
+    setSecretResolver: () => {},
+    list: async () => [credential],
+    get: async () => credential,
+    getDecrypted: async () => ({ credential, secret: savedSecret, refreshToken: savedRefresh, expiresAt: 1 }),
+    update: async (_ownerId: string, _id: string, patch: { secret?: string; refreshToken?: string }) => {
+      if (patch.secret) {
+        savedSecret = patch.secret;
+      }
+
+      if (patch.refreshToken) {
+        savedRefresh = patch.refreshToken;
+      }
+
+      return credential;
     },
-    (async (url: string) => {
+    markNeedsSignIn: async () => {},
+    find: async () => credential
+  } as unknown as GitCredentials;
+
+  const auth = new GitAuthService({
+    credentials,
+    policy: DEFAULT_EGRESS_POLICY,
+    openExternal: () => {},
+    pushFlowEvent: () => {},
+    pushChanged: () => {},
+    changed: async () => {},
+    fetchFn: (async (url: string) => {
       asked.push(String(url));
       await new Promise<void>((resolve) => (answer = resolve));
 
       return new Response(JSON.stringify({ access_token: token, refresh_token: `next-${token}` }), { status: 200 });
     }) as typeof fetch
-  );
+  });
 
-  return { auth, secrets, asked, answer: () => answer() };
+  return { auth, getRefresh: () => savedRefresh, asked, answer: () => answer() };
 }
 
-test('code review: two users renewing at once each get their own token, and closing waits for the renewal', async () => {
+test('git auth: two users renewing at once each get their own token, and closing waits for the renewal', async () => {
   const alice = expiredSignIn('alice');
   const bob = expiredSignIn('bob');
-  const alices = alice.auth.requireGitHubToken();
-  const bobs = bob.auth.requireGitHubToken();
+  const alices = alice.auth.resolveSecret('alice', 'gh-alice');
+  const bobs = bob.auth.resolveSecret('bob', 'gh-bob');
   await until(() => alice.asked.length === 1 && bob.asked.length === 1, 'both to ask for a new token');
-  assert.equal(alice.auth.isBusy(), true);
 
   let isClosed = false;
   const closing = alice.auth.dispose().then(() => (isClosed = true));
@@ -427,32 +460,26 @@ test('code review: two users renewing at once each get their own token, and clos
   assert.equal(isClosed, false, 'the new refresh token is not saved yet');
   alice.answer();
   await closing;
-  assert.equal(await alices, 'alice');
-  assert.match(alice.secrets.get('github:oauth')!, /next-alice/);
-  assert.equal(alice.auth.isBusy(), false);
+  assert.equal((await alices)?.secret, 'alice');
+  assert.equal(alice.getRefresh(), 'next-alice');
 
-  assert.equal(bob.auth.isBusy(), true);
   bob.answer();
-  assert.equal(await bobs, 'bob');
-  assert.equal(bob.auth.isBusy(), false);
+  assert.equal((await bobs)?.secret, 'bob');
 });
 
-test('code review: a sign-in held off by another’s leaves nothing behind', async () => {
+test('git auth: a sign-in held off by another’s leaves nothing behind', async () => {
   const holder = createServer();
   await new Promise<void>((resolve) => holder.listen(GITLAB_LOOPBACK_PORT, '127.0.0.1', resolve));
   const { auth } = expiredSignIn('carol');
   try {
-    await assert.rejects(auth.startGitLabSignIn('gitlab.com'), /EADDRINUSE/);
-    assert.equal(auth.isBusy(), false);
+    await assert.rejects(auth.startOAuth('carol', { kind: 'gitlab', host: 'gitlab.com' }), /EADDRINUSE/);
   } finally {
     await new Promise((resolve) => holder.close(resolve));
   }
 
-  await auth.startGitLabSignIn('gitlab.com');
-  assert.equal(auth.isBusy(), true, 'waiting for the user');
+  await auth.startOAuth('carol', { kind: 'gitlab', host: 'gitlab.com' });
   await auth.dispose();
-  assert.equal(auth.isBusy(), false);
-  await assert.rejects(auth.startGitLabSignIn('gitlab.com'), /closed/);
+  await assert.rejects(auth.startOAuth('carol', { kind: 'gitlab', host: 'gitlab.com' }), /closed/);
   const taken = createServer();
   await new Promise<void>((resolve, reject) => taken.once('error', reject).listen(GITLAB_LOOPBACK_PORT, '127.0.0.1', resolve));
   await new Promise((resolve) => taken.close(resolve));

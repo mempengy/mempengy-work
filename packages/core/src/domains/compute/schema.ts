@@ -51,6 +51,20 @@ export const schema = defineSchema({
       /** For `password` only; the other kinds have a fixed user name. */
       username: col.string(191, { notNull: true, default: '' }),
       secret: col.text({ notNull: true }),
+      /** `oauth`, `pat` or `password`: how this credential was obtained. */
+      auth_method: col.string(32, { notNull: true, default: 'pat' }),
+      /** Base HTTPS origin when self-hosted (e.g. `https://gitlab.corp.com`). Empty uses `https://<host>`. */
+      base_url: col.string(500, { notNull: true, default: '' }),
+      /** Verified account handle (e.g. `@mhilmy`), when known. */
+      account: col.string(191, { notNull: true, default: '' }),
+      /** Encrypted OAuth refresh token, or empty when none. */
+      refresh_token: col.text({ notNull: true, default: '' }),
+      /** Epoch milliseconds when an OAuth access token expires, if expiring. */
+      expires_at: col.bigint(),
+      /** Space-separated OAuth or PAT scopes, when reported by the host. */
+      scopes: col.string(500, { notNull: true, default: '' }),
+      /** OAuth client ID used to obtain and refresh this token (including Dynamic Client Registration). */
+      client_id: col.string(191, { notNull: true, default: '' }),
       /** The person chose not to be asked before each chat uses it. */
       auto_approve: col.boolean({ notNull: true, default: 0 }),
       /** The host refused it: it needs a new secret before it is used again. */

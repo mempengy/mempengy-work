@@ -15,6 +15,7 @@ import type { DatabaseData } from '../../data/database';
 import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
 import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '../../git-egress/egress';
+import { createFeatureGitAuth, GitAuthService } from '../../git-auth';
 import type { GitCredentials } from '../../git-credentials';
 import { createHeadlessFrameServer } from '../../frame-scheme';
 import { createControlHandlers, type ControlDeps, type ControlHandlers } from '../../ipc/control';
@@ -192,12 +193,14 @@ function buildStartupHandlers(
     startup,
     requireScope,
     mutateSettings,
-    featuresOf
+    featuresOf,
+    gitAuth
   }: {
     startup: StartupStores;
     requireScope: () => RequestScope;
     mutateSettings: SettingsMutator;
     featuresOf: (ownerId: string) => Promise<UserFeatureSide>;
+    gitAuth: GitAuthService;
   }
 ): ControlHandlers {
   const { records, rootBlobs } = parts;
@@ -232,8 +235,12 @@ function buildStartupHandlers(
     },
     gitCredentials: {
       credentials: parts.git.credentials,
+      auth: gitAuth,
       policy: parts.git.policy ?? DEFAULT_EGRESS_POLICY,
-      changed: async (user) => parts.git.changed(user)
+      changed: async (user) => {
+        parts.git.changed(user);
+        parts.sendToWindows(user, null, 'gitCredentials:changed', null);
+      }
     },
     transfer: {
       usage: async () => {
@@ -401,13 +408,15 @@ async function openUserFeatureSide(
     contributed,
     fetchFn,
     requestScope,
-    requireScope
+    requireScope,
+    gitAuth
   }: {
     startup: StartupStores;
     contributed: readonly ReturnType<typeof createBuiltinProviders>[number][];
     fetchFn: typeof fetch;
     requestScope: AsyncLocalStorage<RequestScope>;
     requireScope: () => RequestScope;
+    gitAuth: GitAuthService;
   }
 ): Promise<UserFeatureSide> {
   const { rootBlobs, cipher, documents } = parts;
@@ -480,6 +489,7 @@ async function openUserFeatureSide(
             mutateUserSettings({ documents, ownerId, cipher, contributed, localRows: rowsOf() }, (locked) => locked.featureSecrets(feature).remove(name))
           )
       }),
+      gitAuth: createFeatureGitAuth(ownerId, parts.git.credentials, gitAuth, () => parts.sendToWindows(ownerId, null, 'gitCredentials:changed', null)),
       send: (event: ContribEvent) => {
         parts.sendToWindows(ownerId, null, 'contrib:event', event);
 
@@ -531,10 +541,20 @@ export function openControlSide(parts: UserControlParts) {
     return result;
   };
 
+  const gitAuth = new GitAuthService({
+    credentials: parts.git.credentials,
+    policy: parts.git.policy ?? DEFAULT_EGRESS_POLICY,
+    openExternal: (ownerId, url) => parts.sendToWindows(ownerId, null, 'app:openExternal', url),
+    pushFlowEvent: (ownerId, event) => parts.sendToWindows(ownerId, null, 'gitCredentials:authFlow', event),
+    pushChanged: (ownerId) => parts.sendToWindows(ownerId, null, 'gitCredentials:changed', null),
+    changed: async (ownerId) => parts.git.changed(ownerId),
+    fetchFn
+  });
+
   const featureCache = new IdleCache<UserFeatureSide>({ now: parts.now, dispose: (side) => side.host.dispose() });
   const featuresOf = (ownerId: string) =>
-    featureCache.get(ownerId, () => openUserFeatureSide(parts, ownerId, { startup, contributed, fetchFn, requestScope, requireScope }));
-  const handlers = buildStartupHandlers(parts, { startup, requireScope, mutateSettings, featuresOf });
+    featureCache.get(ownerId, () => openUserFeatureSide(parts, ownerId, { startup, contributed, fetchFn, requestScope, requireScope, gitAuth }));
+  const handlers = buildStartupHandlers(parts, { startup, requireScope, mutateSettings, featuresOf, gitAuth });
 
   async function ensureSeeded(ownerId: string): Promise<void> {
     if (seeded.has(ownerId)) {
@@ -596,7 +616,10 @@ export function openControlSide(parts: UserControlParts) {
     },
 
     sweep: () => featureCache.sweep(),
-    close: () => featureCache.close()
+    close: async () => {
+      await gitAuth.dispose();
+      await featureCache.close();
+    }
   };
 }
 

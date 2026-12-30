@@ -1,9 +1,12 @@
 import { placeOf } from '../../state/library';
-import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-preact';
+import { hasRepositoryProjects } from '../../state/project-source';
+import { Check, ChevronDown, Folder, FolderPlus, GitBranch } from 'lucide-preact';
+import { useState } from 'preact/hooks';
 import { addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject, sourceName, sourceOf } from '@/state';
 import { draftPlace } from '../../state/drafts';
 import { cn } from '@/lib/utils';
 import { renderSurface } from '@/surface';
+import { ProjectDialog } from '../ProjectDialog';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { copy } from '@mempengy/themes/active';
 import { usePaneMode, usePaneNewChat, usePaneProject } from '@/pane-context';
@@ -44,55 +47,71 @@ export function ProjectPicker({ id }: { id: string | null }) {
   const mode = usePaneMode();
   const newChat = usePaneNewChat();
   const pendingFolder = id === null ? newChat.folderPath : null;
-  const { projects } = fullTree.value;
+  const { projects, workspaces } = fullTree.value;
   const activePlace = id ? placeOf(id) : draftPlace(newChat);
+  const isRepositoryHost = hasRepositoryProjects(activePlace);
   const wsProjects = projects.filter((candidate) => candidate.mode === mode && placeOf(candidate.id) === activePlace);
+  const defaultWorkspaceId = workspaces.find((workspace) => placeOf(workspace.id) === activePlace)?.id ?? '';
+  const [isNewRepoOpen, setNewRepoOpen] = useState(false);
   const pickProject = (pid: string | null) => (id === null ? void setDraftProject(pid) : void moveThread(id, pid));
 
   return (
-    <Menu>
-      <MenuTrigger asChild>
-        <button class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs text-foreground shadow-card transition-colors hover:bg-accent">
-          <PickedProject project={project} pendingFolder={pendingFolder} />
-        </button>
-      </MenuTrigger>
-      <MenuContent align="start" class="w-60">
-        <MenuLabel>{copy.chat.empty.project}</MenuLabel>
-        {pendingFolder && (
-          <MenuItem disabled>
-            <Folder size={13} class="text-primary" />
-            <span class="flex-1 truncate">{copy.chat.empty.newProject(baseName(pendingFolder))}</span>
-            <Check size={13} class="text-primary" />
-          </MenuItem>
-        )}
-        {wsProjects.map((proj) => (
-          <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
-            <Folder size={13} class={cn(sourceOf(proj) ? 'text-primary' : 'text-muted-foreground')} />
-            <span class="flex-1 truncate">{proj.name}</span>
-            {project?.id === proj.id && <Check size={13} class="text-primary" />}
-          </MenuItem>
-        ))}
-        {mode === 'code' ? (
-          renderSurface() !== 'web' &&
-          !activePlace && (
+    <>
+      <Menu>
+        <MenuTrigger asChild>
+          <button class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs text-foreground shadow-card transition-colors hover:bg-accent">
+            <PickedProject project={project} pendingFolder={pendingFolder} />
+          </button>
+        </MenuTrigger>
+        <MenuContent align="start" class="w-60">
+          <MenuLabel>{copy.chat.empty.project}</MenuLabel>
+          {pendingFolder && (
+            <MenuItem disabled>
+              <Folder size={13} class="text-primary" />
+              <span class="flex-1 truncate">{copy.chat.empty.newProject(baseName(pendingFolder))}</span>
+              <Check size={13} class="text-primary" />
+            </MenuItem>
+          )}
+          {wsProjects.map((proj) => (
+            <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
+              <Folder size={13} class={cn(sourceOf(proj) ? 'text-primary' : 'text-muted-foreground')} />
+              <span class="flex-1 truncate">{proj.name}</span>
+              {project?.id === proj.id && <Check size={13} class="text-primary" />}
+            </MenuItem>
+          ))}
+          {mode === 'code' ? (
+            isRepositoryHost && defaultWorkspaceId ? (
+              <>
+                <MenuSeparator />
+                <MenuItem onSelect={() => setNewRepoOpen(true)}>
+                  <GitBranch size={13} class="text-muted-foreground" />
+                  <span class="flex-1 truncate">{copy.chat.empty.addRepository}</span>
+                </MenuItem>
+              </>
+            ) : (
+              renderSurface() !== 'web' &&
+              !activePlace && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
+                    <FolderPlus size={13} class="text-muted-foreground" />
+                    <span class="flex-1 truncate">{copy.chat.empty.addFolder}</span>
+                  </MenuItem>
+                </>
+              )
+            )
+          ) : (
             <>
               <MenuSeparator />
-              <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
-                <FolderPlus size={13} class="text-muted-foreground" />
-                <span class="flex-1 truncate">{copy.chat.empty.addFolder}</span>
+              <MenuItem onSelect={() => pickProject(null)}>
+                <span class="flex-1 truncate">{copy.chat.empty.noProject}</span>
+                {!project && <Check size={13} class="text-primary" />}
               </MenuItem>
             </>
-          )
-        ) : (
-          <>
-            <MenuSeparator />
-            <MenuItem onSelect={() => pickProject(null)}>
-              <span class="flex-1 truncate">{copy.chat.empty.noProject}</span>
-              {!project && <Check size={13} class="text-primary" />}
-            </MenuItem>
-          </>
-        )}
-      </MenuContent>
-    </Menu>
+          )}
+        </MenuContent>
+      </Menu>
+      {defaultWorkspaceId && <ProjectDialog open={isNewRepoOpen} onOpenChange={setNewRepoOpen} workspaceId={defaultWorkspaceId} project={null} />}
+    </>
   );
 }

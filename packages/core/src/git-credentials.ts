@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { GitCredentialAuthMethod } from '@mempengy/shared/ipc/settings';
 import { bestMatch } from './git-match';
 import type { GitUse } from './git-egress/egress';
 import type { AppDb } from './domains';
@@ -14,11 +15,16 @@ export interface GitCredential {
   id: string;
   label: string;
   kind: GitCredentialKind;
+  authMethod: GitCredentialAuthMethod;
   host: string;
+  baseUrl: string;
   /** The part of the host's paths this is for, such as `acme/`. Empty for all of them. */
   pathPrefix: string;
   /** For `password` only. */
   username: string;
+  account: string;
+  scopes: string;
+  clientId?: string;
   isAutoApproved: boolean;
   needsSignIn: boolean;
   createdAt: number;
@@ -27,10 +33,42 @@ export interface GitCredential {
 export interface GitCredentialInput {
   label: string;
   kind: GitCredentialKind;
+  authMethod?: GitCredentialAuthMethod;
   host: string;
+  baseUrl?: string;
   pathPrefix?: string;
   username?: string;
   secret: string;
+  account?: string;
+  refreshToken?: string;
+  expiresAt?: number | null;
+  scopes?: string;
+  clientId?: string;
+  isAutoApproved?: boolean;
+}
+
+export interface GitCredentialPatch {
+  label?: string;
+  baseUrl?: string;
+  pathPrefix?: string;
+  username?: string;
+  secret?: string;
+  authMethod?: GitCredentialAuthMethod;
+  account?: string;
+  refreshToken?: string;
+  expiresAt?: number | null;
+  scopes?: string;
+  clientId?: string;
+  isAutoApproved?: boolean;
+  needsSignIn?: boolean;
+}
+
+/** Decrypted record for internal auth/refresh use only. Never sent to windows or containers. */
+export interface DecryptedGitCredential {
+  credential: GitCredential;
+  secret: string;
+  refreshToken: string;
+  expiresAt: number | null;
 }
 
 /** What goes into one request to the credential's host. */
@@ -54,6 +92,19 @@ export function normalizeGitHost(text: string): string {
   }
 
   return host;
+}
+
+/** Normalizes an optional self-hosted base URL to its origin without trailing slash. */
+export function normalizeGitBaseUrl(raw: string | undefined, host: string): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) {
+    return `https://${host}`;
+  }
+
+  const withScheme = /^[a-z]+:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const parsed = new URL(withScheme);
+
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}`;
 }
 
 /** `/Acme`, `acme/` and `acme` are all `acme/`; `acme/app` stays `acme/app`. Empty means every path. */
@@ -83,6 +134,13 @@ interface Row {
   path_prefix: string;
   username: string;
   secret: string;
+  auth_method?: string;
+  base_url?: string;
+  account?: string;
+  refresh_token?: string;
+  expires_at?: number | null;
+  scopes?: string;
+  client_id?: string;
   auto_approve: number;
   needs_sign_in: number;
   created_at: number;
@@ -92,9 +150,14 @@ const viewOf = (row: Row): GitCredential => ({
   id: row.id,
   label: row.label,
   kind: row.kind as GitCredentialKind,
+  authMethod: (row.auth_method as GitCredentialAuthMethod | undefined) ?? (row.kind === 'password' ? 'password' : 'pat'),
   host: row.host,
+  baseUrl: row.base_url ?? '',
   pathPrefix: row.path_prefix,
   username: row.username,
+  account: row.account ?? '',
+  scopes: row.scopes ?? '',
+  ...(row.client_id ? { clientId: row.client_id } : {}),
   isAutoApproved: !!row.auto_approve,
   needsSignIn: !!row.needs_sign_in,
   createdAt: Number(row.created_at)
@@ -105,10 +168,17 @@ const viewOf = (row: Row): GitCredential => ({
  * only the egress that adds it to a request to its own host calls that: nothing here is sent to a computer.
  */
 export class GitCredentials {
+  private secretResolver?: (ownerId: string, credentialId: string) => Promise<GitSecret | null>;
+
   constructor(
     private readonly db: AppDb,
     private readonly cipher: Cipher
   ) {}
+
+  /** Registers an OAuth-aware secret resolver (for transparent token refresh on egress). */
+  setSecretResolver(resolver: (ownerId: string, credentialId: string) => Promise<GitSecret | null>): void {
+    this.secretResolver = resolver;
+  }
 
   /** Whether secrets can be kept safely here. Without it nothing is stored. */
   canStore(): boolean {
@@ -119,6 +189,32 @@ export class GitCredentials {
     const rows = await runUnscoped(() => this.db.selectFrom('repo_credentials').selectAll().where('owner_id', '=', ownerId).orderBy('created_at').execute());
 
     return rows.map((row) => viewOf(row as Row));
+  }
+
+  async get(ownerId: string, id: string): Promise<GitCredential | null> {
+    const row = await runUnscoped(() =>
+      this.db.selectFrom('repo_credentials').selectAll().where('id', '=', id).where('owner_id', '=', ownerId).executeTakeFirst()
+    );
+
+    return row ? viewOf(row as Row) : null;
+  }
+
+  async getDecrypted(ownerId: string, id: string): Promise<DecryptedGitCredential | null> {
+    const row = await runUnscoped(() =>
+      this.db.selectFrom('repo_credentials').selectAll().where('id', '=', id).where('owner_id', '=', ownerId).executeTakeFirst()
+    );
+    if (!row) {
+      return null;
+    }
+
+    const typed = row as Row;
+
+    return {
+      credential: viewOf(typed),
+      secret: this.cipher.decrypt(typed.secret),
+      refreshToken: typed.refresh_token ? this.cipher.decrypt(typed.refresh_token) : '',
+      expiresAt: typed.expires_at !== null && typed.expires_at !== undefined ? Number(typed.expires_at) : null
+    };
   }
 
   async add(ownerId: string, input: GitCredentialInput): Promise<GitCredential> {
@@ -145,15 +241,24 @@ export class GitCredentials {
       throw new Error('A user name and password credential needs a user name.');
     }
 
+    const host = normalizeGitHost(input.host);
+    const authMethod: GitCredentialAuthMethod = input.authMethod ?? (input.kind === 'password' ? 'password' : 'pat');
     const row: Row = {
       id: randomUUID(),
       label,
       kind: input.kind,
-      host: normalizeGitHost(input.host),
+      host,
       path_prefix: normalizePathPrefix(input.pathPrefix),
       username,
       secret: this.cipher.encrypt(secret),
-      auto_approve: 0,
+      auth_method: authMethod,
+      base_url: input.baseUrl ? normalizeGitBaseUrl(input.baseUrl, host) : '',
+      account: (input.account ?? '').trim().slice(0, 190),
+      refresh_token: input.refreshToken ? this.cipher.encrypt(input.refreshToken) : '',
+      expires_at: input.expiresAt ?? null,
+      scopes: (input.scopes ?? '').trim().slice(0, 500),
+      client_id: (input.clientId ?? '').trim().slice(0, 190),
+      auto_approve: input.isAutoApproved ? 1 : 0,
       needs_sign_in: 0,
       created_at: Date.now()
     };
@@ -165,6 +270,92 @@ export class GitCredentials {
     );
 
     return viewOf(row);
+  }
+
+  async update(ownerId: string, id: string, patch: GitCredentialPatch): Promise<GitCredential | null> {
+    const existing = await this.get(ownerId, id);
+    if (!existing) {
+      return null;
+    }
+
+    const values: Record<string, unknown> = {};
+    if (patch.label !== undefined) {
+      const label = patch.label.trim();
+      if (!label || label.length > 80) {
+        throw new Error('Give the credential a name of up to 80 characters.');
+      }
+
+      values.label = label;
+    }
+
+    if (patch.pathPrefix !== undefined) {
+      values.path_prefix = normalizePathPrefix(patch.pathPrefix);
+    }
+
+    if (patch.baseUrl !== undefined) {
+      values.base_url = patch.baseUrl ? normalizeGitBaseUrl(patch.baseUrl, existing.host) : '';
+    }
+
+    if (patch.username !== undefined && existing.kind === 'password') {
+      const username = patch.username.trim();
+      if (!username || /[\r\n:]/.test(username)) {
+        throw new Error('A user name and password credential needs a user name.');
+      }
+
+      values.username = username;
+    }
+
+    if (patch.secret !== undefined) {
+      if (!this.canStore()) {
+        throw new Error('This server has no encryption key set, so it cannot keep a credential safely. Set PENGY_SECRET_KEY.');
+      }
+
+      const secret = patch.secret.trim();
+      if (!secret || secret.length > MAX_SECRET_LENGTH || /[\r\n]/.test(secret)) {
+        throw new Error('Paste the token or password on one line.');
+      }
+
+      values.secret = this.cipher.encrypt(secret);
+      values.needs_sign_in = 0;
+    }
+
+    if (patch.authMethod !== undefined) {
+      values.auth_method = patch.authMethod;
+    }
+
+    if (patch.account !== undefined) {
+      values.account = patch.account.trim().slice(0, 190);
+    }
+
+    if (patch.refreshToken !== undefined) {
+      values.refresh_token = patch.refreshToken ? this.cipher.encrypt(patch.refreshToken) : '';
+    }
+
+    if (patch.expiresAt !== undefined) {
+      values.expires_at = patch.expiresAt;
+    }
+
+    if (patch.scopes !== undefined) {
+      values.scopes = patch.scopes.trim().slice(0, 500);
+    }
+
+    if (patch.clientId !== undefined) {
+      values.client_id = patch.clientId.trim().slice(0, 190);
+    }
+
+    if (patch.isAutoApproved !== undefined) {
+      values.auto_approve = patch.isAutoApproved ? 1 : 0;
+    }
+
+    if (patch.needsSignIn !== undefined) {
+      values.needs_sign_in = patch.needsSignIn ? 1 : 0;
+    }
+
+    if (Object.keys(values).length > 0) {
+      await runUnscoped(() => this.db.updateTable('repo_credentials').set(values).where('id', '=', id).where('owner_id', '=', ownerId).execute());
+    }
+
+    return this.get(ownerId, id);
   }
 
   async remove(ownerId: string, id: string): Promise<boolean> {
@@ -214,18 +405,25 @@ export class GitCredentials {
     return [...new Set(all.filter((credential) => !credential.needsSignIn).map((credential) => credential.host))];
   }
 
-  /** The user name and secret to put in a request to this credential's host. */
+  /** The user name and secret to put in a request to this credential's host (with transparent OAuth refresh when configured). */
   async use(ownerId: string, id: string): Promise<GitSecret | null> {
-    const row = await runUnscoped(() =>
-      this.db.selectFrom('repo_credentials').selectAll().where('id', '=', id).where('owner_id', '=', ownerId).executeTakeFirst()
-    );
-    if (!row) {
+    if (this.secretResolver) {
+      return this.secretResolver(ownerId, id);
+    }
+
+    return this.useStored(ownerId, id);
+  }
+
+  /** Reads the currently stored secret directly without triggering OAuth refresh. */
+  async useStored(ownerId: string, id: string): Promise<GitSecret | null> {
+    const decrypted = await this.getDecrypted(ownerId, id);
+    if (!decrypted) {
       return null;
     }
 
-    const kind = row.kind as GitCredentialKind;
+    const { credential, secret } = decrypted;
 
-    return { username: kind === 'password' ? row.username : FIXED_USERNAMES[kind], secret: this.cipher.decrypt(row.secret) };
+    return { username: credential.kind === 'password' ? credential.username : FIXED_USERNAMES[credential.kind], secret };
   }
 
   /** Keeps a record of one use. A failure to write it never stops the request: the record is for the person, not for the host. */

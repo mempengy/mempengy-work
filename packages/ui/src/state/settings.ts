@@ -36,6 +36,7 @@ export const settingsTab = signal<
   | 'providers'
   | 'models'
   | 'usage'
+  | 'git'
   | 'plugins'
   | 'connectors'
   | 'skills'

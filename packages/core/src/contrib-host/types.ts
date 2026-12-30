@@ -29,8 +29,16 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { SkillInfo } from '@mempengy/shared/ipc';
 import type { PrivilegedParts } from './privileged';
 import type { FeatureSecrets } from '../settings/secrets';
+import type { GitCredential } from '../git-credentials';
 
 export type { SandboxHandle };
+
+export interface FeatureGitAuth {
+  list(): Promise<GitCredential[]>;
+  tokenFor(host: string, path?: string): Promise<{ credential: GitCredential; token: string } | null>;
+  tokenById(credentialId: string): Promise<{ credential: GitCredential; token: string } | null>;
+  markNeedsSignIn(credentialId: string): Promise<void>;
+}
 
 export interface FeatureSkills {
   list(workspace?: string | null): SkillInfo[];
@@ -84,6 +92,8 @@ export interface FeatureContext {
   };
   /** The feature's own keys, stored encrypted beside the app's and never sent to a window. "Clear data" leaves them. */
   secrets: FeatureSecrets;
+  /** Shared Git provider credentials (OAuth & PAT) managed by Core, with automatic OAuth token refresh. */
+  gitAuth?: FeatureGitAuth;
   /**
    * A folder for what belongs to chats; "Clear data" empties it with the history, and export and import carry its files.
    * A file may therefore come from someone else's export: validate what you read. Created when first asked for.
@@ -257,7 +267,7 @@ export const implementPart = <Api, Events>(contract: Contract<Api, Events>, hand
  */
 export interface ControlContext extends Pick<
   FeatureContext,
-  'settings' | 'secrets' | 'dataClient' | 'chat' | 'isOwnChat' | 'assertChat' | 'resourceIdOf' | 'skills' | 'openExternal' | 'personaName' | 'push'
+  'settings' | 'secrets' | 'gitAuth' | 'dataClient' | 'chat' | 'isOwnChat' | 'assertChat' | 'resourceIdOf' | 'skills' | 'openExternal' | 'personaName' | 'push'
 > {
   /** Small files of the feature's own, kept with the user's documents. A name may not repeat one of another feature's. */
   files: TextFiles;

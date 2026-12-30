@@ -1,5 +1,6 @@
 import { PlacePicker } from './sidebar/PlacePicker';
 import { capabilitiesForPlace, places } from '../state/library';
+import { hasRepositoryProjects } from '../state/project-source';
 import { CloudsSettings } from './settings/clouds';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import * as RadixTabs from '@radix-ui/react-tabs';
@@ -9,6 +10,7 @@ import {
   Cloud,
   Cpu,
   Database,
+  GitBranch,
   KeyRound,
   Plug,
   Puzzle,
@@ -44,6 +46,7 @@ const ProfileTab = lazy(() => import('./settings/profile').then((module) => ({ d
 const Plugins = lazy(() => import('./settings/plugins').then((module) => ({ default: module.Plugins })));
 const Data = lazy(() => import('./settings/data').then((module) => ({ default: module.Data })));
 const Advanced = lazy(() => import('./settings/advanced').then((module) => ({ default: module.Advanced })));
+const GitConnections = lazy(() => import('./settings/git-credentials').then((module) => ({ default: module.GitCredentialsSection })));
 const Usage = lazy(() => import('./settings/usage').then((module) => ({ default: module.Usage })));
 
 const tabs = (name: string, featurePage: SettingsSlot | undefined, placeId: string | null) =>
@@ -57,6 +60,25 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined, placeId: stri
     },
     { id: 'models', group: copy.settings.tabs.groups.models, label: copy.settings.tabs.models.label, icon: Cpu, blurb: copy.settings.tabs.models.blurb(name) },
     { id: 'usage', group: copy.settings.tabs.groups.models, label: copy.settings.tabs.usage.label, icon: ChartColumn, blurb: copy.settings.tabs.usage.blurb },
+    {
+      id: 'git',
+      group: copy.settings.tabs.groups.connections,
+      label: copy.settings.tabs.git.label,
+      icon: GitBranch,
+      blurb: hasRepositoryProjects(placeId) ? copy.settings.tabs.git.blurbCloud : copy.settings.tabs.git.blurbLocal
+    },
+    ...(window.pengy?.surface === 'electron'
+      ? [
+          {
+            id: 'clouds',
+            group: copy.settings.tabs.groups.connections,
+            label: copy.sidebar.footer.cloudsSection,
+            icon: Cloud,
+            blurb: copy.sidebar.footer.cloudsBlurb,
+            environments: ['desktop'] as const
+          } as const
+        ]
+      : []),
     {
       id: 'profile',
       group: copy.settings.tabs.groups.personalize,
@@ -98,18 +120,6 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined, placeId: stri
       icon: SlidersHorizontal,
       blurb: copy.settings.tabs.advanced.blurb(name)
     },
-    ...(window.pengy?.surface === 'electron'
-      ? [
-          {
-            id: 'clouds',
-            group: copy.sidebar.footer.appWideGroup,
-            label: copy.sidebar.footer.cloudsSection,
-            icon: Cloud,
-            blurb: copy.sidebar.footer.cloudsBlurb,
-            environments: ['desktop'] as const
-          } as const
-        ]
-      : []),
     {
       id: 'features',
       group: copy.settings.tabs.groups.experimental,
@@ -188,6 +198,9 @@ function SettingsPanels({ featurePage, placeId }: { featurePage: SettingsSlot | 
       </RadixTabs.Content>
       <RadixTabs.Content value="profile" class={PANEL_CLASS}>
         <ProfileTab />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="git" class={PANEL_CLASS}>
+        <GitConnections />
       </RadixTabs.Content>
       <RadixTabs.Content value="clouds" class={PANEL_CLASS}>
         <CloudsSettings />

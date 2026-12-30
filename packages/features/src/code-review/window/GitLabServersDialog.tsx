@@ -1,6 +1,6 @@
 import { Ellipsis, Pencil, Plus, RefreshCw, LogOut, Trash2 } from 'lucide-preact';
 import { useState } from 'preact/hooks';
-import { cn, ipcErrorMessage, notice } from '@mempengy/feature-api/renderer';
+import { api, cn, ipcErrorMessage, notice } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { Card } from '@mempengy/ui/components/ui/card';
 import { Modal } from '@mempengy/ui/components/ui/dialog';
@@ -22,7 +22,17 @@ function ServerRow({ server, onAuth, onRemoved }: { server: GitLabServerView; on
   const handleSignOut = async () => {
     setIsBusy(true);
     try {
-      await reviewApi.signOutGitLab(server.id);
+      const host = server.baseUrl
+        .replace(/^https?:\/\//i, '')
+        .replace(/\/.*$/, '')
+        .toLowerCase();
+      const view = await api.gitCredentials.list();
+      for (const credential of view.credentials) {
+        if (credential.kind === 'gitlab' && credential.host.toLowerCase() === host) {
+          await api.gitCredentials.remove(credential.id);
+        }
+      }
+
       await refreshConfig();
     } catch (e) {
       notice.value = ipcErrorMessage(e);

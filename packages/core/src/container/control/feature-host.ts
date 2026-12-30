@@ -26,6 +26,7 @@ export interface ControlFeatureParts {
   skills: FeatureSkills;
   fetch: typeof fetch;
   secretsOf: (feature: string) => ControlContext['secrets'];
+  gitAuth?: ControlContext['gitAuth'];
   /** To every window of the user's. */
   send: (event: ContribEvent) => number;
   /** Opens a page in the person's browser, when the server can ask a window to. */
@@ -69,6 +70,7 @@ function contextFor(parts: ControlFeatureParts, id: string, connected: { operati
     fetch: parts.fetch,
     frames: parts.frames,
     secrets: parts.secretsOf(id),
+    gitAuth: parts.gitAuth,
     dataClient: <Families>(operations: unknown): Families => {
       if (connected?.operations !== operations) {
         throw new Error(`${id} did not declare these operations.`);

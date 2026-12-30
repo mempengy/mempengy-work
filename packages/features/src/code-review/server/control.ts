@@ -13,15 +13,8 @@ import { GitLabProvider } from './gitlab-provider';
 export const accountHandlers = (auth: ReviewAuthManager, github: GitHubProvider, gitlab: GitLabProvider) => ({
   getConfig: () => auth.getConfigView(),
   setPreferences: (patch: Parameters<ReviewAuthManager['setPreferences']>[0]) => auth.setPreferences(patch),
-  startGitHubSignIn: () => auth.startGitHubSignIn(),
-  signInGitHubWithToken: (token: string) => auth.signInGitHubWithToken(token),
-  cancelSignIn: (flowId: string) => auth.cancelSignIn(flowId),
-  signOutGitHub: () => auth.signOutGitHub(),
   saveGitLabServer: (input: Parameters<ReviewAuthManager['saveGitLabServer']>[0]) => auth.saveGitLabServer(input),
   removeGitLabServer: (serverId: string) => auth.removeGitLabServer(serverId),
-  startGitLabSignIn: (serverId: string) => auth.startGitLabSignIn(serverId),
-  signInGitLabWithToken: ({ serverId, token }: { serverId: string; token: string }) => auth.signInGitLabWithToken(serverId, token),
-  signOutGitLab: (serverId: string) => auth.signOutGitLab(serverId),
   listGitHubRepos: () => github.listRepos(),
   listGitHubPrs: (query: Parameters<GitHubProvider['listPullRequests']>[0]) => github.listPullRequests(query),
   listGitLabProjects: (serverId: string) => gitlab.listProjects(serverId),
@@ -53,7 +46,7 @@ export const recordHandlers = (skills: FeatureContext['skills'], kept: CodeRevie
 
 export function codeReviewControl(context: ControlContext): ControlHalf {
   const kept = context.dataClient(codeReviewData.operations);
-  const auth = new ReviewAuthManager(context, context.fetch);
+  const auth = new ReviewAuthManager(context);
 
   return {
     ipc: implementPart(codeReviewContract, {

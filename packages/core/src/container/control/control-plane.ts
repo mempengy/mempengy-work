@@ -231,6 +231,7 @@ function openOutwardAddresses(
       cipher,
       features,
       ownsChat,
+      gitCredentials: parts.gitCredentials,
       recordUsage: (ownerId, call) => runAsOwner(ownerId, () => stores.usage.record(call))
     })
   });

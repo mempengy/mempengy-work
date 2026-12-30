@@ -1,21 +1,26 @@
-import { Check, ChevronDown, Cloud, Monitor } from 'lucide-preact';
+import { Check, ChevronDown, Cloud, GitBranch, Loader2, Monitor, Search } from 'lucide-preact';
+import type { GitCredentialInfo, GitCredentialsView, GitRemoteRepo } from '@mempengy/shared/ipc/settings';
 import type { Place } from '@mempengy/shared/places';
 import { places, placeOf } from '../state/library';
 import { hasRepositoryProjects } from '../state/project-source';
-import { useEffect, useId, useState } from 'preact/hooks';
+import { useCallback, useEffect, useId, useState } from 'preact/hooks';
 import type { ProjectInfo } from '@mempengy/shared/ipc';
 import { appMode, baseName, createProject, sourceOf, updateProject, workspaceTree } from '@/state';
 import { Modal } from './ui/dialog';
 import { Button } from './ui/button';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from './ui/command';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from './ui/menu';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Select } from './ui/select';
 import { Textarea } from './ui/textarea';
-import { api } from '@/api';
+import { api, apiAtPlace } from '@/api';
 import { copy } from '@mempengy/themes/active';
 import { renderSurface } from '../surface';
 import { useProjectFolders, FolderField, AllowedCommands } from './project-folders';
+import { GitAuthModal, type GitProviderKind } from './git/GitAuthModal';
+import { matchCredentialForSource, onGitCredentialEvent, parseGitSourceUrl } from './git/git-events';
 
 interface ProjectDraft {
   name: string;
@@ -156,26 +161,138 @@ function ProjectTarget({ hosts, target, onPick }: { hosts: Place[]; target: stri
 }
 
 interface CloudSourceProps {
+  placeId: string | null;
   source: string | null;
   /** The host has no folders to choose from: only a repository's address will do. */
   isRepository: boolean;
   onSource: (source: string) => void;
+  onPickRepo: (repo: GitRemoteRepo) => void;
   onBrowse: () => void;
+  onBlockedChange: (isBlocked: boolean) => void;
 }
 
-/** What a code project on a server works on. */
-function CloudSource({ source, isRepository, onSource, onBrowse }: CloudSourceProps) {
+function guessKindForHost(host: string): GitProviderKind {
+  if (host === 'github.com' || host.includes('github')) {
+    return 'github';
+  }
+
+  if (host === 'gitlab.com' || host.includes('gitlab')) {
+    return 'gitlab';
+  }
+
+  return 'password';
+}
+
+/** What a code project on a server works on, with live Git credential matching and repo browsing. */
+function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBrowse, onBlockedChange }: CloudSourceProps) {
   const words = copy.dialogs.project;
   const inputId = useId();
+  const [gitView, setGitView] = useState<GitCredentialsView | null>(null);
+  const [isPickerOpen, setPickerOpen] = useState(false);
+  const [repos, setRepos] = useState<GitRemoteRepo[]>([]);
+  const [isLoadingRepos, setLoadingRepos] = useState(false);
+  const [authModal, setAuthModal] = useState<{ open: boolean; kind: GitProviderKind; host?: string; reconnect?: GitCredentialInfo | null }>({
+    open: false,
+    kind: 'github'
+  });
+
+  const loadGitView = useCallback(async () => {
+    try {
+      setGitView(await apiAtPlace(placeId).gitCredentials.list());
+    } catch {
+      setGitView(null);
+    }
+  }, [placeId]);
+
+  useEffect(() => {
+    if (!isRepository) {
+      return;
+    }
+
+    void loadGitView();
+
+    return onGitCredentialEvent(placeId, { onChanged: () => void loadGitView() });
+  }, [isRepository, placeId, loadGitView]);
+
+  const browsableCred =
+    gitView?.credentials.find((credential) => !credential.needsSignIn && (credential.kind === 'github' || credential.kind === 'gitlab')) ?? null;
+
+  useEffect(() => {
+    if (!isPickerOpen || !browsableCred) {
+      return;
+    }
+
+    setLoadingRepos(true);
+    void apiAtPlace(placeId)
+      .gitCredentials.listRepos(browsableCred.id)
+      .then(setRepos, () => setRepos([]))
+      .finally(() => setLoadingRepos(false));
+  }, [isPickerOpen, browsableCred?.id, placeId]);
+
+  const parsed = isRepository && source ? parseGitSourceUrl(source) : null;
+  const isBlockedHost = Boolean(parsed && gitView && gitView.allowedHosts.length > 0 && !gitView.allowedHosts.includes(parsed.host));
+  const match = parsed && gitView ? matchCredentialForSource(gitView.credentials, parsed) : { matched: null, expiredMatch: null };
+
+  useEffect(() => {
+    onBlockedChange(isBlockedHost);
+  }, [isBlockedHost, onBlockedChange]);
+
+  const scopeLabel = (credential: GitCredentialInfo) =>
+    credential.pathPrefix ? `${credential.host}/${credential.pathPrefix.replace(/\/+$/, '')}/*` : credential.host;
 
   return (
-    <div class="space-y-1.5">
-      <Label htmlFor={inputId}>{isRepository ? words.repository : words.cloudCodeFolder}</Label>
+    <div class="space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <Label htmlFor={inputId}>{isRepository ? words.repository : words.cloudCodeFolder}</Label>
+        {isRepository && browsableCred && (
+          <Popover open={isPickerOpen} onOpenChange={setPickerOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                <Search size={11} />
+                {words.browseRepos}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" class="w-80 p-1">
+              <Command>
+                <CommandInput placeholder={words.browseRepos} />
+                <CommandList class="max-h-60">
+                  {isLoadingRepos ? (
+                    <div class="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
+                      <Loader2 size={13} class="animate-spin" />
+                      {words.loadingRepos}
+                    </div>
+                  ) : (
+                    <>
+                      <CommandEmpty>{words.noReposFound}</CommandEmpty>
+                      {repos.map((repo) => (
+                        <CommandItem
+                          key={repo.id}
+                          value={`${repo.fullName} ${repo.language ?? ''}`}
+                          onSelect={() => {
+                            onPickRepo(repo);
+                            setPickerOpen(false);
+                          }}
+                        >
+                          <GitBranch size={12} class="shrink-0 text-muted-foreground" />
+                          <span class="min-w-0 flex-1 truncate font-mono text-xs">{repo.fullName}</span>
+                          {repo.language && <span class="shrink-0 text-[11px] text-muted-foreground">{repo.language}</span>}
+                        </CommandItem>
+                      ))}
+                    </>
+                  )}
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
+        )}
+      </div>
+
       <div class="flex items-center gap-2">
         <Input
           id={inputId}
           placeholder={isRepository ? words.repositoryPlaceholder : words.cloudCodePlaceholder}
           value={source ?? ''}
+          class={isRepository ? 'font-mono text-xs' : undefined}
           onInput={(event) => onSource((event.target as HTMLInputElement).value)}
         />
         {!isRepository && (
@@ -184,7 +301,67 @@ function CloudSource({ source, isRepository, onSource, onBrowse }: CloudSourcePr
           </Button>
         )}
       </div>
-      <p class="text-xs text-muted-foreground">{isRepository ? words.repositoryHint : words.cloudCodeHint}</p>
+
+      {isRepository && parsed && gitView ? (
+        isBlockedHost ? (
+          <div class="rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 text-xs text-danger">
+            {words.repoAuthBlocked(gitView.allowedHosts.join(', '))}
+          </div>
+        ) : match.matched ? (
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/35 bg-success/10 px-3 py-2 text-xs">
+            <span class="text-success">{words.repoAuthMatched(match.matched.label, scopeLabel(match.matched))}</span>
+            <button
+              type="button"
+              class="font-medium text-foreground hover:underline"
+              onClick={() => setAuthModal({ open: true, kind: match.matched!.kind, host: match.matched!.host, reconnect: match.matched })}
+            >
+              {words.changeConnection}
+            </button>
+          </div>
+        ) : match.expiredMatch ? (
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+            <span class="text-warning">{words.repoAuthExpired(match.expiredMatch.label)}</span>
+            <Button
+              type="button"
+              size="xs"
+              onClick={() => setAuthModal({ open: true, kind: match.expiredMatch!.kind, host: match.expiredMatch!.host, reconnect: match.expiredMatch })}
+            >
+              {words.reconnect}
+            </Button>
+          </div>
+        ) : gitView.canAdd ? (
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs">
+            <span class="text-muted-foreground">{words.repoAuthPublicHint(parsed.host)}</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => setAuthModal({ open: true, kind: guessKindForHost(parsed.host), host: parsed.host, reconnect: null })}
+            >
+              {words.connectHost(parsed.host)}
+            </Button>
+          </div>
+        ) : (
+          <p class="text-xs text-muted-foreground">{words.repositoryHint}</p>
+        )
+      ) : (
+        <p class="text-xs text-muted-foreground">{isRepository ? words.repositoryHint : words.cloudCodeHint}</p>
+      )}
+
+      {isRepository && (
+        <GitAuthModal
+          open={authModal.open}
+          onOpenChange={(open) => setAuthModal((prev) => ({ ...prev, open }))}
+          placeId={placeId}
+          initialKind={authModal.kind}
+          initialHost={authModal.host}
+          reconnectCredential={authModal.reconnect}
+          allowedHosts={gitView?.allowedHosts}
+          gitlabRedirectUri={gitView?.gitlabRedirectUri}
+          isApprovalRequired={gitView?.isApprovalRequired}
+          onConnected={() => void loadGitView()}
+        />
+      )}
     </div>
   );
 }
@@ -212,6 +389,7 @@ export function ProjectDialog({
   const { name, setName, wsId, setWsId, instructions, setInstructions, folders, setFolders, folderPath, allowed, setAllowed } = form;
   const { missing, folderError, pick } = form;
   const [busy, setBusy] = useState(false);
+  const [isHostBlocked, setHostBlocked] = useState(false);
   // A code project always works in a folder, so the folder is required and cannot be unlinked.
   const code = (project?.mode ?? appMode.value) === 'code';
   const hosts = places.value.filter((host) => workspaceTree.value.workspaces.some((workspace) => placeOf(workspace.id) === host.id));
@@ -261,10 +439,18 @@ export function ProjectDialog({
         {isCloudWeb ? (
           code ? (
             <CloudSource
+              placeId={target}
               source={folderPath}
               isRepository={isRepository}
               onSource={(next) => setFolders(next.trim() ? [next] : [])}
+              onPickRepo={(repo) => {
+                setFolders([repo.cloneUrl]);
+                if (!name.trim()) {
+                  setName(repo.name);
+                }
+              }}
               onBrowse={() => undefined}
+              onBlockedChange={setHostBlocked}
             />
           ) : (
             <CloudWorkNote host={hosts.find((host) => host.id === target)} />
@@ -289,7 +475,7 @@ export function ProjectDialog({
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {copy.common.cancel}
           </Button>
-          <Button type="submit" disabled={busy || !wsId || !name.trim() || (code && !folderPath)}>
+          <Button type="submit" disabled={busy || isHostBlocked || !wsId || !name.trim() || (code && !folderPath)}>
             {project ? copy.common.saveChanges : copy.dialogs.project.create}
           </Button>
         </div>
