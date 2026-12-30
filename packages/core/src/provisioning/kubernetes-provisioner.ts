@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { callApi, type ApiTarget } from './api-client';
-import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
+import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, type ComputeProfile } from './compute-profiles';
 import type { LocationConfig, LocationService } from './locations';
 import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSource, type ResolvedSource, type RunAs } from './mounts';
 import { ProvisionRefused, type ComputeProvisioner, type ProvisionStart } from './types';
@@ -51,9 +51,9 @@ function securityContextOf(runAs: RunAs | undefined) {
   return { runAsUser: runAs.uid, runAsGroup: runAs.gid, runAsNonRoot: true };
 }
 
-function resourcesOf(profile: ComputeProfile | undefined, isAgent: boolean) {
+function resourcesOf(profile: ComputeProfile | undefined) {
   const limits = { ...(profile?.memoryMb ? { memory: `${profile.memoryMb}Mi` } : {}), ...(profile?.cpus ? { cpu: String(profile.cpus) } : {}) };
-  if (isAgent && Object.keys(limits).length === 0) {
+  if (Object.keys(limits).length === 0) {
     // Much less is set aside than may be used, since most of the time a user's container waits.
     return {
       resources: {
@@ -63,7 +63,7 @@ function resourcesOf(profile: ComputeProfile | undefined, isAgent: boolean) {
     };
   }
 
-  return Object.keys(limits).length > 0 ? { resources: { limits, requests: limits } } : {};
+  return { resources: { limits, requests: limits } };
 }
 
 /** The pod's volume and mount for a source, mounted at `path`. */
@@ -119,7 +119,6 @@ export function inClusterOptions(
  */
 export class KubernetesProvisioner implements ComputeProvisioner {
   readonly id = 'kubernetes';
-  private readonly started = new Set<string>();
   private readonly target: ApiTarget;
 
   constructor(private readonly options: KubernetesProvisionerOptions) {
@@ -165,13 +164,16 @@ export class KubernetesProvisioner implements ComputeProvisioner {
   }
 
   async start(request: ProvisionStart): Promise<void> {
+    if (!request.containerId) {
+      throw new ProvisionRefused('failed', 'A container id is required to start a workspace pod.');
+    }
+
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
-    const name = request.containerId ? `pengy-agent-${request.containerId}` : resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
+    const name = `workspace-${request.containerId}`;
     const plan = planStart(request, this.options);
     const storage = this.storageFor(request, plan.root);
-    const isAgent = request.role === 'agent';
-    const environment = computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
+    const environment = computeEnvironment({ ...request, role: 'agent', workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
 
     await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/pods`, {
       apiVersion: 'v1',
@@ -182,27 +184,27 @@ export class KubernetesProvisioner implements ComputeProvisioner {
           ...this.options.labels,
           'app.kubernetes.io/name': 'mempengy-compute',
           'mempengy/owner': digest.slice(0, 24),
-          ...(isAgent ? { 'mempengy/role': 'agent' } : {})
+          'mempengy/role': 'agent'
         }
       },
       spec: {
         restartPolicy: 'Never',
         automountServiceAccountToken: false,
         enableServiceLinks: false,
-        ...(isAgent && this.options.runtimeClassName ? { runtimeClassName: this.options.runtimeClassName } : {}),
-        securityContext: { ...securityContextOf(plan.runAs), ...(isAgent ? { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } } : {}) },
+        ...(this.options.runtimeClassName ? { runtimeClassName: this.options.runtimeClassName } : {}),
+        securityContext: { ...securityContextOf(plan.runAs), runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } },
         ...this.placement(),
         containers: [
           {
             name: 'compute',
             image: this.options.image,
             ...(this.options.imagePullPolicy ? { imagePullPolicy: this.options.imagePullPolicy } : {}),
-            ...(isAgent ? { command: AGENT_COMMAND } : {}),
+            command: AGENT_COMMAND,
             env: Object.entries(environment).map(([variable, value]) => ({
               name: variable,
               value
             })),
-            ...resourcesOf(profile, isAgent),
+            ...resourcesOf(profile),
             securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ['ALL'] } },
             volumeMounts: [{ name: 'data', mountPath: '/data' }, ...storage.mounts]
           }
@@ -210,16 +212,19 @@ export class KubernetesProvisioner implements ComputeProvisioner {
         volumes: [{ name: 'data', emptyDir: {} }, ...storage.volumes]
       }
     });
-    if (!request.containerId) {
-      this.started.add(name);
-    }
   }
 
   async release(containerId: string): Promise<void> {
-    await callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/pengy-agent-${containerId}`).catch((failure) => {
+    await callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/workspace-${containerId}`).catch((failure) => {
       if (failure.status !== 404) {
         throw failure;
       }
+
+      return callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/pengy-agent-${containerId}`).catch((legacyFailure) => {
+        if (legacyFailure.status !== 404) {
+          throw legacyFailure;
+        }
+      });
     });
   }
 
@@ -231,14 +236,6 @@ export class KubernetesProvisioner implements ComputeProvisioner {
   }
 
   stopAll(): void {
-    const names = [...this.started];
-    this.started.clear();
-    for (const name of names) {
-      callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/${name}`).catch((failure) => {
-        if ((failure as { status?: number }).status !== 404) {
-          console.warn(`[provisioning] Could not delete pod ${name}: ${(failure as Error).message}`);
-        }
-      });
-    }
+    // Workspace pods outlive a server restart and are released when their leases end.
   }
 }

@@ -152,7 +152,7 @@ Do **not** mount `/var/run/docker.sock` into the server: it gives the server roo
 
 ### `kubernetes`
 
-One pod per computer in `compute.namespace`, with `restartPolicy: Never`, no service account token, all capabilities dropped, no privilege escalation, an `emptyDir` named `workspace` for scratch, and labels `app.kubernetes.io/name=mempengy-compute` and `mempengy/owner=<digest>`. The server uses its own service account (token and certificate read from its pod).
+One pod per user's workspace in `compute.namespace`, named `workspace-<container-id>`, with `restartPolicy: Never`, no service account token, all capabilities dropped, no privilege escalation, an `emptyDir` named `workspace` for scratch, and labels `app.kubernetes.io/name=mempengy-compute` and `mempengy/owner=<digest>`. The server uses its own service account (token and certificate read from its pod). Existing `pengy-agent-<container-id>` pods are released when their leases end. The control plane stops idle workspace pods after `idleExitMinutes` (30 by default; 0 disables idle stopping), and removes the pod when its lease ends. There is no fixed maximum pod age.
 
 ```yaml
 compute:

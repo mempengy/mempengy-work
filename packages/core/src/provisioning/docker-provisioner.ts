@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { callApi, type ApiTarget } from './api-client';
 import { AgentNetwork } from './docker-network';
-import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, resourceNameOf, type ComputeProfile } from './compute-profiles';
+import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, type ComputeProfile } from './compute-profiles';
 import type { LocationConfig, LocationService } from './locations';
 import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSource, type ResolvedSource, type StartPlan } from './mounts';
 import { DEFAULT_NETWORK_RANGE, SubnetRange } from './subnets';
@@ -52,13 +52,16 @@ function mountOf(source: ResolvedSource, target: string, isReadOnly: boolean): R
 }
 
 /** What a container may use, and for a user's container what it may not do: it holds no privilege and can gain none. */
-function limitsOf(profile: ComputeProfile | undefined, isAgent: boolean): Record<string, unknown> {
-  const { memoryMb, cpus } = { ...(isAgent ? AGENT_LIMITS : {}), ...profile };
+function limitsOf(profile: ComputeProfile | undefined): Record<string, unknown> {
+  const { memoryMb, cpus } = { ...AGENT_LIMITS, ...profile };
 
   return {
     ...(memoryMb ? { Memory: memoryMb * 1024 * 1024 } : {}),
     ...(cpus ? { NanoCpus: Math.round(cpus * 1e9) } : {}),
-    ...(isAgent ? { CapDrop: ['ALL'], SecurityOpt: ['no-new-privileges'], PidsLimit: AGENT_LIMITS.processes, Init: true } : {})
+    CapDrop: ['ALL'],
+    SecurityOpt: ['no-new-privileges'],
+    PidsLimit: AGENT_LIMITS.processes,
+    Init: true
   };
 }
 
@@ -120,25 +123,23 @@ export class DockerProvisioner implements ComputeProvisioner {
   }
 
   async start(request: ProvisionStart): Promise<void> {
+    if (!request.containerId) {
+      throw new ProvisionRefused('failed', 'A container id is required to start a workspace container.');
+    }
+
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
     const plan = planStart(request, this.options);
-    const isAgent = request.role === 'agent';
-    const environment = computeEnvironment({ ...request, workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
+    const environment = computeEnvironment({ ...request, role: 'agent', workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
     const mounts = this.mountsFor(request, plan.root);
     const projects = this.projectsStorage(plan);
-    const name = request.containerId ? `pengy-agent-${request.containerId}` : resourceNameOf('pengy-compute', digest, randomBytes(3).toString('hex'));
-    const network = isAgent ? name : this.options.network;
-    if (isAgent) {
-      await this.networks.create(name, request.hubUrl);
-    }
+    const name = `workspace-${request.containerId}`;
+    await this.networks.create(name, request.hubUrl);
 
     try {
-      await this.launch(name, { network, isAgent, plan, environment, digest, projects, mounts, profile });
+      await this.launch(name, { network: name, plan, environment, digest, projects, mounts, profile });
     } catch (error) {
-      if (isAgent) {
-        await this.networks.remove(name);
-      }
+      await this.networks.remove(name);
 
       throw error;
     }
@@ -148,7 +149,6 @@ export class DockerProvisioner implements ComputeProvisioner {
     name: string,
     {
       network,
-      isAgent,
       plan,
       environment,
       digest,
@@ -156,8 +156,7 @@ export class DockerProvisioner implements ComputeProvisioner {
       mounts,
       profile
     }: {
-      network?: string;
-      isAgent: boolean;
+      network: string;
       plan: StartPlan;
       environment: Record<string, string>;
       digest: string;
@@ -169,7 +168,8 @@ export class DockerProvisioner implements ComputeProvisioner {
     const created = await callApi<{ Id: string }>(this.target, 'POST', `/containers/create?name=${name}`, {
       Image: this.options.image,
       // The image's health check asks a server; a user's container listens on no port.
-      ...(isAgent ? { Cmd: AGENT_COMMAND, Healthcheck: { Test: ['NONE'] } } : {}),
+      Cmd: AGENT_COMMAND,
+      Healthcheck: { Test: ['NONE'] },
       ...(plan.runAs ? { User: `${plan.runAs.uid}:${plan.runAs.gid}` } : {}),
       Env: Object.entries(environment).map(([name, value]) => `${name}=${value}`),
       Labels: { ...this.options.labels, 'mempengy.compute': 'true', 'mempengy.owner': digest.slice(0, 24) },
@@ -177,8 +177,8 @@ export class DockerProvisioner implements ComputeProvisioner {
         AutoRemove: true,
         ...projects,
         ...(mounts.length > 0 ? { Mounts: mounts } : {}),
-        ...(network ? { NetworkMode: network } : {}),
-        ...limitsOf(profile, isAgent)
+        NetworkMode: network,
+        ...limitsOf(profile)
       }
     });
     if (!created?.Id) {
@@ -191,14 +191,10 @@ export class DockerProvisioner implements ComputeProvisioner {
       await callApi(this.target, 'DELETE', `/containers/${created.Id}?force=true`).catch(() => undefined);
       throw failure;
     }
-
-    if (!isAgent) {
-      this.started.add(created.Id);
-    }
   }
 
   async release(containerId: string): Promise<void> {
-    const name = `pengy-agent-${containerId}`;
+    const name = `workspace-${containerId}`;
     await callApi(this.target, 'DELETE', `/containers/${name}?force=true`).catch((error) => {
       if (!isGone(error)) {
         throw error;

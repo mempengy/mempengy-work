@@ -33,7 +33,7 @@ const agentName = () =>
   isDocker
     ? docker('inspect', '--format', '{{range $key, $value := .NetworkSettings.Networks}}{{$key}} {{end}}', hub)
         .split(' ')
-        .find((entry) => entry.startsWith('pengy-agent-'))!
+        .find((entry) => entry.startsWith('workspace-'))!
     : kube('get', 'pods', '-l', 'mempengy/role=agent', '-o', 'jsonpath={.items[0].metadata.name}');
 
 async function run() {
@@ -57,7 +57,7 @@ async function run() {
     await heard('agent-42');
     assert.match(person.heard(id), /"phase":"session"/);
     const agent = agentName();
-    assert.match(agent, /^pengy-agent-/);
+    assert.match(agent, /^workspace-/);
     const execute = (...args: string[]) => (isDocker ? docker('exec', agent, ...args) : kube('exec', agent, '--', ...args));
     assert.equal(execute('id', '-u'), '1001');
     const proxy = isDocker ? `http://${name}-proxy:3128` : 'http://trial-proxy:3128';

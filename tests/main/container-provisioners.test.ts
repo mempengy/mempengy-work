@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { DockerProvisioner } from '@mempengy/core/provisioning/docker-provisioner';
 import { inClusterOptions, KubernetesProvisioner } from '@mempengy/core/provisioning/kubernetes-provisioner';
 import { AGENT_COMMAND, computeEnvironment } from '@mempengy/core/provisioning/compute-profiles';
@@ -18,6 +17,8 @@ interface Recorded {
 }
 
 const request: ProvisionStart = {
+  role: 'agent',
+  containerId: 'trial',
   ownerId: 'alice@example.com',
   workspaceId: 'w1',
   profile: 'large',
@@ -75,9 +76,11 @@ describe('the Docker provisioner', () => {
 
     await provisioner.start(request);
 
-    const [create, start] = engine.calls;
+    const [networkCreate, connectHub, create, start] = engine.calls;
+    assert.equal(networkCreate.path, '/networks/create');
+    assert.equal(connectHub.path, '/networks/workspace-trial/connect');
     assert.equal(create.method, 'POST');
-    assert.match(create.path, /^\/containers\/create\?name=pengy-compute-[0-9a-f]{12}-[0-9a-f]{6}$/);
+    assert.equal(create.path, '/containers/create?name=workspace-trial');
     assert.doesNotMatch(create.path, /alice/);
     const body = create.body as { Image: string; Env: string[]; Labels: Record<string, string>; HostConfig: Record<string, unknown> };
     assert.equal(body.Image, 'compute:1');
@@ -85,13 +88,22 @@ describe('the Docker provisioner', () => {
     assert.equal(body.Labels.team, 'research');
     assert.doesNotMatch(JSON.stringify(body.Labels), /alice/);
     assert.doesNotMatch(JSON.stringify(body.HostConfig), /alice/);
-    assert.deepEqual(body.HostConfig, { AutoRemove: true, NetworkMode: 'pengy', Memory: 2048 * 1024 * 1024, NanoCpus: 1.5e9 });
+    assert.deepEqual(body.HostConfig, {
+      AutoRemove: true,
+      NetworkMode: 'workspace-trial',
+      Memory: 2048 * 1024 * 1024,
+      NanoCpus: 1.5e9,
+      CapDrop: ['ALL'],
+      SecurityOpt: ['no-new-privileges'],
+      PidsLimit: 4096,
+      Init: true
+    });
     assert.equal(start.path, '/containers/abc123def456/start');
     assert.deepEqual(provisioner.profiles(), [{ id: 'large', label: 'Large' }]);
 
-    provisioner.stopAll();
-    await sleep(100);
-    assert.equal(engine.calls.at(-1)?.path, '/containers/abc123def456/stop?t=5');
+    await provisioner.release('trial');
+    assert.equal(engine.calls.at(-2)?.path, '/containers/workspace-trial?force=true');
+    assert.equal(engine.calls.at(-1)?.path, '/networks/workspace-trial');
     await engine.close();
   });
 
@@ -108,12 +120,16 @@ describe('the Docker provisioner', () => {
 
     await assert.rejects(provisioner.start(request), /port is already allocated/);
     assert.deepEqual(
-      engine.calls.map((call) => `${call.method} ${call.path.split('?')[0].replace(/name=.*/, '')}`),
-      ['POST /containers/create', 'POST /containers/dead/start', 'DELETE /containers/dead']
+      engine.calls.map((call) => `${call.method} ${call.path.split('?')[0]}`),
+      [
+        'POST /networks/create',
+        'POST /networks/workspace-trial/connect',
+        'POST /containers/create',
+        'POST /containers/dead/start',
+        'DELETE /containers/dead',
+        'GET /networks/workspace-trial'
+      ]
     );
-    provisioner.stopAll();
-    await sleep(50);
-    assert.equal(engine.calls.length, 3, 'nothing was left to stop');
     await engine.close();
   });
 });
@@ -147,7 +163,7 @@ describe('the Kubernetes provisioner', () => {
         containers: { image: string; imagePullPolicy?: string; env: { name: string; value: string }[]; resources: unknown }[];
       };
     };
-    assert.match(pod.metadata.name, /^pengy-compute-[0-9a-f]{12}-[0-9a-f]{6}$/);
+    assert.equal(pod.metadata.name, 'workspace-trial');
     assert.doesNotMatch(JSON.stringify(pod.metadata), /alice/);
     assert.equal(pod.spec.restartPolicy, 'Never');
     assert.equal(pod.spec.automountServiceAccountToken, false, 'the pod does not get the permission to make more pods');
@@ -157,8 +173,7 @@ describe('the Kubernetes provisioner', () => {
     assert.deepEqual(pod.spec.containers[0].resources, { limits: { memory: '2048Mi', cpu: '2' }, requests: { memory: '2048Mi', cpu: '2' } });
     assert.deepEqual(pod.spec.containers[0].env.map(({ name }) => name).sort(), ['PENGY_CONTAINER_HUB_URL', 'PENGY_JOIN_TOKEN', 'PENGY_WORKSPACE_ROOT']);
 
-    provisioner.stopAll();
-    await sleep(100);
+    await provisioner.release('trial');
     assert.deepEqual(api.calls.at(-1), { ...api.calls.at(-1)!, method: 'DELETE', path: `/api/v1/namespaces/work/pods/${pod.metadata.name}` });
     await api.close();
   });
@@ -168,6 +183,20 @@ describe('the Kubernetes provisioner', () => {
     const provisioner = new KubernetesProvisioner({ image: 'compute:1', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
 
     await assert.rejects(provisioner.start(request), /pods is forbidden/);
+    await api.close();
+  });
+
+  it('releases a pod created under the previous agent name', async () => {
+    const api = await fakeApi(0, (call) =>
+      call.path.endsWith('/workspace-trial') ? { status: 404, body: { message: 'not found' } } : { status: 200, body: {} }
+    );
+    const provisioner = new KubernetesProvisioner({ image: 'compute:1', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
+
+    await provisioner.release('trial');
+    assert.deepEqual(
+      api.calls.map((call) => call.path),
+      ['/api/v1/namespaces/work/pods/workspace-trial', '/api/v1/namespaces/work/pods/pengy-agent-trial']
+    );
     await api.close();
   });
 });
@@ -189,7 +218,7 @@ describe('a user’s container', () => {
     const { IPAM: addresses, ...network } = engine.calls[0].body as { IPAM: { Config: { Subnet: string }[] } };
     assert.match(addresses.Config[0].Subnet, /^10\.213\.\d+\.\d+\/28$/);
     assert.deepEqual(network, {
-      Name: 'pengy-agent-trial',
+      Name: 'workspace-trial',
       Driver: 'bridge',
       Internal: true,
       EnableIPv6: false,
@@ -205,7 +234,7 @@ describe('a user’s container', () => {
     assert.deepEqual(body.Env.sort(), environment);
     assert.deepEqual(body.Healthcheck, { Test: ['NONE'] });
     assert.deepEqual(body.HostConfig, {
-      NetworkMode: 'pengy-agent-trial',
+      NetworkMode: 'workspace-trial',
       AutoRemove: true,
       Memory: 4096 * 1024 * 1024,
       NanoCpus: 2e9,
@@ -309,7 +338,7 @@ describe('what goes wrong with a provisioner is said plainly', () => {
     const socketPath = join(folder, 'refuse-create.sock');
     const engine = await fakeApi(socketPath, () => ({ status: 404, body: { message: 'No such image: compute:missing' } }));
     await assert.rejects(new DockerProvisioner({ image: 'compute:missing', socketPath }).start(request), /No such image: compute:missing/);
-    assert.equal(engine.calls.length, 1, 'nothing was started or removed after a refused create');
+    assert.equal(engine.calls.at(-1)?.path, '/containers/create?name=workspace-trial', 'nothing was started or removed after a refused create');
     await engine.close();
 
     await assert.rejects(new DockerProvisioner({ image: 'compute:1', socketPath: join(folder, 'nobody-listens.sock') }).start(request), /ENOENT|ECONNREFUSED/);
@@ -325,9 +354,9 @@ describe('what goes wrong with a provisioner is said plainly', () => {
     await noId.close();
   });
 
-  it('Docker: stopping what is already gone is not a warning, and an http address (a socket proxy) works as the socket does', async () => {
+  it('Docker: releasing what is already gone is not a warning, and an http address (a socket proxy) works as the socket does', async () => {
     const api = await fakeApi(0, (call) =>
-      call.path.includes('/stop') ? { status: 404, body: { message: 'No such container' } } : { status: 201, body: { Id: 'abc' } }
+      call.method === 'DELETE' ? { status: 404, body: { message: 'No such container' } } : { status: 201, body: { Id: 'abc' } }
     );
     const warnings: string[] = [];
     const original = console.warn;
@@ -335,57 +364,53 @@ describe('what goes wrong with a provisioner is said plainly', () => {
     try {
       const provisioner = new DockerProvisioner({ image: 'c', baseUrl: `http://127.0.0.1:${api.port}` });
       await provisioner.start(request);
-      provisioner.stopAll();
-      await sleep(100);
+      await provisioner.release('trial');
     } finally {
       console.warn = original;
     }
 
     assert.deepEqual(warnings, []);
-    assert.equal(api.calls.at(-1)?.path, '/containers/abc/stop?t=5');
+    assert.equal(api.calls.at(-2)?.path, '/containers/workspace-trial?force=true');
+    assert.equal(api.calls.at(-1)?.path, '/networks/workspace-trial');
     await api.close();
   });
 
-  it('Docker: a profile that is not defined gives the container no limits', async () => {
+  it('Docker: a profile that is not defined falls back to the default agent limits', async () => {
     const engine = await fakeApi(join(folder, 'no-profile.sock'), () => ({ status: 201, body: { Id: 'x1' } }));
     await new DockerProvisioner({ image: 'c', socketPath: join(folder, 'no-profile.sock'), profiles: [{ id: 'large', label: 'L', memoryMb: 1024 }] }).start({
       ...request,
       profile: 'nope'
     });
-    assert.equal(
-      Object.keys((engine.calls[0].body as { HostConfig: object }).HostConfig)
-        .sort()
-        .join(),
-      'AutoRemove',
-      'no memory or cpu limits'
-    );
+    const hostConfig = (engine.calls.find((call) => call.path.startsWith('/containers/create'))!.body as { HostConfig: { Memory: number; NanoCpus: number } })
+      .HostConfig;
+    assert.equal(hostConfig.Memory, 4096 * 1024 * 1024);
+    assert.equal(hostConfig.NanoCpus, 2e9);
     await engine.close();
   });
 
-  it('Kubernetes: two starts make two differently named pods, and a pod that is already gone is not a warning', async () => {
+  it('Kubernetes: two starts with different container ids make two differently named pods, and releasing a gone pod is quiet', async () => {
     const api = await fakeApi(0, (call) => (call.method === 'DELETE' ? { status: 404, body: { message: 'not found' } } : { status: 201, body: {} }));
     const warnings: string[] = [];
     const original = console.warn;
     console.warn = (message: string) => void warnings.push(message);
     try {
       const provisioner = new KubernetesProvisioner({ image: 'c', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
-      await provisioner.start(request);
-      await provisioner.start(request);
+      await provisioner.start({ ...request, containerId: 'one' });
+      await provisioner.start({ ...request, containerId: 'two' });
       const names = api.calls
         .filter((call) => call.path.endsWith('/pods') && call.method === 'POST')
         .map((call) => (call.body as { metadata: { name: string } }).metadata.name);
-      assert.notEqual(names[0], names[1]);
-      assert.equal(names[0].slice(0, 27), names[1].slice(0, 27), 'the same owner and workspace share the prefix, so they can be found together');
+      assert.deepEqual(names, ['workspace-one', 'workspace-two']);
 
-      provisioner.stopAll();
-      await sleep(100);
+      await provisioner.release('one');
+      await provisioner.release('two');
     } finally {
       console.warn = original;
       await api.close();
     }
 
     assert.deepEqual(warnings, []);
-    assert.equal(api.calls.filter((call) => call.method === 'DELETE').length, 2);
+    assert.equal(api.calls.filter((call) => call.method === 'DELETE').length, 4);
   });
 
   it("Kubernetes: the owner's id is in no field of the pod, and the join token only in its environment", async () => {
@@ -443,7 +468,13 @@ describe('a started computer’s files are scratch space', () => {
         pod.spec.containers[0].volumeMounts.find((mount) => mount.name === 'workspace'),
         { name: 'workspace', mountPath: '/projects' }
       );
-      assert.deepEqual(pod.spec.securityContext, { runAsUser: 1001, runAsGroup: 1001, fsGroup: 1001 });
+      assert.deepEqual(pod.spec.securityContext, {
+        runAsUser: 1001,
+        runAsGroup: 1001,
+        fsGroup: 1001,
+        runAsNonRoot: true,
+        seccompProfile: { type: 'RuntimeDefault' }
+      });
       assert.doesNotMatch(JSON.stringify(api.calls), /persistentVolumeClaim/);
     } finally {
       await api.close();
@@ -454,7 +485,7 @@ describe('a started computer’s files are scratch space', () => {
     const engine = await fakeApi(join(folder, 'volumes.sock'), () => ({ status: 201, body: { Id: 'v1' } }));
     try {
       await new DockerProvisioner({ image: 'c', socketPath: join(folder, 'volumes.sock') }).start({ ...request, workspaceRoot: '/projects' });
-      const [created] = engine.calls.map((call) => call.body as { HostConfig?: Record<string, unknown>; Env?: string[] });
+      const created = engine.calls.find((call) => call.path.startsWith('/containers/create'))!.body as { HostConfig?: Record<string, unknown>; Env?: string[] };
       assert.equal(created.HostConfig?.['Binds'], undefined);
       assert.equal(created.HostConfig?.['Mounts'], undefined);
       assert.ok(created.Env?.includes('PENGY_WORKSPACE_ROOT=/projects'));
