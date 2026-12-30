@@ -351,7 +351,7 @@ export class ContainerHub {
 
         break;
       case 'ready':
-        this.takeReady(container, identity);
+        await this.takeReady(container, identity);
         break;
       case 'answer':
         answerCall(container, frame, this.now);
@@ -367,12 +367,13 @@ export class ContainerHub {
     }
   }
 
-  private takeReady(container: Held, identity: ContainerIdentity): void {
+  private async takeReady(container: Held, identity: ContainerIdentity): Promise<void> {
     container.isReady = true;
-    void this.parts.leases.touch(identity, { isReady: true, server: this.parts.server });
     for (const pending of container.calls.values()) {
       sendCall(container, pending);
     }
+
+    await this.parts.leases.touch(identity, { isReady: true, server: this.parts.server });
   }
 
   private async takeStatus(container: Held, frame: Status, identity: ContainerIdentity): Promise<void> {

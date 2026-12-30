@@ -1,6 +1,6 @@
 # Handover: the agent in a container
 
-For an agent or person who takes over this work. State as of 29 December 2026.
+For an agent or person who takes over this work. State as of 30 December 2026.
 
 Read these first: `CLAUDE.md`, [the design and its 16 decisions](spike-agent-in-container.md), and [the contract between the two sides](container-contract.md).
 
@@ -18,10 +18,10 @@ The new design is off unless `PENGY_AGENT_IN_CONTAINER=1` is set. It then needs 
 | 1. Data interface  | All saved data goes through one typed interface                                                 | Done                                |
 | 2. Control plane   | Data, secrets, sign-ins, gateway, git address                                                   | Done                                |
 | 3. Container       | The agent running in the user's own container                                                   | Done                                |
-| 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | Partly done: one control plane only |
+| 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | Built; see what is not proven below |
 | 5. Switch over     | The new design becomes the default, the old one is removed, Helm chart and guides are rewritten | Not started, not authorised         |
 
-Phase 4 works with one control plane, and its local Docker and Kubernetes trials pass. It is not finished: see [Phase 4: what is left](#phase-4-what-is-left). Phase 5 needs separate approval.
+All of Phase 4 is built. What was fixed last, and how it was tested, is in [Phase 4: what is left](#phase-4-what-is-left); what nobody has tried yet is in [Not proven yet](#not-proven-yet). Phase 5 needs separate approval.
 
 ### Agreed for Phase 4: progress in the window
 
@@ -62,7 +62,14 @@ After the fixes the trial passed: "Starting your session…", server killed, "Co
 
 `bash deploy/agent-smoke.sh docker` passed on Docker 29.10.2 with these changes. Its image was the earlier one with the new server and web build copied in. Kubernetes has not been run with these changes.
 
-Still to do: one full check (`npm test`, types, format, lint) and one run on PostgreSQL. Results go here.
+Results on 30 December 2026, on Linux:
+
+- `npm test`: 3,162 pass, 1 fails ("makes it for a files call and for a background job, not only for a command"). It failed before this work too, in this environment.
+- Types and format are clean. Lint has nothing new.
+- PostgreSQL 16: 201 pass (3 skipped), 415 pass for `two-users-*`, 7 pass for `container-server`. One test, "the chats and settings one server changes are read again by the other" in `cluster.test.ts`, failed at first: it made one change and lost it when the second server was not listening yet. It now makes changes until one gets through.
+- That run also showed that a database error at the moment a container became ready, or when a git host refused a credential, was not handled and could end the server. Both are handled now (`hub.ts`, `git-credentials.ts`). After these two fixes the container and git tests were run again, not the whole of `npm test`.
+
+Phase 5 has not been started and needs the user's go-ahead.
 
 ## Branches
 
@@ -105,7 +112,8 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 ## Not proven yet
 
-- Nothing has run with two control planes behind one address on real Docker or Kubernetes.
+- Two control planes behind one address have run only in tests, not on real Docker or Kubernetes.
+- Kubernetes has not been run since the six fixes.
 - Docker 29.9.2 and Rancher Desktop k3s 1.37.4 ran the image. The CI job also targets kind. The GitHub job and a managed cluster are unverified.
 - The proxy reached the npm registry. Real `gh` and the operator's own proxy remain unverified.
 - Installing a skill from GitHub with a real download, and the new CI job on GitHub, have not been seen working.

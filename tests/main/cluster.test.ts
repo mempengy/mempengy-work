@@ -233,9 +233,14 @@ test('the chats and settings one server changes are read again by the other', { 
 
     const one = await settingsOf(first);
     const two = await settingsOf(second);
-    // Listening starts in the background: wait for one change to get through.
-    const thread = await first.threads.create(null, 'm');
-    await waitFor(() => second.threads.cached(thread.id) !== null);
+    // Listening starts in the background: make changes until one gets through.
+    let thread = await first.threads.create(null, 'm');
+    for (let i = 0; i < 40 && !second.threads.cached(thread.id); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      thread = second.threads.cached(thread.id) ? thread : await first.threads.create(null, 'm');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
     assert.equal(second.threads.cached(thread.id)?.model, 'm');
 
     await first.threads.setModel(thread.id, 'other-model');

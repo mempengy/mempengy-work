@@ -186,9 +186,13 @@ export class GitCredentials {
     return Number(result.numUpdatedRows) > 0;
   }
 
-  /** The host refused the secret: say so, so the person is asked for a new one instead of the old one being sent again. */
+  /** The host refused the secret: say so, so the person is asked for a new one instead of the old one being sent again. Never fails: the next refusal says so again. */
   async markNeedsSignIn(ownerId: string, id: string): Promise<void> {
-    await runUnscoped(() => this.db.updateTable('repo_credentials').set({ needs_sign_in: 1 }).where('id', '=', id).where('owner_id', '=', ownerId).execute());
+    try {
+      await runUnscoped(() => this.db.updateTable('repo_credentials').set({ needs_sign_in: 1 }).where('id', '=', id).where('owner_id', '=', ownerId).execute());
+    } catch (error) {
+      console.warn('[git] Could not mark a credential as refused:', error);
+    }
   }
 
   /** Whether anyone has a credential that works: whether commands on this machine need the proxy at all. */

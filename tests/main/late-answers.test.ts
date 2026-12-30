@@ -76,7 +76,8 @@ it('says that the answer comes later only to a window that can take it', async (
   const held = post({}, 'held');
   await new Promise((resolve) => setTimeout(resolve, 700));
   waiting.get('held')!.resolve('answer');
-  assert.deepEqual(await (await held).json(), { ok: true, result: 'answer' });
+  const answered = await held;
+  assert.deepEqual(await answered.json(), { ok: true, result: 'answer' });
 });
 
 it('fails what still waits when the connection that brings the answers is lost', async () => {
