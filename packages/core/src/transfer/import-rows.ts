@@ -1,12 +1,32 @@
 import type { ImportShift } from './shift';
 import { sql, type Kysely } from 'kysely';
-import type { AppDatabase } from '../domains';
+import type { AppDatabase, AppDb } from '../domains';
 import { join, basename, sep } from 'node:path';
 import { copy } from '@mempengy/themes/active';
+import type { Progress } from './export';
 import { ImportError } from './import-error';
 import { linesOf } from './import-lines';
-import type { ImportOptions, ImportResult } from './import';
 import { ADDED_LATER, COLUMN_RULES, decodeValue, tablePath, TABLES, type ColumnRule, type Manifest, type TableName } from './format';
+
+export interface ImportResult {
+  chats: number;
+  skippedChats: number;
+  artifacts: number;
+  attachments: number;
+  workspaceFiles: number;
+}
+
+export interface ImportOptions {
+  path: string;
+  db: AppDb;
+  /** The folder that holds `attachments/` and `contrib/`. */
+  dir: string;
+  workspaceRoot: string;
+  /** Hands a feature its part of the file once the chats are in. Left out, the parts are not read. */
+  importFeature?: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void | Promise<void>;
+  signal?: AbortSignal;
+  onProgress?: (progress: Progress) => void;
+}
 
 type Row = Record<string, unknown>;
 

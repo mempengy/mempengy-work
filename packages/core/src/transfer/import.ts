@@ -1,4 +1,3 @@
-import type { ImportShift } from './shift';
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,10 +13,10 @@ import { ImportCancelled, ImportError } from './import-error';
 import { backfillThreadIdentity } from '../thread-identity';
 import { schemaVersionOf } from './schema-version';
 import { buildImportedBlocks } from './import-blocks';
-import { insertRows, type ImportedRows } from './import-rows';
+import { insertRows, type ImportedRows, type ImportOptions, type ImportResult } from './import-rows';
 
 /** An error whose text is fit to show: it says what is wrong with the file and what to do. */
-export { ImportCancelled, ImportError };
+export { ImportCancelled, ImportError, type ImportOptions, type ImportResult };
 
 export interface ImportPreview {
   fileName: string;
@@ -28,14 +27,6 @@ export interface ImportPreview {
   existingChats: number;
   /** Size of the export file. */
   bytes: number;
-}
-
-export interface ImportResult {
-  chats: number;
-  skippedChats: number;
-  artifacts: number;
-  attachments: number;
-  workspaceFiles: number;
 }
 
 interface Zip {
@@ -216,18 +207,6 @@ export async function previewImport(path: string, db: AppDb): Promise<ImportPrev
   } finally {
     archive.zip.close();
   }
-}
-
-export interface ImportOptions {
-  path: string;
-  db: AppDb;
-  /** The folder that holds `attachments/` and `contrib/`. */
-  dir: string;
-  workspaceRoot: string;
-  /** Hands a feature its part of the file once the chats are in. Left out, the parts are not read. */
-  importFeature?: (id: string, exported: unknown, importedChatIds: ReadonlySet<string>, shift: ImportShift) => void | Promise<void>;
-  signal?: AbortSignal;
-  onProgress?: (progress: Progress) => void;
 }
 
 export async function applyImport(options: ImportOptions): Promise<ImportResult> {

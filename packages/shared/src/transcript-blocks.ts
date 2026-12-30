@@ -5,7 +5,85 @@
  * changes a block takes it with `editBlock` (or `editLast`, `editFirst`), which puts a copy in its place. Blocks nothing changes
  * stay the same objects, so the screen can tell they need no new drawing, and a token costs one copy, not one per block.
  */
-import type { Block, Todo, TState } from './transcript';
+import type { Attachment } from './attachments';
+import type { AskAnswer, AskQuestion, ChecksResult, FinishedWork, TurnChanges } from './events';
+import type { Queue } from './queue';
+
+export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' };
+export type Request = { call: { id: string; name: string; args: Record<string, unknown> }; allowed: string[]; description?: string };
+
+export type Block =
+  /** `replyTo`: the expert(s) this message was sent to alone. */
+  | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number; replyTo?: string }
+  | { id: number; kind: 'model_change'; from: string; to: string }
+  | { id: number; kind: 'build_fallback'; model: string; fallback: string }
+  | {
+      id: number;
+      kind: 'text';
+      text: string;
+      streaming: boolean;
+      at?: number;
+      /** Written while a feature's session was on: the feature may draw the persona's words as its own. */ inFeature?: string;
+    }
+  /** What a feature saved in the chat (see `FeatureEvent`); the feature draws it. */
+  | { id: number; kind: 'feature'; feature: string; name: string; body: Record<string, unknown>; say?: string }
+  | {
+      id: number;
+      kind: 'tool';
+      callId: string;
+      name: string;
+      args: Record<string, unknown>;
+      /** `stopped`: it was cut off when the run stopped, which is not a failure of its own. */
+      state: 'running' | 'done' | 'error' | 'waiting' | 'stopped';
+      startedAt?: number;
+      endedAt?: number;
+      /** When it waited for the user's approval, which is not time it worked. */
+      wait?: { from: number; to?: number };
+      output?: string;
+      image?: string;
+      sub: boolean;
+    }
+  /** `isCurrent`: written by the run under way, which keeps it at the end of the conversation. */
+  | { id: number; kind: 'plan'; todos: Todo[]; isCurrent?: boolean }
+  | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
+  | { id: number; kind: 'ask'; callId: string; questions: AskQuestion[]; answers?: AskAnswer[] | null; status: 'pending' | 'answered' | 'skipped' }
+  | { id: number; kind: 'thought'; text: string; streaming: boolean; startedAt: number; ms?: number }
+  | { id: number; kind: 'chat_view'; feature: string; payload: string }
+  | { id: number; kind: 'compacted'; summary?: string; streaming?: boolean; startedAt?: number }
+  | ({ id: number; kind: 'changes' } & TurnChanges)
+  | { id: number; kind: 'wake'; finished: FinishedWork[] }
+  | { id: number; kind: 'notice'; message: string }
+  | { id: number; kind: 'error'; message: string };
+
+export type Status = 'idle' | 'running' | 'approval' | 'stopped' | 'error';
+
+export interface TState {
+  /** Tokens sent on the latest model call, against the model's window. */
+  usage?: { input: number; limit: number };
+  /** Messages typed while the agent was busy, sent one by one as runs end. Kept by the main process. */
+  queue?: Queue;
+  /** A summary of the conversation is being written. */
+  compacting?: boolean;
+  /** When the current compaction started (ms). */
+  compactingAt?: number;
+  /** When the current run started (ms). */
+  runStartedAt?: number;
+  /** The last run was cut off by the machine under it, not stopped by the user: it can be resumed. */
+  isLost?: boolean;
+  blocks: Block[];
+  status: Status;
+  seq: number;
+  /** The feature whose session is on: the persona's text is part of it. */
+  inFeature?: string;
+  /** In a sub-agent's trace: the "provider:model" it runs on. Traces from before this was recorded have none. */
+  model?: string;
+  /** What each sub-agent did, keyed by the id of the `task` tool call that delegated the work. Read-only traces. */
+  /** In a sub-agent's trace: how the checks on its edits went. */
+  checks?: ChecksResult;
+  subs?: Record<string, TState>;
+}
+
+export const emptyState = (): TState => ({ blocks: [], status: 'idle', seq: 0 });
 
 /** The block at `index`, copied into `state` so it can be changed without changing the previous state. */
 export function editBlock(state: TState, index: number): Block | undefined {

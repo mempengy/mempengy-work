@@ -8,15 +8,27 @@ import { splitQuotes } from '@mempengy/shared/quotes';
 import { findTask, pendingApproval, pendingAsk } from '@mempengy/shared/transcript';
 import { errorMessage } from '@mempengy/shared/errors';
 import { editedPath } from '@mempengy/shared/policy';
-import { NO_MODEL, RESUME_PREFACE, turnOutcome } from './run-turns';
+import {
+  finishedWorkFor,
+  generateThreadTitle,
+  lastTextOf,
+  NO_MODEL,
+  notesForTurn,
+  RESUME_PREFACE,
+  snapshotEditedFile,
+  turnOutcome,
+  WAKE_PREFACE,
+  type RunDeps
+} from './run-turns';
 import { debugKeySharing } from './debug-key-sharing';
 import { runInThread } from './agent/providers/thread-context';
-import { RunSteering } from './run-steering';
+import { RunSteerer } from './run-steering';
 import { threadSandbox } from './thread-sandbox';
+import { TurnRecorder } from './turn-recorder';
 import { Wakes } from './run-wakes';
 import type { AgentDecision } from './agent/service';
 
-export { type RunDeps } from './run-turns';
+export { type RunDeps };
 export { MAX_WAKES } from './run-wakes';
 
 /**
@@ -24,12 +36,88 @@ export { MAX_WAKES } from './run-wakes';
  * shows it to the windows. Messages sent meanwhile join the run after its next tool calls; any still waiting when it ends
  * are sent next, one at a time.
  */
-export class RunCoordinator extends RunSteering {
+export class RunCoordinator {
+  /** Chats that already had a title written this session, so a long chat is not re-titled. */
+  private readonly titled = new Set<string>();
+
+  /** What each turn changed in the chat's folders. */
+  private readonly recorder: TurnRecorder;
+
+  /** Runs still being prepared, which the agent cannot stop yet. */
+  private readonly preparing = new Map<string, { cancelled: boolean }>();
+
+  /** Runs being got ready and turns being recorded, each with its chat. Closing waits for them. */
+  private readonly unfinished = new Map<Promise<unknown>, string>();
+
+  /** Set once this user's container is closing: nothing new is sent to the agent. */
+  private isClosing = false;
+
+  /** The waiting message each chat sends as soon as the run it is stopping has ended. */
+  private readonly sendingNow = new Map<string, string>();
+
+  /** Waiting messages already handed to a run, until they reach its transcript. */
+  private readonly handed = new Set<string>();
+
+  private readonly steerer: RunSteerer;
+
   /** Which chats start a turn when their background work ends, and when. */
-  private wakes = new Wakes(this.deps, {
-    hasNews: (threadId) => this.finishedWork(threadId).news.length > 0,
-    wake: (threadId) => this.wake(threadId)
-  });
+  private readonly wakes: Wakes;
+
+  constructor(private readonly deps: RunDeps) {
+    this.recorder = new TurnRecorder(deps, (threadId) => !!deps.hooks?.options?.(threadId)?.sharesFolder);
+    this.steerer = new RunSteerer({ deps, recorder: this.recorder, sendingNow: this.sendingNow, handed: this.handed });
+    this.wakes = new Wakes(deps, {
+      hasNews: (threadId) => finishedWorkFor(deps, threadId).news.length > 0,
+      wake: (threadId) => this.wake(threadId)
+    });
+  }
+
+  /** Makes closing wait for work on a chat. Call the returned function once the work is done or given up. */
+  private holdClosing(threadId: string): () => void {
+    let settle = () => {};
+    const work = new Promise<void>((resolve) => {
+      settle = () => {
+        this.unfinished.delete(work);
+        resolve();
+      };
+    });
+    this.unfinished.set(work, threadId);
+
+    return settle;
+  }
+
+  private async prepareAndWake(
+    opts: RunOptions,
+    { prep, settle, preface = WAKE_PREFACE }: { prep: { cancelled: boolean }; settle: () => void; preface?: string },
+    emit: (ev: AgentEvent) => void
+  ) {
+    const { threadId } = opts;
+    let content: string;
+    try {
+      await this.recorder.beginUnprompted(threadId, opts);
+      if (prep.cancelled) {
+        return;
+      }
+
+      const { notes, told } = notesForTurn(this.deps, threadId);
+      content = [preface, ...notes].join('\n');
+      told();
+    } catch (e) {
+      if (prep.cancelled) {
+        return;
+      }
+
+      this.preparing.delete(threadId);
+
+      return emit({ type: 'error', message: errorMessage(e) });
+    }
+
+    this.preparing.delete(threadId);
+    settle();
+    if (!this.isClosing) {
+      await this.deps.agent.send(opts, content, emit);
+    }
+  }
 
   /**
    * A background job or worker of this chat ended. A run under way hears of it after its next tool calls; an idle chat starts
@@ -124,7 +212,7 @@ export class RunCoordinator extends RunSteering {
       if (!this.titled.has(threadId) && (await threads.canRetitle(threadId))) {
         this.titled.add(threadId);
         const prompt = splitQuotes(text).question || files[0]?.name || text;
-        void this.generateTitle(threadId, { model, prompt }, emit);
+        void generateThreadTitle(this.deps, threadId, { model, prompt }, emit);
       }
 
       if (prep.cancelled) {
@@ -160,7 +248,7 @@ export class RunCoordinator extends RunSteering {
         return;
       }
 
-      const { notes, told } = this.notesFor(threadId);
+      const { notes, told } = notesForTurn(this.deps, threadId);
       if (notes.length) {
         const note = notes.join('\n');
         content = typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }];
@@ -201,7 +289,7 @@ export class RunCoordinator extends RunSteering {
 
     const { status, queue } = sessions.snapshot(threadId).state;
     const isFree = !this.isBusy(threadId) && !this.ending.has(threadId) && status === 'idle' && !queue?.paused;
-    const { news } = this.finishedWork(threadId);
+    const { news } = finishedWorkFor(this.deps, threadId);
     if (this.isClosing || !isFree || !news.length || !settings.activeModel || this.deps.access?.refusal(threadId)) {
       return;
     }
@@ -495,7 +583,7 @@ export class RunCoordinator extends RunSteering {
         missingFolders: added.missing,
         instructions: await projects.instructionsOf(threadId),
         sandbox: threadSandbox(settings, this.deps.threads)(threadId),
-        steer: (task?: string) => (task ? this.steerSubagent(threadId, task) : this.steer(threadId, folders))
+        steer: (task?: string) => (task ? this.steerer.steerSubagent(threadId, task) : this.steerer.steer(threadId, folders))
       };
     } catch (error) {
       if (preparation) {
@@ -512,14 +600,14 @@ export class RunCoordinator extends RunSteering {
     return (ev: AgentEvent) => {
       const edited = ev.type === 'tool_start' && editedPath(ev.call.name, ev.call.args);
       if (edited) {
-        this.snapshotFile(threadId, edited);
+        void snapshotEditedFile(this.deps, threadId, edited);
       }
 
       this.deps.sessions.emit(threadId, ev);
       this.deps.hooks?.onEvent?.(threadId, ev);
       const outcome = turnOutcome(ev);
       if (outcome) {
-        this.deps.onTurnEnd?.(threadId, outcome, this.lastText(threadId, ev));
+        this.deps.onTurnEnd?.(threadId, outcome, lastTextOf(this.deps.sessions, threadId, ev));
         // After the app's own end-of-turn work, which records what the chat last said: the hooks read it.
         this.deps.hooks?.onTurnEnd?.(threadId, outcome);
       }

@@ -1,18 +1,17 @@
+import type { AgentEvent, FinishedWork } from '@mempengy/shared/events';
 import type { ChatAccess } from './chat-access';
-import type { AgentEvent, FinishedWork, RunOptions } from '@mempengy/shared/events';
-import { errorMessage } from '@mempengy/shared/errors';
-import { type RunHooks, type TurnOutcome } from './run-hooks';
-import { PLAN_NOTE } from './agent/plan-mode';
 import type { NetworkApprovals } from './agent/network-approvals';
+import { PLAN_NOTE } from './agent/plan-mode';
 import type { AgentService } from './agent/service';
 import type { AttachmentStore } from './attachments';
-import type { ThreadStore } from './threads';
-import type { WorkspaceTracker } from './workspace';
 import type { JobManager } from './jobs';
 import type { ProjectStore } from './projects';
+import type { RunHooks, TurnOutcome } from './run-hooks';
 import type { SessionStore } from './sessions';
 import type { Settings } from './settings';
-import { TurnRecorder, type TurnRecorderDeps } from './turn-recorder';
+import type { ThreadStore } from './threads';
+import type { TurnRecorderDeps } from './turn-recorder';
+import type { WorkspaceTracker } from './workspace';
 
 export type { RunHooks };
 
@@ -60,164 +59,90 @@ export const turnOutcome = (ev: AgentEvent): TurnOutcome | undefined => {
   return ev.reason === 'stopped' ? 'stopped' : 'done';
 };
 
-/** What goes with one turn: the notes the agent gets, the chat's title, and what is recorded of it. */
-export class RunTurns {
-  /** Chats that already had a title written this session, so a long chat is not re-titled. */
-  protected titled = new Set<string>();
-
-  /** What each turn changed in the chat's folders. */
-  protected recorder: TurnRecorder;
-
-  /** Runs still being prepared, which the agent cannot stop yet. */
-  protected preparing = new Map<string, { cancelled: boolean }>();
-
-  /** Runs being got ready and turns being recorded, each with its chat. Closing waits for them. */
-  protected unfinished = new Map<Promise<unknown>, string>();
-
-  /** Set once this user's container is closing: nothing new is sent to the agent. */
-  protected isClosing = false;
-
-  /** The waiting message each chat sends as soon as the run it is stopping has ended. */
-  protected sendingNow = new Map<string, string>();
-
-  /** Waiting messages already handed to a run, until they reach its transcript. */
-  protected handed = new Set<string>();
-
-  constructor(protected deps: RunDeps) {
-    this.recorder = new TurnRecorder(deps, (threadId) => !!deps.hooks?.options?.(threadId)?.sharesFolder);
+/**
+ * The background jobs and workers that ended and the agent has not been told of. `news` leaves out what somebody stopped:
+ * it is mentioned with the next message, but is no reason to interrupt or wake the agent.
+ */
+export function finishedWorkFor(deps: Pick<RunDeps, 'jobs' | 'hooks'>, threadId: string): { notes: string[]; news: FinishedWork[]; told: () => void } {
+  const { jobs, hooks } = deps;
+  const doneJobs = jobs.finished(threadId);
+  const features = hooks?.finishedWork?.(threadId) ?? { notes: [], news: [], told: () => undefined };
+  const notes: string[] = [];
+  if (doneJobs.length) {
+    notes.push(
+      `[Mempengy] Background jobs finished since your last turn: ${doneJobs.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
+    );
   }
 
-  /** Makes closing wait for work on a chat. Call the returned function once the work is done or given up. */
-  protected holdClosing(threadId: string): () => void {
-    let settle = () => {};
-    const work = new Promise<void>((resolve) => {
-      settle = () => {
-        this.unfinished.delete(work);
-        resolve();
-      };
-    });
-    this.unfinished.set(work, threadId);
+  return {
+    notes: [...notes, ...features.notes],
+    news: [...doneJobs.filter((j) => j.status !== 'killed').map((j) => ({ kind: 'job' as const, name: j.name, status: j.status })), ...features.news],
+    told: () => {
+      jobs.markTold(doneJobs.map((j) => j.id));
+      features.told();
+    }
+  };
+}
 
-    return settle;
-  }
+/** What the agent is told along with a message, not shown in the transcript. `told` marks what is said only once: call it when the message goes out. */
+export function notesForTurn(deps: Pick<RunDeps, 'threads' | 'jobs' | 'hooks'>, threadId: string): { notes: string[]; told: () => void } {
+  const { threads, hooks } = deps;
+  const chat = threads.cached(threadId);
+  const background = finishedWorkFor(deps, threadId);
+  const notes = [...(chat?.plan ? [PLAN_NOTE] : []), ...background.notes, ...(hooks?.notes?.(threadId) ?? [])];
 
-  /** What the agent is told along with a message, not shown in the transcript. `told` marks what is said only once: call it when the message goes out. */
-  protected notesFor(threadId: string): { notes: string[]; told: () => void } {
-    const { threads, hooks } = this.deps;
-    const chat = threads.cached(threadId);
-    const background = this.finishedWork(threadId);
-    const notes = [...(chat?.plan ? [PLAN_NOTE] : []), ...background.notes, ...(hooks?.notes?.(threadId) ?? [])];
+  return { notes, told: background.told };
+}
 
-    return { notes, told: background.told };
-  }
-
-  /**
-   * The background jobs and workers that ended and the agent has not been told of. `news` leaves out what somebody stopped:
-   * it is mentioned with the next message, but is no reason to interrupt or wake the agent.
-   */
-  protected finishedWork(threadId: string): { notes: string[]; news: FinishedWork[]; told: () => void } {
-    const { jobs, hooks } = this.deps;
-    const doneJobs = jobs.finished(threadId);
-    const features = hooks?.finishedWork?.(threadId) ?? { notes: [], news: [], told: () => undefined };
-    const notes: string[] = [];
-    if (doneJobs.length) {
-      notes.push(
-        `[Mempengy] Background jobs finished since your last turn: ${doneJobs.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
-      );
+export async function generateThreadTitle(
+  deps: Pick<RunDeps, 'settings' | 'threads' | 'agent'>,
+  threadId: string,
+  { model, prompt }: { model: string; prompt: string },
+  emit: (ev: AgentEvent) => void
+) {
+  try {
+    const { settings, threads, agent } = deps;
+    const quick = settings.helperFor('quick');
+    let title = await agent.title(threadId, quick || model, prompt);
+    if (!title && quick && quick !== model) {
+      title = await agent.title(threadId, model, prompt);
     }
 
-    return {
-      notes: [...notes, ...features.notes],
-      news: [...doneJobs.filter((j) => j.status !== 'killed').map((j) => ({ kind: 'job' as const, name: j.name, status: j.status })), ...features.news],
-      told: () => {
-        jobs.markTold(doneJobs.map((j) => j.id));
-        features.told();
-      }
-    };
+    if (title && (await threads.setGeneratedTitle(threadId, title))) {
+      emit({ type: 'title', title });
+    }
+  } catch {
+    /* title generation is best-effort; never disrupt the run */
+  }
+}
+
+/** What the chat last said (or the error that ended it), for a worker's report. */
+export function lastTextOf(sessions: RunDeps['sessions'], threadId: string, ev: AgentEvent): string {
+  if (ev.type === 'error') {
+    return ev.message;
   }
 
-  protected async prepareAndWake(
-    opts: RunOptions,
-    { prep, settle, preface = WAKE_PREFACE }: { prep: { cancelled: boolean }; settle: () => void; preface?: string },
-    emit: (ev: AgentEvent) => void
-  ) {
-    const { threadId } = opts;
-    let content: string;
-    try {
-      await this.recorder.beginUnprompted(threadId, opts);
-      if (prep.cancelled) {
-        return;
-      }
-
-      const { notes, told } = this.notesFor(threadId);
-      content = [preface, ...notes].join('\n');
-      told();
-    } catch (e) {
-      if (prep.cancelled) {
-        return;
-      }
-
-      this.preparing.delete(threadId);
-
-      return emit({ type: 'error', message: errorMessage(e) });
-    }
-
-    this.preparing.delete(threadId);
-    settle();
-    if (!this.isClosing) {
-      await this.deps.agent.send(opts, content, emit);
+  const blocks = sessions.snapshot(threadId).state.blocks;
+  for (let i = blocks.length - 1; i >= 0 && blocks[i].kind !== 'user' && blocks[i].kind !== 'wake'; i--) {
+    const block = blocks[i];
+    if (block.kind === 'text' && block.text.trim()) {
+      return block.text;
     }
   }
 
-  protected async generateTitle(threadId: string, { model, prompt }: { model: string; prompt: string }, emit: (ev: AgentEvent) => void) {
-    try {
-      const { settings, threads, agent } = this.deps;
-      const quick = settings.helperFor('quick');
-      let title = await agent.title(threadId, quick || model, prompt);
-      if (!title && quick && quick !== model) {
-        title = await agent.title(threadId, model, prompt);
-      }
+  return '';
+}
 
-      if (title && (await threads.setGeneratedTitle(threadId, title))) {
-        emit({ type: 'title', title });
-      }
-    } catch {
-      /* title generation is best-effort; never disrupt the run */
-    }
+/** The file as it was before the agent first changed it, so the Files tab can show what changed. */
+export async function snapshotEditedFile(deps: Pick<RunDeps, 'tracker' | 'threads' | 'projects'>, threadId: string, path: unknown) {
+  if (typeof path !== 'string') {
+    return;
   }
 
-  /** What the chat last said (or the error that ended it), for a worker's report. */
-  protected lastText(threadId: string, ev: AgentEvent): string {
-    if (ev.type === 'error') {
-      return ev.message;
-    }
-
-    const blocks = this.deps.sessions.snapshot(threadId).state.blocks;
-    for (let i = blocks.length - 1; i >= 0 && blocks[i].kind !== 'user' && blocks[i].kind !== 'wake'; i--) {
-      const block = blocks[i];
-      if (block.kind === 'text' && block.text.trim()) {
-        return block.text;
-      }
-    }
-
-    return '';
-  }
-
-  /** The file as it was before the agent first changed it, so the Files tab can show what changed. */
-  protected async snapshotFile(threadId: string, path: unknown) {
-    if (typeof path !== 'string') {
-      return;
-    }
-
-    try {
-      await this.deps.tracker.snapshot(
-        this.deps.threads.cachedResourceThreadId(threadId),
-        await this.deps.projects.rootOf(threadId),
-        path,
-        (await this.deps.projects.foldersOf(threadId)).folders
-      );
-    } catch {
-      /* the folder is gone: the run is about to fail with a plain message */
-    }
+  try {
+    const { folders } = await deps.projects.foldersOf(threadId);
+    await deps.tracker.snapshot(deps.threads.cachedResourceThreadId(threadId), await deps.projects.rootOf(threadId), path, folders);
+  } catch {
+    /* the folder is gone: the run is about to fail with a plain message */
   }
 }

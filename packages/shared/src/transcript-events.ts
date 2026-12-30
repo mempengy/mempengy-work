@@ -1,6 +1,5 @@
 /** What each event of a run does to the transcript it belongs to. Sub-agent routing is in `applyEvent`. */
 import type { AgentEvent } from './events';
-import type { TState } from './transcript';
 import { drawsChatView } from './tool-views';
 import {
   addBlockId,
@@ -15,7 +14,8 @@ import {
   haltRunning,
   isNewList,
   lastIndexWhere,
-  settleTodos
+  settleTodos,
+  type TState
 } from './transcript-blocks';
 
 type EventOf<Type extends AgentEvent['type']> = Extract<AgentEvent, { type: Type }>;
