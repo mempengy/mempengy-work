@@ -1,10 +1,10 @@
 import { signal } from '@preact/signals';
 import { createContext } from 'preact';
-import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { apiAtPlace, currentPlace, invokeAtPlace } from '../api';
 import { guarded, notice } from './notice';
-import { activeProjectId } from './library';
+import { activeProjectId, places } from './library';
 import { personaName, providerLabel, settings, settingsOpen, setHostSettings } from './settings';
 
 /** A dialog owns its snapshot and its request destination for the lifetime of its panels. */
@@ -74,22 +74,25 @@ export function useSettingsSession(open: boolean, isDialog = true) {
     };
   }, [open, session, isDialog]);
 
-  const applyScope = async (nextScope: string) => {
-    const revision = ++request.revision;
-    const placeId = nextScope || null;
-    const projectId = placeId === currentPlace.peek() ? activeProjectId.peek() : null;
-    notice.value = null;
-    setLoading(true);
-    const result = await guarded(invokeAtPlace(placeId, 'settings:get'));
-    if (revision !== request.revision || (isDialog && !settingsOpen.peek())) {
-      return;
-    }
+  const applyScope = useCallback(
+    async (nextScope: string) => {
+      const revision = ++request.revision;
+      const placeId = nextScope || null;
+      const projectId = placeId === currentPlace.peek() ? activeProjectId.peek() : null;
+      notice.value = null;
+      setLoading(true);
+      const result = await guarded(invokeAtPlace(placeId, 'settings:get'));
+      if (revision !== request.revision || (isDialog && !settingsOpen.peek())) {
+        return;
+      }
 
-    setLoading(false);
-    if (result) {
-      setSession(createSettingsScope(placeId, result, projectId));
-    }
-  };
+      setLoading(false);
+      if (result) {
+        setSession(createSettingsScope(placeId, result, projectId));
+      }
+    },
+    [isDialog, request]
+  );
 
   useEffect(() => {
     if (!open) {
@@ -116,6 +119,13 @@ export function useSettingsSession(open: boolean, isDialog = true) {
       request.revision++;
     };
   }, [open, request]);
+
+  const currentPlaces = places.value;
+  useEffect(() => {
+    if (open && session?.placeId && !currentPlaces.some((host) => host.id === session.placeId)) {
+      void applyScope('');
+    }
+  }, [open, session?.placeId, currentPlaces, applyScope]);
 
   return { session, isLoading, applyScope };
 }

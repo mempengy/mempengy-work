@@ -24,6 +24,7 @@ import {
   projectById,
   workspaceTarget,
   threadWorkspace,
+  places,
   placeOf,
   placeStatus,
   refreshPlaces,
@@ -228,13 +229,15 @@ export async function addCodeProjectFromFolder() {
   changeNewChat({ folderPath: folder });
 }
 
-/** Where to go when a chat goes away: a sibling in its host and workspace, else a new chat there; never another host's chat. */
+/** Where to go when a chat goes away: a sibling in its host and workspace, else a new chat there; if its cloud was removed, fall back to this computer. */
 async function leaveRemovedChat(removed: WorkspaceTarget) {
-  const nextChat = nextChatAfter(removed);
+  const isGoneCloud = !!removed.placeId && !places.peek().some((host) => host.id === removed.placeId);
+  const target = isGoneCloud ? workspaceTarget(null) : removed;
+  const nextChat = nextChatAfter(target);
   if (nextChat) {
     await selectThread(nextChat.id);
   } else {
-    await newThread(null, true, removed);
+    await newThread(null, true, target);
   }
 }
 
