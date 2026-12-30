@@ -38,6 +38,12 @@ export interface FeatureGitAuth {
   tokenFor(host: string, path?: string): Promise<{ credential: GitCredential; token: string } | null>;
   tokenById(credentialId: string): Promise<{ credential: GitCredential; token: string } | null>;
   markNeedsSignIn(credentialId: string): Promise<void>;
+  /**
+   * Authenticated `fetch` for a git host's API.
+   * On Desktop and the control plane, resolves the user's token and attaches `Authorization: Bearer ...` (marking `needsSignIn` on 401).
+   * In containers, routes through the control-plane `git-account` gateway so tokens never leave the control plane.
+   */
+  fetchFor(host: string, baseFetch?: typeof fetch): typeof fetch;
 }
 
 export interface FeatureSkills {

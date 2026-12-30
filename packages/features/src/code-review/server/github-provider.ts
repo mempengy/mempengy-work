@@ -554,11 +554,10 @@ export class GitHubProvider {
   }
 
   private async rest<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
-    const token = await this.auth.requireGitHubToken();
-    const response = await this.fetchFn(`${GITHUB_API}${path}`, {
+    const send = this.auth.fetchFor('github.com', this.fetchFn);
+    const response = await send(`${GITHUB_API}${path}`, {
       ...init,
       headers: {
-        Authorization: `Bearer ${token}`,
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': 'mempengy-work',
@@ -585,10 +584,9 @@ export class GitHubProvider {
   }
 
   private async restRaw(path: string, accept: string): Promise<string> {
-    const token = await this.auth.requireGitHubToken();
-    const response = await this.fetchFn(`${GITHUB_API}${path}`, {
+    const send = this.auth.fetchFor('github.com', this.fetchFn);
+    const response = await send(`${GITHUB_API}${path}`, {
       headers: {
-        Authorization: `Bearer ${token}`,
         Accept: accept,
         'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': 'mempengy-work'

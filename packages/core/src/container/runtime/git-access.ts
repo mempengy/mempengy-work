@@ -3,10 +3,17 @@
 // allowed hosts, push branch prefixes and audit.
 import type { NetworkApprovals } from '../../agent/network-approvals';
 import type { GitAccess } from '../../agent/tools/git-tools';
+import type { FeatureGitAuth } from '../../contrib-host/types';
 import { bestMatch } from '../../git-match';
 import type { ContainerGitCredential } from '../protocol';
+import { createGatewayFetch } from './gateway';
+import type { ControlSession } from './session';
 
-export function openGitAccess(credentials: () => readonly ContainerGitCredential[], networkApprovals: NetworkApprovals): { access: () => GitAccess } {
+export function openGitAccess(
+  credentials: () => readonly ContainerGitCredential[],
+  networkApprovals: NetworkApprovals,
+  session?: ControlSession
+): { access: () => GitAccess; featureAuth?: () => FeatureGitAuth } {
   const allowed = new Map<string, Set<string>>();
   const find = (host: string, path: string) => bestMatch(credentials(), host, path);
   networkApprovals.bindGit({
@@ -27,5 +34,29 @@ export function openGitAccess(credentials: () => readonly ContainerGitCredential
     }
   };
 
-  return { access: () => access };
+  if (!session) {
+    return { access: () => access };
+  }
+
+  // Secrets stay on the control plane: features in a container call git host APIs through the gateway instead of reading tokens.
+  const featureAuth: FeatureGitAuth = {
+    list: async () => [],
+    tokenFor: async () => null,
+    tokenById: async () => null,
+    markNeedsSignIn: async () => undefined,
+    fetchFor: (host: string, baseFetch?: typeof fetch): typeof fetch => {
+      const send = createGatewayFetch(session, 'git-account', host, baseFetch);
+
+      return async (input, init) => {
+        const hasCredential = credentials().some((credential) => credential.host.toLowerCase() === host.toLowerCase());
+        if (!hasCredential) {
+          throw new Error(`Sign in to ${host === 'github.com' ? 'GitHub' : host} first.`);
+        }
+
+        return send(input, init);
+      };
+    }
+  };
+
+  return { access: () => access, featureAuth: () => featureAuth };
 }

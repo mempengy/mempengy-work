@@ -318,11 +318,7 @@ export const codeReviewMain: MainFeature = {
         headSha: data.diffRefs.headSha,
         fallbackRef: `refs/pull/${input.number}/head`,
         localRepoPath: verifiedLocalRepo?.folder ?? null,
-        resolveAuthHeader: async () => {
-          const token = await auth.requireGitHubToken();
-
-          return { origin: 'https://github.com', value: `Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}` };
-        },
+        resolveAuthHeader: () => auth.gitCloneAuthHeader('github'),
         fetchRemoteFile,
         blameRemoteFile: (filePath, startLine, endLine) => github.blameFile(input.owner, input.repo, data.diffRefs.headSha, filePath, startLine, endLine)
       });
@@ -375,11 +371,7 @@ export const codeReviewMain: MainFeature = {
               headSha: data.diffRefs.headSha,
               fallbackRef: `refs/merge-requests/${input.iid}/head`,
               localRepoPath: verifiedLocalRepo?.folder ?? null,
-              resolveAuthHeader: async () => {
-                const token = await auth.requireGitLabToken(input.serverId);
-
-                return { origin: new URL(server.baseUrl).origin, value: `Basic ${Buffer.from(`oauth2:${token}`).toString('base64')}` };
-              },
+              resolveAuthHeader: () => auth.gitCloneAuthHeader('gitlab', input.serverId),
               fetchRemoteFile,
               blameRemoteFile: (filePath, startLine, endLine) =>
                 gitlab.blameFile(input.serverId, input.projectPath, data.diffRefs!.headSha, filePath, startLine, endLine)

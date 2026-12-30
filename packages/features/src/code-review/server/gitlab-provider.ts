@@ -418,11 +418,10 @@ export class GitLabProvider {
       throw new Error(`Unknown GitLab server: ${serverId}`);
     }
 
-    const token = await this.auth.requireGitLabToken(serverId);
-    const response = await this.fetchFn(`${server.baseUrl}/api/v4${path}`, {
+    const send = this.auth.fetchFor(server.baseUrl, this.fetchFn);
+    const response = await send(`${server.baseUrl}/api/v4${path}`, {
       ...init,
       headers: {
-        Authorization: `Bearer ${token}`,
         Accept: 'application/json',
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers ?? {})
@@ -464,12 +463,8 @@ export class GitLabProvider {
       throw new Error(`Unknown GitLab server: ${serverId}`);
     }
 
-    const token = await this.auth.requireGitLabToken(serverId);
-    const response = await this.fetchFn(`${server.baseUrl}/api/v4${path}`, {
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
-    });
+    const send = this.auth.fetchFor(server.baseUrl, this.fetchFn);
+    const response = await send(`${server.baseUrl}/api/v4${path}`);
 
     if (response.status === 401) {
       this.auth.markNeedsReauth('gitlab', serverId);

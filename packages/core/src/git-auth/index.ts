@@ -538,6 +538,24 @@ export function createFeatureGitAuth(
     markNeedsSignIn: async (credentialId: string) => {
       await credentials.markNeedsSignIn(ownerId, credentialId);
       onChanged?.();
-    }
+    },
+    fetchFor:
+      (host: string, baseFetch: typeof fetch = fetch): typeof fetch =>
+      async (input, init) => {
+        const resolved = await auth.tokenForHost(ownerId, host);
+        if (!resolved) {
+          throw new Error(`Sign in to ${host === 'github.com' ? 'GitHub' : host} first.`);
+        }
+
+        const headers = new Headers(init?.headers);
+        headers.set('Authorization', `Bearer ${resolved.secret.secret}`);
+        const response = await baseFetch(input, { ...init, headers });
+        if (response.status === 401) {
+          await credentials.markNeedsSignIn(ownerId, resolved.credential.id);
+          onChanged?.();
+        }
+
+        return response;
+      }
   };
 }

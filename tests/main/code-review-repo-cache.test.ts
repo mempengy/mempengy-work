@@ -197,8 +197,7 @@ test('createHybridCodeLookup uses bare cache when headSha missing locally and ne
 
 test('GitHubProvider and GitLabProvider format blame like git blame --date=short', async () => {
   const fakeAuth = {
-    requireGitHubToken: async () => 'gh-token',
-    requireGitLabToken: async () => 'gl-token',
+    fetchFor: (_host: string, baseFetch: typeof fetch = fetch) => baseFetch,
     getGitLabServer: () => ({ id: 'gitlab.com', baseUrl: 'https://gitlab.com', label: 'gitlab.com' }),
     markNeedsReauth: () => undefined
   } as unknown as ReviewAuthManager;
@@ -274,7 +273,7 @@ test('detectGitRemotes reads origin and upstream and resolveLocalCommitSha resol
 
 test('GitHubProvider.findPullRequestByCommit matches open, merged, and diverged PRs by commit SHA', async () => {
   const fakeAuth = {
-    requireGitHubToken: async () => 'gh-token',
+    fetchFor: (_host: string, baseFetch: typeof fetch = fetch) => baseFetch,
     markNeedsReauth: () => undefined
   } as unknown as ReviewAuthManager;
 
@@ -405,7 +404,7 @@ test('GitHubProvider.findPullRequestByCommit matches open, merged, and diverged 
 
 test('GitLabProvider.findMergeRequestByCommit matches opened, squash-merged, and diverged MRs by commit SHA', async () => {
   const fakeAuth = {
-    requireGitLabToken: async () => 'gl-token',
+    fetchFor: (_host: string, baseFetch: typeof fetch = fetch) => baseFetch,
     getGitLabServer: () => ({ id: 'gitlab.com', baseUrl: 'https://gitlab.com', label: 'gitlab.com' }),
     markNeedsReauth: () => undefined
   } as unknown as ReviewAuthManager;

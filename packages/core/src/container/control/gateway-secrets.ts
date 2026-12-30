@@ -36,7 +36,7 @@ export interface GatewaySecretParts {
   /** The provider of that ID that the operator configured, if there is one. */
   managed?: (providerId: string) => ManagedRules | undefined;
   /** Unified git credentials store for `git-account` gateway requests (with automatic OAuth refresh). */
-  gitCredentials?: Pick<GitCredentials, 'find' | 'use'>;
+  gitCredentials?: Pick<GitCredentials, 'find' | 'use' | 'markNeedsSignIn'>;
 }
 
 class GatewaySecrets {
@@ -92,6 +92,11 @@ class GatewaySecrets {
       origins,
       apply: (headers) => {
         headers.authorization = `Bearer ${resolved.secret}`;
+      },
+      renew: async () => {
+        await this.parts.gitCredentials?.markNeedsSignIn(identity.ownerId, credential.id);
+
+        return undefined;
       }
     };
   }

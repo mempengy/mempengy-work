@@ -220,6 +220,47 @@ export class ReviewAuthManager {
     );
   }
 
+  /**
+   * Returns an authenticated `fetch` for a git host's API (token-backed on Desktop/control, gateway-backed in containers).
+   * Throws a sign-in prompt if Git credentials are unavailable.
+   */
+  fetchFor(host: string, baseFetch?: typeof fetch): typeof fetch {
+    const normalized = normalizeHost(host);
+    if (!this.gitAuth) {
+      const target = normalized === 'github.com' ? 'GitHub' : 'GitLab';
+      throw new Error(`Sign in to ${target} in Settings → Connections → Git first.`);
+    }
+
+    return this.gitAuth.fetchFor(normalized, baseFetch);
+  }
+
+  /**
+   * Returns an HTTP Basic auth header for `git fetch` when raw tokens are available (Desktop),
+   * or `undefined` in containers where `git` already proxies through the control plane.
+   */
+  async gitCloneAuthHeader(provider: 'github' | 'gitlab', serverId?: string): Promise<{ origin: string; value: string } | undefined> {
+    if (provider === 'github') {
+      const resolved = await this.gitAuth?.tokenFor('github.com');
+      if (!resolved) {
+        return undefined;
+      }
+
+      return { origin: 'https://github.com', value: `Basic ${Buffer.from(`x-access-token:${resolved.token}`).toString('base64')}` };
+    }
+
+    const server = serverId ? this.getGitLabServer(serverId) : undefined;
+    if (!server) {
+      return undefined;
+    }
+
+    const resolved = await this.gitAuth?.tokenFor(normalizeHost(server.baseUrl));
+    if (!resolved) {
+      return undefined;
+    }
+
+    return { origin: new URL(server.baseUrl).origin, value: `Basic ${Buffer.from(`oauth2:${resolved.token}`).toString('base64')}` };
+  }
+
   /** Returns a valid GitHub access token from Core's unified Git credentials (auto-refreshing OAuth tokens). */
   async requireGitHubToken(): Promise<string> {
     if (!this.gitAuth) {

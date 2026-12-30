@@ -19,6 +19,8 @@ import { createFeatureGitAuth, GitAuthService } from '@mempengy/core/git-auth';
 import type { GitCredential, GitCredentials } from '@mempengy/core/git-credentials';
 import { DEFAULT_EGRESS_POLICY } from '@mempengy/core/git-egress/egress';
 import { ReviewAuthManager } from '@mempengy/features/code-review/server/auth';
+import { GitHubProvider } from '@mempengy/features/code-review/server/github-provider';
+import { GitLabProvider } from '@mempengy/features/code-review/server/gitlab-provider';
 import {
   assertSafeRef,
   listGitRefs,
@@ -701,4 +703,50 @@ test('GitAuthService uses manual Application ID on self-hosted GitLab without ca
   } finally {
     await gitAuth.dispose();
   }
+});
+
+test('GitHubProvider and GitLabProvider route API calls through gitAuth.fetchFor without raw tokens in containers', async () => {
+  const seen: { host: string; url: string; authHeader: string | null }[] = [];
+  const auth = new ReviewAuthManager({
+    settings: { read: (defaults) => defaults, write: () => {} },
+    gitAuth: {
+      list: async () => [],
+      tokenFor: async () => null,
+      tokenById: async () => null,
+      markNeedsSignIn: async () => {},
+      fetchFor: (host) => async (input, init) => {
+        const headers = new Headers(init?.headers);
+        seen.push({ host, url: String(input), authHeader: headers.get('authorization') });
+        if (host === 'github.com') {
+          return new Response(JSON.stringify([{ full_name: 'acme/app', default_branch: 'main' }]), {
+            status: 200,
+            headers: { 'content-type': 'application/json' }
+          });
+        }
+
+        return new Response(JSON.stringify([{ path_with_namespace: 'team/repo', default_branch: 'main' }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        });
+      }
+    }
+  });
+
+  const github = new GitHubProvider(auth);
+  const repos = await github.listRepos();
+  assert.deepEqual(repos, [{ slug: 'acme/app', label: 'acme/app', defaultBranch: 'main' }]);
+
+  const gitlab = new GitLabProvider(auth);
+  const projects = await gitlab.listProjects('gitlab.com');
+  assert.deepEqual(projects, [{ slug: 'team/repo', label: 'team/repo', defaultBranch: 'main' }]);
+
+  assert.equal(await auth.gitCloneAuthHeader('github'), undefined);
+  assert.equal(await auth.gitCloneAuthHeader('gitlab', 'gitlab.com'), undefined);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0].host, 'github.com');
+  assert.match(seen[0].url, /^https:\/\/api\.github\.com\/user\/repos/);
+  assert.equal(seen[0].authHeader, null);
+  assert.equal(seen[1].host, 'gitlab.com');
+  assert.match(seen[1].url, /^https:\/\/gitlab\.com\/api\/v4\/projects/);
+  assert.equal(seen[1].authHeader, null);
 });
