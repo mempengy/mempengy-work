@@ -1,22 +1,20 @@
-import { type Actor, type AgentEvent, agentIdOf, DEFAULT_PARALLEL_AGENTS, type ThreadItem } from '@mempengy/shared/feature-api/shared';
+import { agentActor, agentIdOf, DEFAULT_PARALLEL_AGENTS, type Actor, type ThreadItem } from '@mempengy/shared/feature-api/shared';
 import { PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '@mempengy/shared/features/huddle/common/hats';
 import type { ArtifactStore, ClaimStore, CommentData, ThreadStore } from '@mempengy/feature-api/main';
 import type { HuddleEvent } from '@mempengy/shared/features/huddle/common/events';
 import type { HuddleInfo } from '@mempengy/shared/features/huddle/common/types';
-import type { HuddleLimitDeps } from './limits';
+import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
 import { MemberActivity } from './activity';
-import type { ChatHatStore } from './hat-store';
-import { Consultations, type Question } from './consultations';
 import { recentChatForExpert, recentChatForFacilitator } from './context';
+import type { ChatHatStore } from './hat-store';
 import { huddleInfo } from './info';
+import type { HuddleLimitDeps } from './limits';
 import { PendingWork } from './pending';
-import { commentRequest, consultRequest, facilitatorCatchUpNote } from './prompts';
+import { facilitatorCatchUpNote } from './prompts';
 import { newRuntime, type HuddleRuntime, type HuddleState } from './state';
 import type { HuddleRow, HuddleStore, MemberRow, NewMessage } from './store';
-import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
 
 /** The part of the run coordinator a huddle uses: starting a member or the facilitator, and asking whether one is busy. */
-
 export interface HuddleRunner {
   start(threadId: string, text: string): void;
   stop(threadId: string): void;
@@ -62,85 +60,68 @@ export interface HuddleServiceDeps extends HuddleLimitDeps {
 
 export type Draft = Omit<NewMessage, 'huddleId'>;
 
-/** What every part of the huddle service shares: its state, who is who, and what the window is told. */
-export class HuddleCore {
+/** Shared runtime state and read/publish primitives composed by every huddle collaborator. */
+export class HuddleContext {
   /** The depth of the message that last woke each chat: a message it sends next is one deeper. */
-  protected depthOf = new Map<string, number>();
+  readonly depthOf = new Map<string, number>();
 
   /** Members whose latest message came from the user: what they post next is their answer to the user, not something for the facilitator to act on. */
-  protected answeringUser = new Set<string>();
-
-  /** The user's words carried by a message that still waits in an inbox, by its number. */
-  protected askedBy = new Map<number, string>();
+  readonly answeringUser = new Set<string>();
 
   /** The user's words a member was handed and has not answered yet, by member thread: its next post quotes them. */
-  protected answering = new Map<string, string>();
+  readonly answering = new Map<string, string>();
 
   /** What a member that had reported was before a message woke it again: it is that again when the run ends. */
-  protected finishedAs = new Map<string, 'done' | 'blocked'>();
+  readonly finishedAs = new Map<string, 'done' | 'blocked'>();
 
   /** The experts the user asked in each chat that have not replied yet (member thread ids, in the order asked). */
-  protected replying = new Map<string, Set<string>>();
+  readonly replying = new Map<string, Set<string>>();
 
   /** What each huddle that has not ended is in the middle of, beyond what is stored. */
-  private runtimes = new Map<string, HuddleRuntime>();
+  private readonly runtimes = new Map<string, HuddleRuntime>();
 
   /** The summary the main chat has been asked for, by chat, until its run ends and the summary is recorded. */
-  protected summarizing = new Map<string, string>();
+  readonly summarizing = new Map<string, string>();
 
   /** A summary request for a chat that was busy when its huddle closed: it is sent when that run ends. */
-  protected summaryWaiting = new Map<string, { huddleId: string; text: string }>();
+  readonly summaryWaiting = new Map<string, { huddleId: string; text: string }>();
 
   /** Wrap-up timers, one per huddle that is ending. */
-  protected timers = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** Claims and holders as last read, shared with what the window is shown. Dropped when the huddle ends or the chat goes. */
-  protected readonly claimsCache = new Map<string, HuddleInfo['claims']>();
-  protected readonly holdersCache = new Map<string, Actor[]>();
+  readonly claimsCache = new Map<string, HuddleInfo['claims']>();
+  readonly holdersCache = new Map<string, Actor[]>();
 
   /** Work nothing waits for: claims being let go, comments being passed on, an expert being seated. */
-  protected readonly background = new PendingWork();
+  readonly background = new PendingWork();
 
   /** What each member is doing now. */
-  protected activity: MemberActivity;
-
-  protected consultations: Consultations;
+  readonly activity: MemberActivity;
 
   constructor(
-    // oxlint-disable-next-line id-length -- the huddle service tests read this field as `d`
-    protected d: HuddleServiceDeps,
-    /** The experiment switches. The defaults are the product's behaviour; the evals change them one at a time. */
-    protected options: HuddleOptions = DEFAULT_HUDDLE_OPTIONS
+    readonly deps: HuddleServiceDeps,
+    readonly options: HuddleOptions = DEFAULT_HUDDLE_OPTIONS
   ) {
     this.activity = new MemberActivity({
-      huddles: d.huddles,
-      artifacts: d.artifacts,
-      emit: d.emit,
+      huddles: deps.huddles,
+      artifacts: deps.artifacts,
+      emit: deps.emit,
       nameOf: (actor) => this.nameOf(actor),
       publish: (id) => this.publish(id)
-    });
-    this.consultations = new Consultations({
-      huddles: d.huddles,
-      threads: d.threads,
-      runs: d.runs,
-      recordUser: (...said) => this.d.recordUser?.(...said),
-      hatById: (id, chatId) => this.hatById(id, chatId),
-      recentChat: (chatId, member) => this.recentChatFor(chatId, member),
-      ask: (memberThreadId, question) => this.askConsulted(memberThreadId, question),
-      awaitReply: (chatId, memberThreadIds) => this.awaitReply(chatId, memberThreadIds)
     });
   }
 
   /** The state of a huddle now: what is stored, with what only this run of the app knows. */
-  protected stateOf(huddle: HuddleRow): HuddleState {
+  stateOf(huddle: HuddleRow): HuddleState {
     return {
       ...(this.runtimes.get(huddle.id) ?? newRuntime()),
       status: huddle.status,
-      members: this.d.huddles.members(huddle.id).map(({ threadId, status, onCall }) => ({ threadId, status, isOnCall: onCall }))
+      members: this.deps.huddles.members(huddle.id).map(({ threadId, status, onCall }) => ({ threadId, status, isOnCall: onCall }))
     };
   }
 
-  protected keepRuntime(huddleId: string, { status, isBudgetReached, stopped, waiting }: HuddleState) {
+  keepRuntime(huddleId: string, { status, isBudgetReached, stopped, waiting }: HuddleState) {
     if (status === 'ended') {
       this.runtimes.delete(huddleId);
     } else {
@@ -148,23 +129,9 @@ export class HuddleCore {
     }
   }
 
-  private askConsulted(memberThreadId: string, { text, recentChat, commentId, asked }: Question) {
-    this.answeringUser.add(memberThreadId);
-    if (asked) {
-      this.answering.set(memberThreadId, asked);
-    }
-
-    this.depthOf.set(memberThreadId, 0);
-    const request =
-      commentId === undefined
-        ? consultRequest(this.nameOf('user'), text, recentChat || undefined)
-        : commentRequest({ userName: this.nameOf('user'), personaName: this.nameOf('persona'), commentId, body: text });
-    this.d.runs.start(memberThreadId, request);
-  }
-
   /** Recent visible chat turns this member missed since it last spoke in `chatId`. */
-  protected recentChatFor(chatId: string, member: MemberRow, activeHuddleId?: string): string {
-    const items = this.d.transcriptOf?.(chatId);
+  recentChatFor(chatId: string, member: MemberRow, activeHuddleId?: string): string {
+    const items = this.deps.transcriptOf?.(chatId);
     if (!items?.length) {
       return '';
     }
@@ -178,11 +145,11 @@ export class HuddleCore {
 
   /** Catch-up note for the facilitator when the user returns to the main chat after consulting experts. */
   facilitatorCatchUp(chatId: string): string | null {
-    if (this.d.huddles.active(chatId)) {
+    if (this.deps.huddles.active(chatId)) {
       return null;
     }
 
-    const items = this.d.transcriptOf?.(chatId);
+    const items = this.deps.transcriptOf?.(chatId);
     if (!items?.length) {
       return null;
     }
@@ -192,14 +159,12 @@ export class HuddleCore {
     return recent ? facilitatorCatchUpNote(this.nameOf('user'), recent) : null;
   }
 
-  // Who is who
-
-  protected member(threadId: string): MemberRow | undefined {
-    return this.d.huddles.member(threadId);
+  member(threadId: string): MemberRow | undefined {
+    return this.deps.huddles.member(threadId);
   }
 
   /** The member's own record, or an error the model can act on. */
-  protected requireMember(threadId: string): MemberRow {
+  requireMember(threadId: string): MemberRow {
     const member = this.member(threadId);
     if (!member || member.status === 'removed') {
       throw new Error('Only a member of Huddle can do this. This chat has no Huddle session.');
@@ -209,65 +174,66 @@ export class HuddleCore {
   }
 
   /** The huddle a chat works in: a member's huddle, or the chat's own active one for the facilitator. */
-  protected huddleOf(threadId: string): HuddleRow | undefined {
+  huddleOf(threadId: string): HuddleRow | undefined {
     const member = this.member(threadId);
     if (member) {
-      return this.d.huddles.get(member.huddleId);
+      return this.deps.huddles.get(member.huddleId);
     }
 
-    return this.d.huddles.active(threadId);
+    return this.deps.huddles.active(threadId);
   }
 
   /** What messages to agents call someone. A user who gave no name is "The user": "You", as the window says it, would mean the agent itself. */
-  protected nameOf(actor: Actor): string {
+  nameOf(actor: Actor): string {
     if (actor === 'user') {
-      return this.d.userName?.().trim() || huddleCopy.errors.theUser;
+      return this.deps.userName?.().trim() || huddleCopy.errors.theUser;
     }
 
     if (actor === 'persona') {
-      return this.d.personaName();
+      return this.deps.personaName();
     }
 
-    return this.d.huddles.member(agentIdOf(actor) ?? '')?.name ?? huddleCopy.errors.member;
+    return this.deps.huddles.member(agentIdOf(actor) ?? '')?.name ?? huddleCopy.errors.member;
   }
 
   /** The huddle as the window shows it, to the chat it works in. Nothing is shown once it has ended. */
   publish(huddleId: string) {
-    const huddle = this.d.huddles.get(huddleId);
+    const huddle = this.deps.huddles.get(huddleId);
     if (!huddle) {
       return;
     }
 
-    this.d.emit?.(huddle.threadId, { type: 'huddle_state', huddle: this.infoOf(huddleId) });
+    this.deps.emit?.(huddle.threadId, { type: 'huddle_state', huddle: this.infoOf(huddleId) });
   }
 
   /** The chat's running (or ending or paused) huddle, as the window shows it. */
   // oxlint-disable-next-line id-denylist -- public method name used by other modules
   info(threadId: string): HuddleInfo | null {
-    const huddle = this.d.huddles.active(threadId);
+    const huddle = this.deps.huddles.active(threadId);
 
     return huddle ? this.infoOf(huddle.id) : null;
   }
 
-  /** Member thread id to name, for every member the chat has had, so the window can label old messages. */
-  memberNames(threadId: string): Record<string, string> {
-    return Object.fromEntries(this.d.huddles.allMembers(threadId).map((member) => [member.threadId, member.name]));
-  }
-
-  /** Members that were not asked for a first take and have not been called yet. */
-  onCallNames(threadId: string): string[] {
-    const huddle = this.d.huddles.active(threadId);
-
-    return huddle
-      ? this.d.huddles
-          .members(huddle.id)
-          .filter((member) => member.onCall)
-          .map((member) => member.name)
-      : [];
+  private infoOf(huddleId: string): HuddleInfo | null {
+    return huddleInfo(
+      {
+        huddles: this.deps.huddles,
+        artifacts: this.deps.artifacts,
+        claims: this.deps.claims,
+        usage: this.deps.usage,
+        hatOf: this.deps.hatOf,
+        nameOf: (actor) => this.nameOf(actor),
+        doing: (id) => this.activity.get(id),
+        budgetReached: (id) => !!this.runtimes.get(id)?.isBudgetReached,
+        claimsCache: this.claimsCache,
+        holdersCache: this.holdersCache
+      },
+      huddleId
+    );
   }
 
   /** The user asked these experts something: each is "replying" until its first message or the end of its run. */
-  protected awaitReply(chatId: string, memberThreadIds: string[]) {
+  awaitReply(chatId: string, memberThreadIds: string[]) {
     const set = this.replying.get(chatId) ?? new Set<string>();
     for (const id of memberThreadIds) {
       set.delete(id); // asked again: it goes to the end
@@ -278,7 +244,7 @@ export class HuddleCore {
     this.publishReplying(chatId);
   }
 
-  protected stopAwaiting(chatId: string, memberThreadId?: string) {
+  stopAwaiting(chatId: string, memberThreadId?: string) {
     const set = this.replying.get(chatId);
     if (!set) {
       return;
@@ -299,61 +265,26 @@ export class HuddleCore {
 
   /** Names of the experts the chat is waiting on, in the order asked. */
   replyingNames(chatId: string): string[] {
-    return [...(this.replying.get(chatId) ?? [])].map((id) => this.d.huddles.member(id)?.name).filter((name): name is string => !!name);
+    return [...(this.replying.get(chatId) ?? [])].map((id) => this.deps.huddles.member(id)?.name).filter((name): name is string => !!name);
   }
 
   private publishReplying(chatId: string) {
-    this.d.emit?.(chatId, { type: 'huddle_replying', names: this.replyingNames(chatId) });
+    this.deps.emit?.(chatId, { type: 'huddle_replying', names: this.replyingNames(chatId) });
   }
 
-  /** The expert the user is talking to, as the window shows it; null when none, or when a Huddle session runs (it takes over). */
-  focusOf(threadId: string): { hatId: string; name: string } | null {
-    return this.consultations.focusOf(threadId);
-  }
-
-  clearFocus(threadId: string) {
-    this.consultations.clearFocus(threadId);
-  }
-
-  private infoOf(huddleId: string): HuddleInfo | null {
-    return huddleInfo(
-      {
-        huddles: this.d.huddles,
-        artifacts: this.d.artifacts,
-        claims: this.d.claims,
-        usage: this.d.usage,
-        hatOf: this.d.hatOf,
-        nameOf: (actor) => this.nameOf(actor),
-        doing: (id) => this.activity.get(id),
-        budgetReached: (id) => !!this.runtimes.get(id)?.isBudgetReached,
-        claimsCache: this.claimsCache,
-        holdersCache: this.holdersCache
-      },
-      huddleId
-    );
-  }
-
-  /** Reads a member's tool calls from its run, to say what it is doing now. */
-  onEvent(threadId: string, ev: AgentEvent) {
-    const member = this.member(threadId);
-    if (member) {
-      this.activity.onEvent(member, ev);
-    }
-  }
-
-  protected maxParallel(): number {
-    return Math.max(1, this.d.maxParallelAgents?.() ?? DEFAULT_PARALLEL_AGENTS);
+  maxParallel(): number {
+    return Math.max(1, this.deps.maxParallelAgents?.() ?? DEFAULT_PARALLEL_AGENTS);
   }
 
   /** Members running now, not counting `except`: the one being woken does not take its own place. */
-  protected runningMembers(huddleId: string, except?: string): number {
-    return this.d.huddles.members(huddleId).filter((member) => member.status === 'running' && member.threadId !== except).length;
+  runningMembers(huddleId: string, except?: string): number {
+    return this.deps.huddles.members(huddleId).filter((member) => member.status === 'running' && member.threadId !== except).length;
   }
 
-  protected hatById(id: string, threadId?: string): Hat {
-    const hat = this.d.hatOf?.(id, threadId) ?? PRESET_HATS.find((hat) => hat.id === id);
+  hatById(id: string, threadId?: string): Hat {
+    const hat = this.deps.hatOf?.(id, threadId) ?? PRESET_HATS.find((hat) => hat.id === id);
     if (!hat) {
-      const hatched = threadId ? (this.d.chatHats?.list(threadId) ?? []).map((hat) => hat.id) : [];
+      const hatched = threadId ? (this.deps.chatHats?.list(threadId) ?? []).map((hat) => hat.id) : [];
       throw new Error(`There is no expert "${id}". Use one of: ${[...PRESET_HATS.map((hat) => hat.id), ...hatched].join(', ')}.`);
     }
 
@@ -361,16 +292,16 @@ export class HuddleCore {
   }
 
   /** The names of the members still in a huddle, for error messages. */
-  protected names(huddleId: string): string {
+  names(huddleId: string): string {
     return (
-      this.d.huddles
+      this.deps.huddles
         .members(huddleId)
         .map((member) => member.name)
         .join(', ') || 'none'
     );
   }
 
-  protected clearTimer(huddleId: string) {
+  clearTimer(huddleId: string) {
     const timer = this.timers.get(huddleId);
     if (timer) {
       clearTimeout(timer);
@@ -379,13 +310,39 @@ export class HuddleCore {
     this.timers.delete(huddleId);
   }
 
-  /** A short line on who is in a chat's huddle, for the facilitator's reply. */
-  members(threadId: string): string {
-    const huddle = this.d.huddles.active(threadId);
-    if (!huddle) {
-      return '';
+  /** Drops what was read about a huddle's claims, once nothing shows it. */
+  dropCachedClaims(huddleId: string, chatId: string) {
+    this.claimsCache.delete(chatId);
+    for (const member of this.deps.huddles.everyMember(huddleId)) {
+      this.holdersCache.delete(agentActor(member.threadId));
+    }
+  }
+
+  /** Drops everything held in memory for a chat (excluding consultations, handled by the service). */
+  dropMemoryOf(threadId: string) {
+    for (const huddle of this.deps.huddles.ofThread(threadId)) {
+      this.dropCachedClaims(huddle.id, threadId);
     }
 
-    return `Members: ${this.names(huddle.id)}.`;
+    // Its members' chats go with it.
+    for (const id of [threadId, ...this.deps.huddles.allMembers(threadId).map((member) => member.threadId)]) {
+      this.depthOf.delete(id);
+      this.answeringUser.delete(id);
+      this.answering.delete(id);
+      this.finishedAs.delete(id);
+      this.replying.delete(id);
+      this.summarizing.delete(id);
+      this.summaryWaiting.delete(id);
+      this.activity.forget(id);
+    }
+  }
+
+  /** Whether closing would cut off this huddle. One another server runs is not this one's to wait for, unless a run of it started here. */
+  isAtWork({ id, threadId, status }: HuddleRow, elsewhere: ReadonlySet<string>): boolean {
+    if (status !== 'running' && status !== 'ending') {
+      return false;
+    }
+
+    return !elsewhere.has(id) || [threadId, ...this.deps.huddles.members(id).map((member) => member.threadId)].some((chat) => this.deps.runs.isBusy(chat));
   }
 }

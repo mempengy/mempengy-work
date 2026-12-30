@@ -1,6 +1,6 @@
+import type { ThreadStore } from '@mempengy/feature-api/main';
 import type { Hat } from '@mempengy/shared/features/huddle/common/hats';
 import { mentionedMembers } from '@mempengy/shared/features/huddle/common/mentions';
-import type { HuddleRunner, HuddleServiceDeps } from './service-core';
 import type { HuddleStore, MemberRow } from './store';
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
 
@@ -15,9 +15,9 @@ export interface Question {
 
 export interface ConsultationsDeps {
   huddles: HuddleStore;
-  threads: HuddleServiceDeps['threads'];
-  runs: HuddleRunner;
-  recordUser?: HuddleServiceDeps['recordUser'];
+  threads: Pick<ThreadStore, 'create' | 'get'> & Partial<Pick<ThreadStore, 'setMode'>>;
+  runs: { start(threadId: string, text: string): void; stop(threadId: string): void; isBusy(threadId: string): boolean };
+  recordUser?: (threadId: string, text: string, replyTo?: string, focusHatId?: string) => void;
   /** Finds an expert, or throws an error that lists the ones there are. */
   hatById: (id: string, chatId: string) => Hat;
   /** Recent visible chat turns this expert missed since it last spoke. */
