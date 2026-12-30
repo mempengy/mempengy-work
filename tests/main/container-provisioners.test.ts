@@ -78,7 +78,7 @@ async function fakeApi(listenOn: string | number, answer: (call: Recorded) => { 
 }
 
 const folder = mkdtempSync(join(tmpdir(), 'provisioners-'));
-const workspaceName = (ownerId: string) => `workspace-${createHash('sha256').update(ownerId).digest('hex').slice(0, 40)}`;
+const workspaceName = (ownerId: string) => `workspace-${createHash('sha256').update(ownerId).digest('hex').slice(0, 16)}`;
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 describe('the Docker provisioner', () => {
@@ -292,6 +292,43 @@ describe('the Kubernetes provisioner', () => {
     const pod = api.calls[3].body as { metadata: { name: string; labels: Record<string, string> } };
     assert.equal(pod.metadata.name, name);
     assert.equal(pod.metadata.labels['mempengy/container-id'], request.containerId);
+    await api.close();
+  });
+
+  it('refuses to replace an existing pod owned by a different owner', async () => {
+    const name = workspaceName(request.ownerId);
+    const api = await fakeApi(0, (call) =>
+      call.method === 'GET' && call.path.endsWith(name)
+        ? {
+            status: 200,
+            body: { metadata: { uid: 'other-uid', labels: { 'app.kubernetes.io/name': 'mempengy-compute', 'mempengy/owner': 'different-owner' } } }
+          }
+        : { status: 201, body: {} }
+    );
+    const provisioner = new KubernetesProvisioner({ image: 'compute:1', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
+
+    await assert.rejects(provisioner.start(request), /belongs to another owner/);
+    assert.ok(!api.calls.some((call) => call.method === 'DELETE'));
+    await api.close();
+  });
+
+  it('sets PENGY_USERNAME in the pod environment from username or identity attributes', async () => {
+    const api = await fakeApi(0, () => ({ status: 201, body: {} }));
+    const provisioner = new KubernetesProvisioner({ image: 'compute:1', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
+
+    await provisioner.start({ ...request, username: 'alice' });
+    await provisioner.start({ ...request, identity: { groups: [], attributes: { username: 'alice-attr' } } });
+
+    const envOf = (index: number) => {
+      const created = api.calls.filter((call) => call.method === 'POST')[index].body as {
+        spec: { containers: { env: { name: string; value: string }[] }[] };
+      };
+
+      return Object.fromEntries(created.spec.containers[0].env.map(({ name, value }) => [name, value]));
+    };
+
+    assert.equal(envOf(0).PENGY_USERNAME, 'alice');
+    assert.equal(envOf(1).PENGY_USERNAME, 'alice-attr');
     await api.close();
   });
 
@@ -677,8 +714,9 @@ describe('a started computer’s files are scratch space', () => {
 
   it('a started container is told where its projects are, and nothing else changes', () => {
     assert.equal(computeEnvironment({ hubUrl: 'h', joinToken: 't' }).PENGY_WORKSPACE_ROOT, '/workspace');
-    const environment = computeEnvironment({ hubUrl: 'h', joinToken: 't', workspaceRoot: '/p', outgoingProxy: 'http://proxy:3128' });
+    const environment = computeEnvironment({ hubUrl: 'h', joinToken: 't', workspaceRoot: '/p', outgoingProxy: 'http://proxy:3128', username: 'alice' });
     assert.equal(environment.PENGY_WORKSPACE_ROOT, '/p');
     assert.equal(environment.PENGY_OUTGOING_PROXY, 'http://proxy:3128');
+    assert.equal(environment.PENGY_USERNAME, 'alice');
   });
 });

@@ -84,6 +84,8 @@ export interface ControlPlaneParts {
   oauthCallback?: UserControlParts['oauthCallback'];
   /** The folder of the skills that ship with the app, so that a window lists them. */
   builtinSkillsDir?: string;
+  /** Human-readable identifier (username, email, or subject) exposed in a provisioned container's environment. */
+  usernameOf?: ContainerHubParts['usernameOf'];
 }
 
 /** The public hosts anyone may clone from, and those the user keeps a credential for, within what the server allows. */
@@ -289,6 +291,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     provisioner: parts.provisioner,
     cluster: parts.cluster,
     sendToWindows: parts.sendToWindows,
+    usernameOf: parts.usernameOf,
     ...parts.timing
   });
 

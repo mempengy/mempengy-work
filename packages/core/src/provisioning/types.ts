@@ -41,6 +41,8 @@ export interface ProvisionStart {
   workspaceRoot?: string;
   /** What the sign-in said about the person: the named values (such as `uid`, `gid`, `username`) and their groups. Never raw claims. */
   identity?: PersonIdentity;
+  /** Human-readable identifier for the user (username, falling back to email or subject), exposed in container env for operators. */
+  username?: string;
   /** The locations this person may see, with their paths worked out. */
   locations?: MountedLocation[];
   /** Stop the computer after this many minutes with nothing asked of it. Its files stay on their volume. */

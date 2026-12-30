@@ -27,6 +27,7 @@ import { remoteBlobProblem } from './blob-config';
 import { headlessFeaturesOf } from './features';
 import type { ComputeStartConfig, HubConfig } from './hub/config';
 import { startHttpServer, type Download, type RpcHandler, type RunningHttpServer } from './http-server';
+import { getUser } from './identity';
 import { loadManagedModels } from './managed-models';
 import { createProvisioner, provisionerSettings, type ProvisionerKind } from './provisioners';
 import { DeploymentError, sharedTrustProblem, type Deployment } from './roles';
@@ -191,6 +192,30 @@ interface PlaneStart {
   argValue: ControlOptions['argValue'];
 }
 
+/** Resolves a human-readable identifier for a provisioned container's environment: username, falling back to email, then subject. */
+function usernameForOwner(ownerId: string): string {
+  const user = getUser();
+  const candidates =
+    user.id === ownerId
+      ? [
+          typeof user.attributes?.username === 'string' ? user.attributes.username : undefined,
+          typeof user.claims?.preferred_username === 'string' ? user.claims.preferred_username : undefined,
+          typeof user.claims?.username === 'string' ? user.claims.username : undefined,
+          user.email
+        ]
+      : [];
+  const separatorIndex = ownerId.indexOf(':');
+  const subject = separatorIndex >= 0 ? ownerId.slice(separatorIndex + 1) : ownerId;
+  for (const candidate of [...candidates, subject, ownerId]) {
+    const trimmed = candidate?.trim();
+    if (trimmed && !/[\u0000-\u001f\u007f]/.test(trimmed)) {
+      return trimmed;
+    }
+  }
+
+  return ownerId;
+}
+
 /** The control plane over what is stored, with what starts containers and the models this server has beside people's own. */
 async function openPlane(
   { storage, platform, events }: { storage: ServerStorage; platform: Node['platform']; events: Node['events'] },
@@ -230,6 +255,7 @@ async function openPlane(
     gitPolicy: hubConfig?.git,
     oauthCallback: publicUrl ? { url: connectorCallbackUrl(publicUrl)!, hub: oauthCallbackHub } : undefined,
     builtinSkillsDir: join(process.cwd(), 'skills'),
+    usernameOf: usernameForOwner,
     timing: { idleStopMs: idleStopMs(settings), ...(settings.readyTimeoutSec ? { readyTimeoutMs: settings.readyTimeoutSec * 1000 } : {}) }
   });
 

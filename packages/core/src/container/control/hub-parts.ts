@@ -57,4 +57,6 @@ export interface ContainerHubParts {
   now?: () => number;
   /** Makes what goes with a call for the container to carry. */
   callTokens?: CallTokens;
+  /** Human-readable identifier (username, email, or subject) exposed in the container's environment. */
+  usernameOf?: (ownerId: string) => string | undefined;
 }

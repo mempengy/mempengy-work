@@ -36,12 +36,15 @@ export function computeEnvironment(request: {
   workspaceRoot?: string;
   idleExitMinutes?: number;
   home?: string;
+  /** Identifies which user the container belongs to (for operators inspecting pods). */
+  username?: string;
 }): Record<string, string> {
   return {
     PENGY_CONTAINER_HUB_URL: request.hubUrl,
     PENGY_JOIN_TOKEN: request.joinToken,
     PENGY_WORKSPACE_ROOT: request.workspaceRoot || '/workspace',
     ...(request.home ? { HOME: request.home } : {}),
-    ...(request.outgoingProxy ? { PENGY_OUTGOING_PROXY: request.outgoingProxy } : {})
+    ...(request.outgoingProxy ? { PENGY_OUTGOING_PROXY: request.outgoingProxy } : {}),
+    ...(request.username ? { PENGY_USERNAME: request.username } : {})
   };
 }

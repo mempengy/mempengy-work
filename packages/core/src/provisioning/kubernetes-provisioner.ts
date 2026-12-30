@@ -94,13 +94,15 @@ const DELETE_TIMEOUT_MS = 30_000;
 const DELETE_POLL_MS = 250;
 
 export const DEFAULT_POD_NAME_PREFIX = 'workspace-';
+/** 16 hex chars (64 bits) keeps pod names compact while avoiding collisions across users. */
+export const OWNER_HASH_LENGTH = 16;
 
 export function isValidPodNamePrefix(prefix: string): boolean {
   return prefix.length <= 23 && /^[a-z0-9][a-z0-9-]*$/.test(prefix);
 }
 
 function workspacePodName(ownerId: string, prefix: string): string {
-  return `${prefix}${createHash('sha256').update(ownerId).digest('hex').slice(0, 40)}`;
+  return `${prefix}${createHash('sha256').update(ownerId).digest('hex').slice(0, OWNER_HASH_LENGTH)}`;
 }
 
 interface PodIdentity {
@@ -193,12 +195,21 @@ export class KubernetesProvisioner implements ComputeProvisioner {
 
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
+    const ownerLabel = digest.slice(0, 24);
     const name = workspacePodName(request.ownerId, this.options.podNamePrefix ?? DEFAULT_POD_NAME_PREFIX);
     const plan = planStart(request, this.options);
     const storage = this.storageFor(request, plan.root);
-    const environment = computeEnvironment({ ...request, role: 'agent', workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
+    const username = request.username ?? (typeof request.identity?.attributes?.username === 'string' ? request.identity.attributes.username : undefined);
+    const environment = computeEnvironment({
+      ...request,
+      role: 'agent',
+      workspaceRoot: plan.root,
+      home: plan.home,
+      outgoingProxy: this.options.outgoingProxy,
+      username
+    });
 
-    await this.removeExisting(name);
+    await this.removeExisting(name, ownerLabel);
 
     await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/pods`, {
       apiVersion: 'v1',
@@ -208,7 +219,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
         labels: {
           ...this.options.labels,
           'app.kubernetes.io/name': 'mempengy-compute',
-          'mempengy/owner': digest.slice(0, 24),
+          'mempengy/owner': ownerLabel,
           'mempengy/container-id': request.containerId,
           'mempengy/role': 'agent'
         }
@@ -262,7 +273,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
     });
   }
 
-  private async removeExisting(name: string): Promise<void> {
+  private async removeExisting(name: string, ownerLabel: string): Promise<void> {
     const existing = await this.pod(name);
     if (!existing) {
       return;
@@ -270,6 +281,11 @@ export class KubernetesProvisioner implements ComputeProvisioner {
 
     if (!existing.metadata?.uid || existing.metadata.labels?.['app.kubernetes.io/name'] !== 'mempengy-compute') {
       throw new ProvisionRefused('failed', `Pod ${name} is not a managed workspace pod.`);
+    }
+
+    const existingOwner = existing.metadata.labels?.['mempengy/owner'];
+    if (existingOwner && existingOwner !== ownerLabel) {
+      throw new ProvisionRefused('failed', `Pod ${name} belongs to another owner.`);
     }
 
     await this.deletePod(name, existing.metadata.uid);
