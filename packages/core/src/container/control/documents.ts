@@ -47,6 +47,67 @@ export class UserDocuments {
     return runAsOwner(ownerId, () => this.load());
   }
 
+  /** Reads one field row (`<document>/<field>`) directly without loading the user's other documents. */
+  async getField<Value>(ownerId: string, document: string, field: string): Promise<Value | undefined> {
+    const key = `${document}/${field}`;
+    const row = await runAsOwner(ownerId, () => this.db.selectFrom('user_documents').select('content').where('name', '=', key).executeTakeFirst());
+    if (!row) {
+      return undefined;
+    }
+
+    const raw = isSealedRow(key) ? this.cipher.decrypt(row.content) : row.content;
+
+    return JSON.parse(raw) as Value;
+  }
+
+  /** Writes one field row (`<document>/<field>`) under the user's lock, ensuring the parent document marker exists. */
+  async putField(ownerId: string, document: string, field: string, value: unknown): Promise<void> {
+    const key = `${document}/${field}`;
+    const changes = new Map<string, string | null>([
+      [document, '{}'],
+      [key, JSON.stringify(value)]
+    ]);
+    await this.write(ownerId, changes);
+  }
+
+  /** Deletes one field row (`<document>/<field>`) under the user's lock. */
+  async deleteField(ownerId: string, document: string, field: string): Promise<void> {
+    await this.write(ownerId, new Map([[`${document}/${field}`, null]]));
+  }
+
+  /** Atomically reads and optionally replaces or deletes one field row (`<document>/<field>`) under the user's lock. */
+  async updateField<Value, Result>(
+    ownerId: string,
+    document: string,
+    field: string,
+    work: (current: Value | undefined) => { next?: Value | null; result: Result } | Promise<{ next?: Value | null; result: Result }>
+  ): Promise<Result> {
+    const key = `${document}/${field}`;
+
+    return this.inTransaction(ownerId, async (rows, record) => {
+      const existing = rows.get(key);
+      const current = existing === undefined ? undefined : (JSON.parse(existing) as Value);
+      const { next, result } = await work(current);
+      if (next === null) {
+        record(new Map([[key, null]]));
+      } else if (next !== undefined) {
+        record(
+          new Map([
+            [document, '{}'],
+            [key, JSON.stringify(next)]
+          ])
+        );
+      }
+
+      return result;
+    });
+  }
+
+  /** Runs `work` directly on the user's locked row map without virtual-file serialization. */
+  async updateRows<Result>(ownerId: string, work: (rows: Rows, record: (changes: RowChanges) => void) => Result | Promise<Result>): Promise<Result> {
+    return this.inTransaction(ownerId, work);
+  }
+
   /** The documents as they are now, to be read. */
   async read(ownerId: string): Promise<TextFiles> {
     return filesOver(await this.rows(ownerId), this.cipher);

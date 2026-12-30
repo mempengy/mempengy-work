@@ -1,7 +1,7 @@
 // Stateless interactive sign-ins (connector OAuth redirects and provider device-code flows) stored in PostgreSQL
 // (`oauth_pending_states`) so any control-plane replica can complete, poll, or cancel a sign-in even if the replica that started it died.
 import { randomUUID } from 'node:crypto';
-import { PengyOAuthProvider, type McpAuth } from '../../agent/mcp-auth';
+import { OAuthStore, PengyOAuthProvider, type McpAuth } from '../../agent/mcp-auth';
 import { auth, type OAuthDiscoveryState } from '@modelcontextprotocol/client';
 import { createBuiltinProviders, ProviderRegistry } from '../../agent/providers';
 import { DeviceAuthError, pollDeviceTokenOnce, startDeviceAuth, type DeviceCodeFlowConfig } from '../../agent/providers/auth/device-code';
@@ -14,7 +14,6 @@ import type { Cipher } from '../../settings';
 import type { ProviderAuthState } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
 import type { UserDocuments } from './documents';
-import { RowOAuthStore } from './row-oauth-store';
 import { openSettings } from './user-settings';
 
 const CONNECTOR_DONE_NOTICE = 'container:oauthConnectorDone';
@@ -261,14 +260,35 @@ export class OAuthPendingStates {
     iss: string | undefined;
   }): Promise<void> {
     const { documents, cipher, fetch: fetchFn } = this.parts;
-    // Read current client info from rows, run the network token exchange outside any DB lock, then persist tokens atomically.
-    const initialFiles = await documents.read(ownerId);
-    const staged = new Map<string, string>();
-    const scratchFiles = {
-      read: (file: string) => staged.get(file) ?? initialFiles.read(file),
-      write: (file: string, text: string) => void staged.set(file, text)
-    };
-    const store = new RowOAuthStore(scratchFiles, cipher);
+    // Read current client info directly from the single field row, run the network token exchange outside any DB lock, then persist atomically.
+    const existing = (await documents.getField<{ clientInfo?: unknown; tokens?: unknown }>(ownerId, 'mcp-oauth.json', connectorName)) ?? {};
+    let current = { ...existing };
+    const store = new (class extends OAuthStore {
+      override reload(): void {}
+
+      override get(name: string) {
+        return name === connectorName ? current : {};
+      }
+
+      override set(name: string, patch: { clientInfo?: unknown; tokens?: unknown }) {
+        if (name === connectorName) {
+          current = { ...current, ...patch };
+        }
+      }
+
+      override clear(name: string) {
+        if (name === connectorName) {
+          current = {};
+        }
+      }
+
+      override clearTokens(name: string) {
+        if (name === connectorName) {
+          const { tokens: _cleared, ...rest } = current;
+          current = rest;
+        }
+      }
+    })('', cipher);
     const provider = new PengyOAuthProvider(connectorName, payload.authConfig, {
       store,
       open: () => undefined,
@@ -290,11 +310,7 @@ export class OAuthPendingStates {
       throw new Error(copy.system.connectors.incomplete);
     }
 
-    const saved = store.get(connectorName);
-    await documents.update(ownerId, (files) => {
-      const live = new RowOAuthStore(files, cipher);
-      live.set(connectorName, saved);
-    });
+    await documents.putField(ownerId, 'mcp-oauth.json', connectorName, current);
   }
 
   private announceConnectorDone(state: string, isOk: boolean, message?: string): void {

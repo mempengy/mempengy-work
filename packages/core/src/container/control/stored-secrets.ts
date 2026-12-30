@@ -1,12 +1,10 @@
 // The stored keys and sign-ins, as the control plane reaches them: one is read, and replaced only if it is still the one that was
-// read. Each is a row of its own in the user's documents, so a replacement writes that row and no other.
+// read. Each is a row of its own in `user_documents`, so a replacement reads and writes only that row.
 import type { ModelProvider } from '../../agent/providers/types';
 import { isDeepStrictEqual } from 'node:util';
 import type { Cipher, ProviderCredential } from '../../settings';
 import type { UserDocuments } from './documents';
-import { RowOAuthStore } from './row-oauth-store';
 import { openSettings } from './user-settings';
-import type { TextFiles } from '../../json-file';
 
 /** What a connector's sign-in left: the client it registered and its tokens, in the protocol's own shapes. */
 export interface ConnectorSignIn {
@@ -22,12 +20,7 @@ export interface StoredSecrets {
   replaceConnectorSignIn(ownerId: string, name: string, expected: ConnectorSignIn, next: ConnectorSignIn): Promise<boolean>;
 }
 
-/** A connector's sign-in as it is kept, or nothing when there is none. */
-function signInOf(files: TextFiles, cipher: Cipher, name: string): ConnectorSignIn | undefined {
-  const signIn = new RowOAuthStore(files, cipher).get(name);
-
-  return Object.keys(signIn).length ? signIn : undefined;
-}
+const isNonEmptySignIn = (signIn: ConnectorSignIn | undefined): signIn is ConnectorSignIn => !!signIn && Object.keys(signIn).length > 0;
 
 export function createStoredSecrets(documents: UserDocuments, cipher: Cipher, contributed: readonly ModelProvider[] = []): StoredSecrets {
   return {
@@ -49,20 +42,19 @@ export function createStoredSecrets(documents: UserDocuments, cipher: Cipher, co
     },
 
     async connectorSignIn(ownerId, name) {
-      return signInOf(await documents.read(ownerId), cipher, name);
+      const signIn = await documents.getField<ConnectorSignIn>(ownerId, 'mcp-oauth.json', name);
+
+      return isNonEmptySignIn(signIn) ? signIn : undefined;
     },
 
     replaceConnectorSignIn(ownerId, name, expected, next) {
-      return documents.update(ownerId, (files) => {
-        if (!isDeepStrictEqual(signInOf(files, cipher, name), expected)) {
-          return false;
+      return documents.updateField<ConnectorSignIn, boolean>(ownerId, 'mcp-oauth.json', name, (current) => {
+        const existing = isNonEmptySignIn(current) ? current : undefined;
+        if (!isDeepStrictEqual(existing, expected)) {
+          return { result: false };
         }
 
-        const signIns = new RowOAuthStore(files, cipher);
-        signIns.clear(name);
-        signIns.set(name, next);
-
-        return true;
+        return { next, result: true };
       });
     }
   };

@@ -284,7 +284,7 @@ test('every window channel and every feature’s method has a placement', () => 
   }
 
   assert.equal(placementOf('agent:send'), 'container');
-  assert.equal(placementOf('contrib:scratchpad:read'), 'data');
+  assert.equal(placementOf('contrib:scratchpad:read'), 'control');
   assert.equal(placementOf('made:up'), undefined);
 });
 

@@ -41,7 +41,7 @@ import { Submissions } from './submissions';
 import { TokenAccess } from './token-access';
 import { createStoredSecrets } from './stored-secrets';
 import { readBuiltinSkills } from './skills';
-import { openUserControl, type UserControl, type UserControlParts } from './user-control';
+import { openControlSide, type ControlSideHost, type UserControlParts } from './user-control';
 import { openFeatureData } from './user-data';
 import { answerWindowCall } from './window-calls';
 import { createWindowRecords } from './window-records';
@@ -104,18 +104,18 @@ async function gitCredentialsOf({ gitCredentials, gitPolicy = DEFAULT_EGRESS_POL
 }
 
 /** A window's call, answered by whoever the contract says. A key it brings is for the chat it is about. */
-function answerWithLend(controlFor: (ownerId: string) => Promise<UserControl>, hub: ContainerHub) {
+function answerWithLend(control: ControlSideHost, hub: ContainerHub) {
   return async (request: WindowCall) => {
-    const { lend, ownerId, channel, args } = request;
+    const { lend, channel, args } = request;
     const routing = routingOf(channel);
     const chatId = routing?.ids?.length ? args[routing.ids[0]] : undefined;
     const lentChatId = lend && routing?.usesModel && typeof chatId === 'string' ? chatId : undefined;
 
-    return answerWindowCall(await controlFor(ownerId), hub, { ...request, ...(lentChatId ? { lentChatId } : {}) });
+    return answerWindowCall(control, hub, { ...request, ...(lentChatId ? { lentChatId } : {}) });
   };
 }
 
-/** Who answers windows: each user's control side, opened when first asked, and the containers. */
+/** Who answers windows: one startup-built control side and the containers. */
 function openWindowSide(
   parts: ControlPlaneParts,
   { documents, archives, hub, oauthStates }: { documents: UserDocuments; archives: UserArchives; hub: ContainerHub; oauthStates: OAuthPendingStates }
@@ -127,41 +127,36 @@ function openWindowSide(
     (ownerId, topic, payload) => hub.notify(ownerId, topic, payload)
   );
   const builtinSkills = readBuiltinSkills(parts.builtinSkillsDir);
-  const controls = new IdleCache<UserControl>({ now: parts.timing?.now, dispose: (control) => control.close() });
-  const openControl = (ownerId: string) =>
-    openUserControl(
-      {
-        appDb,
-        records,
-        core,
-        features,
-        featureDatabases,
-        rootBlobs,
-        documents,
-        archives,
-        builtinSkills,
-        managedProviders: parts.managedProviders,
-        storageUsage: parts.storageUsage,
-        cipher,
-        addresses: parts.addresses,
-        fetch: parts.fetch,
-        git: {
-          credentials: parts.gitCredentials,
-          policy: parts.gitPolicy,
-          // The hosts and credentials a container sees are part of its setup.
-          changed: (user) => hub.notify(user, 'setup')
-        },
-        runningChats: (user) => hub.runningChats(user),
-        sendToWindows: parts.sendToWindows,
-        oauthCallback: parts.oauthCallback,
-        oauthStates
-      },
-      ownerId
-    );
-  const controlFor = (ownerId: string) => controls.get(ownerId, () => openControl(ownerId));
+  const control = openControlSide({
+    appDb,
+    records,
+    core,
+    features,
+    featureDatabases,
+    rootBlobs,
+    documents,
+    archives,
+    builtinSkills,
+    managedProviders: parts.managedProviders,
+    storageUsage: parts.storageUsage,
+    cipher,
+    addresses: parts.addresses,
+    fetch: parts.fetch,
+    git: {
+      credentials: parts.gitCredentials,
+      policy: parts.gitPolicy,
+      // The hosts and credentials a container sees are part of its setup.
+      changed: (user) => hub.notify(user, 'setup')
+    },
+    runningChats: (user) => hub.runningChats(user),
+    sendToWindows: parts.sendToWindows,
+    oauthCallback: parts.oauthCallback,
+    oauthStates,
+    now: parts.timing?.now
+  });
 
   const answer = prepareSubmissions({
-    answer: answerWithLend(controlFor, hub),
+    answer: answerWithLend(control, hub),
     hub,
     threads: records.threads,
     submissions: new Submissions(appDb),
@@ -169,22 +164,17 @@ function openWindowSide(
     send: parts.sendToWindows
   });
 
-  const frame = (ownerId: string, pathname: string, search?: string) =>
-    controls.use(
-      ownerId,
-      () => openControl(ownerId),
-      (control) => control.frame(pathname, search)
-    );
+  const frame = (ownerId: string, pathname: string, search?: string) => control.frame(ownerId, pathname, search);
 
   const close = async () => {
     hub.close();
-    await controls.close();
+    await control.close();
   };
 
   /** The page a browser is shown when it comes back from a connector's sign-in, on whichever server it reaches. */
   const finishSignIn = (address: URL) => oauthStates.finishConnector(address);
 
-  return { answer, frame, close, finishSignIn, sweepControls: () => controls.sweep() };
+  return { answer, frame, close, finishSignIn, sweepControls: () => control.sweep() };
 }
 
 /** The rows a user's documents and archives are in. Their container is told of each change. */

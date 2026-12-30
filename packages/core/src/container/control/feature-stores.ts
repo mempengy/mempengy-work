@@ -1,19 +1,33 @@
-// The per-call stores and document snapshot for the window request being answered, so handlers and features are constructed once
-// instead of per request, and concurrent calls for the same user never share mutable document buffers.
+// Per-request context for startup-built control-plane handlers, so core handlers are built once at server boot and
+// concurrent requests for the same user never share mutable buffers or store caches.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { McpManager } from '../../agent/mcp';
+import type { ProviderAuthManager, ProviderRegistry } from '../../agent/providers';
+import type { createUserStores } from '../../boot/stores';
+import type { ProviderConnections } from '../../provider-connections';
 import type { SessionStore } from '../../sessions';
+import type { Settings } from '../../settings';
 import type { ThreadStore } from '../../threads';
 import type { TranscriptStore } from '../../transcript-store';
-import type { createUserStores } from '../../boot/stores';
 import type { Rows } from './document-rows';
+import type { ControlPlugins } from './plugins';
+import type { ControlSkills } from './skills';
 
 export interface CallStoreSet {
+  ownerId: string;
+  rows: Rows;
+  queueWrite: (save: () => Promise<unknown>) => void;
+  settings: Settings;
+  providers: ProviderRegistry;
+  providerAuth: ProviderAuthManager;
+  connections: ProviderConnections;
+  mcp: McpManager;
+  skills: ControlSkills;
+  plugins: ControlPlugins;
   threads: ThreadStore;
   transcripts: TranscriptStore;
   sessions: SessionStore;
   stores: ReturnType<typeof createUserStores>;
-  rows: Rows;
-  queueWrite: (save: () => Promise<unknown>) => void;
 }
 
 /** Proxies method/property access to the active request's store instance from `AsyncLocalStorage`. */

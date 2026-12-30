@@ -65,7 +65,7 @@ test('a window makes, reads, edits, switches and removes skills, the container h
   await ask(plane, 'alice', 'skills:toggle', 'user:notes', false);
   await ask(plane, 'alice', 'skills:remove', 'user:review');
   assert.deepEqual(summary(await ask(plane, 'alice', 'skills:list')), ['user:deploy on', 'user:notes off']);
-  assert.ok(notices.includes('alice:extensions') && notices.includes('alice:settings'), notices.join());
+  assert.ok(notices.includes('alice:setup'), notices.join());
 
   assert.deepEqual(await ask(plane, 'bob', 'skills:list'), []);
   await assert.rejects(ask(plane, 'bob', 'skills:read', 'user:deploy'), /Unknown skill/);

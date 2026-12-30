@@ -6,15 +6,15 @@ import { placementOf } from '../placement';
 import type { ContainerHub, WindowCall } from './hub';
 import { isUndelivered } from './pending-calls';
 import { ContainerRefusal } from './refusal';
-import type { UserControl } from './user-control';
+import type { ControlSideHost } from './user-control';
 
 export type ContainerCalls = Pick<ContainerHub, 'call' | 'isLive'>;
 
-export type ControlSide = Pick<UserControl, 'use'>;
+export type ControlSide = Pick<ControlSideHost, 'use'>;
 
 export async function answerWindowCall(control: ControlSide, containers: ContainerCalls, request: WindowCall): Promise<unknown> {
   const { channel, senderId, args, ownerId } = request;
-  const here = (kind: keyof ControlHandlers) => control.use(async (handlers) => handlers[kind][channel](senderId, ...args));
+  const here = (kind: keyof ControlHandlers) => control.use(ownerId, async (handlers) => handlers[kind][channel](senderId, ...args));
   switch (placementOf(channel)) {
     case 'control':
       return here('answers');
@@ -37,7 +37,7 @@ export async function answerWindowCall(control: ControlSide, containers: Contain
     case 'container':
       return containers.call(request);
     case 'split': {
-      const first = await control.use(async (handlers) => {
+      const first = await control.use(ownerId, async (handlers) => {
         const plan = (await handlers.firstHalves[channel](senderId, ...args)) as SplitPlan<unknown>;
         if (!('handover' in plan)) {
           return plan;
