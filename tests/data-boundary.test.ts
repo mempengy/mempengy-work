@@ -37,8 +37,8 @@ const CONTROL_PLANE = [
   /^packages\/core\/src\/container\/control\//,
   // Messages and chat changes shared between servers.
   /^packages\/core\/src\/cluster\//,
-  // Who runs a chat, the computers, git credentials and what each user may store.
-  /^packages\/core\/src\/(?:run-leases|compute-store|git-credentials|blob-quota)\.ts$/,
+  // Who runs a chat, git credentials and what each user may store.
+  /^packages\/core\/src\/(?:run-leases|git-credentials|blob-quota)\.ts$/,
   // Moving a whole library, which only the side that has it can do.
   /^packages\/core\/src\/transfer\//,
   // The owner rule itself, and what tells whose a chat or a store is.
@@ -67,11 +67,19 @@ function findUses(file: string): string[] {
 }
 
 test('only the data implementations and the control plane use the database', () => {
-  const unlisted = sourceFiles()
+  const files = sourceFiles();
+  const unlisted = files
     .filter((file) => !isAllowed(file))
     .map((file) => ({ file, uses: findUses(file) }))
     .filter(({ uses }) => uses.length)
     .map(({ file, uses }) => `${file}: ${uses.join(', ')}`);
 
   assert.deepEqual(unlisted, []);
+});
+
+test('every control-plane database allowlist pattern still matches at least one file', () => {
+  const files = sourceFiles();
+  const stale = CONTROL_PLANE.filter((pattern) => !files.some((file) => pattern.test(file) && findUses(file).length > 0)).map((pattern) => pattern.source);
+
+  assert.deepEqual(stale, []);
 });

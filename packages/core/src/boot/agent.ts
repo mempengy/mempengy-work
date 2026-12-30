@@ -18,7 +18,7 @@ export type AgentParts = Omit<AgentCoreParts, 'computers' | 'featureData' | 'mod
 };
 
 export async function createAgent(parts: AgentParts) {
-  return createAgentCore({ ...parts, computers: { wire: () => undefined, unsavedWork: () => undefined, outputs: () => undefined } });
+  return createAgentCore({ ...parts, computers: { outputs: () => undefined } });
 }
 
 /**

@@ -74,7 +74,6 @@ export class AgentService {
       // Of its own when none is given, so that what it holds outlasts one build of an agent.
       networkApprovals: deps.networkApprovals ?? new NetworkApprovals(),
       isPlanning: deps.isPlanning,
-      unsavedWork: deps.unsavedWork,
       outputs: deps.outputs,
       snapshots: deps.snapshots,
       diagnostics: deps.diagnostics,

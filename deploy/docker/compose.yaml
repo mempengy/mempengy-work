@@ -1,10 +1,7 @@
-# The `docker` preset: a server that runs no commands itself, a database, and a compute container that joins the server. To have the
-# server start one container for each person (`compute.provisioner: docker`), give it the engine through a socket proxy that allows
-# only create, start, stop and remove (never the raw socket); see docs/provisioning-guide.md. The compute service below is for a
-# computer you start by hand, with the join code Settings > Advanced > Your computers shows.
+# The `docker` preset: a control-plane hub, PostgreSQL, a restricted Docker socket proxy, and an outgoing proxy.
+# Each user gets an isolated disposable agent container started via the socket proxy (never mount the raw docker.sock on `hub`).
 #
-#   docker compose -f deploy/docker/compose.yaml up -d hub postgres
-#   PENGY_JOIN_TOKEN=pgj_... docker compose -f deploy/docker/compose.yaml --profile compute up -d compute
+#   docker compose -f deploy/docker/compose.yaml up -d
 services:
   postgres:
     image: postgres:16
@@ -21,6 +18,25 @@ services:
       timeout: 5s
       retries: 10
 
+  socket-proxy:
+    image: haproxy:3.2-alpine
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./agent-socket.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      - engine
+
+  outgoing-proxy:
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+    image: mempengy-work-server:latest
+    restart: unless-stopped
+    command: ['node', 'apps/server/dist/index.js', 'outgoing-proxy']
+    environment:
+      PENGY_PROXY_HOSTS: ${PENGY_PROXY_HOSTS:-}
+
   hub:
     build:
       context: ../..
@@ -30,10 +46,19 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      socket-proxy:
+        condition: service_started
+      outgoing-proxy:
+        condition: service_started
     ports:
       - '127.0.0.1:47800:47800'
     environment:
       PENGY_PRESET: docker
+      PENGY_PROVISIONER: docker
+      PENGY_DOCKER_URL: http://socket-proxy:2375
+      PENGY_COMPUTE_IMAGE: ${PENGY_COMPUTE_IMAGE:-mempengy-work-server:latest}
+      PENGY_COMPUTE_HUB_URL: http://hub:47800
+      PENGY_OUTGOING_PROXY: http://outgoing-proxy:3128
       PENGY_SERVER_TOKEN: ${PENGY_SERVER_TOKEN:?Set PENGY_SERVER_TOKEN in .env}
       PENGY_SECRET_KEY: ${PENGY_SECRET_KEY:?Set PENGY_SECRET_KEY in .env}
       PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
@@ -42,6 +67,9 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_REGION: ${AWS_REGION:-us-east-1}
+    networks:
+      - default
+      - engine
     tmpfs:
       - /data:uid=1001,gid=1001
     healthcheck:
@@ -50,27 +78,9 @@ services:
       timeout: 5s
       retries: 6
 
-  # Reaches the hub by its service name: this address is internal and is not the public sign-in address.
-  compute:
-    profiles: [compute]
-    build:
-      context: ../..
-      dockerfile: apps/server/Dockerfile
-    image: mempengy-work-server:latest
-    restart: unless-stopped
-    depends_on:
-      hub:
-        condition: service_healthy
-    environment:
-      PENGY_ROLES: compute
-      PENGY_ISOLATION: container
-      PENGY_HUB_URL: http://hub:47800
-      PENGY_JOIN_TOKEN: ${PENGY_JOIN_TOKEN:-}
-    volumes:
-      - compute_data:/data
-      - compute_workspace:/workspace
+networks:
+  engine:
+    internal: true
 
 volumes:
   postgres_data:
-  compute_data:
-  compute_workspace:

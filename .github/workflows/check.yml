@@ -126,9 +126,8 @@ jobs:
       - run: npm test
       - run: npm run build:server
 
-  # The deployment shapes with real containers: the images build, the compose files and the chart are valid, and a computer joins a
-  # server in containers, is killed, and comes back as the same computer. (tests/smoke/server-roles.test.ts does the same with
-  # processes, and runs in the job above.)
+  # The deployment shapes with real containers: the images build, the compose files and the chart are valid, and each user's
+  # disposable agent container runs on isolated Docker networks and Kubernetes.
   containers:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -142,11 +141,9 @@ jobs:
           done
       - name: The compose files are valid
         run: |
-          export PENGY_SERVER_TOKEN=a PENGY_SECRET_KEY=b POSTGRES_PASSWORD=c
+          export PENGY_SERVER_TOKEN=a PENGY_SECRET_KEY=b POSTGRES_PASSWORD=c PENGY_BLOB_URL=s3://bucket/prefix
           docker compose -f deploy/team/compose.yaml config -q
-          docker compose -f deploy/docker/compose.yaml --profile compute config -q
-      - name: The docker preset, end to end
-        run: deploy/smoke.sh
+          docker compose -f deploy/docker/compose.yaml config -q
       - uses: actions/setup-node@v4
         with:
           node-version: 26

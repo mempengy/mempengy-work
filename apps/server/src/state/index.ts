@@ -1,8 +1,7 @@
 import type { BusChannel } from '@mempengy/core/container/control/control-bus';
-import { openAppDatabase, type AppDb } from '@mempengy/core/domains';
-import { storageRegistry } from '@mempengy/core/storage';
+import type { AppDb } from '@mempengy/core/domains';
 import { InMemoryEventBus, type EventBus } from './event-bus';
-import { DatabaseEventBus, DatabasePairingStore, DatabaseSessionStore } from './shared';
+import { DatabasePairingStore, DatabaseSessionStore } from './shared';
 import { InMemoryPairingStore, type PairingStore } from './pairing-store';
 import { InMemorySessionStore, type SessionStore } from './session-store';
 
@@ -31,41 +30,6 @@ export function createSharedStateFromBus(db: AppDb, windowEvents: BusChannel): S
     bus: {
       publish: (envelope) => windowEvents.publish(JSON.stringify(envelope)),
       subscribe: (listener) => windowEvents.subscribe((text) => listener(JSON.parse(text)))
-    }
-  };
-}
-
-/**
- * State that every server process shares, kept in the database: sessions, pairing codes and the event bus. Only for a database that can
- * carry messages between processes (Postgres); any other database is one process's own, and gets the in-memory state. A lent key is in
- * none of it: it travels with each message and lives in memory with its turn, so a run that needs one runs where the key is.
- */
-export async function createDatabaseState(
-  databaseUrl: string | undefined,
-  onFailure: (failure: Error) => void
-): Promise<{ state: ServerState; close: () => Promise<void> }> {
-  const inMemory = { state: createInMemoryState(), close: async () => undefined };
-  if (!databaseUrl) {
-    return inMemory;
-  }
-
-  const backend = await storageRegistry.openDatabase(databaseUrl);
-  if (!backend.notifications) {
-    return inMemory;
-  }
-
-  const db = await openAppDatabase(backend);
-  const notifications = backend.notifications;
-
-  return {
-    state: {
-      sessions: new DatabaseSessionStore(db),
-      pairing: new DatabasePairingStore(db),
-      bus: new DatabaseEventBus(db, notifications, onFailure)
-    },
-    close: async () => {
-      await notifications.close();
-      await db.destroy();
     }
   };
 }

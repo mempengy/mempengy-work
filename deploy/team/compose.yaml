@@ -1,19 +1,40 @@
-# The `team` preset: one container that runs the server and runs users' commands on itself. For one person, or a group in one
-# organization who trust each other with this machine. Several users need `PENGY_ACKNOWLEDGE_SHARED_TRUST=true` and a Hub config.
-# Start it: `docker compose -f deploy/team/compose.yaml up -d` from the repository root, with a .env that sets the two values below.
+# Small-team setup using the `process` provisioner: one control-plane container that spawns user agent processes inside itself.
+# For one person, or a trusted team sharing one machine. Several users require `PENGY_ACKNOWLEDGE_SHARED_TRUST=true` and a Hub config.
+# Start it: `docker compose -f deploy/team/compose.yaml up -d` from the repository root.
 services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pengy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: pengy
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pengy']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   hub:
     build:
       context: ../..
       dockerfile: apps/server/Dockerfile
     image: mempengy-work-server:latest
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - '127.0.0.1:47800:47800'
     environment:
-      PENGY_PRESET: team
+      PENGY_PRESET: docker
+      PENGY_PROVISIONER: process
       PENGY_SERVER_TOKEN: ${PENGY_SERVER_TOKEN:?Set PENGY_SERVER_TOKEN in .env}
       PENGY_SECRET_KEY: ${PENGY_SECRET_KEY:?Set PENGY_SECRET_KEY in .env}
+      PENGY_DATABASE_URL: postgres://pengy:${POSTGRES_PASSWORD}@postgres:5432/pengy
+      PENGY_BLOB_URL: ${PENGY_BLOB_URL:?Set PENGY_BLOB_URL to an S3-compatible store}
       PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
       PENGY_ACKNOWLEDGE_SHARED_TRUST: ${PENGY_ACKNOWLEDGE_SHARED_TRUST:-false}
     volumes:
@@ -25,4 +46,5 @@ services:
       retries: 6
 
 volumes:
+  postgres_data:
   hub_data:

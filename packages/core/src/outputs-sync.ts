@@ -3,7 +3,9 @@
 // limits. The computer never holds a storage credential and never reaches the store: the server fetches, as the owner.
 import { posix } from 'node:path';
 import type { FileFormat } from '@mempengy/shared/ipc';
-import { quoted } from './unsaved-work';
+
+/** A value as one word for a shell. */
+const quoted = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
 /** The folder, inside the chat's main folder, whose files are kept. */
 export const OUTPUTS_FOLDER = 'outputs';

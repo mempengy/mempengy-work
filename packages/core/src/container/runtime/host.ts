@@ -103,7 +103,7 @@ async function openRuns({ options, workspace, models, services, stores, extensio
     extensions,
     services,
     // The container is the computer: nothing else is started, and what is in it is saved by the keeper.
-    computers: { wire: () => undefined, unsavedWork: () => undefined, outputs: createOutputs({ artifacts: stores.artifacts, threads: models.threads }) },
+    computers: { outputs: createOutputs({ artifacts: stores.artifacts, threads: models.threads }) },
     featureData: (featureId, operations) => clients.featureClient(featureId, operations),
     startRun: (id, text) => runs!.runs.start(id, text),
     stopRun: (id) => runs!.runs.stop(id),
