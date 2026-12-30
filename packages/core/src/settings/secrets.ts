@@ -86,17 +86,35 @@ export interface FeatureSecrets {
   remove(name: string): void;
 }
 
+/** Direct object-level backing for `SecretStore`, avoiding virtual-file serialization when stored in database rows. */
+export interface SecretStorage {
+  read(): Partial<Record<string, string>> | undefined;
+  write(encrypted: Partial<Record<string, string>>): void;
+}
+
 /** The keys and sign-ins, encrypted in a file of their own. They stay in the main process: the window is only told which ones exist. */
 export class SecretStore {
   /** By provider, or by `featureSecret`: encrypted base64. */
   private encrypted: Partial<Record<string, string>>;
+  private readonly storage: SecretStorage;
 
   constructor(
-    private file: string,
+    location: string | SecretStorage,
     private cipher: Cipher,
-    private files: TextFiles = DISK_FILES
+    files: TextFiles = DISK_FILES
   ) {
-    this.encrypted = readJson(file, {}, files.read);
+    this.storage =
+      typeof location === 'string'
+        ? {
+            read: () => {
+              const parsed = readJson<unknown>(location, undefined, files.read);
+
+              return isRecord(parsed) ? (parsed as Partial<Record<string, string>>) : undefined;
+            },
+            write: (encrypted) => files.write(location, JSON.stringify(encrypted), 0o600)
+          }
+        : location;
+    this.encrypted = { ...(this.storage.read() ?? {}) };
   }
 
   /**
@@ -104,12 +122,12 @@ export class SecretStore {
    * of this store's own is on disk before it returns, so there is none to lose.
    */
   reload(): boolean {
-    const encrypted = readJson<unknown>(this.file, undefined, this.files.read);
-    if (!isRecord(encrypted) || isDeepStrictEqual(encrypted, this.encrypted)) {
+    const encrypted = this.storage.read();
+    if (!encrypted || isDeepStrictEqual(encrypted, this.encrypted)) {
       return false;
     }
 
-    this.encrypted = encrypted as SecretStore['encrypted'];
+    this.encrypted = { ...encrypted };
 
     return true;
   }
@@ -144,7 +162,7 @@ export class SecretStore {
   onSaved?: () => void;
 
   private save() {
-    this.files.write(this.file, JSON.stringify(this.encrypted), 0o600);
+    this.storage.write(this.encrypted);
     this.onSaved?.();
   }
 

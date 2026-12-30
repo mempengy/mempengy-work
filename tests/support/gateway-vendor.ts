@@ -1,6 +1,6 @@
 // A control plane with one user's custom provider at a stand-in vendor, and a container that asks through the gateway.
 import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
-import { openSettings } from '@mempengy/core/container/control/user-settings';
+import { mutateUserSettings, openSettingsFromRows } from '@mempengy/core/container/control/user-settings';
 import type { ControlPlaneParts } from '@mempengy/core/container/control/control-plane';
 import { gatewayUrl } from '@mempengy/core/container/protocol';
 import { runAsOwner } from '@mempengy/core/ownership';
@@ -13,8 +13,11 @@ type Handler = (incoming: IncomingMessage, response: ServerResponse) => void;
 export async function startVendorPlane(database: string, handle: Handler, overrides: Partial<ControlPlaneParts> = {}) {
   const vendor = await listen(handle);
   const plane = await startControlPlane(database, overrides);
-  await plane.documents.update('alice', (files) => void openSettings(files, testCipher).addCustomProvider('mine', `${vendor.url}/v1`, VENDOR_KEY));
-  const [provider] = openSettings(await plane.documents.read('alice'), testCipher).customProviders;
+  await mutateUserSettings(
+    { documents: plane.documents, ownerId: 'alice', cipher: testCipher },
+    (settings) => void settings.addCustomProvider('mine', `${vendor.url}/v1`, VENDOR_KEY)
+  );
+  const [provider] = openSettingsFromRows(await plane.documents.rows('alice'), testCipher).customProviders;
   const alice = await joinContainer(plane, 'alice');
   const through = (path: string) => new URL(gatewayUrl(plane.url, 'provider', provider.id, `${vendor.url}${path}`)).pathname;
 

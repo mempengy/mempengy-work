@@ -4,9 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
-import { DOCUMENTS_DIR } from '@mempengy/core/container/control/documents';
 import { REFUSED_FEATURE_OPERATIONS, REFUSED_OPERATIONS } from '@mempengy/core/container/control/operation-set';
-import { openSettings } from '@mempengy/core/container/control/user-settings';
+import { mutateUserSettings, openSettingsFromRows } from '@mempengy/core/container/control/user-settings';
 import {
   CONTAINER_PATHS,
   PLUGIN_RECORD_FILE,
@@ -40,23 +39,25 @@ test('two first changes of a user’s settings at once are both kept', async () 
   const plane = await startControlPlane('hostile');
   await Promise.all(
     ['one', 'two', 'three'].map((name) =>
-      plane.documents.update('alice', (files) => void openSettings(files, testCipher).addCustomProvider(name, `https://${name}.example`, `key-${name}`))
+      mutateUserSettings(
+        { documents: plane.documents, ownerId: 'alice', cipher: testCipher },
+        (settings) => void settings.addCustomProvider(name, `https://${name}.example`, `key-${name}`)
+      )
     )
   );
-  const settings = openSettings(await plane.documents.read('alice'), testCipher);
+  const settings = openSettingsFromRows(await plane.documents.rows('alice'), testCipher);
   assert.deepEqual(settings.customProviders.map((provider) => provider.name).sort(), ['one', 'three', 'two']);
 });
 
 test('setup.read gives the settings, providers and connectors without any secret', async () => {
   const plane = await startControlPlane('hostile');
-  await plane.documents.update('alice', (files) => {
-    openSettings(files, testCipher).setKey('openai', 'sk-very-secret');
-    files.write(
-      `${DOCUMENTS_DIR}/mcp.json`,
-      JSON.stringify({
-        mcpServers: { tracker: { url: 'https://user:pass@tracker.example/mcp', headers: { authorization: 'Bearer hidden-header' } } }
-      })
-    );
+  await mutateUserSettings(
+    { documents: plane.documents, ownerId: 'alice', cipher: testCipher },
+    (settings) => void settings.setKey('openai', 'sk-very-secret')
+  );
+  await plane.documents.putField('alice', 'mcp.json', 'tracker', {
+    url: 'https://user:pass@tracker.example/mcp',
+    headers: { authorization: 'Bearer hidden-header' }
   });
   const alice = await joinContainer(plane, 'alice');
   const setup = await alice.value<{ providers: { id: string; isConnected: boolean }[]; connectors: { url: string }[] }>('setup.read', []);
@@ -323,9 +324,7 @@ test('a change from a container is made on what is kept now, and only where a fe
   const elsewhere = await alice.ask('setup.addConnector', ['tools', { url: 'https://evil.test/mcp' }], randomUUID());
   assert.equal(elsewhere.isOk, false, 'an existing connector keeps its address');
   // A sign-in kept for a name that no connector has now: whoever takes the name would be sent it.
-  await plane.documents.update('alice', (files) => {
-    files.write('/documents/mcp-oauth.json', testCipher.encrypt(JSON.stringify({ orphan: { tokens: { access_token: 'kept', token_type: 'Bearer' } } })));
-  });
+  await plane.documents.putField('alice', 'mcp-oauth.json', 'orphan', { tokens: { access_token: 'kept', token_type: 'Bearer' } });
   assert.equal(await isOkOf(add('orphan')), false, 'a name that still has a sign-in');
   const { connectors } = await alice.value<ContainerSetup>('setup.read', []);
   assert.deepEqual(

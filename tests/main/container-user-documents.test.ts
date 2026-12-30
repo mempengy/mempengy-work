@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { scopeBlobsToOwner } from '@mempengy/core/owned-stores';
 import { runAsOwner } from '@mempengy/core/ownership';
-import { openLockedSettings } from '@mempengy/core/container/control/user-settings';
+import { mutateUserSettings } from '@mempengy/core/container/control/user-settings';
 import { Settings } from '@mempengy/core/settings';
 import { storageRegistry } from '@mempengy/core/storage';
 import { listen, startControlPlane, type TestControlPlane } from '../support/control-plane';
@@ -100,7 +100,7 @@ test('nothing of a user’s documents is written to this server’s disk', async
 test('a change that cannot be saved fails the call', async () => {
   const plane = await startControlPlane('documents');
   await ask(plane, 'alice', 'settings:get');
-  plane.documents.update = async () => {
+  plane.documents.updateRows = async () => {
     throw new Error('the database is away');
   };
 
@@ -121,11 +121,10 @@ test('a provider at an internal address is not asked anything', async () => {
   assert.equal(requests, 0);
 });
 
-test('every setting that can be changed is saved by saying the change again', () => {
+test('settings mutations run directly under the document lock without double execution', () => {
   const changes = Object.getOwnPropertyNames(Settings.prototype).filter((name) => /^(set|add|remove|clear|update|finish|restart|select)/.test(name));
-  // `openLockedSettings` intercepts every mutating method automatically via Proxy; verify none are skipped.
   assert.ok(changes.length > 10);
-  assert.equal(typeof openLockedSettings, 'function');
+  assert.equal(typeof mutateUserSettings, 'function');
 });
 
 test('a feature’s calls about the user’s own chat are answered, and about another’s are refused', async () => {

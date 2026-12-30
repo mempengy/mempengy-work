@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { format } from 'node:util';
-import { openSettings } from '@mempengy/core/container/control/user-settings';
+import { mutateUserSettings, openSettingsFromRows } from '@mempengy/core/container/control/user-settings';
 import { gatewayUrl } from '@mempengy/core/container/protocol';
 import { joinContainer, listen, testCipher, type TestControlPlane } from '../support/control-plane';
 import { startVendorPlane, VENDOR_KEY } from '../support/gateway-vendor';
@@ -36,10 +36,11 @@ test('no way of writing an address or a request takes a secret anywhere but to i
   const attackerSaw: Seen[] = [];
   const attacker = await listen(recording(attackerSaw));
   const { plane, alice, vendor, providerId } = await startVendorPlane('gateway_hostile', recording(vendorSaw));
-  await plane.documents.update('alice', (files) => {
-    openSettings(files, testCipher).featureSecrets('search').set('brave', 'brave-key-0123456789');
-    files.write('/documents/mcp.json', JSON.stringify({ mcpServers: { tracker: { url: `${vendor.url}/mcp`, headers: { 'x-team': 'team-secret' } } } }));
-  });
+  await mutateUserSettings(
+    { documents: plane.documents, ownerId: 'alice', cipher: testCipher },
+    (settings) => void settings.featureSecrets('search').set('brave', 'brave-key-0123456789')
+  );
+  await plane.documents.putField('alice', 'mcp.json', 'tracker', { url: `${vendor.url}/mcp`, headers: { 'x-team': 'team-secret' } });
   const own = new URL(vendor.url).host;
   const other = new URL(attacker.url).host;
   const ownPort = new URL(vendor.url).port;
@@ -110,11 +111,14 @@ test('one user’s key or sign-in is never used for another', async () => {
   assert.equal(status, 403, 'bob saved nothing');
 
   // The same names as alice's, with keys of his own.
-  await plane.documents.update('bob', (files) => void openSettings(files, testCipher).addCustomProvider('mine', `${vendor.url}/v1`, 'sk-bob-key'));
-  const connector = (value: string) => JSON.stringify({ mcpServers: { tracker: { url: `${vendor.url}/mcp`, headers: { 'x-team': value } } } });
-  await plane.documents.update('alice', (files) => files.write('/documents/mcp.json', connector('alice-team-secret')));
-  await plane.documents.update('bob', (files) => files.write('/documents/mcp.json', connector('bob-team-secret')));
-  const [his] = openSettings(await plane.documents.read('bob'), testCipher).customProviders;
+  await mutateUserSettings(
+    { documents: plane.documents, ownerId: 'bob', cipher: testCipher },
+    (settings) => void settings.addCustomProvider('mine', `${vendor.url}/v1`, 'sk-bob-key')
+  );
+  const connector = (value: string) => ({ url: `${vendor.url}/mcp`, headers: { 'x-team': value } });
+  await plane.documents.putField('alice', 'mcp.json', 'tracker', connector('alice-team-secret'));
+  await plane.documents.putField('bob', 'mcp.json', 'tracker', connector('bob-team-secret'));
+  const [his] = openSettingsFromRows(await plane.documents.rows('bob'), testCipher).customProviders;
   const hisPath = new URL(gatewayUrl(plane.url, 'provider', his.id, `${vendor.url}/v1/models`)).pathname;
   const connectorPath = new URL(gatewayUrl(plane.url, 'connector', 'tracker', `${vendor.url}/mcp`)).pathname;
   for (const each of [hisPath, connectorPath]) {
@@ -156,12 +160,11 @@ test('when something fails, neither the answer nor a log line holds any part of 
 
   // A key that cannot go in a header, and a service that is not there.
   const broken = 'sk-broken-abcdefghij\nklmnopqrstuvwxyz';
-  await plane.documents.update('alice', (files) => {
-    const settings = openSettings(files, testCipher);
+  await mutateUserSettings({ documents: plane.documents, ownerId: 'alice', cipher: testCipher }, (settings) => {
     settings.addCustomProvider('broken', `${vendor.url}/v1`, broken);
     settings.addCustomProvider('gone', 'http://127.0.0.1:1/v1', VENDOR_KEY);
   });
-  const added = openSettings(await plane.documents.read('alice'), testCipher).customProviders.filter(({ id }) => id !== providerId);
+  const added = openSettingsFromRows(await plane.documents.rows('alice'), testCipher).customProviders.filter(({ id }) => id !== providerId);
   for (const [i, target] of [`${vendor.url}/v1/500`, 'http://127.0.0.1:1/v1'].entries()) {
     const answer = await alice.request(new URL(gatewayUrl(plane.url, 'provider', added[i].id, target)).pathname);
     answers.push(await answer.text());

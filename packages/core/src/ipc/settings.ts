@@ -18,25 +18,31 @@ async function draftInstructions({ settings, agent }: Pick<Deps, 'settings' | 'a
   return draft.slice(0, MAX_INSTRUCTIONS);
 }
 
-async function saveProfile({ settings, isNameTaken }: Pick<Deps, 'settings' | 'isNameTaken'>, patch: Partial<Profile>) {
+import type { SettingsMutator } from '../provider-connections';
+
+async function saveProfile(
+  { settings, isNameTaken, mutateSettings }: Pick<Deps, 'settings' | 'isNameTaken'> & { mutateSettings: SettingsMutator },
+  patch: Partial<Profile>
+) {
   const name = patch.personaName?.trim();
   // Only a new name is checked, so one that already clashes does not stop the rest of the profile from being saved.
   if (name && name !== settings.profile.personaName && (await isNameTaken(name))) {
     throw new Error(copy.system.settings.nameTaken(name));
   }
 
-  return settings.setProfile(patch);
+  return mutateSettings((current) => current.setProfile(patch));
 }
 
 /** The `settings` channels that need the user's settings, keys and records only. */
 export const settingsDataHandlers = ({
   settings,
+  mutateSettings = (work) => work(settings),
   connections,
   providers,
   providerAuth,
   usage,
   isNameTaken
-}: Pick<Deps, 'settings' | 'connections' | 'providers' | 'providerAuth' | 'usage' | 'isNameTaken'>) => {
+}: Pick<Deps, 'settings' | 'connections' | 'providers' | 'providerAuth' | 'usage' | 'isNameTaken'> & { mutateSettings?: SettingsMutator }) => {
   return {
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days, { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
@@ -44,14 +50,14 @@ export const settingsDataHandlers = ({
     'settings:setKey': (_e, provider, key) => connections.connect(provider, key),
     'settings:connectOllama': (_e, url) => connections.connectOllama(url),
     'settings:clearKey': (_e, provider) => connections.disconnect(provider),
-    'settings:update': (_e, patch) => settings.update(patch),
-    'profile:set': (_e, patch) => saveProfile({ settings, isNameTaken }, patch),
-    'settings:finishOnboarding': () => settings.finishOnboarding(),
-    'settings:restartOnboarding': () => settings.restartOnboarding(),
-    'instructions:setGlobal': (_e, text) => settings.setInstructions(text),
-    'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
-    'settings:setVariant': (_e, model, variant) => settings.setVariant(model, variant),
-    'settings:selectModelVariant': (_e, model, variant) => settings.selectModelVariant(model, variant),
+    'settings:update': (_e, patch) => mutateSettings((current) => current.update(patch)),
+    'profile:set': (_e, patch) => saveProfile({ settings, isNameTaken, mutateSettings }, patch),
+    'settings:finishOnboarding': () => mutateSettings((current) => current.finishOnboarding()),
+    'settings:restartOnboarding': () => mutateSettings((current) => current.restartOnboarding()),
+    'instructions:setGlobal': (_e, text) => mutateSettings((current) => current.setInstructions(text)),
+    'settings:setContextLimit': (_e, model, tokens) => mutateSettings((current) => current.setContextLimit(model, tokens)),
+    'settings:setVariant': (_e, model, variant) => mutateSettings((current) => current.setVariant(model, variant)),
+    'settings:selectModelVariant': (_e, model, variant) => mutateSettings((current) => current.selectModelVariant(model, variant)),
     'providers:addCustom': (_e, name, baseUrl, key) => connections.addCustom(name, baseUrl, key),
     'providers:removeCustom': (_e, id) => connections.removeCustom(id),
     'providers:usage': async (_e, providerId, force) => {

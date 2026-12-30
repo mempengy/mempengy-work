@@ -4,11 +4,10 @@ import { lentProviderOf } from '@mempengy/shared/model-lend';
 import type { ModelProvider } from '../../agent/providers/types';
 import type { MainFeature } from '../../contrib-host/types';
 import type { UsageCall } from '../../data/types';
-import type { TextFiles } from '../../json-file';
 import type { Cipher, Settings } from '../../settings';
 import type { AccessTokens } from './access-tokens';
 import { ConnectorSecrets } from './connector-secrets';
-import { DOCUMENTS_DIR, type UserDocuments } from './documents';
+import { readDocumentText, type Rows, type UserDocuments } from './documents';
 import type { GatewayRequest, GatewaySecret, SecretSource } from './gateway';
 import { managedSecret, type ManagedRules } from './managed-secrets';
 import { lentSecret, ProviderSecrets, type ProviderKey } from './provider-secrets';
@@ -16,7 +15,7 @@ import { ContainerRefusal } from './refusal';
 import type { Renewals } from './renewals';
 import type { StoredSecrets } from './stored-secrets';
 import type { TokenAccess } from './token-access';
-import { openSettings } from './user-settings';
+import { openSettingsFromRows } from './user-settings';
 
 export interface GatewaySecretParts {
   documents: UserDocuments;
@@ -49,30 +48,30 @@ class GatewaySecrets {
 
   async secretOf(request: GatewayRequest): Promise<GatewaySecret | undefined> {
     const { documents, cipher } = this.parts;
-    const files = await documents.read(request.identity.ownerId);
-    const settings = openSettings(files, cipher);
+    const rows = await documents.rows(request.identity.ownerId);
+    const settings = openSettingsFromRows(rows, cipher);
     switch (request.kind) {
       case 'provider':
         return this.providerSecret(request, settings);
       case 'connector':
-        return this.connectors.secretOf(request, files);
+        return this.connectors.secretOf(request, rows);
       case 'feature':
       case 'git-account':
-        return this.featureSecret(request, files, settings);
+        return this.featureSecret(request, rows, settings);
       default:
         throw new ContainerRefusal('not_allowed', 'There is no such kind of secret.');
     }
   }
 
   /** A feature says itself which of its secrets goes where. */
-  private featureSecret({ kind, id, target }: GatewayRequest, files: TextFiles, settings: Settings): GatewaySecret | undefined {
+  private featureSecret({ kind, id, target }: GatewayRequest, rows: Rows, settings: Settings): GatewaySecret | undefined {
     for (const { manifest, gatewaySecrets } of this.parts.features) {
       if (gatewaySecrets?.kind !== kind) {
         continue;
       }
 
       const secrets = settings.featureSecrets(manifest.id);
-      const found = gatewaySecrets.find({ id, target }, { secret: (name) => secrets.get(name), file: (name) => files.read(`${DOCUMENTS_DIR}/${name}`) });
+      const found = gatewaySecrets.find({ id, target }, { secret: (name) => secrets.get(name), file: (name) => readDocumentText(rows, name) });
       if (found) {
         return { origins: found.origins, apply: (headers) => void Object.assign(headers, found.headers) };
       }

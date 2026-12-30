@@ -8,6 +8,7 @@ import { extensionsDataHandlers, extensionsLiveHandlers, type ExtensionsAtRest }
 import { commentFirstHalves, commentRestHandlers, documentDataHandlers } from './files';
 import { gitCredentialHandlers, type GitCredentialAccess } from './git-credentials';
 import { settingsDataHandlers } from './settings';
+import type { SettingsMutator } from '../provider-connections';
 import type { DataTransfer } from '../transfer/service';
 import { environmentHandlers } from './shell';
 import type { FirstHalves } from './split';
@@ -35,6 +36,7 @@ export type ControlDeps = Pick<
   | 'sinkFor'
 > &
   ExtensionsAtRest & {
+    mutateSettings?: SettingsMutator;
     gitCredentials: GitCredentialAccess;
     transfer: Pick<DataTransfer, 'usage' | 'status'>;
   };

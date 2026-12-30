@@ -14,7 +14,7 @@ import type { Cipher } from '../../settings';
 import type { ProviderAuthState } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
 import type { UserDocuments } from './documents';
-import { openSettings } from './user-settings';
+import { mutateUserSettings, openSettingsFromRows } from './user-settings';
 
 const CONNECTOR_DONE_NOTICE = 'container:oauthConnectorDone';
 const DEFAULT_REDIRECT_TTL_MS = 10 * 60_000;
@@ -481,32 +481,37 @@ export class OAuthPendingStates {
       }
 
       const tokens = step.tokens;
-      await this.parts.documents.update(row.owner_id, (files) => {
-        const settings = openSettings(files, this.parts.cipher, this.parts.contributedProviders);
-        settings.setCredential(row.target_id, {
-          kind: 'oauth',
-          accessToken: tokens.accessToken,
-          ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
-          ...(tokens.expiresAt !== undefined ? { expiresAt: tokens.expiresAt } : {}),
-          ...(tokens.scope ? { scope: tokens.scope } : {}),
-          ...(tokens.account ? { account: tokens.account } : {}),
-          ...(tokens.clientId ? { clientId: tokens.clientId } : {})
-        });
-      });
+      await mutateUserSettings(
+        { documents: this.parts.documents, ownerId: row.owner_id, cipher: this.parts.cipher, contributed: this.parts.contributedProviders },
+        (settings) => {
+          settings.setCredential(row.target_id, {
+            kind: 'oauth',
+            accessToken: tokens.accessToken,
+            ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
+            ...(tokens.expiresAt !== undefined ? { expiresAt: tokens.expiresAt } : {}),
+            ...(tokens.scope ? { scope: tokens.scope } : {}),
+            ...(tokens.account ? { account: tokens.account } : {}),
+            ...(tokens.clientId ? { clientId: tokens.clientId } : {})
+          });
+        }
+      );
 
       // Best-effort model discovery after saving the credential.
       try {
-        const readFiles = await this.parts.documents.read(row.owner_id);
-        const readSettings = openSettings(readFiles, this.parts.cipher, this.parts.contributedProviders);
+        const rows = await this.parts.documents.rows(row.owner_id);
+        const readSettings = openSettingsFromRows(rows, this.parts.cipher, this.parts.contributedProviders);
         const registry = new ProviderRegistry(readSettings, {
           providers: [...createBuiltinProviders(), ...this.parts.contributedProviders],
           fetch: this.parts.fetch
         });
         const entries = await runAsOwner(row.owner_id, () => registry.listModels(row.target_id, { apiKey: tokens.accessToken }));
         registry.dispose();
-        await this.parts.documents.update(row.owner_id, (files) => {
-          openSettings(files, this.parts.cipher, this.parts.contributedProviders).setProviderModels(row.target_id, entries);
-        });
+        await mutateUserSettings(
+          { documents: this.parts.documents, ownerId: row.owner_id, cipher: this.parts.cipher, contributed: this.parts.contributedProviders },
+          (settings) => {
+            settings.setProviderModels(row.target_id, entries);
+          }
+        );
       } catch {
         // Credential is already saved; model list retries on next load.
       }

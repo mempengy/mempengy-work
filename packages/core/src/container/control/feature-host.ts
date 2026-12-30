@@ -8,9 +8,7 @@ import type { ControlContext, ControlHalf, FeatureSkills, MainFeature } from '..
 import type { FrameServer } from '../../frame-scheme';
 import type { TextFiles } from '../../json-file';
 import { runAsOwner } from '../../ownership';
-import { createSettingsFile } from '../../settings-file';
 import type { BlobStore } from '../../storage';
-import { DOCUMENTS_DIR } from './documents';
 
 export interface ControlFeatureParts {
   ownerId: string;
@@ -20,7 +18,9 @@ export interface ControlFeatureParts {
   rootBlobs: BlobStore;
   /** The sandboxed pages of the user's features. */
   frames: FrameServer;
-  /** The user's documents, read again for each call. */
+  /** Each feature's own settings document (`<id>.json`), backed directly by `UserDocuments`. */
+  settingsOf: (featureId: string) => ControlContext['settings'];
+  /** Auxiliary small feature documents (e.g. scratchpad notes), backed directly by `UserDocuments`. */
   files: TextFiles;
   core: NonNullable<ControlContext['core']>;
   skills: FeatureSkills;
@@ -55,7 +55,7 @@ async function readChat(threads: NonNullable<ControlContext['core']>['threads'],
 function contextFor(parts: ControlFeatureParts, id: string, connected: { operations: unknown; client: unknown } | undefined, hasCoreStores: boolean) {
   const { ownerId, core } = parts;
   const run: RunAsHostOwner = (work) => runAsOwner(ownerId, work);
-  const settingsFile = createSettingsFile(DOCUMENTS_DIR, id, parts.files);
+  const settingsFile = parts.settingsOf(id);
   const canSee = (threadId: string) => core.threads.isVisibleToCaller(threadId);
   const assertChat = (threadId: string) => {
     if (!canSee(threadId)) {

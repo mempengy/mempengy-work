@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gatewayUrl, CHAT_HEADER, LENT_KEY_HEADER } from '@mempengy/core/container/protocol';
 import { runAsOwner } from '@mempengy/core/ownership';
-import { openSettings } from '@mempengy/core/container/control/user-settings';
+import { mutateUserSettings, openSettingsFromRows } from '@mempengy/core/container/control/user-settings';
 import { loadManagedModels, type ManagedModelProvider } from '@mempengy/server/managed-models';
 import type { ModelLend } from '@mempengy/shared/model-lend';
 import { joinContainer, listen, startControlPlane, testCipher } from '../support/control-plane';
@@ -23,7 +23,10 @@ test('a window’s message brings the key, which serves that chat’s requests t
     addresses: { allowedInternalHosts: ['127.0.0.1'], resolve: async () => [] }
   });
   // A stored key of the same provider is never used in the lent one's place.
-  await plane.documents.update('alice', (files) => void openSettings(files, testCipher).setKey('openai', 'sk-stored-openai-key'));
+  await mutateUserSettings(
+    { documents: plane.documents, ownerId: 'alice', cipher: testCipher },
+    (settings) => void settings.setKey('openai', 'sk-stored-openai-key')
+  );
   const alice = await joinContainer(plane, 'alice');
   const chat = await runAsOwner('alice', () =>
     plane.stores.threads.create({
@@ -169,13 +172,12 @@ test('the errors of the operator’s service are not passed on', async () => {
 
 test('a change of the settings keeps the models of the providers that are connected', async () => {
   const plane = await startControlPlane('lent');
-  await plane.documents.update('alice', (files) => {
-    const settings = openSettings(files, testCipher);
+  await mutateUserSettings({ documents: plane.documents, ownerId: 'alice', cipher: testCipher }, (settings) => {
     settings.setKey('openai', 'sk-stored-openai-key');
     settings.setProviderModels('openai', [{ id: 'gpt-5' }]);
   });
-  await plane.documents.update('alice', (files) => void openSettings(files, testCipher).setDisabledSkills(['some-skill']));
-  const settings = openSettings(await plane.documents.read('alice'), testCipher);
+  await mutateUserSettings({ documents: plane.documents, ownerId: 'alice', cipher: testCipher }, (settings) => void settings.setDisabledSkills(['some-skill']));
+  const settings = openSettingsFromRows(await plane.documents.rows('alice'), testCipher);
   assert.deepEqual(
     settings.public().models.map((model) => `${model.provider}:${model.id}`),
     ['openai:gpt-5']

@@ -1,16 +1,15 @@
-// The user's settings and connectors as the control plane reads them: from their documents, never with a secret for a container.
+// The user's settings and connectors as the control plane reads and updates them directly from Postgres rows,
+// never with virtual-file emulation or Proxy double-execution.
 import { isRecord } from '@mempengy/shared/guards';
-import type { CustomProvider, ProviderMeta } from '@mempengy/shared/ipc';
+import type { ProviderMeta } from '@mempengy/shared/ipc';
 import { createBuiltinProviders } from '../../agent/providers/registry';
 import type { ModelProvider } from '../../agent/providers/types';
 import { CHATGPT_RESOURCE } from '../../agent/providers/auth/chatgpt';
 import { LENT_PROVIDER_ORIGINS } from '../../agent/providers/lent';
-import { readJson, type TextFiles } from '../../json-file';
-import { Settings, type Cipher } from '../../settings';
-import type { FeatureSecrets } from '../../settings/secrets';
-import { readStored } from '../../settings/stored';
+import { Settings, type Cipher, type SettingsStorage } from '../../settings';
+import { completeStored, type Stored } from '../../settings/stored';
 import type { ContainerConnector, ContainerProvider } from '../protocol';
-import { DOCUMENTS_DIR, type UserDocuments } from './documents';
+import { applyRowChanges, diffObjectRows, readObjectRows, type RowChanges, type Rows, type UserDocuments } from './documents';
 import type { ManagedProvider } from './managed-secrets';
 
 /**
@@ -21,92 +20,59 @@ export function providerMetas(contributed: readonly ModelProvider[]): () => Prov
   return () => [...createBuiltinProviders(), ...contributed].map((provider) => provider.meta);
 }
 
-export const openSettings = (files: TextFiles, cipher: Cipher, contributed: readonly ModelProvider[] = []): Settings =>
-  new Settings({ dir: DOCUMENTS_DIR, files }, cipher, undefined, providerMetas(contributed));
-
-const MUTATOR_PREFIX = /^(set|add|remove|clear|update|finish|restart|select)/;
-
-/**
- * Opens a `Settings` view over per-call scratch `files` whose mutating methods automatically replay inside the user's Postgres
- * document lock (`documents.update`), queued via `queueWrite`.
- */
-export function openLockedSettings({
-  documents,
-  ownerId,
-  scratch,
-  queueWrite,
-  cipher,
-  contributed
-}: {
-  documents: UserDocuments;
-  ownerId: string;
-  scratch: TextFiles;
-  queueWrite: (save: () => Promise<unknown>) => void;
-  cipher: Cipher;
-  contributed: readonly ModelProvider[];
-}): Settings {
-  const target = openSettings(scratch, cipher, contributed);
-  let depth = 0;
-  const runChange = <Result>(here: () => Result, again: (settings: Settings) => unknown): Result => {
-    depth++;
-    let result: Result;
-    try {
-      result = here();
-    } finally {
-      depth--;
+/** Direct row-backed storage for `Settings` over a user's `user_documents` row map. */
+export function rowsSettingsStorage(rows: Rows, onWrite?: (changes: RowChanges) => void): SettingsStorage {
+  const commit = (document: string, next: Record<string, unknown>) => {
+    if (!onWrite) {
+      throw new Error('These documents were opened to be read.');
     }
 
-    if (!depth) {
-      queueWrite(() => documents.update(ownerId, (files) => void again(openSettings(files, cipher, contributed))));
+    const changes = diffObjectRows(rows, document, next);
+    applyRowChanges(rows, changes);
+    if (changes.size) {
+      onWrite(changes);
     }
-
-    return result;
   };
 
-  return new Proxy(target, {
-    get(instance, property, receiver) {
-      if (property === 'featureSecrets') {
-        return (feature: string): FeatureSecrets => {
-          const here = instance.featureSecrets(feature);
-
-          return {
-            get: (name) => here.get(name),
-            has: (name) => here.has(name),
-            set: (name, value) =>
-              runChange(
-                () => here.set(name, value),
-                (settings) => settings.featureSecrets(feature).set(name, value)
-              ),
-            remove: (name) =>
-              runChange(
-                () => here.remove(name),
-                (settings) => settings.featureSecrets(feature).remove(name)
-              )
-          };
-        };
-      }
-
-      const value = Reflect.get(instance, property, receiver);
-      if (typeof property !== 'string' || typeof value !== 'function' || !MUTATOR_PREFIX.test(property)) {
-        return typeof value === 'function' ? value.bind(receiver) : value;
-      }
-
-      return (...args: unknown[]) => {
-        if (property === 'addCustomProvider') {
-          let made: CustomProvider | undefined;
-
-          return runChange(
-            () => (made = value.apply(instance, args) as CustomProvider),
-            (settings) => settings.putCustomProvider(made!, args[2] as string)
-          );
-        }
-
-        return runChange(
-          () => value.apply(instance, args),
-          (settings) => (settings as unknown as Record<string, (...params: unknown[]) => unknown>)[property](...args)
-        );
-      };
+  return {
+    readSettings: () => readObjectRows(rows, 'settings.json') as Partial<Stored>,
+    writeSettings: (stored) => commit('settings.json', stored as unknown as Record<string, unknown>),
+    secrets: {
+      read: () => readObjectRows(rows, 'secrets.json') as Partial<Record<string, string>>,
+      write: (encrypted) => commit('secrets.json', encrypted as Record<string, unknown>)
     }
+  };
+}
+
+export const openSettingsFromRows = (
+  rows: Rows,
+  cipher: Cipher,
+  contributed: readonly ModelProvider[] = [],
+  onWrite?: (changes: RowChanges) => void
+): Settings => new Settings(rowsSettingsStorage(rows, onWrite), cipher, undefined, providerMetas(contributed));
+
+export interface MutateSettingsTarget {
+  documents: UserDocuments;
+  ownerId: string;
+  cipher: Cipher;
+  contributed?: readonly ModelProvider[];
+  localRows?: Rows;
+}
+
+/** Runs one `Settings` mutation directly under the user's Postgres document lock, without double execution. */
+export function mutateUserSettings<Result>(
+  { documents, ownerId, cipher, contributed = [], localRows }: MutateSettingsTarget,
+  work: (settings: Settings) => Result | Promise<Result>
+): Promise<Result> {
+  return documents.updateRows(ownerId, (lockedRows, record) => {
+    const settings = openSettingsFromRows(lockedRows, cipher, contributed, (changes) => {
+      record(changes);
+      if (localRows) {
+        applyRowChanges(localRows, changes);
+      }
+    });
+
+    return work(settings);
   });
 }
 
@@ -156,8 +122,8 @@ export function containerProviders(
 }
 
 /** The settings as saved. Nothing in that document is a secret: keys and sign-ins are in another. */
-export function containerSettings(files: TextFiles): Record<string, unknown> {
-  return { ...readStored(`${DOCUMENTS_DIR}/settings.json`, files.read) };
+export function containerSettings(rows: Rows): Record<string, unknown> {
+  return { ...completeStored(readObjectRows(rows, 'settings.json') as Partial<Stored>) };
 }
 
 const strings = (value: unknown): Record<string, string> =>
@@ -180,9 +146,8 @@ function withoutSignIn(address: string): string {
  * The connectors the user set up, as their container knows them: an address without its headers or client secret, or a command with
  * the values it was given, which it cannot work without.
  */
-export function containerConnectors(files: TextFiles): ContainerConnector[] {
-  const document = readJson<{ mcpServers?: unknown }>(`${DOCUMENTS_DIR}/mcp.json`, {}, files.read);
-  const servers = isRecord(document.mcpServers) ? document.mcpServers : {};
+export function containerConnectors(rows: Rows): ContainerConnector[] {
+  const servers = readObjectRows(rows, 'mcp.json');
 
   return Object.entries(servers).flatMap(([name, server]): ContainerConnector[] => {
     if (!isRecord(server)) {

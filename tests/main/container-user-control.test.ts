@@ -30,10 +30,7 @@ test('two servers changing different settings lose neither', async () => {
   const plane = await startControlPlane('windows');
   await ask(plane, 'alice', 'instructions:setGlobal', 'first');
   // A change made elsewhere between this server's reads.
-  await plane.documents.update('alice', (files) => {
-    const settings = JSON.parse(files.read('settings.json')!) as Record<string, unknown>;
-    files.write('settings.json', JSON.stringify({ ...settings, ollamaUrl: 'http://elsewhere.example' }));
-  });
+  await plane.documents.putField('alice', 'settings.json', 'ollamaUrl', 'http://elsewhere.example');
   await ask(plane, 'alice', 'settings:setContextLimit', 'ollama:x', 1234);
 
   const settings = await ask<{ instructions: string; ollamaUrl: string }>(plane, 'alice', 'settings:get');

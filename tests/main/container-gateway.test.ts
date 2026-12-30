@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gatewayUrl, CONTAINER_PATHS } from '@mempengy/core/container/protocol';
 import { isInternalAddress } from '@mempengy/core/container/control/network';
-import { openSettings } from '@mempengy/core/container/control/user-settings';
+import { mutateUserSettings, openSettingsFromRows } from '@mempengy/core/container/control/user-settings';
 import { createUsageMeter } from '@mempengy/core/container/control/usage-meter';
 import { DEFAULT_EGRESS_POLICY } from '@mempengy/core/git-egress/egress';
 import { runAsOwner } from '@mempengy/core/ownership';
@@ -68,8 +68,11 @@ test('the gateway adds a secret only for its own origin, drops the container’s
     }
   });
   const plane = await startControlPlane('gateway');
-  await plane.documents.update('alice', (files) => void openSettings(files, testCipher).addCustomProvider('mine', `${provider.url}/v1`, 'sk-mine'));
-  const [custom] = openSettings(await plane.documents.read('alice'), testCipher).customProviders;
+  await mutateUserSettings(
+    { documents: plane.documents, ownerId: 'alice', cipher: testCipher },
+    (settings) => void settings.addCustomProvider('mine', `${provider.url}/v1`, 'sk-mine')
+  );
+  const [custom] = openSettingsFromRows(await plane.documents.rows('alice'), testCipher).customProviders;
   const alice = await joinContainer(plane, 'alice');
   const bob = await joinContainer(plane, 'bob');
   const through = (target: string) => new URL(gatewayUrl(plane.url, 'provider', custom.id, target)).pathname;
@@ -110,8 +113,11 @@ test('the gateway adds a secret only for its own origin, drops the container’s
 
 test('an internal address is refused unless the operator allows it', async () => {
   const plane = await startControlPlane('gateway', { addresses: { allowedInternalHosts: [], resolve: async () => ['127.0.0.1'] } });
-  await plane.documents.update('alice', (files) => void openSettings(files, testCipher).addCustomProvider('mine', 'http://innocent.example/v1', 'k'));
-  const [custom] = openSettings(await plane.documents.read('alice'), testCipher).customProviders;
+  await mutateUserSettings(
+    { documents: plane.documents, ownerId: 'alice', cipher: testCipher },
+    (settings) => void settings.addCustomProvider('mine', 'http://innocent.example/v1', 'k')
+  );
+  const [custom] = openSettingsFromRows(await plane.documents.rows('alice'), testCipher).customProviders;
   const alice = await joinContainer(plane, 'alice');
   const response = await alice.request(new URL(gatewayUrl(plane.url, 'provider', custom.id, 'http://innocent.example/v1')).pathname);
   assert.equal(response.status, 403);

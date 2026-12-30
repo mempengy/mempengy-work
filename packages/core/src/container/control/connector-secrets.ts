@@ -5,8 +5,7 @@ import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
 import { auth, ClientCredentialsProvider, extractWWWAuthenticateParams, OAuthError, OAuthErrorCode } from '@modelcontextprotocol/client';
 import { PengyOAuthProvider, type McpAuth, type OAuthRecords } from '../../agent/mcp-auth';
 import { parseMcpConfig, type McpServerConfig } from '../../agent/mcp-config';
-import type { TextFiles } from '../../json-file';
-import { DOCUMENTS_DIR } from './documents';
+import { readObjectRows, type Rows } from './documents';
 import type { GatewayRequest, GatewaySecret } from './gateway';
 import { ContainerRefusal } from './refusal';
 import type { Renewals } from './renewals';
@@ -72,8 +71,8 @@ export class ConnectorSecrets {
 
   constructor(private readonly parts: ConnectorSecretParts) {}
 
-  async secretOf({ identity: { ownerId }, id }: GatewayRequest, files: TextFiles): Promise<GatewaySecret | undefined> {
-    const servers = parseMcpConfig(files.read(`${DOCUMENTS_DIR}/mcp.json`) ?? '');
+  async secretOf({ identity: { ownerId }, id }: GatewayRequest, rows: Rows): Promise<GatewaySecret | undefined> {
+    const servers = parseMcpConfig(JSON.stringify({ mcpServers: readObjectRows(rows, 'mcp.json') }));
     const server = Object.hasOwn(servers, id) ? servers[id] : undefined;
     if (!server || !('url' in server) || !originOf(server.url)) {
       return undefined;

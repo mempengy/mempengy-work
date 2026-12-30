@@ -127,6 +127,16 @@ export class SessionStore {
   /** Ensure a chat's transcript and meta are loaded into memory from the database. */
   async ensure(threadId: string): Promise<ChatSnapshot> {
     await this.flush(threadId);
+    if (this.maxIdle === 0) {
+      if (!(await this.threads.get(threadId))) {
+        throw new Error('Chat not found');
+      }
+
+      const [{ queue, usage }, items] = await Promise.all([this.threads.meta(threadId), this.transcripts.load(threadId)]);
+
+      return { state: { ...fromItems(items), queue, usage }, seq: this.highest };
+    }
+
     let session = this.sessions.get(threadId);
     if (session && !this.canSee(session)) {
       throw new Error('Chat not found');

@@ -42,7 +42,8 @@ export class ThreadStore {
 
   constructor(
     private readonly kept: ThreadData,
-    notices: ChatNotices
+    notices: ChatNotices,
+    private readonly maxCached = Infinity
   ) {
     notices.subscribe(({ id, chat }) => {
       if (chat) {
@@ -54,6 +55,13 @@ export class ThreadStore {
   }
 
   private record(chat: ChatRecord): void {
+    if (!this.directory.has(chat.id) && this.directory.size >= this.maxCached) {
+      const oldest = this.directory.keys().next().value;
+      if (oldest !== undefined) {
+        this.directory.delete(oldest);
+      }
+    }
+
     this.directory.set(chat.id, {
       id: chat.id,
       ownerId: chat.ownerId,

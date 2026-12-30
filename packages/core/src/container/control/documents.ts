@@ -1,37 +1,121 @@
-// A user's small files (settings, keys, connectors) as rows: the one place that holds them. A change is made on what the rows hold
-// while they are locked, so servers never write over each other and there is nothing to merge.
-import { basename } from 'node:path';
+// A user's small documents (settings, secrets, connectors, plugins, feature documents) stored as per-field rows in Postgres.
+// Each change runs under the user's row lock, so concurrent replicas never overwrite each other's fields.
+import { isDeepStrictEqual } from 'node:util';
+import { isRecord } from '@mempengy/shared/guards';
 import type { AppDb } from '../../domains';
-import type { TextFiles } from '../../json-file';
 import { runAsOwner } from '../../ownership';
 import type { Cipher } from '../../settings';
 import { joined } from './database';
-import { applyChanges, changesOf, isSealedRow, readDocument, type Rows } from './document-rows';
 
-/** Stands for the folder that file-based stores are given: only the file's name says which document is meant. */
-export const DOCUMENTS_DIR = '/documents';
+/** By row name: `<document>` and `<document>/<field>`. Sealed documents' fields are held decrypted in memory. */
+export type Rows = Map<string, string>;
+
+export type RowChanges = ReadonlyMap<string, string | null>;
 
 /** The row that a change holds, so that the first change of a user waits its turn as every other one does. */
 const LOCK = '';
 
-export type RowChanges = ReadonlyMap<string, string | null>;
+/** Marker value on a document's own row when its fields live in `<document>/<field>` rows. */
+const FIELDS_MARKER = '{}';
 
-/** The rows as the files that stores read and write. A write changes `rows` at once; `onWrite` is told what it changed. */
-export function filesOver(rows: Rows, cipher: Cipher, onWrite?: (changes: RowChanges) => void): TextFiles {
-  return {
-    read: (file) => readDocument(rows, basename(file), cipher),
-    write: (file, text) => {
-      if (!onWrite) {
-        throw new Error('These documents were opened to be read.');
-      }
+/** Documents whose field rows are encrypted at rest with `cipher`. */
+const SEALED_DOCUMENTS = new Set(['mcp-oauth.json']);
 
-      const changes = changesOf(rows, basename(file), text, cipher);
-      applyChanges(rows, changes);
-      if (changes.size) {
-        onWrite(changes);
+const documentOf = (row: string): string => {
+  const slash = row.indexOf('/');
+
+  return slash < 0 ? row : row.slice(0, slash);
+};
+
+export const isSealedRow = (row: string) => row.includes('/') && SEALED_DOCUMENTS.has(documentOf(row));
+
+/** Reads all `<document>/<field>` rows into a plain JS object. */
+export function readObjectRows(rows: ReadonlyMap<string, string>, document: string): Record<string, unknown> {
+  const prefix = `${document}/`;
+  const entries = [...rows]
+    .filter(([row]) => row.startsWith(prefix))
+    .sort(([first], [second]) => first.localeCompare(second))
+    .map(([row, content]) => [row.slice(prefix.length), JSON.parse(content) as unknown] as const);
+
+  return Object.fromEntries(entries);
+}
+
+/** Reads a document as text: its raw content if stored whole, or pretty-printed JSON assembled from its field rows. */
+export function readDocumentText(rows: ReadonlyMap<string, string>, document: string): string | undefined {
+  const own = rows.get(document);
+  if (own !== FIELDS_MARKER) {
+    return own;
+  }
+
+  return JSON.stringify(readObjectRows(rows, document), null, 2);
+}
+
+/** Computes only the changed or deleted `<document>/<field>` rows between `rows` and `next`. */
+export function diffObjectRows(rows: ReadonlyMap<string, string>, document: string, next: Record<string, unknown>): Map<string, string | null> {
+  const changes = new Map<string, string | null>();
+  if (rows.get(document) !== FIELDS_MARKER) {
+    changes.set(document, FIELDS_MARKER);
+  }
+
+  const prefix = `${document}/`;
+  for (const [field, value] of Object.entries(next)) {
+    if (value === undefined) {
+      continue;
+    }
+
+    const row = `${prefix}${field}`;
+    const before = rows.get(row);
+    if (before === undefined || !isDeepStrictEqual(JSON.parse(before), value)) {
+      changes.set(row, JSON.stringify(value));
+    }
+  }
+
+  for (const row of rows.keys()) {
+    if (row.startsWith(prefix)) {
+      const field = row.slice(prefix.length);
+      if (!Object.hasOwn(next, field) || next[field] === undefined) {
+        changes.set(row, null);
       }
     }
-  };
+  }
+
+  return changes;
+}
+
+/** Computes row changes for a document written as text (field-by-field if it is a JSON object, whole row otherwise). */
+export function diffDocumentText(rows: ReadonlyMap<string, string>, document: string, text: string): Map<string, string | null> {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (isRecord(parsed)) {
+      return diffObjectRows(rows, document, parsed);
+    }
+  } catch {
+    // Not a JSON object: store as a whole text row.
+  }
+
+  const changes = new Map<string, string | null>();
+  if (rows.get(document) !== text) {
+    changes.set(document, text);
+  }
+
+  const prefix = `${document}/`;
+  for (const row of rows.keys()) {
+    if (row.startsWith(prefix)) {
+      changes.set(row, null);
+    }
+  }
+
+  return changes;
+}
+
+export function applyRowChanges(rows: Rows, changes: RowChanges): void {
+  for (const [row, content] of changes) {
+    if (content === null) {
+      rows.delete(row);
+    } else {
+      rows.set(row, content);
+    }
+  }
 }
 
 export class UserDocuments {
@@ -64,7 +148,7 @@ export class UserDocuments {
   async putField(ownerId: string, document: string, field: string, value: unknown): Promise<void> {
     const key = `${document}/${field}`;
     const changes = new Map<string, string | null>([
-      [document, '{}'],
+      [document, FIELDS_MARKER],
       [key, JSON.stringify(value)]
     ]);
     await this.write(ownerId, changes);
@@ -93,7 +177,7 @@ export class UserDocuments {
       } else if (next !== undefined) {
         record(
           new Map([
-            [document, '{}'],
+            [document, FIELDS_MARKER],
             [key, JSON.stringify(next)]
           ])
         );
@@ -103,22 +187,20 @@ export class UserDocuments {
     });
   }
 
-  /** Runs `work` directly on the user's locked row map without virtual-file serialization. */
+  /** Atomically reads and updates one whole document under the user's lock. */
+  async updateDocument(ownerId: string, document: string, work: (current: string | undefined) => string | Promise<string>): Promise<void> {
+    await this.inTransaction(ownerId, async (rows, record) => {
+      const next = await work(readDocumentText(rows, document));
+      const changes = diffDocumentText(rows, document, next);
+      if (changes.size) {
+        record(changes);
+      }
+    });
+  }
+
+  /** Runs `work` directly on the user's locked row map. */
   async updateRows<Result>(ownerId: string, work: (rows: Rows, record: (changes: RowChanges) => void) => Result | Promise<Result>): Promise<Result> {
     return this.inTransaction(ownerId, work);
-  }
-
-  /** The documents as they are now, to be read. */
-  async read(ownerId: string): Promise<TextFiles> {
-    return filesOver(await this.rows(ownerId), this.cipher);
-  }
-
-  /**
-   * Runs `work` on the user's documents and saves what it changed, one change at a time on all servers. The documents are locked while
-   * it runs, so it must not wait for anything outside this database: ask the network first.
-   */
-  async update<Result>(ownerId: string, work: (files: TextFiles) => Result | Promise<Result>): Promise<Result> {
-    return this.inTransaction(ownerId, (rows, record) => work(filesOver(rows, this.cipher, record)));
   }
 
   /** Makes changes that were worked out on a copy: only the rows they name are touched. */

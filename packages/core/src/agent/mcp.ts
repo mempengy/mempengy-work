@@ -116,6 +116,7 @@ export class McpManager {
   private extra: () => Record<string, PluginConnector>;
   private readonly servers?: () => Record<string, McpServerConfig>;
   private readonly files: TextFiles;
+  private readonly configStorage?: { read(): Record<string, McpServerConfig>; write(servers: Record<string, McpServerConfig>): void };
   private readonly atRest?: McpAtRest;
   private readonly signIns = new ConnectorSignIn();
   private flows = new Map<string, () => void>();
@@ -145,11 +146,14 @@ export class McpManager {
       servers?: () => Record<string, McpServerConfig>;
       /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, PluginConnector>;
       /** Where `mcp.json` is read and written, when that is not the disk. */ files?: TextFiles;
+      /** Direct object-level backing for `mcp.json`, avoiding virtual-file serialization when stored in database rows. */
+      configStorage?: { read(): Record<string, McpServerConfig>; write(servers: Record<string, McpServerConfig>): void };
       /** Where sign-ins are kept, when that is not beside `mcp.json`. */ oauth?: OAuthStore;
       atRest?: McpAtRest;
     } = {}
   ) {
     this.files = opts.files ?? DISK_FILES;
+    this.configStorage = opts.configStorage;
     this.atRest = opts.atRest;
     this.oauth =
       opts.oauth ??
@@ -322,6 +326,10 @@ export class McpManager {
 
   /** False while mcp.json is half written, or gone after having been there: what it holds then says nothing about what is wanted. */
   private isFileWhole(): boolean {
+    if (this.configStorage) {
+      return true;
+    }
+
     const text = this.files.read(this.file);
     if (text === undefined) {
       return !this.hasSeenFile;
@@ -341,6 +349,10 @@ export class McpManager {
   private fileConfig(): Record<string, McpServerConfig> {
     if (this.servers) {
       return this.servers();
+    }
+
+    if (this.configStorage) {
+      return this.configStorage.read();
     }
 
     const text = this.files.read(this.file);
@@ -363,6 +375,12 @@ export class McpManager {
   }
 
   private write(servers: Record<string, McpServerConfig>) {
+    if (this.configStorage) {
+      this.configStorage.write(servers);
+
+      return;
+    }
+
     this.files.write(this.file, JSON.stringify({ mcpServers: servers }, null, 2), 0o600); // may hold tokens
   }
 

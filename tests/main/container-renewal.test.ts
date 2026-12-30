@@ -10,7 +10,7 @@ import type { OutgoingHttpHeaders } from 'node:http';
 import { mainFeatures } from '@mempengy/features/main';
 import { Renewals } from '@mempengy/core/container/control/renewals';
 import { createStoredSecrets } from '@mempengy/core/container/control/stored-secrets';
-import { openSettings } from '@mempengy/core/container/control/user-settings';
+import { mutateUserSettings, openSettingsFromRows } from '@mempengy/core/container/control/user-settings';
 import { gatewayUrl, type ContainerSetup } from '@mempengy/core/container/protocol';
 import { runAsOwner } from '@mempengy/core/ownership';
 import type { ProviderCredential } from '@mempengy/core/settings';
@@ -81,7 +81,7 @@ async function setUp(database: string, credential: Partial<OAuth> = {}, maxBuffe
     clientId: 'app-client',
     ...credential
   };
-  await plane.documents.update('alice', (files) => void openSettings(files, testCipher).setCredential('plan', signIn));
+  await mutateUserSettings({ documents: plane.documents, ownerId: 'alice', cipher: testCipher }, (settings) => void settings.setCredential('plan', signIn));
   const alice = await joinContainer(plane, 'alice');
   const stored = createStoredSecrets(plane.documents, testCipher);
   const saved = () => stored.providerCredential('alice', 'plan') as Promise<OAuth>;
@@ -103,7 +103,7 @@ async function setUp(database: string, credential: Partial<OAuth> = {}, maxBuffe
     });
 
     return async (id = 'plan') => {
-      const settings = openSettings(await plane.documents.read('alice'), testCipher);
+      const settings = openSettingsFromRows(await plane.documents.rows('alice'), testCipher);
       const request = { identity: { ownerId: 'alice' }, kind: 'provider', id, target: new URL(api.url), chatId: null } as GatewayRequest;
       const secret = await runAsOwner('alice', () => secrets.storedSecret(request, settings));
       const headers: OutgoingHttpHeaders = {};
@@ -221,7 +221,10 @@ test('a sign-in the person replaced while it was being renewed is kept', async (
   vendor.state.delayMs = 400;
   const sending = otherServer()();
   await new Promise((resolve) => setTimeout(resolve, 150));
-  await plane.documents.update('alice', (files) => void openSettings(files, testCipher).setCredential('plan', { kind: 'apiKey', apiKey: 'typed-anew' }));
+  await mutateUserSettings(
+    { documents: plane.documents, ownerId: 'alice', cipher: testCipher },
+    (settings) => void settings.setCredential('plan', { kind: 'apiKey', apiKey: 'typed-anew' })
+  );
   assert.equal(await sending, 'Bearer typed-anew');
   assert.deepEqual(await saved(), { kind: 'apiKey', apiKey: 'typed-anew' });
 });
@@ -241,10 +244,10 @@ test('each built-in sign-in is renewed by its own provider’s code', async () =
     ['openai-chatgpt', 'auth.openai.com'],
     ['opencode', 'opencode.ai']
   ]) {
-    await plane.documents.update(
-      'alice',
-      (files) =>
-        void openSettings(files, testCipher).setCredential(id, {
+    await mutateUserSettings(
+      { documents: plane.documents, ownerId: 'alice', cipher: testCipher },
+      (settings) =>
+        void settings.setCredential(id, {
           kind: 'oauth',
           accessToken: 'old',
           refreshToken: 'r',
@@ -252,7 +255,7 @@ test('each built-in sign-in is renewed by its own provider’s code', async () =
           expiresAt: Date.now()
         })
     );
-    const settings = openSettings(await plane.documents.read('alice'), testCipher);
+    const settings = openSettingsFromRows(await plane.documents.rows('alice'), testCipher);
     const request = { identity: { ownerId: 'alice' }, kind: 'provider', id, target: new URL('https://x.invalid'), chatId: null } as GatewayRequest;
     const secret = await runAsOwner('alice', () => secrets.storedSecret(request, settings));
     const headers: OutgoingHttpHeaders = {};

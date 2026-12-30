@@ -4,7 +4,7 @@ import type { ModelProvider } from '../../agent/providers/types';
 import { isDeepStrictEqual } from 'node:util';
 import type { Cipher, ProviderCredential } from '../../settings';
 import type { UserDocuments } from './documents';
-import { openSettings } from './user-settings';
+import { mutateUserSettings, openSettingsFromRows } from './user-settings';
 
 /** What a connector's sign-in left: the client it registered and its tokens, in the protocol's own shapes. */
 export interface ConnectorSignIn {
@@ -25,12 +25,11 @@ const isNonEmptySignIn = (signIn: ConnectorSignIn | undefined): signIn is Connec
 export function createStoredSecrets(documents: UserDocuments, cipher: Cipher, contributed: readonly ModelProvider[] = []): StoredSecrets {
   return {
     async providerCredential(ownerId, providerId) {
-      return openSettings(await documents.read(ownerId), cipher).getCredential(providerId);
+      return openSettingsFromRows(await documents.rows(ownerId), cipher).getCredential(providerId);
     },
 
     replaceProviderCredential(ownerId, providerId, expected, next) {
-      return documents.update(ownerId, (files) => {
-        const settings = openSettings(files, cipher, contributed);
+      return mutateUserSettings({ documents, ownerId, cipher, contributed }, (settings) => {
         if (!isDeepStrictEqual(settings.getCredential(providerId), expected)) {
           return false;
         }

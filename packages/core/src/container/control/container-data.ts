@@ -1,30 +1,26 @@
 // `ContainerData`: what only containers ask, carried out for the user whose container asks. Its table is `../operations.ts`.
-import { isRecord } from '@mempengy/shared/guards';
 import type { ModelProvider } from '../../agent/providers/types';
 import type { ProjectData } from '../../data/types';
 import { isRemoteGitUrl, withoutRemoteSignIn } from '../../git-remote';
-import { readJson, type TextFiles } from '../../json-file';
 import { currentOwnerId } from '../../ownership';
 import type { Cipher } from '../../settings';
 import type { ContainerData, ContainerGitCredential, NewConnector } from '../protocol';
 import type { UserArchives } from './archives';
-import { DOCUMENTS_DIR, type UserDocuments } from './documents';
+import { readDocumentText, readObjectRows, type Rows, type UserDocuments } from './documents';
 import { applyDocumentChanges } from './document-changes';
 import type { SavedWorkStore } from './saved-work';
 import type { ManagedProvider } from './managed-secrets';
-import { containerConnectors, containerProviders, containerSettings, openSettings } from './user-settings';
-
-const PLUGINS_DOCUMENT = `${DOCUMENTS_DIR}/plugins.json`;
+import { containerConnectors, containerProviders, containerSettings, openSettingsFromRows } from './user-settings';
 
 /** The documents the app itself keeps, which hold keys or are sent in a shape of their own. Every other is a feature's. */
 const OWN_DOCUMENTS = new Set(['settings.json', 'secrets.json', 'mcp.json', 'mcp-oauth.json', 'plugins.json']);
 
 const isFeatureDocument = (name: string) => !OWN_DOCUMENTS.has(name);
 
-function featureDocuments(rows: ReadonlyMap<string, string>, files: TextFiles): Record<string, string> {
+function featureDocuments(rows: Rows): Record<string, string> {
   const names = [...rows.keys()].filter((name) => !name.includes('/') && isFeatureDocument(name));
 
-  return Object.fromEntries(names.map((name) => [name, files.read(`${DOCUMENTS_DIR}/${name}`) ?? '']));
+  return Object.fromEntries(names.map((name) => [name, readDocumentText(rows, name) ?? '']));
 }
 
 async function addConnector(documents: UserDocuments, name: string, connector: NewConnector): Promise<void> {
@@ -85,27 +81,21 @@ type AgentChanges = 'changeDocument' | 'setSkillEnabled' | 'setPluginEnabled' | 
 function agentChanges({
   documents,
   isAgentDocument,
-  archives,
-  cipher,
-  contributed
-}: Pick<ContainerDataParts, 'documents' | 'isAgentDocument' | 'archives' | 'cipher'> & { contributed: readonly ModelProvider[] }): Pick<
-  ContainerData['setup'],
-  AgentChanges
-> {
+  archives
+}: Pick<ContainerDataParts, 'documents' | 'isAgentDocument' | 'archives'>): Pick<ContainerData['setup'], AgentChanges> {
   return {
     changeDocument: async (name, changes) => {
       if (!isFeatureDocument(name) || !isAgentDocument(name)) {
         throw new Error(`A computer may not write ${name}.`);
       }
 
-      const file = `${DOCUMENTS_DIR}/${name}`;
-      await documents.update(currentOwnerId(), (files) => files.write(file, applyDocumentChanges(files.read(file), changes)));
+      await documents.updateDocument(currentOwnerId(), name, (current) => applyDocumentChanges(current, changes));
     },
     setSkillEnabled: async (id, isEnabled) => {
-      await documents.update(currentOwnerId(), (files) => {
-        const settings = openSettings(files, cipher, contributed);
-        const others = settings.disabledSkills.filter((disabled) => disabled !== id);
-        settings.setDisabledSkills(isEnabled ? others : [...others, id]);
+      await documents.updateField<string[], void>(currentOwnerId(), 'settings.json', 'disabledSkills', (current) => {
+        const others = (current ?? []).filter((disabled) => disabled !== id);
+
+        return { next: isEnabled ? others : [...others, id], result: undefined };
       });
     },
     setPluginEnabled: (folder, isEnabled) => archives.setEnabled(currentOwnerId(), 'plugin', folder, isEnabled),
@@ -129,21 +119,20 @@ export function createContainerData({
   return {
     setup: {
       async read() {
-        const files = await documents.read(currentOwnerId());
-        const settings = openSettings(files, cipher);
-
-        const kept = readJson<unknown>(PLUGINS_DOCUMENT, {}, files.read);
-        const addedBuiltins = isRecord(kept) && Array.isArray(kept.addedBuiltins) ? kept.addedBuiltins : [];
+        const rows = await documents.rows(currentOwnerId());
+        const settings = openSettingsFromRows(rows, cipher);
+        const kept = readObjectRows(rows, 'plugins.json').addedBuiltins;
+        const addedBuiltins = Array.isArray(kept) ? kept : [];
 
         return {
           gitHosts: await gitHosts(currentOwnerId()),
           gitCredentials: await gitCredentials(currentOwnerId()),
           addedBuiltins: addedBuiltins.filter((repo): repo is string => typeof repo === 'string'),
-          settings: containerSettings(files),
+          settings: containerSettings(rows),
           providers: containerProviders(settings, providers, managedProviders),
-          connectors: containerConnectors(files),
+          connectors: containerConnectors(rows),
           archives: await archives.list(),
-          documents: featureDocuments(await documents.rows(currentOwnerId()), files)
+          documents: featureDocuments(rows)
         };
       },
       putSkill: (name, bytes) => archives.put(currentOwnerId(), 'skill', name, bytes),
@@ -155,9 +144,9 @@ export function createContainerData({
       putMarketplace: (name, bytes) => archives.put(currentOwnerId(), 'marketplace', name, bytes),
       removeMarketplace: (name) => archives.remove(currentOwnerId(), 'marketplace', name),
       setBuiltinMarketplaces: async (repos) => {
-        await documents.update(currentOwnerId(), (files) => files.write(PLUGINS_DOCUMENT, JSON.stringify({ addedBuiltins: repos })));
+        await documents.putField(currentOwnerId(), 'plugins.json', 'addedBuiltins', repos);
       },
-      ...agentChanges({ documents, isAgentDocument, archives, cipher, contributed: [...providers, ...(managedProviders ?? [])] })
+      ...agentChanges({ documents, isAgentDocument, archives })
     },
     savedWork: {
       list: (projectId) => savedWork.list(projectId),

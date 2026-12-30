@@ -2,11 +2,9 @@
 // files runs in the user's container; here a catalog is fetched, and what is installed is switched or removed.
 import { copy } from '@mempengy/themes/active';
 import type { PluginPreview, PluginsState } from '@mempengy/shared/ipc';
-import { isRecord } from '@mempengy/shared/guards';
 import { parseMcpConfig, type McpServerConfig } from '../../agent/mcp';
 import { writeArchive } from '../../archive-files';
 import type { PluginsAtRest } from '../../ipc/extensions';
-import type { TextFiles } from '../../json-file';
 import { catalogPlugin, installedPlugin, marketplaceInfo, parseSourceInput, pluginFolderOf, validCatalog } from '../../plugins/catalog';
 import { declaredConnectors } from '../../plugins/contents';
 import { namedConnectors } from '../../plugins/installed';
@@ -15,11 +13,10 @@ import type { Net } from '../../plugins/net';
 import type { InstalledRecord, MarketplaceRecord } from '../../plugins/records';
 import { ARCHIVE_LIMITS, PLUGIN_RECORD_FILE } from '../protocol';
 import type { UserArchives } from './archives';
-import { DOCUMENTS_DIR } from './documents';
+import type { UserDocuments } from './documents';
 import { jsonOf, type ExtensionReader, type KeptPlugin } from './extension-index';
 
 const MAX_CATALOG_BYTES = 5 * 1024 * 1024;
-const BUILTINS_FILE = `${DOCUMENTS_DIR}/plugins.json`;
 
 /** Where the catalog of a marketplace is read from: the one file of a repository that says what it offers. */
 const catalogAddress = (source: MarketplaceRecord['source']) =>
@@ -41,7 +38,7 @@ export interface ControlPluginParts {
   reader: ExtensionReader;
   net: Net;
   /** The user's documents, where it is noted which built-in marketplaces were added. */
-  files: TextFiles;
+  documents: UserDocuments;
 }
 
 export class ControlPlugins implements PluginsAtRest {
@@ -139,8 +136,8 @@ export class ControlPlugins implements PluginsAtRest {
   }
 
   private async addBuiltins(): Promise<void> {
-    const kept = JSON.parse(this.parts.files.read(BUILTINS_FILE) ?? '{}') as unknown;
-    const added = new Set(isRecord(kept) && Array.isArray(kept.addedBuiltins) ? kept.addedBuiltins.filter((repo) => typeof repo === 'string') : []);
+    const kept = await this.parts.documents.getField<unknown>(this.parts.ownerId, 'plugins.json', 'addedBuiltins');
+    const added = new Set(Array.isArray(kept) ? kept.filter((repo): repo is string => typeof repo === 'string') : []);
     const before = added.size;
     for (const repo of BUILTIN_MARKETPLACES) {
       if (added.has(repo)) {
@@ -160,7 +157,7 @@ export class ControlPlugins implements PluginsAtRest {
     }
 
     if (added.size > before) {
-      this.parts.files.write(BUILTINS_FILE, JSON.stringify({ addedBuiltins: [...added] }));
+      await this.parts.documents.putField(this.parts.ownerId, 'plugins.json', 'addedBuiltins', [...added]);
     }
   }
 

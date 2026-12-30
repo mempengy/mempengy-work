@@ -1,15 +1,16 @@
 // The control plane's window-call side, built ONCE at server startup.
-// Core handlers (`threads:*`, `artifacts:*`, `settings:*`, `providers:*`, `mcp:*`, `skills:*`, `plugins:*`, etc.) run statelessly per
-// request via `CallStores` with zero per-user `UserControl` instances; per-user feature hosts are opened lazily only when a feature
-// channel, frame, or search is invoked and evicted by `IdleCache` when idle.
-import { join } from 'node:path';
+// Core data stores (`ThreadStore`, `TranscriptStore`, `SessionStore`, `ArtifactStore`, `AttachmentStore`, `ControlProjectStore`,
+// `CommentData`, `UsageData`) and `ControlHandlers` are constructed once at boot and run statelessly per request via `runAsOwner`.
+// Per-user feature hosts are opened lazily only when a feature channel, frame, or search is invoked and evicted by `IdleCache`.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { basename } from 'node:path';
 import type { ContribEvent } from '@mempengy/shared/contrib';
 import { createBuiltinProviders, ProviderAuthManager, ProviderRegistry } from '../../agent/providers';
-import { McpManager } from '../../agent/mcp';
+import { McpManager, parseMcpConfig, type McpServerConfig } from '../../agent/mcp';
 import { OAuthStore, type OAuthCallbackHub } from '../../agent/mcp-auth';
 import { createUserStores, type ProcessStores } from '../../boot/stores';
 import type { FeatureDatabases } from '../../contrib-host/feature-databases';
-import type { MainFeature } from '../../contrib-host/types';
+import type { ControlContext, MainFeature } from '../../contrib-host/types';
 import type { DatabaseData } from '../../data/database';
 import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
@@ -19,8 +20,8 @@ import { createHeadlessFrameServer } from '../../frame-scheme';
 import { createControlHandlers, type ControlDeps, type ControlHandlers } from '../../ipc/control';
 import type { TextFiles } from '../../json-file';
 import { offerManagedModels } from '../../managed-offer';
-import { runAsOwner } from '../../ownership';
-import { ProviderConnections } from '../../provider-connections';
+import { currentOwnerId, runAsOwner } from '../../ownership';
+import { ProviderConnections, type SettingsMutator } from '../../provider-connections';
 import { SessionStore } from '../../sessions';
 import type { Cipher, Settings } from '../../settings';
 import type { BlobStore } from '../../storage';
@@ -30,11 +31,9 @@ import { netOver } from '../../plugins/net';
 import type { UserArchives } from './archives';
 import { checkedFetch } from './checked-fetch';
 import { needsSignIn } from './connector-probe';
-import type { Rows } from './document-rows';
-import { DOCUMENTS_DIR, filesOver, type UserDocuments } from './documents';
+import { applyRowChanges, diffDocumentText, diffObjectRows, readDocumentText, readObjectRows, type Rows, type UserDocuments } from './documents';
 import { ExtensionReader } from './extension-index';
 import { createControlFeatureHost } from './feature-host';
-import { CallStores, scopedStore } from './feature-stores';
 import { IdleCache } from './idle-cache';
 import type { AddressPolicy } from './network';
 import type { OAuthPendingStates } from './oauth-states';
@@ -42,11 +41,12 @@ import { ControlProjectStore } from './projects';
 import { ControlPlugins } from './plugins';
 import type { ManagedProvider } from './managed-secrets';
 import { ControlSkills, type BuiltinSkill } from './skills';
-import { openLockedSettings } from './user-settings';
+import { mutateUserSettings, openSettingsFromRows } from './user-settings';
 
 /** Names where the folders of projects would be, which the control plane never has: nothing can be made under it. */
 const NO_PROJECT_FOLDERS = '/dev/null/projects';
 const MAX_SEEDED_CACHE = 10_000;
+const MAX_CACHED_THREADS = 10_000;
 
 export interface UserControlParts {
   appDb: AppDb;
@@ -84,75 +84,86 @@ interface UserFeatureSide {
   ipc: Record<string, (senderId: string, ...args: unknown[]) => unknown>;
 }
 
-/** Per-call `TextFiles` and direct row-level `OAuthStore` backed by `CallStores`. */
-function createRequestDocuments(documents: UserDocuments, cipher: Cipher, callStores: CallStores, fallbackOwnerId?: string) {
-  const activeOr = () => callStores.currentOrUndefined();
-  const ownerOf = () => activeOr()?.ownerId ?? fallbackOwnerId ?? '';
-  const rowsOf = (): Rows => activeOr()?.rows ?? new Map();
-  const queueWrite = (save: () => Promise<unknown>) => {
-    const active = activeOr();
-    if (active) {
-      active.queueWrite(save);
-    } else {
-      void save().catch((error: unknown) => console.warn('[control] Background write failed:', error));
+interface RequestScope {
+  ownerId: string;
+  rows: Rows;
+  queueWrite: (save: () => Promise<unknown>) => void;
+  settings: Settings;
+  providers: ProviderRegistry;
+  providerAuth: ProviderAuthManager;
+  connections: ProviderConnections;
+  mcp: McpManager;
+  skills: ControlSkills;
+  plugins: ControlPlugins;
+}
+
+function forwardTo<Target extends object>(resolve: () => Target): Target {
+  return new Proxy({} as Target, {
+    get(_target, property) {
+      const instance = resolve();
+      const value = Reflect.get(instance, property, instance);
+
+      return typeof value === 'function' ? value.bind(instance) : value;
     }
-  };
+  });
+}
 
-  const files: TextFiles = {
-    read: (file) => filesOver(rowsOf(), cipher).read(file),
-    write: (file, text) => filesOver(rowsOf(), cipher, (changes) => queueWrite(() => documents.write(ownerOf(), changes))).write(file, text)
-  };
-  const scratch: TextFiles = {
-    read: (file) => filesOver(rowsOf(), cipher).read(file),
-    write: (file, text) => filesOver(rowsOf(), cipher, () => undefined).write(file, text)
-  };
-
+/** Direct row-level `OAuthStore` for `mcp-oauth.json/<name>` backed by `UserDocuments`. */
+function createRowOAuthStore({
+  documents,
+  cipher,
+  ownerId,
+  rows,
+  queueWrite
+}: {
+  documents: UserDocuments;
+  cipher: Cipher;
+  ownerId: string;
+  rows: Rows;
+  queueWrite: (save: () => Promise<unknown>) => void;
+}): OAuthStore {
   type SignInRecord = ReturnType<OAuthStore['get']>;
-  const oauth = new (class extends OAuthStore {
+
+  return new (class extends OAuthStore {
     override reload(): void {}
 
     override get(name: string): SignInRecord {
-      const raw = rowsOf().get(`mcp-oauth.json/${name}`);
+      const raw = rows.get(`mcp-oauth.json/${name}`);
 
       return raw ? (JSON.parse(raw) as SignInRecord) : {};
     }
 
     override set(name: string, patch: SignInRecord): void {
-      const ownerId = ownerOf();
       const next = { ...this.get(name), ...patch };
-      rowsOf().set('mcp-oauth.json', '{}');
-      rowsOf().set(`mcp-oauth.json/${name}`, JSON.stringify(next));
+      rows.set('mcp-oauth.json', '{}');
+      rows.set(`mcp-oauth.json/${name}`, JSON.stringify(next));
       queueWrite(() => documents.putField(ownerId, 'mcp-oauth.json', name, next));
     }
 
     override clear(name: string): void {
-      const ownerId = ownerOf();
-      rowsOf().delete(`mcp-oauth.json/${name}`);
+      rows.delete(`mcp-oauth.json/${name}`);
       queueWrite(() => documents.deleteField(ownerId, 'mcp-oauth.json', name));
     }
 
     override clearTokens(name: string): void {
-      const ownerId = ownerOf();
       const current = this.get(name);
       if (current.tokens) {
         const { tokens: _cleared, ...rest } = current;
-        rowsOf().set(`mcp-oauth.json/${name}`, JSON.stringify(rest));
+        rows.set(`mcp-oauth.json/${name}`, JSON.stringify(rest));
         queueWrite(() => documents.putField(ownerId, 'mcp-oauth.json', name, rest));
       }
     }
   })('', cipher);
-
-  return { files, scratch, oauth, queueWrite };
 }
 
 /** The operator's models are listed for whoever reads their settings, and take no key of theirs. */
-function offerManaged(handlers: ControlHandlers, settings: Settings, managed: readonly ManagedProvider[]): void {
-  const read = handlers.answers['settings:get'];
-  handlers.answers['settings:get'] = async (...args) => {
-    await offerManagedModels(settings, managed);
+function offerManaged(handlers: ControlHandlers, mutateSettings: SettingsMutator, managed: readonly ManagedProvider[]): void {
+  handlers.answers['settings:get'] = async () =>
+    mutateSettings(async (locked) => {
+      await offerManagedModels(locked, managed);
 
-    return read(...args);
-  };
+      return locked.public();
+    });
 
   const ids = new Set(managed.map((provider) => provider.meta.id));
   for (const channel of ['settings:setKey', 'settings:clearKey', 'providers:startDeviceAuth'] as const) {
@@ -167,36 +178,55 @@ function offerManaged(handlers: ControlHandlers, settings: Settings, managed: re
   }
 }
 
-/** Builds the startup-once `ControlHandlers` with lazy `contrib:*` feature dispatch. */
-function buildStartupHandlers(parts: UserControlParts, callStores: CallStores, featuresOf: (ownerId: string) => Promise<UserFeatureSide>): ControlHandlers {
+interface StartupStores {
+  threads: ThreadStore;
+  transcripts: TranscriptStore;
+  sessions: SessionStore;
+  stores: ReturnType<typeof createUserStores>;
+}
+
+/** Builds the startup-once `ControlHandlers` over stateless data stores and lazy `contrib:*` feature dispatch. */
+function buildStartupHandlers(
+  parts: UserControlParts,
+  {
+    startup,
+    requireScope,
+    mutateSettings,
+    featuresOf
+  }: {
+    startup: StartupStores;
+    requireScope: () => RequestScope;
+    mutateSettings: SettingsMutator;
+    featuresOf: (ownerId: string) => Promise<UserFeatureSide>;
+  }
+): ControlHandlers {
   const { records, rootBlobs } = parts;
-  const scopedSettings = scopedStore(() => callStores.get().settings);
-  const scopedThreads = scopedStore(() => callStores.get().threads);
   const deps: ControlDeps = {
-    settings: scopedSettings,
-    providers: scopedStore(() => callStores.get().providers),
-    providerAuth: scopedStore(() => callStores.get().providerAuth),
-    connections: scopedStore(() => callStores.get().connections),
+    settings: forwardTo(() => requireScope().settings),
+    mutateSettings,
+    providers: forwardTo(() => requireScope().providers),
+    providerAuth: forwardTo(() => requireScope().providerAuth),
+    connections: forwardTo(() => requireScope().connections),
     usage: records.usage,
     isNameTaken: async (name) => {
-      const side = await featuresOf(callStores.get().ownerId);
+      const side = await featuresOf(currentOwnerId());
 
       return side.host.isNameTaken(name);
     },
-    threads: scopedThreads,
-    transcripts: scopedStore(() => callStores.get().transcripts),
-    projects: scopedStore(() => callStores.get().stores.projects),
-    attachments: scopedStore(() => callStores.get().stores.attachments),
-    artifacts: scopedStore(() => callStores.get().stores.artifacts),
-    comments: scopedStore(() => callStores.get().stores.comments),
-    sessions: scopedStore(() => callStores.get().sessions),
+    threads: startup.threads,
+    transcripts: startup.transcripts,
+    projects: startup.stores.projects,
+    attachments: startup.stores.attachments,
+    artifacts: startup.stores.artifacts,
+    comments: startup.stores.comments,
+    sessions: startup.sessions,
     searchFeatures: async (query, limit) => {
-      const side = await featuresOf(callStores.get().ownerId);
+      const side = await featuresOf(currentOwnerId());
 
       return side.host.search(query, limit);
     },
     isBusy: async (threadId) => {
-      const running = await parts.runningChats(callStores.get().ownerId);
+      const running = await parts.runningChats(currentOwnerId());
 
       return running.includes(threadId);
     },
@@ -207,16 +237,16 @@ function buildStartupHandlers(parts: UserControlParts, callStores: CallStores, f
     },
     transfer: {
       usage: async () => {
-        const chats = await scopedThreads.list();
+        const chats = await startup.threads.list();
         const storage = await parts.storageUsage?.();
 
         return { history: await rootBlobs.size(), workspaces: 0, chats: chats.length, ...(storage ? { storage } : {}) };
       },
       status: () => null
     },
-    mcp: scopedStore(() => callStores.get().mcp),
-    skills: scopedStore(() => callStores.get().skills),
-    plugins: scopedStore(() => callStores.get().plugins),
+    mcp: forwardTo(() => requireScope().mcp),
+    skills: forwardTo(() => requireScope().skills),
+    plugins: forwardTo(() => requireScope().plugins),
     sinkFor: () => ({ send: () => undefined, alive: () => false })
   };
 
@@ -225,7 +255,7 @@ function buildStartupHandlers(parts: UserControlParts, callStores: CallStores, f
     const oauthStates = parts.oauthStates;
     const startDefault = baseHandlers.answers['providers:startDeviceAuth'];
     baseHandlers.answers['providers:startDeviceAuth'] = async (senderId, providerId, ...rest) => {
-      const { ownerId, providers } = callStores.get();
+      const { ownerId, providers } = requireScope();
       const provider = providers.get(String(providerId));
       if (provider?.deviceCodeFlow) {
         return oauthStates.startProviderDeviceAuth(ownerId, String(providerId), provider.deviceCodeFlow);
@@ -236,7 +266,7 @@ function buildStartupHandlers(parts: UserControlParts, callStores: CallStores, f
 
     const cancelDefault = baseHandlers.answers['providers:cancelDeviceAuth'];
     baseHandlers.answers['providers:cancelDeviceAuth'] = async (senderId, providerId, ...rest) => {
-      const { ownerId } = callStores.get();
+      const ownerId = currentOwnerId();
       if (providerId && (await oauthStates.cancelProviderAuth(ownerId, String(providerId)))) {
         return undefined;
       }
@@ -246,7 +276,7 @@ function buildStartupHandlers(parts: UserControlParts, callStores: CallStores, f
   }
 
   if (parts.managedProviders?.length) {
-    offerManaged(baseHandlers, scopedSettings, parts.managedProviders);
+    offerManaged(baseHandlers, mutateSettings, parts.managedProviders);
   }
 
   const withFeatureDispatch = (table: Record<string, (senderId: string, ...args: unknown[]) => unknown>) =>
@@ -258,7 +288,7 @@ function buildStartupHandlers(parts: UserControlParts, callStores: CallStores, f
 
         if (typeof property === 'string' && property.startsWith('contrib:')) {
           return async (senderId: string, ...args: unknown[]) => {
-            const side = await featuresOf(callStores.get().ownerId);
+            const side = await featuresOf(currentOwnerId());
             const listener = side.ipc[property];
             if (!listener) {
               throw new Error(`No handler for ${property}.`);
@@ -279,39 +309,60 @@ function buildStartupHandlers(parts: UserControlParts, callStores: CallStores, f
   };
 }
 
-/** Creates the lightweight per-call services for one request inside `CallStores`. */
-function createCallServices(
+/** Creates the lightweight per-call document and extension services for one request. */
+function createRequestServices(
   parts: UserControlParts,
   {
     ownerId,
     contributed,
     fetchFn,
     reader,
-    requestDocs,
-    queueWrite
+    rows,
+    queueWrite,
+    mutateSettings
   }: {
     ownerId: string;
     contributed: readonly ReturnType<typeof createBuiltinProviders>[number][];
     fetchFn: typeof fetch;
     reader: ExtensionReader;
-    requestDocs: ReturnType<typeof createRequestDocuments>;
+    rows: Rows;
     queueWrite: (save: () => Promise<unknown>) => void;
+    mutateSettings: SettingsMutator;
   }
 ) {
   const { cipher, documents } = parts;
   const openExternal = (url: string) => parts.sendToWindows(ownerId, null, 'app:openExternal', url);
-  const settings = openLockedSettings({ documents, ownerId, scratch: requestDocs.scratch, queueWrite, cipher, contributed });
+  const settings = openSettingsFromRows(rows, cipher, contributed, (changes) => queueWrite(() => documents.write(ownerId, changes)));
   const providers = new ProviderRegistry(settings, { providers: [...createBuiltinProviders(), ...contributed], fetch: fetchFn });
   const providerAuth = new ProviderAuthManager(settings, providers, { openExternal, fetch: fetchFn });
-  const connections = new ProviderConnections(settings, providers, providerAuth);
-  const skills = new ControlSkills({ ownerId, archives: parts.archives, reader, settings, builtins: parts.builtinSkills });
-  const plugins = new ControlPlugins({ ownerId, archives: parts.archives, reader, net: netOver(fetchFn), files: requestDocs.files });
+  const connections = new ProviderConnections(settings, providers, providerAuth, mutateSettings);
+  const skills = new ControlSkills({
+    ownerId,
+    archives: parts.archives,
+    reader,
+    disabledSkills: () => settings.disabledSkills,
+    setDisabledSkills: (disabled) =>
+      mutateSettings((locked) => {
+        locked.setDisabledSkills(disabled);
+      }),
+    builtins: parts.builtinSkills
+  });
+  const plugins = new ControlPlugins({ ownerId, archives: parts.archives, reader, net: netOver(fetchFn), documents });
   const callbackHub = parts.oauthStates
     ? { waitForCallback: (expectedState: () => string, timeoutMs?: number) => parts.oauthStates!.waitForConnector(expectedState, timeoutMs) }
     : parts.oauthCallback?.hub;
-  const mcp = new McpManager(join(DOCUMENTS_DIR, 'mcp.json'), {
-    files: requestDocs.files,
-    oauth: requestDocs.oauth,
+  const mcp = new McpManager('', {
+    configStorage: {
+      read: () => parseMcpConfig(JSON.stringify({ mcpServers: readObjectRows(rows, 'mcp.json') })),
+      write: (servers: Record<string, McpServerConfig>) => {
+        const changes = diffObjectRows(rows, 'mcp.json', servers);
+        applyRowChanges(rows, changes);
+        if (changes.size) {
+          queueWrite(() => documents.write(ownerId, changes));
+        }
+      }
+    },
+    oauth: createRowOAuthStore({ documents, cipher, ownerId, rows, queueWrite }),
     atRest: { fetch: fetchFn, needsSignIn: (url) => needsSignIn(url, fetchFn) },
     open: (url) => openExternal(url),
     callbackUrl: parts.oauthCallback?.url,
@@ -341,59 +392,149 @@ function createCallServices(
   return { settings, providers, providerAuth, connections, mcp, skills, plugins };
 }
 
+/** Opens one user's lazy feature host backed by the startup-once data stores and active `requestScope`. */
+async function openUserFeatureSide(
+  parts: UserControlParts,
+  ownerId: string,
+  {
+    startup,
+    contributed,
+    fetchFn,
+    requestScope,
+    requireScope
+  }: {
+    startup: StartupStores;
+    contributed: readonly ReturnType<typeof createBuiltinProviders>[number][];
+    fetchFn: typeof fetch;
+    requestScope: AsyncLocalStorage<RequestScope>;
+    requireScope: () => RequestScope;
+  }
+): Promise<UserFeatureSide> {
+  const { rootBlobs, cipher, documents } = parts;
+  const frames = createHeadlessFrameServer();
+  const rowsOf = (): Rows => requestScope.getStore()?.rows ?? new Map();
+  const queue = (save: () => Promise<unknown>) => {
+    const active = requestScope.getStore();
+    if (active) {
+      active.queueWrite(save);
+    } else {
+      void save().catch((error: unknown) => console.warn('[control] Background write failed:', error));
+    }
+  };
+
+  const settingsOf = (featureId: string): ControlContext['settings'] => {
+    const document = `${featureId}.json`;
+
+    return {
+      read: <Value extends object>(defaults: Value): Value => ({ ...defaults, ...readObjectRows(rowsOf(), document) }),
+      write: (value: object) => {
+        const rows = rowsOf();
+        const changes = diffObjectRows(rows, document, value as Record<string, unknown>);
+        applyRowChanges(rows, changes);
+        if (changes.size) {
+          queue(() => documents.write(ownerId, changes));
+        }
+      }
+    };
+  };
+
+  const files: TextFiles = {
+    read: (file) => readDocumentText(rowsOf(), basename(file)),
+    write: (file, text) => {
+      const rows = rowsOf();
+      const changes = diffDocumentText(rows, basename(file), text);
+      applyRowChanges(rows, changes);
+      if (changes.size) {
+        queue(() => documents.write(ownerId, changes));
+      }
+    }
+  };
+
+  const openExternal = (url: string) => parts.sendToWindows(ownerId, null, 'app:openExternal', url);
+  const host = await runAsOwner(ownerId, () =>
+    createControlFeatureHost({
+      ownerId,
+      features: parts.features,
+      databases: parts.featureDatabases,
+      rootBlobs,
+      frames,
+      settingsOf,
+      files,
+      core: {
+        appData: parts.core,
+        settings: forwardTo(() => requireScope().settings),
+        threads: startup.threads,
+        artifacts: startup.stores.artifacts
+      },
+      skills: forwardTo(() => requireScope().skills),
+      fetch: fetchFn,
+      secretsOf: (feature) => ({
+        get: (name) => requireScope().settings.featureSecrets(feature).get(name),
+        has: (name) => requireScope().settings.featureSecrets(feature).has(name),
+        set: (name, value) =>
+          void queue(() =>
+            mutateUserSettings({ documents, ownerId, cipher, contributed, localRows: rowsOf() }, (locked) => locked.featureSecrets(feature).set(name, value))
+          ),
+        remove: (name) =>
+          void queue(() =>
+            mutateUserSettings({ documents, ownerId, cipher, contributed, localRows: rowsOf() }, (locked) => locked.featureSecrets(feature).remove(name))
+          )
+      }),
+      send: (event: ContribEvent) => {
+        parts.sendToWindows(ownerId, null, 'contrib:event', event);
+
+        return 1;
+      },
+      openExternal
+    })
+  );
+  const ipc: Record<string, (senderId: string, ...args: unknown[]) => unknown> = {};
+  host.registerIpc((name, listener) => {
+    ipc[name] = listener;
+  });
+
+  return { host, frames, ipc };
+}
+
 /** Builds the control plane's window-call side ONCE at server startup. */
 export function openControlSide(parts: UserControlParts) {
   const { records, rootBlobs, cipher, documents } = parts;
   const fetchFn = parts.fetch ?? checkedFetch(parts.addresses);
   const contributed = [...parts.features.flatMap((feature) => feature.providers?.() ?? []), ...(parts.managedProviders ?? [])];
-  const callStores = new CallStores();
+  const requestScope = new AsyncLocalStorage<RequestScope>();
+  const requireScope = (): RequestScope => {
+    const scope = requestScope.getStore();
+    if (!scope) {
+      throw new Error('No call is being answered.');
+    }
+
+    return scope;
+  };
+
+  // All 7 core data stores are stateless / owner-scoped via `runAsOwner` and built once at server boot.
+  const threads = new ThreadStore(records.threads, records.threads, MAX_CACHED_THREADS);
+  const transcripts = new TranscriptStore(records.transcripts, threads);
+  const stores = createUserStores(
+    { rootBlobs, blobs: rootBlobs.scope('blobs') },
+    { appDb: parts.appDb, appData: records },
+    { projects: new ControlProjectStore(records.projects, NO_PROJECT_FOLDERS), frames: { serve: () => undefined } }
+  );
+  const sessions = new SessionStore(threads, transcripts, 0);
+  const startup: StartupStores = { threads, transcripts, sessions, stores };
   const seeded = new Set<string>();
 
-  const openFeatureSide = async (ownerId: string): Promise<UserFeatureSide> => {
-    const frames = createHeadlessFrameServer();
-    const featureDocs = createRequestDocuments(documents, cipher, callStores, ownerId);
-    const openExternal = (url: string) => parts.sendToWindows(ownerId, null, 'app:openExternal', url);
-    const host = await runAsOwner(ownerId, () =>
-      createControlFeatureHost({
-        ownerId,
-        features: parts.features,
-        databases: parts.featureDatabases,
-        rootBlobs,
-        frames,
-        files: featureDocs.files,
-        core: {
-          appData: parts.core,
-          settings: scopedStore(() => callStores.get().settings),
-          threads: scopedStore(() => callStores.get().threads),
-          artifacts: scopedStore(() => callStores.get().stores.artifacts)
-        },
-        skills: scopedStore(() => callStores.get().skills),
-        fetch: fetchFn,
-        secretsOf: (feature) => ({
-          get: (name) => callStores.get().settings.featureSecrets(feature).get(name),
-          has: (name) => callStores.get().settings.featureSecrets(feature).has(name),
-          set: (name, value) => callStores.get().settings.featureSecrets(feature).set(name, value),
-          remove: (name) => callStores.get().settings.featureSecrets(feature).remove(name)
-        }),
-        send: (event: ContribEvent) => {
-          parts.sendToWindows(ownerId, null, 'contrib:event', event);
+  const mutateSettings: SettingsMutator = async (work) => {
+    const active = requireScope();
+    const result = await mutateUserSettings({ documents, ownerId: active.ownerId, cipher, contributed, localRows: active.rows }, work);
+    active.settings.reload();
 
-          return 1;
-        },
-        openExternal
-      })
-    );
-    const ipc: Record<string, (senderId: string, ...args: unknown[]) => unknown> = {};
-    host.registerIpc((name, listener) => {
-      ipc[name] = listener;
-    });
-
-    return { host, frames, ipc };
+    return result;
   };
 
   const featureCache = new IdleCache<UserFeatureSide>({ now: parts.now, dispose: (side) => side.host.dispose() });
-  const featuresOf = (ownerId: string) => featureCache.get(ownerId, () => openFeatureSide(ownerId));
-  const handlers = buildStartupHandlers(parts, callStores, featuresOf);
+  const featuresOf = (ownerId: string) =>
+    featureCache.get(ownerId, () => openUserFeatureSide(parts, ownerId, { startup, contributed, fetchFn, requestScope, requireScope }));
+  const handlers = buildStartupHandlers(parts, { startup, requireScope, mutateSettings, featuresOf });
 
   async function ensureSeeded(ownerId: string): Promise<void> {
     if (seeded.has(ownerId)) {
@@ -417,7 +558,7 @@ export function openControlSide(parts: UserControlParts) {
         return side.frames.handleRequest(pathname, search);
       }),
 
-    /** Runs `work` for `ownerId` with the startup-built control handlers over fresh per-call stores and documents. */
+    /** Runs `work` for `ownerId` with the startup-built control handlers and stateless data stores. */
     use<Result>(ownerId: string, work: (activeHandlers: ControlHandlers) => Promise<Result>): Promise<Result> {
       return runAsOwner(ownerId, async () => {
         await ensureSeeded(ownerId);
@@ -430,23 +571,13 @@ export function openControlSide(parts: UserControlParts) {
           });
         };
 
-        const requestDocs = createRequestDocuments(documents, cipher, callStores, ownerId);
         const reader = new ExtensionReader(parts.archives, ownerId);
         await reader.load();
 
-        const threads = new ThreadStore(records.threads, records.threads);
-        const transcripts = new TranscriptStore(records.transcripts, threads);
-        const stores = createUserStores(
-          { rootBlobs, blobs: rootBlobs.scope('blobs') },
-          { appDb: parts.appDb, appData: records },
-          { projects: new ControlProjectStore(records.projects, NO_PROJECT_FOLDERS), frames: { serve: () => undefined } }
-        );
-        const sessions = new SessionStore(threads, transcripts);
-        const placeholder = { ownerId, rows, queueWrite, threads, transcripts, sessions, stores } as unknown as Parameters<CallStores['run']>[0];
+        const services = createRequestServices(parts, { ownerId, contributed, fetchFn, reader, rows, queueWrite, mutateSettings });
+        const scope: RequestScope = { ownerId, rows, queueWrite, ...services };
 
-        return callStores.run(placeholder, async () => {
-          const services = createCallServices(parts, { ownerId, contributed, fetchFn, reader, requestDocs, queueWrite });
-          Object.assign(placeholder, services);
+        return requestScope.run(scope, async () => {
           try {
             return await work(handlers);
           } finally {

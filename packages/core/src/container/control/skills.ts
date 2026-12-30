@@ -5,7 +5,6 @@ import { copy } from '@mempengy/themes/active';
 import type { SkillInfo } from '@mempengy/shared/ipc';
 import { readArchive, writeArchive, type ArchivedFile } from '../../archive-files';
 import type { SkillsAtRest } from '../../ipc/extensions';
-import type { Settings } from '../../settings';
 import { skillFromUpload } from '../../skills-file';
 import { assertSkillText, MAX_BYTES, MAX_FILES, MAX_SKILL_READ, missingMetaReason, newSkillText, parseSkillText } from '../../skills-library';
 import { ARCHIVE_LIMITS } from '../protocol';
@@ -34,7 +33,8 @@ export interface ControlSkillParts {
   ownerId: string;
   archives: UserArchives;
   reader: ExtensionReader;
-  settings: Pick<Settings, 'disabledSkills' | 'setDisabledSkills'>;
+  disabledSkills: () => readonly string[];
+  setDisabledSkills: (disabled: string[]) => Promise<void> | void;
   builtins: readonly BuiltinSkill[];
 }
 
@@ -64,13 +64,13 @@ export class ControlSkills implements SkillsAtRest {
       ...(source === 'github' ? { origin } : {}),
       name: header?.name ?? dir,
       description: header?.description ?? '',
-      enabled: !!header && !this.parts.settings.disabledSkills.includes(`${source}:${dir}`),
+      enabled: !!header && !this.parts.disabledSkills().includes(`${source}:${dir}`),
       error: header ? undefined : missingMetaReason(SKILL_FILE)
     };
   }
 
   private fromPlugins(): SkillInfo[] {
-    const disabled = this.parts.settings.disabledSkills;
+    const disabled = this.parts.disabledSkills();
 
     return this.parts.reader.current.plugins.flatMap((plugin) =>
       skillsOfPlugin(plugin).map(({ id, dir, header }) => ({
@@ -114,15 +114,15 @@ export class ControlSkills implements SkillsAtRest {
     return text.slice(0, MAX_SKILL_READ);
   }
 
-  toggle(id: string, isEnabled: boolean): SkillInfo[] {
-    const disabled = new Set(this.parts.settings.disabledSkills);
+  async toggle(id: string, isEnabled: boolean): Promise<SkillInfo[]> {
+    const disabled = new Set(this.parts.disabledSkills());
     if (isEnabled) {
       disabled.delete(id);
     } else {
       disabled.add(id);
     }
 
-    this.parts.settings.setDisabledSkills([...disabled]);
+    await this.parts.setDisabledSkills([...disabled]);
 
     return this.list();
   }
@@ -178,9 +178,9 @@ export class ControlSkills implements SkillsAtRest {
     }
 
     await this.parts.archives.remove(this.parts.ownerId, kind, dir);
-    const { disabledSkills } = this.parts.settings;
+    const disabledSkills = this.parts.disabledSkills();
     if (disabledSkills.includes(id)) {
-      this.parts.settings.setDisabledSkills(disabledSkills.filter((disabled) => disabled !== id));
+      await this.parts.setDisabledSkills(disabledSkills.filter((disabled) => disabled !== id));
     }
 
     await this.parts.reader.load();

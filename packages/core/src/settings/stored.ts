@@ -78,7 +78,7 @@ export function readStoredIfWhole(file: string, read?: TextFiles['read']): Store
   return isRecord(raw) ? completeStored(raw as Partial<Stored>) : undefined;
 }
 
-function completeStored(raw: Partial<Stored>): Stored {
+export function completeStored(raw: Partial<Stored>): Stored {
   const stored = {
     ...DEFAULTS,
     ...raw,

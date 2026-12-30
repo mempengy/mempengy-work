@@ -9,10 +9,29 @@ import { DISK_FILES, type TextFiles } from '../json-file';
 import { Preferences } from './preferences';
 import { ProviderCatalog } from './provider-catalog';
 import { publicSettings } from './public';
-import { featureSecret, registrationSecret, SecretStore, type FeatureSecrets, type Cipher, type OAuthRegistration, type ProviderCredential } from './secrets';
-import { readStored, readStoredIfWhole, type Stored } from './stored';
+import {
+  featureSecret,
+  registrationSecret,
+  SecretStore,
+  type FeatureSecrets,
+  type Cipher,
+  type OAuthRegistration,
+  type ProviderCredential,
+  type SecretStorage
+} from './secrets';
+import { completeStored, readStored, readStoredIfWhole, type Stored } from './stored';
 
-export type { Cipher, OAuthRegistration, ProviderCredential } from './secrets';
+export type { Cipher, OAuthRegistration, ProviderCredential, SecretStorage } from './secrets';
+
+/** Direct object-level backing for `Settings`, avoiding virtual-file serialization when stored in database rows. */
+export interface SettingsStorage {
+  readSettings(): Partial<Stored> | undefined;
+  writeSettings(stored: Stored): void;
+  secrets: SecretStorage;
+}
+
+const isSettingsStorage = (location: string | { dir: string; files: TextFiles } | SettingsStorage): location is SettingsStorage =>
+  typeof location === 'object' && 'readSettings' in location;
 
 /**
  * The app's settings, over three parts that each know their own rules: the secrets, the provider catalog and the preferences. This
@@ -24,30 +43,45 @@ export class Settings {
   /** Anything was written to the settings or secrets files, whether or not what the agent is built from changed. */
   readonly persisted = new Changed();
 
-  private file: string;
+  private readonly storage: { read(): Stored | undefined; write(stored: Stored): void };
   private stored: Stored;
   private secrets: SecretStore;
   private catalog: ProviderCatalog;
   private preferences: Preferences;
 
-  private files: TextFiles;
-
   constructor(
-    /** The settings folder, or one with where its files are read and written when that is not the disk. */
-    location: string | { dir: string; files: TextFiles },
+    /** The settings folder, a `TextFiles` view, or a direct object-level `SettingsStorage`. */
+    location: string | { dir: string; files: TextFiles } | SettingsStorage,
     cipher: Cipher,
     private sandboxInfo: () => { available: boolean; label: string | null } = () => ({ available: false, label: null }),
     providersMeta: () => ProviderMeta[] = () => []
   ) {
-    const { dir, files } = typeof location === 'string' ? { dir: location, files: DISK_FILES } : location;
-    this.files = files;
-    if (files === DISK_FILES) {
-      mkdirSync(dir, { recursive: true });
+    if (isSettingsStorage(location)) {
+      this.storage = {
+        read: () => {
+          const raw = location.readSettings();
+
+          return raw ? completeStored(raw) : undefined;
+        },
+        write: (stored) => location.writeSettings(stored)
+      };
+      this.stored = completeStored(location.readSettings() ?? {});
+      this.secrets = new SecretStore(location.secrets, cipher);
+    } else {
+      const { dir, files } = typeof location === 'string' ? { dir: location, files: DISK_FILES } : location;
+      if (files === DISK_FILES) {
+        mkdirSync(dir, { recursive: true });
+      }
+
+      const file = join(dir, 'settings.json');
+      this.storage = {
+        read: () => readStoredIfWhole(file, files.read),
+        write: (stored) => files.write(file, JSON.stringify(stored, null, 2))
+      };
+      this.stored = readStored(file, files.read);
+      this.secrets = new SecretStore(join(dir, 'secrets.json'), cipher, files);
     }
 
-    this.file = join(dir, 'settings.json');
-    this.stored = readStored(this.file, files.read);
-    this.secrets = new SecretStore(join(dir, 'secrets.json'), cipher, files);
     this.secrets.onSaved = () => this.persisted.emit();
     this.catalog = new ProviderCatalog(this.stored, this.secrets, providersMeta);
     this.preferences = new Preferences(this.stored);
@@ -63,7 +97,7 @@ export class Settings {
   reload(): void {
     const before = structuredClone(this.stored);
     const haveSecretsChanged = this.secrets.reload();
-    const stored = readStoredIfWhole(this.file, this.files.read);
+    const stored = this.storage.read();
     if (stored) {
       // The catalog and the preferences hold this same object, so its fields are replaced and not the object.
       for (const field of Object.keys(this.stored)) {
@@ -84,7 +118,7 @@ export class Settings {
   }
 
   private save(): PublicSettings {
-    this.files.write(this.file, JSON.stringify(this.stored, null, 2));
+    this.storage.write(this.stored);
     this.persisted.emit();
 
     return this.public();

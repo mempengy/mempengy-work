@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { openAppDatabase } from '@mempengy/core/domains';
 import { OAuthPendingStates } from '@mempengy/core/container/control/oauth-states';
 import { UserDocuments } from '@mempengy/core/container/control/documents';
-import { openSettings } from '@mempengy/core/container/control/user-settings';
+import { openSettingsFromRows } from '@mempengy/core/container/control/user-settings';
 import { storageRegistry } from '@mempengy/core/storage';
 import type { Cipher } from '@mempengy/core/settings';
 import type { ModelProvider } from '@mempengy/core/agent/providers/types';
@@ -113,8 +113,8 @@ test('a provider device-code sign-in started on one replica is polled and comple
   await replicaB.sweep();
   assert.equal(pollCount, 2, 'second poll authorized');
 
-  const files = await documents.read('alice');
-  const settings = openSettings(files, cipher, [testProvider]);
+  const rows = await documents.rows('alice');
+  const settings = openSettingsFromRows(rows, cipher, [testProvider]);
   const cred = settings.getCredential('test-device');
   assert.equal(cred?.kind === 'oauth' ? cred.accessToken : undefined, 'tok-abc');
   assert.ok(
