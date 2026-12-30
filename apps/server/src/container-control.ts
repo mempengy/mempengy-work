@@ -31,7 +31,7 @@ import type { ComputeStartConfig, HubConfig } from './hub/config';
 import { startHttpServer, type Download, type RpcHandler, type RunningHttpServer } from './http-server';
 import { getUser } from './identity';
 import { loadManagedModels } from './managed-models';
-import { createProvisioner, provisionerSettings, type ProvisionerKind } from './provisioners';
+import { loadProvisioner, provisionerSettings, type ProvisionerKind } from './provisioners';
 import { DeploymentError, sharedTrustProblem, type Deployment } from './roles';
 import { hubFactory, printAccess } from './sign-in';
 import { BusEventHub, createSharedStateFromBus } from './state';
@@ -47,7 +47,7 @@ export interface ControlOptions {
   argValue: (flag: string) => string | undefined;
 }
 
-const isProvisionerKind = (kind: string): kind is ProvisionerKind => ['process', 'docker', 'kubernetes'].includes(kind);
+const isProvisionerKind = (kind: string): kind is ProvisionerKind => ['process', 'docker', 'kubernetes', 'module'].includes(kind);
 
 /** What the administrator set, or a sentence that says what is missing. */
 export function readSettings({ deployment, hubConfig }: { deployment: Deployment; hubConfig: HubConfig | undefined }, environment = process.env) {
@@ -251,7 +251,7 @@ async function openPlane(
   { kind, addresses, port, dataDir, publicUrl, hubConfig, argValue }: PlaneStart
 ) {
   const settings = provisionerSettings(hubConfig?.compute);
-  const { provisioner, hubUrl, where } = createProvisioner(kind, settings, { dataDir, port });
+  const { provisioner, hubUrl, where } = await loadProvisioner(kind, settings, { dataDir, port }, { hubConfig });
   if (hubConfig?.locations.length && provisioner.serves) {
     for (const location of hubConfig.locations) {
       const service = provisioner.serves(location);

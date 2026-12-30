@@ -75,7 +75,7 @@ const isGone = (failure: unknown) =>
  */
 export class DockerProvisioner implements ComputeProvisioner {
   readonly id = 'docker';
-  private readonly started = new Set<string>();
+  private readonly started = new Map<string, string>();
   private readonly target: ApiTarget;
   private readonly networks: AgentNetwork;
 
@@ -187,6 +187,7 @@ export class DockerProvisioner implements ComputeProvisioner {
 
     try {
       await callApi(this.target, 'POST', `/containers/${created.Id}/start`);
+      this.started.set(name, created.Id);
     } catch (failure) {
       await callApi(this.target, 'DELETE', `/containers/${created.Id}?force=true`).catch(() => undefined);
       throw failure;
@@ -195,6 +196,7 @@ export class DockerProvisioner implements ComputeProvisioner {
 
   async release(containerId: string): Promise<void> {
     const name = `workspace-${containerId}`;
+    this.started.delete(name);
     await callApi(this.target, 'DELETE', `/containers/${name}?force=true`).catch((error) => {
       if (!isGone(error)) {
         throw error;
@@ -204,7 +206,7 @@ export class DockerProvisioner implements ComputeProvisioner {
   }
 
   stopAll(): void {
-    const ids = [...this.started];
+    const ids = [...this.started.values()];
     this.started.clear();
     // Fire and forget: the server is going down, and each container removes itself when it stops.
     for (const id of ids) {
