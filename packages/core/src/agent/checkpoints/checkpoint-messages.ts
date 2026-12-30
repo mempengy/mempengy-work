@@ -1,6 +1,6 @@
 // Takes the messages out of a serialized checkpoint or write and puts them back, so that each message is kept and sent once.
 import { createHash } from 'node:crypto';
-import type { StoredMessage } from '../data/checkpoint-types';
+import type { StoredMessage } from '../../data/checkpoint-types';
 
 /** Stands where a message was. No message looks like this. */
 const REFERENCE = '$pengyMessage';

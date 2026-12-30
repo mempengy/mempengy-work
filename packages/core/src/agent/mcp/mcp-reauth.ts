@@ -1,5 +1,5 @@
-import { getCurrentThreadId, getRunSignal } from './providers/thread-context';
-import { broadcast } from '../push';
+import { getCurrentThreadId, getRunSignal } from '../providers/thread-context';
+import { broadcast } from '../../push';
 
 /** The MCP transport retries its original request once the authorization callback resolves. */
 export class ConnectorSignIn {

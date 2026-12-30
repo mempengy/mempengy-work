@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HumanMessage } from '@langchain/core/messages';
 import { emptyCheckpoint } from '@langchain/langgraph';
-import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
+import { DatabaseSaver } from '@mempengy/core/agent/checkpoints/checkpointer';
 import { DatabaseCheckpoints } from '@mempengy/core/data/database/checkpoints';
 import type { CheckpointData, StoredMessage } from '@mempengy/core/data/checkpoint-types';
 import { openTestDb } from '../support/db-fixture';

@@ -1,5 +1,5 @@
 import { MemorySaver, type BaseCheckpointSaver } from '@langchain/langgraph';
-import type { CheckpointData, SaveMissing, StoredMessage } from '../data/checkpoint-types';
+import type { CheckpointData, SaveMissing, StoredMessage } from '../../data/checkpoint-types';
 import { joinCheckpoint, joinWrite, splitCheckpoint, splitWrite } from './checkpoint-messages';
 import { dropWrites, endsInCompactTurn, headInMemory, isSameHead, latestRootOf, pruneInMemory, rootAncestors, type MsgLike } from './checkpoint-memory';
 

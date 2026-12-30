@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { parseSkillMetadata } from 'deepagents';
-import { parseMcpConfig } from '../agent/mcp';
+import { parseMcpConfig } from '../agent/mcp/mcp';
 import { copy } from '@mempengy/themes/active';
 import { asList, serversIn, type CatalogEntry } from './catalog';
 import { expand, inside, readOptionalJson } from './files';

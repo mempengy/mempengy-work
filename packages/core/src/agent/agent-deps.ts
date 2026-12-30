@@ -3,7 +3,7 @@ import type { NetworkApprovals } from './network-approvals';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { RunLeases } from '../run-leases';
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
-import type { VerificationObservation } from './verification';
+import type { VerificationObservation } from './verification/verification';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { RunOptions } from '@mempengy/shared/events';
 import type { HelperModels, Orchestrator, Profile } from '@mempengy/shared/ipc';
@@ -11,7 +11,7 @@ import { type AgentBlueprint } from './agent-factory';
 import type { AgentExtension } from './extension';
 import type { OutputsPublisher } from '../outputs-sync';
 import type { Workspace } from '../workspace';
-import { type ThreadCheckpointer } from './checkpointer';
+import { type ThreadCheckpointer } from './checkpoints/checkpointer';
 import { type ModelProfile } from './profiles';
 
 /** What an AgentService is made of. Everything is optional, so a test can make one from a model alone. */

@@ -3,7 +3,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import type { Channel, IpcInvoke } from '@mempengy/shared/ipc';
 import type { AgentService } from '../agent/service';
 import type { ProviderAuthManager, ProviderRegistry } from '../agent/providers';
-import type { McpManager } from '../agent/mcp';
+import type { McpManager } from '../agent/mcp/mcp';
 import type { ArtifactStore } from '../artifacts';
 import type { AttachmentStore } from '../attachments';
 import type { CommentData, UsageData } from '../data/types';

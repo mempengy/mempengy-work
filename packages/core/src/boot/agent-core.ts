@@ -4,7 +4,7 @@ import type { BrowserWindow, WebContents } from 'electron';
 import { join } from 'node:path';
 import { CONTRIB_EVENT, type ContribEvent } from '@mempengy/shared/contrib';
 import { theme } from '@mempengy/themes/active';
-import type { ThreadCheckpointer } from '../agent/checkpointer';
+import type { ThreadCheckpointer } from '../agent/checkpoints/checkpointer';
 import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
 import type { FeatureGitAuth, MainFeature } from '../contrib-host/types';

@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { ownerDirectory } from '../owned-stores';
 import { LOCAL_OWNER_ID } from '../ownership';
-import { McpManager } from '../agent/mcp';
-import type { OAuthCallbackHub } from '../agent/mcp-auth';
+import { McpManager } from '../agent/mcp/mcp';
+import type { OAuthCallbackHub } from '../agent/mcp/mcp-auth';
 import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import { PluginManager } from '../plugins';

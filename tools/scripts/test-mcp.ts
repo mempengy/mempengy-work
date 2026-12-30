@@ -1,7 +1,7 @@
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { McpManager, parseMcpConfig, splitCommand } from '@mempengy/core/agent/mcp';
+import { McpManager, parseMcpConfig, splitCommand } from '@mempengy/core/agent/mcp/mcp';
 import { interruptFor } from '@mempengy/core/agent/permissions';
 
 let bad = 0;

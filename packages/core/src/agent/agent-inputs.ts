@@ -7,7 +7,7 @@ import { profileBlock } from '../instructions';
 import { type AgentParts, HELPER_ROLES, roleKey, type ServiceDeps } from './agent-deps';
 import { type AgentBlueprint, modelIdsFor } from './agent-factory';
 import { agentKey, profileFingerprint } from './agent-key';
-import type { ThreadCheckpointer } from './checkpointer';
+import type { ThreadCheckpointer } from './checkpoints/checkpointer';
 import { projectNotesOf, promptContext } from './prompt-context';
 import { localContext } from '../workspace';
 import { outputsInstructions } from '../outputs-sync';

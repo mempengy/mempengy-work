@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { McpServerConfig } from '../agent/mcp';
+import type { McpServerConfig } from '../agent/mcp/mcp';
 import { readSkillMeta } from './contents';
 import { inside } from './files';
 import type { InstalledRecord, PluginSkill } from './records';

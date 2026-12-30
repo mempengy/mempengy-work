@@ -3,7 +3,7 @@ import { limitsOf } from '@mempengy/shared/limits';
 import { categoryOf, editedPath, effectOf } from '@mempengy/shared/policy';
 import type { HelperEdits } from './delegation-gate';
 import { textOf, toolMessagesOf } from './messages';
-import { verificationFor, verificationNote, type VerificationState } from './verification';
+import { verificationFor, verificationNote, type VerificationState } from './verification/verification';
 
 /** Tools that look at things without changing them. A feature's own lookups count by their effect and limits below. */
 const LOOKUPS = new Set(['read_file', 'ls', 'search', 'ast_search', 'code_outline', 'find_files', 'grep', 'glob']);

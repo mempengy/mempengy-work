@@ -3,7 +3,7 @@ import { Changed } from '../changes';
 import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CatalogPlugin, InstalledPlugin, MarketplaceInfo, PluginPreview, PluginsState } from '@mempengy/shared/ipc';
-import type { McpServerConfig } from '../agent/mcp';
+import type { McpServerConfig } from '../agent/mcp/mcp';
 import { writeJson } from '../json-file';
 import { copy } from '@mempengy/themes/active';
 import {

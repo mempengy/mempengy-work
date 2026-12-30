@@ -1,11 +1,11 @@
 import { ConnectorSignIn } from './mcp-reauth';
-import { Changed } from '../changes';
+import { Changed } from '../../changes';
 import { dirname, join } from 'node:path';
 import { auth, ClientCredentialsProvider } from '@modelcontextprotocol/client';
 import { MultiServerMCPClient, type Connection } from '@langchain/mcp-adapters';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { McpServerInfo, McpServerInput } from '@mempengy/shared/ipc';
-import type { Cipher } from '../settings';
+import type { Cipher } from '../../settings';
 import {
   listenForCallback,
   offersSignIn,
@@ -17,7 +17,7 @@ import {
   type OAuthCallbackHub
 } from './mcp-auth';
 import { newServer, parseMcpConfig, type McpServerConfig } from './mcp-config';
-import { DISK_FILES, type TextFiles } from '../json-file';
+import { DISK_FILES, type TextFiles } from '../../json-file';
 import { copy } from '@mempengy/themes/active';
 
 export { parseMcpConfig, splitCommand, type McpServerConfig } from './mcp-config';

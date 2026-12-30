@@ -13,7 +13,7 @@ import { SnapshotStore } from '@mempengy/core/snapshots';
 import { DatabaseUsage } from '@mempengy/core/data/database/usage';
 import { applyEvent, emptyState } from '@mempengy/shared/transcript';
 import type { AgentEvent, RunOptions } from '@mempengy/shared/events';
-import { verificationFor, type VerificationEvent } from '@mempengy/core/agent/verification';
+import { verificationFor, type VerificationEvent } from '@mempengy/core/agent/verification/verification';
 import { saverOn, addChats } from '../support/stores';
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];

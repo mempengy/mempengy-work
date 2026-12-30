@@ -1,6 +1,6 @@
 import { ArtifactStore } from '@mempengy/core/artifacts';
 import type { SideChatSource } from '@mempengy/shared/ipc';
-import { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
+import { DatabaseSaver } from '@mempengy/core/agent/checkpoints/checkpointer';
 import { DatabaseCheckpoints } from '@mempengy/core/data/database/checkpoints';
 import { connectCoreData } from '@mempengy/core/data/connect-core';
 import { createDatabaseData } from '@mempengy/core/data/database';

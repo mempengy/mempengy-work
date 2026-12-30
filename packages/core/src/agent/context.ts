@@ -10,7 +10,7 @@ import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { Command } from '@langchain/langgraph';
 import { isCompactionNote } from './internal-messages';
 import { messageKind, textOf } from './messages';
-import { verificationFor, type VerificationState } from './verification';
+import { verificationFor, type VerificationState } from './verification/verification';
 
 export const MIN_LIMIT = 16_000;
 

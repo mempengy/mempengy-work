@@ -1,6 +1,6 @@
 import type { AgentEvent, ChecksResult, RunRole } from '@mempengy/shared/events';
-import { messageKind } from './messages';
-import type { VerificationObservation } from './verification';
+import { messageKind } from '../messages';
+import type { VerificationObservation } from '../verification/verification';
 
 /** The parts of LangGraph's stream payloads that are read here. */
 

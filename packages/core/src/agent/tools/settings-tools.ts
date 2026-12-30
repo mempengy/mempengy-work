@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { PluginManager } from '../../plugins';
 import type { SkillStore } from '../../skills';
 import type { McpServerInfo } from '@mempengy/shared/ipc';
-import type { McpManager } from '../mcp';
+import type { McpManager } from '../mcp/mcp';
 import { maskSecrets } from '@mempengy/shared/mask-secrets';
 import { safe, threadOf, workspaceOf, type ToolConfig } from './tool-helpers';
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { AIMessage, ToolMessage } from '@langchain/core/messages';
-import { isCompactionNote } from './internal-messages';
-import { messageKind } from './messages';
+import { isCompactionNote } from '../internal-messages';
+import { messageKind } from '../messages';
 
 /** A check outcome safe to retain as bounded verification metadata. */
 export interface VerificationCheckRow {

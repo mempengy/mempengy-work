@@ -26,7 +26,7 @@ import { type Build, editDiagnostics, subagentsFor, withSuffix } from './helpers
 import { scopedInstructionsMiddleware } from './scoped-instructions';
 import type { DiagnosticsDeps } from './diagnostics-middleware';
 import type { SnapshotStore } from '../snapshots';
-import { verificationMiddleware } from './verification-middleware';
+import { verificationMiddleware } from './verification/verification-middleware';
 import { showEditedLines } from './edit-windows';
 import { steering, withSubagentSteering } from './steering';
 import { dedupeReads } from './read-dedup';

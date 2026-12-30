@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SilentFilter } from '@mempengy/core/agent/silent';
-import { StreamNormalizer, ThreadStream } from '@mempengy/core/agent/stream-normalizer';
+import { StreamNormalizer, ThreadStream } from '@mempengy/core/agent/streaming/stream-normalizer';
 import type { AgentEvent } from '@mempengy/shared/events';
 
 /** What the chat shows of a message that arrives in these pieces. */

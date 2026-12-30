@@ -8,7 +8,7 @@ import {
   verificationNote,
   type VerificationCheckRow,
   type VerificationEvent
-} from '@mempengy/core/agent/verification';
+} from '@mempengy/core/agent/verification/verification';
 
 const base = { version: 1 as const, requestId: 'request-a', namespace: 'lead', toolCallId: 'call', ordinal: 0 };
 const changed = (revision: string, ordinal = 0, paths = ['src/a.ts']): Extract<VerificationEvent, { kind: 'changed' }> => ({

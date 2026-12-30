@@ -19,14 +19,14 @@ import { HelperUsage } from './helper-usage';
 import { ORCHESTRATOR_OFF } from '@mempengy/shared/ipc';
 import { buildAgent, type BuiltAgent } from './agent-factory';
 import { NetworkApprovals } from './network-approvals';
-import { InMemoryCheckpointer, type ThreadCheckpointer } from './checkpointer';
+import { InMemoryCheckpointer, type ThreadCheckpointer } from './checkpoints/checkpointer';
 import { seesImages, takesImagesInToolResults } from '@mempengy/shared/vision';
 import { contextLimit as limitOf } from './context';
 import { textOf } from './messages';
 import { modelInfo, profileFor } from './profiles';
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons';
 import { ModelStatus } from './model-status';
-import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './stream-normalizer';
+import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './streaming/stream-normalizer';
 import { errorMessage } from '@mempengy/shared/errors';
 
 export type { AgentDeps } from './agent-deps';

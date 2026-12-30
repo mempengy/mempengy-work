@@ -1,7 +1,7 @@
 // What a MemorySaver holds of a chat, read and cut.
 import type { MemorySaver } from '@langchain/langgraph';
-import type { CheckpointHead } from '../data/checkpoint-types';
-import { isCompactionNote, typeOf } from './internal-messages';
+import type { CheckpointHead } from '../../data/checkpoint-types';
+import { isCompactionNote, typeOf } from '../internal-messages';
 
 export type MsgLike = NonNullable<Parameters<typeof isCompactionNote>[0]>;
 

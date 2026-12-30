@@ -1,11 +1,11 @@
 import { relative, resolve, sep } from 'node:path';
 import type { ToolMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
-import type { SnapshotStore } from '../snapshots';
+import type { SnapshotStore } from '../../snapshots';
 import { editedPath } from '@mempengy/shared/policy';
-import { toolMessagesOf } from './messages';
-import { foldersOf, rootFor, writableFoldersOf } from './roots';
-import type { CheckReport } from '../checks/run';
+import { toolMessagesOf } from '../messages';
+import { foldersOf, rootFor, writableFoldersOf } from '../roots';
+import type { CheckReport } from '../../checks/run';
 import {
   requestIdForMessages,
   revalidateVerification,

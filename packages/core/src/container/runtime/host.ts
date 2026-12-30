@@ -3,7 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import { createBuiltinProviders, ProviderRegistry } from '../../agent/providers/registry';
 import type { ModelProvider } from '../../agent/providers/types';
-import { DatabaseSaver } from '../../agent/checkpointer';
+import { DatabaseSaver } from '../../agent/checkpoints/checkpointer';
 import { NetworkApprovals } from '../../agent/network-approvals';
 import { connectSessions, createRunBridge, createRuns, type Runs } from '../../boot/coordinator';
 import { createAgent } from '../../boot/agent-core';

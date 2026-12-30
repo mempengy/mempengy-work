@@ -3,8 +3,8 @@
 import { createHash } from 'node:crypto';
 import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
 import { auth, ClientCredentialsProvider, extractWWWAuthenticateParams, OAuthError, OAuthErrorCode } from '@modelcontextprotocol/client';
-import { PengyOAuthProvider, type McpAuth, type OAuthRecords } from '../../agent/mcp-auth';
-import { parseMcpConfig, type McpServerConfig } from '../../agent/mcp-config';
+import { PengyOAuthProvider, type McpAuth, type OAuthRecords } from '../../agent/mcp/mcp-auth';
+import { parseMcpConfig, type McpServerConfig } from '../../agent/mcp/mcp-config';
 import { readObjectRows, type Rows } from './documents';
 import type { GatewayRequest, GatewaySecret } from './gateway';
 import { ContainerRefusal } from './refusal';

@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { InMemoryCheckpointer } from '@mempengy/core/agent/checkpointer';
+import { InMemoryCheckpointer } from '@mempengy/core/agent/checkpoints/checkpointer';
 import { AgentService } from '@mempengy/core/agent/service';
 import { NetworkApprovals } from '@mempengy/core/agent/network-approvals';
 import { editTools } from '@mempengy/core/agent/tools/edit-tools';
@@ -17,7 +17,7 @@ import { askTools } from '@mempengy/core/agent/tools/ask-tools';
 import { planTools } from '@mempengy/core/agent/plan-mode';
 import { toolGroupTools } from '@mempengy/core/agent/tool-groups';
 import { noteFile } from '@mempengy/core/agent/file-stamps';
-import { verificationFor } from '@mempengy/core/agent/verification';
+import { verificationFor } from '@mempengy/core/agent/verification/verification';
 import type { AgentEvent, PermissionMode } from '@mempengy/shared/events';
 import type { ChatResult } from '@langchain/core/outputs';
 import type { BaseMessage } from '@langchain/core/messages';

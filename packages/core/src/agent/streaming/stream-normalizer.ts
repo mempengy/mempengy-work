@@ -1,14 +1,14 @@
 import { DRAFT_EVERY_MS, HEAD_CHARS, ThreadStream, TOOL_DRAFT_EVERY_MS, type NormalizerOptions } from './stream-payloads';
-import { showsAsFailed } from './shell-failure';
+import { showsAsFailed } from '../shell-failure';
 import type * as Payloads from './stream-payloads';
 import { viewOf } from '@mempengy/shared/tool-views';
 import { partialString } from '@mempengy/shared/partial';
 import type { AgentEvent, StreamedText, ToolCall } from '@mempengy/shared/events';
-import { messageKind, reasoningOf, textOf } from './messages';
-import { toolDraftEvent } from './tool-draft-event';
-import { SilentFilter } from './silent';
-import { SUMMARY_TAG, summaryText } from './summaries';
-import type { VerificationEvent } from './verification';
+import { messageKind, reasoningOf, textOf } from '../messages';
+import { toolDraftEvent } from '../tool-draft-event';
+import { SilentFilter } from '../silent';
+import { SUMMARY_TAG, summaryText } from '../summaries';
+import type { VerificationEvent } from '../verification/verification';
 
 export type Emit = (e: AgentEvent) => void;
 

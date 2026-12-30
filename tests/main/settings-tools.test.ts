@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { interruptFor } from '@mempengy/core/agent/permissions';
-import { McpManager } from '@mempengy/core/agent/mcp';
+import { McpManager } from '@mempengy/core/agent/mcp/mcp';
 import { settingsTools } from '@mempengy/core/agent/tools/settings-tools';
 import { TOOL_GROUPS } from '@mempengy/core/agent/tool-groups';
 import { PluginManager } from '@mempengy/core/plugins';

@@ -9,9 +9,9 @@ import { join } from 'node:path';
 import { AgentService } from '@mempengy/core/agent/service';
 import { openTestDb } from '../support/db-fixture';
 import { editTools } from '@mempengy/core/agent/tools/edit-tools';
-import { verificationForCurrentFiles, verificationMiddleware, verificationRequestId } from '@mempengy/core/agent/verification-middleware';
-import type { VerificationEvent } from '@mempengy/core/agent/verification';
-import { verificationFor } from '@mempengy/core/agent/verification';
+import { verificationForCurrentFiles, verificationMiddleware, verificationRequestId } from '@mempengy/core/agent/verification/verification-middleware';
+import type { VerificationEvent } from '@mempengy/core/agent/verification/verification';
+import { verificationFor } from '@mempengy/core/agent/verification/verification';
 import { planGuard } from '@mempengy/core/agent/plan-mode';
 import { saverOn, addChats, forkState, rewindState } from '../support/stores';
 

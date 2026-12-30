@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
-import { McpManager } from '@mempengy/core/agent/mcp';
+import { McpManager } from '@mempengy/core/agent/mcp/mcp';
 import { OpenAIProvider, ProviderAuthManager, ProviderRegistry, type DeviceCodeFlowConfig, type ModelProvider } from '@mempengy/core/agent/providers';
 import { runAsOwner } from '@mempengy/core/ownership';
 import { PluginManager } from '@mempengy/core/plugins';

@@ -1,5 +1,5 @@
 import type { PluginPreview, PluginsState, SkillInfo } from '@mempengy/shared/ipc';
-import type { McpManager } from '../agent/mcp';
+import type { McpManager } from '../agent/mcp/mcp';
 import type { SkillStore } from '../skills';
 import type { Deps, Handlers } from './types';
 import { copy } from '@mempengy/themes/active';

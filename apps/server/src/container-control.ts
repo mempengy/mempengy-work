@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
-import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
+import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp/mcp-auth';
 import { createContainerControlPlane, type ContainerControlPlane } from '@mempengy/core/container/control/control-plane';
 import type { ContainerStartContext } from '@mempengy/core/container/control/hub-parts';
 import { openServerStorage, type ServerStorage } from '@mempengy/core/container/control/server-storage';
