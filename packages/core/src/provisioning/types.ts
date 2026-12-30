@@ -14,7 +14,7 @@ export interface ComputeProvisioner {
   /** Stops every computer this provisioner started, as the server shuts down. */
   stopAll(): void;
   /** Whether and how it can deliver a location. Without it, none can be delivered. */
-  serves?(location: LocationConfig): LocationService;
+  serves?(location: LocationConfig): LocationService | Promise<LocationService>;
 }
 
 /** A start the provisioner refuses for a reason the person or administrator can act on. */

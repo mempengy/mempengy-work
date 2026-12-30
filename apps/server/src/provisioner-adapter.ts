@@ -81,14 +81,8 @@ export function adaptModuleProvisioner(id: string, module: Provisioner, options:
         });
       }
     },
-    serves(location: LocationConfig): LocationService {
-      const result = module.serves({ id: location.id, name: location.name, path: location.path, access: location.access });
-      if (result instanceof Promise) {
-        // Async `serves` is validated asynchronously at startup; synchronous fallback reports mountable until checked.
-        return { mount: true, stage: false, scoped: false, enforcesReadOnly: false };
-      }
-
-      return result;
+    serves(location: LocationConfig): LocationService | Promise<LocationService> {
+      return module.serves({ id: location.id, name: location.name, path: location.path, access: location.access });
     }
   };
 }

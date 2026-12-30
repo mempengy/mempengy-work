@@ -20,6 +20,7 @@ services:
 
   socket-proxy:
     image: haproxy:3.2-alpine
+    user: '0'
     restart: unless-stopped
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -28,6 +29,7 @@ services:
       - engine
 
   outgoing-proxy:
+    container_name: outgoing-proxy
     build:
       context: ../..
       dockerfile: apps/server/Dockerfile
@@ -38,6 +40,7 @@ services:
       PENGY_PROXY_HOSTS: ${PENGY_PROXY_HOSTS:-}
 
   hub:
+    container_name: hub
     build:
       context: ../..
       dockerfile: apps/server/Dockerfile
@@ -70,8 +73,8 @@ services:
     networks:
       - default
       - engine
-    tmpfs:
-      - /data:uid=1001,gid=1001
+    volumes:
+      - hub_data:/data
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:47800/readyz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
@@ -84,3 +87,4 @@ networks:
 
 volumes:
   postgres_data:
+  hub_data:

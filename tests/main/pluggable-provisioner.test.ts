@@ -79,7 +79,15 @@ test('adaptModuleProvisioner translates start, release, stopAll, serves, and Pro
   const adapted = adaptModuleProvisioner('nomad', module, { profiles: [{ id: 'gpu', label: 'GPU' }] });
 
   assert.deepEqual(adapted.profiles(), [{ id: 'gpu', label: 'GPU' }]);
-  assert.equal(adapted.serves?.({ id: 'home', name: 'Home', path: '/home', access: 'read-write', visibleTo: [], delivery: ['mount'] }).mount, true);
+  assert.equal((await adapted.serves?.({ id: 'home', name: 'Home', path: '/home', access: 'read-write', visibleTo: [], delivery: ['mount'] }))?.mount, true);
+
+  const asyncDenied = adaptModuleProvisioner('async-nomad', {
+    ...module,
+    serves: async () => ({ mount: false, stage: false, scoped: false, enforcesReadOnly: false, reason: 'no nfs' })
+  });
+  const asyncService = await asyncDenied.serves?.({ id: 'home', name: 'Home', path: '/home', access: 'read-write', visibleTo: [], delivery: ['mount'] });
+  assert.equal(asyncService?.mount, false);
+  assert.equal(asyncService?.reason, 'no nfs');
 
   await adapted.start({
     role: 'agent',

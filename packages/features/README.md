@@ -158,7 +158,7 @@ export default function DiceTab({ threadId }: BodyProps<ContribTab>) {
     };
   }, [threadId]);
 
-  return <div class="p-4 text-[13px]">{rolls.length ? rolls.join(', ') : copy.empty}</div>;
+  return <div className="p-4 text-[13px]">{rolls.length ? rolls.join(', ') : copy.empty}</div>;
 }
 ```
 
@@ -313,7 +313,7 @@ error goes to the caller instead. `providers()` runs earlier and is not protecte
 `tools()` returns LangChain tools and is read each time an agent is built. Return `[]` while the feature is switched off.
 
 Wrap each handler in `safe`, so an error becomes a message the agent can act on instead of ending the run. Get the chat from the
-second argument with `threadOf(cfg, context.resourceIdOf)`, and its folder with `workspaceOf(cfg)`. Arguments come from a model: limit
+second argument with `threadOf(config, context.resourceIdOf)`, and its folder with `workspaceOf(config)`. Arguments come from a model: limit
 them in the zod schema.
 
 ### Hooks
@@ -352,7 +352,7 @@ providers: () => [new CustomOpenAIProvider({ id: 'acme', name: 'Acme', baseUrl: 
 ```
 
 For anything else, implement `ModelProvider` (`packages/core/src/agent/providers/types.ts`): `meta`, `listModels`, `createChatModel`,
-`supportsModality`, `getContextWindow` and `getUsageLimits`. Import both from `packages/core/src/agent/providers`. When you write one:
+`supportsModality`, `getContextWindow` and `getUsageLimits`. Import both from `@mempengy/feature-api/main`. When you write one:
 
 - Use an `id` no other provider has, without a colon: models are named `provider:model`.
 - Never store keys. They arrive in `ctx.apiKey` on each request.
@@ -416,7 +416,7 @@ Tabs in the side pane.
 | `inMenu`         | Return true to offer the tab in the + menu and the empty pane. Read a signal here to follow a setting. |
 | `onClose`        | Runs when the tab is closed.                                                                           |
 
-The body gets `tab`, `threadId` (null on the new-chat page), `open` and `dark`. Open a tab yourself with `openTab` from `@/tabs`. Give it
+The body gets `tab`, `threadId` (null on the new-chat page), `open` and `dark`. Open a tab yourself with `openTab` from `@mempengy/feature-api/renderer`. Give it
 an `id` to have several of one kind:
 
 ```ts
@@ -453,11 +453,11 @@ toolViews: { dice_roll: { load: () => import('./DiceResult') } }
 
 ```tsx
 // DiceResult.tsx
-import type { ToolViewProps } from '../../packages/feature-api/src/renderer';
+import type { ToolViewProps } from '@mempengy/feature-api/renderer';
 
 export default function DiceResult({ output }: ToolViewProps) {
   const value = output.match(/\d+/)?.[0];
-  return value ? <div class="grid size-12 place-items-center rounded-lg border bg-card text-xl">{value}</div> : null;
+  return value ? <div className="grid size-12 place-items-center rounded-lg border bg-card text-xl">{value}</div> : null;
 }
 ```
 
@@ -497,7 +497,7 @@ the tests, and would not follow dark mode.
 | Small files that belong to chats              | files in `context.dataDir()`                                                  | yes                    | yes (as files)                      |
 | Data that needs queries, indexes or many rows | the feature's data half (`data/`: tables, migrations, operations)             | yes                    | yes (as JSON, through `exportData`) |
 
-Use `readJson` and `writeJson` from `packages/core/src/json-file`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
+Use `readJson` and `writeJson` from `@mempengy/feature-api/main`: `writeJson` replaces a file in one step, so a crash leaves the old one intact.
 `scratchpad/store.ts` is a small store to copy. For data that belongs to chats:
 
 - Name files after `resourceIdOf(threadId)`, and handle `onThreadDeleted` and `onThreadForked`.
@@ -580,10 +580,10 @@ export const notesMain: MainFeature = {
 
 Tests enforce these, most of them in `tests/architecture.test.ts`:
 
-- `src/` imports only the three registries, and a feature does not import another feature.
+- `packages/core/` and `packages/ui/` import only the three registries, and a feature does not import another feature.
 - The main half imports nothing from the window half, or the other way round. `shared.ts` imports from neither.
-- A feature imports from `src/` only through the facade, `packages/feature-api/src/` (`main.ts`, `renderer.ts`, `shared.ts`), and the parts in
-  `@/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it. To use something else, add its name to the
+- A feature imports from core/ui only through the facade, `packages/feature-api/src/` (`main.ts`, `renderer.ts`, `data.ts`; shared helpers live in `packages/shared/src/feature-api/shared.ts`), and the parts in
+  `@mempengy/ui/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it. To use something else, add its name to the
   facade in the same change, one name at a time: the core then has to keep it working. npm packages are free to use.
 - A file named after a component is capitalized and exports it: `DiceTab.tsx` exports `DiceTab`.
 - No file in `packages/features/` may import `node:sqlite` or reference `DatabaseSync` — declare a data half in `data/` and generate its migrations with `npm run make:migration`.

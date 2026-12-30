@@ -82,7 +82,7 @@ export const dice: FeatureManifest = {
 ## 2. Keep the logic pure
 
 ```ts
-// packages/features/src/dice/common/roll.ts
+// packages/shared/src/features/dice/common/roll.ts
 /** Pure, so a test needs no setup: `random` gives a number from 0 up to, not including, 1. */
 export function rollDie(sides: number, random: () => number = Math.random): number {
   return 1 + Math.floor(random() * sides);
@@ -210,7 +210,7 @@ The feature owns its tables and removes what belongs to a deleted chat itself (s
 Words people read go in `copy.ts`, never in JSX or next to the logic.
 
 ```ts
-// packages/features/src/dice/copy.ts
+// packages/shared/src/features/dice/copy.ts
 /** Every word people read, in one place. */
 export const copy = {
   title: 'Dice',
@@ -224,8 +224,8 @@ export const copy = {
 import { tool } from 'langchain';
 import { z } from 'zod';
 import { safe, threadOf, type FeatureContext } from '@mempengy/feature-api/main';
-import { rollDie } from '../common/roll';
-import { diceContract } from '../shared';
+import { rollDie } from '@mempengy/shared/features/dice/common/roll';
+import { diceContract } from '@mempengy/shared/features/dice/shared';
 import type { DiceData } from '../data/operations';
 
 export function createDiceTools(context: FeatureContext, kept: DiceData) {
@@ -262,7 +262,7 @@ export function createDiceTools(context: FeatureContext, kept: DiceData) {
 import { implement, type MainFeature } from '@mempengy/feature-api/main';
 import { createDiceTools } from './server/tools';
 import { diceData } from './data';
-import { dice, diceContract } from './shared';
+import { dice, diceContract } from '@mempengy/shared/features/dice/shared';
 
 export const diceMain: MainFeature = {
   manifest: dice,

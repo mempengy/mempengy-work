@@ -254,7 +254,7 @@ async function openPlane(
   const { provisioner, hubUrl, where } = await loadProvisioner(kind, settings, { dataDir, port }, { hubConfig });
   if (hubConfig?.locations.length && provisioner.serves) {
     for (const location of hubConfig.locations) {
-      const service = provisioner.serves(location);
+      const service = await provisioner.serves(location);
       if (!service.mount && !service.stage) {
         throw new DeploymentError(`Location "${location.id}" cannot be served by ${provisioner.id}: ${service.reason ?? 'not supported'}`);
       }
