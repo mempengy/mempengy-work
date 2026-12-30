@@ -7,8 +7,8 @@ import { deliverCall } from './delivery';
 import type { ContainerIdentity } from './leases';
 import { ContainerRefusal } from './refusal';
 import type { ContainerHubParts, ContainerSocket, WindowCall } from './hub-parts';
-import { forwardToHolder, serveForwardedCalls, type Holder } from './peers';
-import { answerCall, failCalls, loseCalls, queueCall, sendCall, sendFrame, type CallTarget } from './pending-calls';
+import { forwardToHolder, serveForwardedCalls, type Holder, type WaitingCalls } from './peers';
+import { awaitReconnect, answerCall, failCalls, loseCalls, queueCall, sendCall, sendFrame, type CallTarget } from './pending-calls';
 import { waitForStop, type Stopping } from './stopping';
 
 const CLUSTER_NOTICE = 'container:notice';
@@ -50,6 +50,7 @@ const isWorking = ({ status, calls }: Held) => !!(status?.runningChats.length ||
 const isIdle = (container: Held) => container.isReady && !container.stopping && !isWorking(container);
 
 export class ContainerHub {
+  private readonly waiting: WaitingCalls = new Map();
   private readonly held = new Map<string, Held>();
   private readonly now: () => number;
   private isClosed = false;
@@ -60,7 +61,8 @@ export class ContainerHub {
       serveForwardedCalls(parts.cluster, {
         call: (request) => this.deliver(request),
         isReady: (ownerId) => !!this.held.get(ownerId)?.isReady,
-        callTokens: parts.callTokens
+        callTokens: parts.callTokens,
+        waiting: this.waiting
       });
     }
 
@@ -102,7 +104,7 @@ export class ContainerHub {
     const reached = await this.reach(request.ownerId);
     request.signal?.throwIfAborted();
     if ('serverId' in reached) {
-      return forwardToHolder(this.parts, reached, request);
+      return forwardToHolder({ ...this.parts, waiting: this.waiting }, reached, request);
     }
 
     const { container } = reached;
@@ -154,6 +156,7 @@ export class ContainerHub {
       if (container.socket === socket) {
         container.socket = undefined;
         container.isReady = false;
+        awaitReconnect(container);
         // A container that was told to stop and hangs up has done so.
         void container.stopping?.finish();
       }
@@ -295,14 +298,14 @@ export class ContainerHub {
     }
 
     if (lease && lease.serverId !== server.serverId) {
-      return { serverId: lease.serverId, epoch: lease.epoch };
+      return { serverId: lease.serverId };
     }
 
     const start = await leases.start(ownerId, server);
     if (!start.isStarted) {
       return start.serverId === server.serverId
         ? { container: this.heldFor({ ownerId, containerId: start.containerId, epoch: start.epoch }) }
-        : { serverId: start.serverId, epoch: start.epoch };
+        : { serverId: start.serverId };
     }
 
     const container = this.heldFor({ ownerId, containerId: start.containerId, epoch: start.epoch });

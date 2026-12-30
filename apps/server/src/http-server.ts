@@ -22,6 +22,7 @@ import {
   isBlobArgRef,
   type HostDiscovery,
   type RpcRequest,
+  LATE_ANSWER_HEADER,
   type RpcResponse,
   type WebBootstrap
 } from '@mempengy/shared/transport';
@@ -29,6 +30,7 @@ import type { BlobStore } from '@mempengy/core/storage';
 import type { EventHub } from '@mempengy/core/platform/types';
 import { theme } from '@mempengy/themes/active';
 import { formatSessionCookie, isSecureRequest, readCookie, ServerAuth, SESSION_COOKIE_NAME } from './auth';
+import { replyInTime, type RpcAnswer } from './late-answers';
 import { PairingCodes } from './pairing';
 import type { ServerState, SessionRecord } from './state';
 import type { HubAuth } from './hub/hub-auth';
@@ -704,34 +706,47 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
       // JSON-RPC dispatch: POST /api/rpc
       if (request.method === 'POST' && pathname === '/api/rpc') {
-        const cleanupKeys: string[] = [];
-        try {
-          const raw = await readBody(request, MAX_RPC_BYTES);
-          const body = JSON.parse(raw.toString('utf8')) as RpcRequest;
-          const handler = options.handlers[body.channel];
-          if (!handler) {
-            sendJson(response, 404, { ok: false, error: `Unknown channel: ${body.channel}` } satisfies RpcResponse);
+        const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
+        const answer = async (): Promise<RpcAnswer> => {
+          const cleanupKeys: string[] = [];
+          try {
+            const raw = await readBody(request, MAX_RPC_BYTES);
+            const body = JSON.parse(raw.toString('utf8')) as RpcRequest;
+            const handler = options.handlers[body.channel];
+            if (!handler) {
+              return { status: 404, body: { ok: false, error: `Unknown channel: ${body.channel}` } };
+            }
 
-            return;
+            const { resolved, cleanupKeys: keys } = await runAsUser(user, () => resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs));
+            cleanupKeys.push(...keys);
+            const { applies, lend } = lendOfCall(body, { canLend: !!options.desktopKeys, isPrivate: allowByokHttp || isSecurePairingRequest(request) });
+            const call = () => requestClient.run(senderId, () => handler(senderId, ...resolved));
+            const result = await runAsUser(user, () => (applies ? carryingLend(lend, call) : call()));
+
+            return { status: 200, body: { ok: true, result: encodeRpcValue(result) } };
+          } catch (error) {
+            const failure = failureOf(error);
+            if (failure.status >= 500) {
+              console.error('[rpc] POST /api/rpc failed:', error);
+            }
+
+            return failure;
+          } finally {
+            await runAsUser(user, () => Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined))));
           }
+        };
 
-          const senderId = String(request.headers['x-pengy-client-id'] ?? 'http');
-          const { resolved, cleanupKeys: keys } = await runAsUser(user, () => resolveBlobArgs(Array.isArray(body.args) ? body.args : [], options.blobs));
-          cleanupKeys.push(...keys);
-          const { applies, lend } = lendOfCall(body, { canLend: !!options.desktopKeys, isPrivate: allowByokHttp || isSecurePairingRequest(request) });
-          const call = () => requestClient.run(senderId, () => handler(senderId, ...resolved));
-          const result = await runAsUser(user, () => (applies ? carryingLend(lend, call) : call()));
-          sendJson(response, 200, { ok: true, result: encodeRpcValue(result) } satisfies RpcResponse);
-        } catch (error) {
-          const { status, body: failure } = failureOf(error);
-          if (status >= 500) {
-            console.error('[rpc] POST /api/rpc failed:', error);
-          }
+        if (!request.headers[LATE_ANSWER_HEADER]) {
+          const { status, body } = await answer();
+          sendJson(response, status, body);
 
-          sendJson(response, status, failure satisfies RpcResponse);
-        } finally {
-          await runAsUser(user, () => Promise.all(cleanupKeys.map((key) => options.blobs.delete(key).catch(() => undefined))));
+          return;
         }
+
+        const runAsCaller = (send: () => void) => runAsUser(user, send);
+        const { status, body, afterReply } = await replyInTime(answer(), { clientId: senderId, events: options.events, runAsCaller });
+        sendJson(response, status, body);
+        afterReply?.();
 
         return;
       }

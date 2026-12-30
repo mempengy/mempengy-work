@@ -1,8 +1,12 @@
 import type { SubmitResult } from '@mempengy/shared/ipc';
+import { signal } from '@preact/signals';
 import { setWorkspaceStarting, showPreparation, workspaceStarting } from './tool-drafts';
 
 /** The messages this window is having delivered, by chat, and whether the connection that tells how they get on was lost meanwhile. */
-const submissions = new Map<string, { isCutOff: boolean }>();
+const submissions = signal<Record<string, { isCutOff: boolean }>>({});
+
+/** Whether a message of this window's is on its way to the chat, and not taken yet. */
+export const isBeingSent = (threadId: string | null): boolean => !!threadId && threadId in submissions.value;
 
 const isPrepared = (threadId: string) => {
   const phase = workspaceStarting.value[threadId]?.phase;
@@ -16,7 +20,7 @@ const isPrepared = (threadId: string) => {
  */
 export async function followSubmission(threadId: string, submit: () => Promise<SubmitResult>): Promise<SubmitResult> {
   const submission = { isCutOff: false };
-  submissions.set(threadId, submission);
+  submissions.value = { ...submissions.peek(), [threadId]: submission };
   try {
     const outcome = await submit();
     // One that was not sent may have found another window's under way, whose line stays.
@@ -32,8 +36,9 @@ export async function followSubmission(threadId: string, submit: () => Promise<S
 
     throw error;
   } finally {
-    if (submissions.get(threadId) === submission) {
-      submissions.delete(threadId);
+    const { [threadId]: current, ...others } = submissions.peek();
+    if (current === submission) {
+      submissions.value = others;
     }
   }
 }
@@ -41,7 +46,7 @@ export async function followSubmission(threadId: string, submit: () => Promise<S
 /** The connection that tells of the chats `isAffected` names was lost. A message this window still has a request for is told by its answer. */
 export function losePreparations(isAffected: (threadId: string) => boolean = () => true): void {
   for (const threadId of Object.keys(workspaceStarting.value).filter(isAffected)) {
-    const submission = submissions.get(threadId);
+    const submission = submissions.peek()[threadId];
     if (submission) {
       submission.isCutOff = true;
     } else if (isPrepared(threadId)) {

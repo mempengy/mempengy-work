@@ -295,6 +295,40 @@ test('a message waits for the next container when its own was lost, the window s
   next.socket.close();
 });
 
+for (const sender of ['one', 'two'] as const) {
+  test(`a message sent to server ${sender} whose container dies while it prepares the chat waits for the next one`, async () => {
+    const servers = await startTwoServers('servers', () => ({ timing: { holderCheckMs: 200 } }));
+    const { one, [sender]: asked } = servers;
+    const events = await containerOnOne(one);
+    await addChat(one);
+
+    const submitted = ask(asked, 'alice', 'chat:submit', 'chat', 'hello', []);
+    await until(() => events.calls().at(-1)?.channel === PREPARE_CHAT_CHANNEL);
+    assert.deepEqual(phasesOf(asked), [], 'nothing is said while the container is there');
+    events.socket.close();
+    await until(() => phasesOf(asked).at(-1) === 'session');
+
+    await loseContainer(one);
+    await until(() => one.started.length === 2);
+    const container = await containerWith(one.url, one.started[1].joinToken);
+    const next = connectEvents(one.url, container.headers);
+    await until(() => next.calls().length === 1);
+    // Longer than the other server takes to notice that a container is gone from where it was.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    assert.deepEqual(
+      next.calls().map((call) => call.channel),
+      [PREPARE_CHAT_CHANNEL]
+    );
+    next.answer(next.calls()[0], undefined);
+    await until(() => next.calls().length === 2);
+    assert.equal(next.calls()[1].channel, 'chat:submit');
+    next.answer(next.calls()[1], 'sent');
+    assert.equal(await submitted, 'sent');
+    assert.deepEqual(phasesOf(asked), ['session', 'ready']);
+    next.socket.close();
+  });
+}
+
 test('a change made on one server is told to the container on the other', async () => {
   const { one, two } = await startTwoServers('servers');
   const events = await containerOnOne(one);

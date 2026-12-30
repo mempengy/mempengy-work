@@ -2,7 +2,9 @@ import { ConnectorSignIn } from './chat/ConnectorSignIn';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { stateOf } from '@/agent';
-import { activeId, composerDraftOf, createdThreadIds, draftText, setComposerDraft, setDraftText } from '@/state';
+import { isBeingSent } from '@/session-progress';
+import { workspaceStarting } from '@/tool-drafts';
+import { composerDraftOf, createdThreadIds, draftText, setComposerDraft, setDraftText } from '@/state';
 import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
 import { isPlanApproval, type Block, type TState } from '@mempengy/shared/transcript';
 import { cn } from '@/lib/utils';
@@ -64,19 +66,14 @@ function useDraft(paneId: string, id: string | null, shouldPersist: boolean) {
   const setDraft = (value: string) => setDraftOf(id, value);
   const setThreadDraft = (threadId: string, value: string) => setComposerDraft(paneId, threadId, value);
 
-  /** The main process answered: a message it took is no longer a draft, unless the user has typed on. One it did not take stays, also in a chat just made for it. */
-  const settleDraft = (submitted: string, wasTaken: boolean) => {
-    const current = composerDraftOf(paneId, id) ?? (id === null && shouldPersist ? draftText.peek() : '');
-    if (wasTaken) {
-      if (current === submitted) {
-        setDraftOf(id, '');
-      }
-    } else if (id === null && activeId.value !== null) {
-      setThreadDraft(activeId.value, submitted);
+  /** A message that was taken is no longer a draft, unless the user has typed on. One that was not stays, also in a chat made for it. */
+  const clearSentDraft = (threadId: string | null, submitted: string) => {
+    if (composerDraftOf(paneId, threadId) === submitted) {
+      setDraftOf(threadId, '');
     }
   };
 
-  return { draft, setDraft, setThreadDraft, settleDraft };
+  return { draft, setDraft, setThreadDraft, clearSentDraft };
 }
 
 /** What the jump button says while the view is held at a reply: what is under it. */
@@ -158,6 +155,18 @@ function compact(id: string | null, status: TState['status'], follow: () => void
   void api.agent.compact(id);
 }
 
+/**
+ * Whether a chat without messages is a new one. One whose messages are still being read is not, and keeps the chat's layout until they
+ * arrive; nor is one whose first message is on its way, which says how far its session is.
+ */
+function isNewChat(id: string | null, isLoaded: boolean): boolean {
+  if (id === null) {
+    return true;
+  }
+
+  return !isBeingSent(id) && !workspaceStarting.value[id]?.phase && (createdThreadIds.value.has(id) || isLoaded);
+}
+
 /** `isCovered`: a right pane floats over the chat in a narrow split pane. `obscured`: a full-width right pane hides it. */
 export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOpen: boolean; paneOpen: boolean; obscured?: boolean; isCovered?: boolean }) {
   const pane = usePaneContext();
@@ -166,15 +175,14 @@ export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOp
   const { calmSeq, isLoaded } = useCalmSeq(id);
   const { scroller, follow, jump, atBottom, jumpLabel } = useChatScroll(id, isLoaded, st);
   const shouldPersistDraft = !pane || pane.isTopLeft;
-  const { draft, setDraft, setThreadDraft, settleDraft } = useDraft(pane?.paneId ?? '', id, shouldPersistDraft);
+  const { draft, setDraft, setThreadDraft, clearSentDraft } = useDraft(pane?.paneId ?? '', id, shouldPersistDraft);
   const input = useRef<HTMLTextAreaElement>(null);
   const curThread = usePaneThread();
   const running = st.status === 'running';
   const { hasAssistant, pendingAsk } = useMemo(() => scanBlocks(st.blocks), [st.blocks]);
   const compactNow = () => compact(id, st.status, follow);
-  // A chat whose messages are still on their way is not a new one: it keeps the chat's layout until they arrive.
-  const isNewChatView = st.blocks.length === 0 && (id === null || createdThreadIds.value.has(id) || isLoaded);
   const hasBlocks = st.blocks.length > 0;
+  const isNewChatView = !hasBlocks && isNewChat(id, isLoaded);
   // Once its first message is in, a chat made here no longer needs to be waited for.
   useEffect(() => {
     if (id && hasBlocks && createdThreadIds.peek().has(id)) {
@@ -197,7 +205,7 @@ export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOp
       empty={isNewChatView}
       draft={draft}
       setDraft={setDraft}
-      settleDraft={settleDraft}
+      clearSentDraft={clearSentDraft}
       input={input}
       onCompact={compactNow}
     />

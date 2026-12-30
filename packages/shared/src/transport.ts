@@ -14,6 +14,12 @@ export interface RpcRequest {
 /** `code` is set when the failure is one the window can act on, such as a save refused for size (`StorageLimitCode`). */
 export type RpcResponse = { ok: true; result: unknown } | { ok: false; error: string; code?: string };
 
+/** Sent by a window that can take a call's answer as an event (`rpc:answer`). */
+export const LATE_ANSWER_HEADER = 'x-pengy-late-answers';
+
+/** What `POST /api/rpc` replies: the answer, or the ID under which it comes later. */
+export type RpcReply = RpcResponse | { ok: true; late: string };
+
 /** What a failed call throws in the window. `code` is the response's, when it has one. */
 export class RpcError extends Error {
   override readonly name = 'RpcError';
@@ -23,6 +29,13 @@ export class RpcError extends Error {
     readonly code?: string
   ) {
     super(message);
+  }
+}
+
+/** The server could not be reached, or was lost before it answered: whether it did what it was asked is not known. */
+export class ConnectionLost extends RpcError {
+  constructor() {
+    super('The connection to the server was lost.', 'connection_lost');
   }
 }
 

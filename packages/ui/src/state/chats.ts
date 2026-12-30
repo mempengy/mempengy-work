@@ -119,7 +119,8 @@ async function applyDraftModes(id: string, { isPlanned, modes }: NewChat) {
 }
 
 /** Makes the focused split pane's new chat a real one. The user may go to another pane meanwhile, so it opens in the pane it was written in. */
-export async function materializeDraftThread(): Promise<ThreadRow | null> {
+/** Makes the chat of the focused pane's new-chat page and opens it. `draft` stays in its box, for a message that is still to be taken. */
+export async function materializeDraftThread(draft = ''): Promise<ThreadRow | null> {
   const paneId = focusedPaneId.value;
   const newChat = focusedNewChat();
   const { mode, folderPath: pendingFolder } = newChat;
@@ -139,7 +140,8 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   await refreshThreads(place);
   createdThreadIds.value = new Set([...createdThreadIds.peek(), created.id]);
   replaceNav({ kind: 'thread', threadId: created.id, mode }, paneId);
-  // What was typed went with the message.
+  // What was typed goes with the chat.
+  setComposerDraft(paneId ?? '', created.id, draft);
   if (paneId === topLeftPaneId.peek()) {
     setDraftText('', paneId ?? '');
   } else {

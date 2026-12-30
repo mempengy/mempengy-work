@@ -97,7 +97,15 @@ class SubmissionGate {
         onWait();
       }
 
-      await hub.call({ ownerId, senderId, channel: PREPARE_CHAT_CHANNEL, args: [threadId], signal: controller.signal, onWait });
+      await hub.call({
+        ownerId,
+        senderId,
+        channel: PREPARE_CHAT_CHANNEL,
+        args: [threadId],
+        signal: controller.signal,
+        isRepeatable: true,
+        onWait
+      });
     } catch (error) {
       if (!controller.signal.aborted) {
         await submissions.finish(ownerId, threadId, submissionId);

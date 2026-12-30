@@ -1,5 +1,6 @@
 // The calls waiting for one container's answer: sent when it is ready, given up when it takes too long or the caller cancels. A call that
-// was sent is never sent to another container, as it may have been done; one that was not is handed back to be tried again.
+// was sent is never sent to another container, as it may have been done, unless that does no harm; one that was not is handed back to be
+// tried again.
 import { randomUUID } from 'node:crypto';
 import { decodeValue, encodeValue } from '../../data/wire';
 import type { ContainerFrame, ControlFrame } from '../protocol';
@@ -24,6 +25,8 @@ export interface PendingCall {
   build: () => Promise<CallFrame>;
   frame?: CallFrame;
   isSent: boolean;
+  isRepeatable: boolean;
+  onWait?: () => void;
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
 }
@@ -57,13 +60,20 @@ export function sendFrame({ socket }: Pick<CallTarget, 'socket'>, frame: Control
   return true;
 }
 
-/** The container is gone: calls it was sent fail with `error`, and the others may be tried elsewhere. */
+/** The container is gone: calls it was sent and may have done fail with `error`, and the others may be tried elsewhere. */
 export function loseCalls(container: Pick<CallTarget, 'calls'> | undefined, error: Error): void {
   for (const call of container?.calls.values() ?? []) {
-    call.reject(call.isSent ? error : new UndeliveredCall(error.message));
+    call.reject(call.isSent && !call.isRepeatable ? error : new UndeliveredCall(error.message));
   }
 
   container?.calls.clear();
+}
+
+/** The container's connection was lost, and it may come back: what was sent may have been lost with it, so every call waits. */
+export function awaitReconnect(container: Pick<CallTarget, 'calls'>): void {
+  for (const call of container.calls.values()) {
+    call.onWait?.();
+  }
 }
 
 /** Fails every call, for a reason that another container would not change. */
@@ -177,7 +187,8 @@ export function queueCall(
       resolve(value);
     };
 
-    const call: PendingCall = { id, build, isSent: false, resolve: succeed, reject: fail };
+    const { isRepeatable = false, onWait } = request;
+    const call: PendingCall = { id, build, isSent: false, isRepeatable, onWait, resolve: succeed, reject: fail };
     container.calls.set(id, call);
     signal?.addEventListener('abort', cancel, { once: true });
     sendCall(container, call);

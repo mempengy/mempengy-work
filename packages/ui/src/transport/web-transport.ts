@@ -4,13 +4,16 @@ import {
   BINARY_RETURN_CHANNELS,
   decodeRpcValue,
   encodeRpcValue,
+  ConnectionLost,
+  LATE_ANSWER_HEADER,
   RpcError,
   type BlobArgRef,
   type EventFrame,
   type RpcRequest,
-  type RpcResponse,
+  type RpcReply,
   type WebBootstrap
 } from '@mempengy/shared/transport';
+import { LateAnswers } from './late-answers';
 import type { PengyApi } from '@mempengy/shared/pengy-api';
 
 export interface WebTransportOptions {
@@ -39,6 +42,7 @@ export function createWebTransport(
   const baseDelayMs = options.reconnectDelayMs ?? 1000;
   const maxDelayMs = options.maxReconnectDelayMs ?? 15_000;
   const clientId = crypto.randomUUID();
+  const lateAnswers = new LateAnswers();
   const listeners = new Map<EventChannel, Set<(payload: unknown, origin: EventOrigin) => void>>();
 
   let closed = false;
@@ -109,6 +113,13 @@ export function createWebTransport(
     ws.onmessage = (event) => {
       try {
         const frame = JSON.parse(String(event.data)) as EventFrame;
+        if (frame.channel === 'rpc:answer') {
+          const { id, response } = frame.payload as IpcEvents['rpc:answer'];
+          lateAnswers.receive(id, response);
+
+          return;
+        }
+
         const set = listeners.get(frame.channel);
         if (!set) {
           return;
@@ -128,6 +139,7 @@ export function createWebTransport(
         return;
       }
 
+      lateAnswers.lose();
       if (openedThisAttempt) {
         options.onDisconnect?.();
       }
@@ -213,11 +225,16 @@ export function createWebTransport(
       return new Uint8Array(await response.arrayBuffer());
     }
 
+    // An answer that takes long may come as an event, if there is a connection to bring it.
+    const connection = lateAnswers.current;
+    const canBeLate = socket?.readyState === WebSocket.OPEN;
     const response = await fetch(`${baseUrl}/api/rpc`, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: jsonHeaders(),
+      headers: { ...jsonHeaders(), ...(canBeLate ? { [LATE_ANSWER_HEADER]: '1' } : {}) },
       body: JSON.stringify(body)
+    }).catch(() => {
+      throw new ConnectionLost();
     });
 
     if (response.status === 401) {
@@ -225,12 +242,13 @@ export function createWebTransport(
       throw new Error('Unauthorized');
     }
 
-    const data = (await response.json()) as RpcResponse;
-    if (!data.ok) {
-      throw new RpcError(data.error, data.code);
+    const reply = (await response.json()) as RpcReply;
+    const answer = 'late' in reply ? await lateAnswers.take(reply.late, connection) : reply;
+    if (!answer.ok) {
+      throw new RpcError(answer.error, answer.code);
     }
 
-    return decodeRpcValue(data.result);
+    return decodeRpcValue(answer.result);
   }
 
   return {

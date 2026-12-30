@@ -51,6 +51,17 @@ The window's line is followed by `packages/ui/src/session-progress.ts`: while th
 
 The Docker range is `compute.networkRange` (default `10.213.0.0/16`, `packages/core/src/provisioning/subnets.ts`). The server asks for one /28 after another until Docker has it free, because the socket proxy does not let it list networks. On Docker 29.10.2, 60 users had a container at once, and a full range was refused with a message that names the setting. One shared Docker network was considered and dropped: with `enable_icc=false`, the agent cannot reach the control plane either.
 
+A trial in a real browser (server and container killed on purpose) found four more faults, now fixed:
+
+- A message sent just as its container died waited 30 seconds and then failed, because the preparing call counted as delivered. It now goes to the next container.
+- Calls that waited for a container used up the browser's six connections, so neither the message nor Stop could leave the page. Slow calls now answer over the event connection (`apps/server/src/late-answers.ts`).
+- In a new chat, the text vanished from the box while the message was on its way.
+- In a new chat, the line "Starting your session…" was not shown.
+
+After the fixes the trial passed: "Starting your session…", server killed, "Couldn't start your session", the text still in the box, nothing sent after the restart, and an answer after "Try again".
+
+`bash deploy/agent-smoke.sh docker` passed on Docker 29.10.2 with these changes. Its image was the earlier one with the new server and web build copied in. Kubernetes has not been run with these changes.
+
 Still to do: one full check (`npm test`, types, format, lint) and one run on PostgreSQL. Results go here.
 
 ## Branches

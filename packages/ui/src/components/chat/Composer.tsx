@@ -1,3 +1,4 @@
+import { isBeingSent } from '@/session-progress';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { addFiles, pendingOf } from '@/attachments';
 import { queueOf } from '@/agent';
@@ -37,7 +38,7 @@ interface ComposerProps {
   draft: string;
   setDraft: (text: string) => void;
   /** Called with a message handed over, and whether it was taken. */
-  settleDraft: (submitted: string, wasTaken: boolean) => void;
+  clearSentDraft: (threadId: string | null, submitted: string) => void;
   input: RefObject<HTMLTextAreaElement | null>;
   onCompact: () => void;
 }
@@ -138,7 +139,7 @@ interface SubmitOptions {
   id: string | null;
   composerKey: string;
   draft: string;
-  settleDraft: (submitted: string, wasTaken: boolean) => void;
+  clearSentDraft: (threadId: string | null, submitted: string) => void;
   input: Input;
   /** Whether the user is still in this split pane. */
   isInUse: () => boolean;
@@ -156,7 +157,7 @@ function createSubmit({
   id,
   composerKey,
   draft,
-  settleDraft,
+  clearSentDraft,
   input,
   isInUse,
   isSubmitting,
@@ -168,7 +169,8 @@ function createSubmit({
   runCommand
 }: SubmitOptions) {
   return () => {
-    if (isSubmitting.current || (!draft.trim() && !pendingOf(composerKey).length)) {
+    // A new chat's box is another one once its message is on its way.
+    if (isSubmitting.current || isBeingSent(id) || (!draft.trim() && !pendingOf(composerKey).length)) {
       return;
     }
 
@@ -188,9 +190,14 @@ function createSubmit({
     }
 
     isSubmitting.current = true;
-    void submitDraft(id, composerKey, draft).then((wasTaken) => {
+    let sentTo = id;
+    const noteCreated = (threadId: string) => (sentTo = threadId);
+    void submitDraft(id, composerKey, draft, noteCreated).then((wasTaken) => {
       isSubmitting.current = false;
-      settleDraft(draft, wasTaken);
+      if (wasTaken) {
+        clearSentDraft(sentTo, draft);
+      }
+
       if (wasTaken && isInUse()) {
         focusFitted(input);
       }
@@ -355,7 +362,7 @@ function useModelSetup() {
 }
 
 /** The message box, with what is attached to the message and the choices for how it runs. */
-export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, input, onCompact }: ComposerProps) {
+export function Composer({ id, thread, st, empty, draft, setDraft, clearSentDraft, input, onCompact }: ComposerProps) {
   const [pick, setPick] = useState(0);
   const isSubmitting = useRef(false);
   const { isOver, dropHandlers } = useComposerDrop();
@@ -385,7 +392,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, 
     id,
     composerKey,
     draft,
-    settleDraft,
+    clearSentDraft,
     input,
     isInUse,
     isSubmitting,

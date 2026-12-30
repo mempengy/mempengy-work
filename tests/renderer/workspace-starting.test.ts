@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followSubmission, losePreparations } from '@mempengy/ui/session-progress';
+import { followSubmission, isBeingSent, losePreparations } from '@mempengy/ui/session-progress';
 import { workspaceStarting, setWorkspaceStarting, showPreparation } from '@mempengy/ui/tool-drafts';
 
 test('preparation keeps one clock across the steps and a retry gets a new clock', () => {
@@ -52,7 +52,9 @@ test('a session that was starting when the server ended is said to have failed',
   assert.equal(phaseOf('chat'), 'failed');
 
   // Trying again takes the failure away, also when no word of the session comes.
+  assert.equal(isBeingSent('chat'), false);
   const again = submitted('chat');
+  assert.equal(isBeingSent('chat'), true);
   again.resolve('sent');
   assert.equal(await again.outcome, 'sent');
   assert.equal(phaseOf('chat'), undefined);

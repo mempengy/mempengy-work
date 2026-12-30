@@ -19,6 +19,7 @@ export const eventRouting: { [Name in EventChannel]: EventRouting<Name> } = {
   'places:event': { relayFromCloud: false },
   'app:openRequested': { relayFromCloud: false },
   'app:openExternal': { relayFromCloud: false },
+  'rpc:answer': { relayFromCloud: false },
   'chat:delta': {
     relayFromCloud: true,
     scopeEvent: (event, scope) => {

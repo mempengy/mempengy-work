@@ -1,4 +1,5 @@
 /** What the main process tells the windows without being asked. The counterpart of `IpcInvoke`: main sends through `push.ts`, a window listens with `window.pengy.on`. */
+import type { RpcResponse } from '../transport';
 import type { CONTRIB_EVENT, ContribEvent } from '../contrib';
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { ChatDelta } from '../session';
@@ -14,6 +15,8 @@ export interface IpcEvents {
   'app:openRequested': null;
   /** Asks a web client to open an external HTTPS URL (such as an OAuth sign-in page) in a new browser tab. */
   'app:openExternal': string;
+  /** The answer to a call that took too long to hold its request (`LATE_ANSWER_HEADER`). */
+  'rpc:answer': { id: string; response: RpcResponse };
   /** Changes to any chat, in order. Call `chat:attach` once listening. */
   'chat:delta': ChatDelta;
   /** Browser tab changes, including tabs the agent opens or closes. */

@@ -28,6 +28,8 @@ export interface WindowCall {
   isForLiveOnly?: boolean;
   /** Fails with `UndeliveredCall` when it cannot be sent at once. */
   isSentNow?: boolean;
+  /** Does no harm when done twice, so that the user's next container may be sent it although the one before it was. */
+  isRepeatable?: boolean;
   /** Told each time the call has to wait for a container. */
   onWait?: () => void;
   ownerId: string;
