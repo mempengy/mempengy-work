@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
+import { SEQ_PER_EPOCH } from '@mempengy/core/cluster';
+import { chatRestHandlers } from '@mempengy/core/ipc/chat';
 import { SessionStore, type Sink } from '@mempengy/core/sessions';
 import { foldItem, type ChatDelta } from '@mempengy/shared/session';
 import { emptyState, type TState } from '@mempengy/shared/transcript';
@@ -357,4 +359,38 @@ test('recovery checks the last run boundary per chat even when messages and othe
   );
   assert.deepEqual(await new SessionStore(threads, transcripts).recover(findOrphans), [id]);
   assert.deepEqual(await findOrphans(), []);
+});
+
+test('a replacement container SessionStore floors seq by epoch so windows never drop its first user bubble', async () => {
+  const { threads, transcripts } = openStores();
+  const thread = await threads.create(null, 'm');
+  const podOne = new SessionStore(threads, transcripts, undefined, undefined, 1 * SEQ_PER_EPOCH);
+  await podOne.user(thread.id, 'first turn', { attachments: [], checkpointId: null });
+  const podOneSeq = podOne.snapshot(thread.id).seq;
+
+  const podTwo = new SessionStore(threads, transcripts, undefined, undefined, 2 * SEQ_PER_EPOCH);
+  const deltas: ChatDelta[] = [];
+  podTwo.attach({ send: (delta) => deltas.push(delta), alive: () => true });
+  await podTwo.user(thread.id, 'second turn after pod restart', { attachments: [], checkpointId: null });
+
+  assert.equal(deltas.length, 1);
+  assert.equal(deltas[0].item.kind, 'user');
+  assert.ok(deltas[0].seq > podOneSeq + 1, `${deltas[0].seq} > ${podOneSeq + 1}`);
+});
+
+test('chatRestHandlers chat:snapshot returns persisted transcript blocks when maxIdle is 0', async () => {
+  const { threads, transcripts } = openStores();
+  const thread = await threads.create(null, 'm');
+  await transcripts.appendUser(thread.id, 'hello from rest');
+
+  const restSessions = new SessionStore(threads, transcripts, 0);
+  const handlers = chatRestHandlers({
+    sessions: restSessions,
+    sinkFor: () => ({ send() {}, alive: () => false })
+  });
+  const snapshot = await handlers['chat:snapshot']({ sender: '' } as never, thread.id);
+
+  assert.equal(snapshot.state.blocks.length, 1);
+  assert.equal(snapshot.state.blocks[0].kind, 'user');
+  assert.equal(snapshot.state.blocks[0].text, 'hello from rest');
 });

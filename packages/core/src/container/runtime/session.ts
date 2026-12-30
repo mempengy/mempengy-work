@@ -79,6 +79,10 @@ export class ControlSession {
     return this.joined.ownerId;
   }
 
+  get epoch(): number {
+    return this.joined.epoch;
+  }
+
   get serverUrl(): string {
     return this.joined.serverUrl;
   }

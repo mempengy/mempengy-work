@@ -74,11 +74,7 @@ function queueHandlers({ sessions, runs }: Deps) {
 export const chatHandlers = (deps: Deps) => {
   const { sessions, runs, submission, sinkFor } = deps;
   const typed = {
-    'chat:snapshot': async (_e, id) => {
-      await sessions.ensure(id);
-
-      return sessions.snapshot(id);
-    },
+    'chat:snapshot': (_e, id) => sessions.ensure(id),
     'chat:submit': async (_e, threadId, text, attachments) => {
       await sessions.assertOwned(threadId);
 
@@ -143,11 +139,7 @@ export const chatRestHandlers = ({ sessions, sinkFor }: Pick<Deps, 'sessions' | 
 
       return sessions.attach(sink);
     },
-    'chat:snapshot': async (_e, id) => {
-      await sessions.ensure(id);
-
-      return sessions.snapshot(id);
-    },
+    'chat:snapshot': (_e, id) => sessions.ensure(id),
     'jobs:list': async (_e, threadId) => {
       await sessions.assertOwned(threadId);
 

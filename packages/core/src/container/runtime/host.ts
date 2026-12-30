@@ -14,6 +14,7 @@ import type { AppPaths } from '../../paths';
 import { broadcast } from '../../push';
 import { SandboxManager } from '../../sandbox';
 import { SearchService } from '../../search';
+import { SEQ_PER_EPOCH } from '../../cluster';
 import { SessionStore } from '../../sessions';
 import { Shutdown } from '../../shutdown';
 import { ThreadStore } from '../../threads';
@@ -210,7 +211,8 @@ export async function openAgentHost(options: HostOptions) {
   const { settings, providers, threads, transcripts } = await openModels(options, setup, cleanup);
 
   const { sandbox, jobs, search, networkApprovals } = openServices(options.paths, cleanup);
-  const sessions = new SessionStore(threads, transcripts);
+  // Each new container pod has a higher lease epoch; flooring `seq` by epoch ensures windows never drop its deltas as stale.
+  const sessions = new SessionStore(threads, transcripts, undefined, undefined, session.epoch * SEQ_PER_EPOCH);
   const { outbox, documents, connectors } = openOutbox(container, settings, options.mainFeatures, setup);
   const { stores, keeper } = openStores(session, clients, { paths, workspaceRoot, sessions });
   const { projects, snapshots } = stores;

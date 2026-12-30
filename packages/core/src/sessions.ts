@@ -44,8 +44,11 @@ export class SessionStore {
     private threads: Pick<ThreadStore, 'get' | 'meta' | 'setQueue' | 'setUsage' | 'cachedResourceThreadId'> & Partial<Pick<ThreadStore, 'ownerOf'>>,
     private transcripts: Pick<TranscriptStore, 'appendEvent' | 'appendUser' | 'load' | 'forget'>,
     private maxIdle = MAX_IDLE,
-    private leases?: RunLeases
-  ) {}
+    private leases?: RunLeases,
+    initialSeq = 0
+  ) {
+    this.highest = initialSeq;
+  }
 
   private cluster?: Cluster;
 
