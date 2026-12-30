@@ -8,7 +8,7 @@ import type { DataProgress } from './data';
 
 export interface IpcEvents {
   'mcp:waiting': { threadId: string; name: string; waiting: boolean };
-  'places:changed': null;
+  'places:changed': { openPlaceId?: string } | null;
   'places:status': { placeId: string; status: 'connected' | 'disconnected' | 'sign-in-required' };
   'places:event': { placeId: string; channel: EventChannel; payload: unknown };
   /** A folder is waiting: take it with `app:takeOpenRequest`. */

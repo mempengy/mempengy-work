@@ -42,7 +42,7 @@ import {
 import { newThread, selectThread } from './navigation';
 import { closePanesOf, focusedPaneId, openPanes, setPaneThread, topLeftPaneId } from './pane-workspace';
 import { guarded, notice } from './notice';
-import { settings } from './settings';
+import { settings, settingsOpen } from './settings';
 import { createProject, pickProjectFolder, refreshWorkspaces } from './projects';
 
 /** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
@@ -330,7 +330,27 @@ async function reopenOwnProject() {
 }
 
 export function connectOtherWindows() {
-  const offPlaces = window.pengy?.on('places:changed', () => void guarded(refreshPlaces().then(() => followOtherWindow())));
+  const offPlaces = window.pengy?.on('places:changed', (payload) => {
+    void guarded(
+      refreshPlaces().then(async () => {
+        const openPlaceId = payload?.openPlaceId;
+        if (openPlaceId && places.peek().some((host) => host.id === openPlaceId)) {
+          settingsOpen.value = false;
+          const target = workspaceTarget(openPlaceId);
+          const firstChat = nextChatAfter(target);
+          if (firstChat) {
+            await selectThread(firstChat.id);
+          } else {
+            await newThread(null, true, target);
+          }
+
+          return;
+        }
+
+        await followOtherWindow();
+      })
+    );
+  });
   const offStatus = window.pengy?.on('places:status', ({ placeId, status }) => {
     placeStatus.value = { ...placeStatus.peek(), [placeId]: status };
     if (status === 'connected') {

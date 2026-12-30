@@ -54,8 +54,18 @@ function handlePairingLink(link: string) {
 
       const host = await discoverRemoteHost(request.server);
       const credential = await exchangePairingCode(request);
-      remoteManager?.saveConnection(request.server, host, credential);
-      broadcast('places:changed', null);
+      const connected = remoteManager?.saveConnection(request.server, host, credential);
+      const targetWindow = mainWindow();
+      if (targetWindow) {
+        if (targetWindow.isMinimized()) {
+          targetWindow.restore();
+        }
+
+        targetWindow.show();
+        targetWindow.focus();
+      }
+
+      broadcast('places:changed', connected ? { openPlaceId: connected.id } : null);
     } catch {
       await app.whenReady();
       await dialog.showMessageBox({

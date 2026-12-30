@@ -62,19 +62,23 @@ export class RemoteManager {
     }
   }
 
-  saveConnection(url: string, discovery: HostDiscovery, credential: string) {
+  saveConnection(url: string, discovery: HostDiscovery, credential: string): Place | undefined {
     const existing = this.list().find((place) => place.url === url);
     if (existing) {
       this.hosts.setCredential(existing.id, credential, discovery);
       this.reconnect(existing.id);
       this.ensureConnection(existing.id);
-    } else {
-      this.hosts.add(url, discovery, credential);
-      const added = this.list().find((place) => place.url === url);
-      if (added) {
-        this.ensureConnection(added.id);
-      }
+
+      return this.list().find((place) => place.id === existing.id) ?? existing;
     }
+
+    this.hosts.add(url, discovery, credential);
+    const added = this.list().find((place) => place.url === url);
+    if (added) {
+      this.ensureConnection(added.id);
+    }
+
+    return added;
   }
 
   private ensureConnection(id: string): RemoteTransport {
