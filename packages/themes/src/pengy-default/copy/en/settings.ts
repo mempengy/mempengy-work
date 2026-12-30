@@ -156,30 +156,40 @@ export default {
       allRepos: 'All repositories',
       kind: { github: 'GitHub', gitlab: 'GitLab', password: 'Other Git host' },
       authMethod: { oauth: 'OAuth', pat: 'Token', password: 'Password' },
-      methodChoice: { oauth: 'Browser sign-in (OAuth)', pat: 'Personal access token', clientId: 'OAuth app' },
+      methodChoice: { oauth: 'Browser sign-in', pat: 'Access token', clientId: 'Use custom OAuth app' },
       username: 'Username',
       secret: { github: 'Personal access token', gitlab: 'Personal access token', password: 'Password or access token' },
       secretPlaceholder: { github: 'github_pat_…', gitlab: 'glpat-…', password: 'Password or token' },
-      createTokenLink: 'Create token',
+      createTokenLink: 'Generate token',
       tokenHint: {
         github: 'Needs Contents (Read & Write), plus Pull Requests for Code Review.',
         gitlab: 'Needs api (or read_repository + write_repository) and read_user scopes.',
-        password: 'Used over HTTPS with your username. Stored encrypted on the server.'
+        password: 'Used over HTTPS with your username.'
       },
       oauthIntro: {
         github: 'Sign in with GitHub in your browser to enable cloud Git operations and pull request review.',
         gitlab: 'Sign in with GitLab in your browser to enable cloud Git operations and merge request review.'
       },
+      whatThisConnects: 'What this connects',
+      permissions: {
+        cloudGit: 'Clone, fetch, and push repositories in cloud sessions',
+        review: 'Browse repositories and review pull requests',
+        serverOnly: 'Tokens stay encrypted on the server, never in containers'
+      },
+      encryptedOnServer: 'Encrypted on server',
+      useCustomOAuthApp: 'Use custom OAuth app',
+      useAutomaticOAuth: 'Use automatic OAuth',
       continueBrowser: 'Continue in browser',
+      continueWith: (kind: 'github' | 'gitlab') => (kind === 'github' ? 'Continue with GitHub' : 'Continue with GitLab'),
       waitingBrowser: 'Waiting for browser approval…',
-      enterCode: 'Enter this code in your browser:',
+      enterCode: 'Enter this code in your browser',
       copyCode: 'Copy code',
       copied: 'Copied',
       openBrowser: 'Open browser',
       clientIdLabel: 'OAuth Application ID',
       clientIdHint: 'Register an OAuth application on your GitLab server with the redirect URI below and paste its Application ID.',
       redirectUriLabel: 'Redirect URI',
-      copyUrl: 'Copy URL',
+      copyUrl: 'Copy',
       verifyAndSave: 'Verify & save',
       saveChanges: 'Save changes',
       testConnection: 'Test connection',
@@ -216,20 +226,22 @@ export default {
         gitlab: 'gitlab.com or self-hosted',
         password: 'Bitbucket, Gitea, HTTPS'
       },
-      modalTitle: (kind: 'github' | 'gitlab' | 'password', isReconnect: boolean) =>
+      modalTitle: (kind: 'github' | 'gitlab' | 'password', isReconnect: boolean, isLocked?: boolean) =>
         isReconnect
           ? kind === 'github'
             ? 'Reconnect GitHub'
             : kind === 'gitlab'
               ? 'Reconnect GitLab'
               : 'Update Git credential'
-          : kind === 'github'
-            ? 'Connect GitHub'
-            : kind === 'gitlab'
-              ? 'Connect GitLab'
-              : 'Connect Git server',
-      modalDescription: 'Stored encrypted on the server for cloud code sessions and code review.',
-      scopeDisclosure: 'Limit to specific org or repo (optional)'
+          : isLocked
+            ? kind === 'github'
+              ? 'Connect GitHub'
+              : kind === 'gitlab'
+                ? 'Connect GitLab'
+                : 'Connect Git server'
+            : 'Connect Git account',
+      modalDescription: 'Used for cloud code sessions and code review.',
+      scopeDisclosure: 'Scope & approval options'
     },
     cli: {
       title: 'Command line',

@@ -29,6 +29,7 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
       placeId={currentPlace.value}
       initialKind={mode?.kind === 'gitlab' ? 'gitlab' : 'github'}
       initialHost={initialHost}
+      isProviderLocked
       gitlabRedirectUri={config?.gitlabRedirectUri}
       onConnected={() => {
         forgetAsyncLists();

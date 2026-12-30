@@ -274,7 +274,7 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
                           }}
                         >
                           <GitBranch size={12} class="shrink-0 text-muted-foreground" />
-                          <span class="min-w-0 flex-1 truncate font-mono text-xs">{repo.fullName}</span>
+                          <span class="min-w-0 flex-1 truncate text-xs">{repo.fullName}</span>
                           {repo.language && <span class="shrink-0 text-[11px] text-muted-foreground">{repo.language}</span>}
                         </CommandItem>
                       ))}
@@ -292,7 +292,6 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
           id={inputId}
           placeholder={isRepository ? words.repositoryPlaceholder : words.cloudCodePlaceholder}
           value={source ?? ''}
-          class={isRepository ? 'font-mono text-xs' : undefined}
           onInput={(event) => onSource((event.target as HTMLInputElement).value)}
         />
         {!isRepository && (

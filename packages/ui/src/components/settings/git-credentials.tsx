@@ -1,4 +1,4 @@
-import { ChevronDown, GitBranch, KeyRound, Plus, RefreshCw, ShieldCheck } from 'lucide-preact';
+import { ChevronDown, Plus, RefreshCw, ShieldCheck } from 'lucide-preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { GitCredentialInfo, GitCredentialsView } from '@mempengy/shared/ipc/settings';
 import { errorMessage } from '@mempengy/shared/errors';
@@ -15,6 +15,7 @@ import { Collapse } from '../ui/motion';
 import { Switch } from '../ui/switch';
 import { Card, ConfirmRemove } from './shared';
 import { GitAuthModal, type GitProviderKind } from '../git/GitAuthModal';
+import { GitProviderIcon } from '../git/GitProviderIcon';
 import { formatGitUseActivity, onGitCredentialEvent } from '../git/git-events';
 
 function CredentialCard({
@@ -56,7 +57,7 @@ function CredentialCard({
 
   return (
     <Card
-      avatar={<GitBranch size={15} />}
+      avatar={<GitProviderIcon kind={credential.kind} size={15} />}
       on={!credential.needsSignIn}
       isFaulty={credential.needsSignIn}
       title={
@@ -93,7 +94,7 @@ function CredentialCard({
               <Input
                 value={pathPrefix}
                 placeholder={text.pathPlaceholder}
-                class="font-mono text-xs"
+                class="text-xs"
                 onInput={(e) => setPathPrefix((e.target as HTMLInputElement).value)}
               />
             </div>
@@ -175,7 +176,7 @@ function RecentActivity({ uses, credentials }: { uses: GitCredentialsView['uses'
                   <li key={`${use.at}-${use.path}-${use.method}`} class="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                     <div class="flex min-w-0 items-center gap-2">
                       <Badge variant="muted">{verb}</Badge>
-                      <span class="truncate font-mono text-foreground">{repoPath}</span>
+                      <span class="truncate text-foreground">{repoPath}</span>
                       {credLabel && <span class="truncate text-muted-foreground">· {credLabel}</span>}
                     </div>
                     <span class={cn(use.outcome === 'rejected' || use.outcome === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
@@ -199,9 +200,10 @@ export function GitCredentialsSection() {
   const isCloudScope = hasRepositoryProjects(placeId);
   const [view, setView] = useState<GitCredentialsView | null>(null);
   const [isBusy, setBusy] = useState(false);
-  const [modalState, setModalState] = useState<{ open: boolean; kind: GitProviderKind; reconnect?: GitCredentialInfo | null }>({
+  const [modalState, setModalState] = useState<{ open: boolean; kind: GitProviderKind; isLocked?: boolean; reconnect?: GitCredentialInfo | null }>({
     open: false,
     kind: 'github',
+    isLocked: false,
     reconnect: null
   });
 
@@ -255,7 +257,7 @@ export function GitCredentialsSection() {
         <div class="flex items-center justify-between gap-2">
           <h4 class="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.connectedAccounts}</h4>
           {view.canAdd && (
-            <Button size="sm" variant="outline" onClick={() => setModalState({ open: true, kind: 'github', reconnect: null })}>
+            <Button size="sm" variant="outline" onClick={() => setModalState({ open: true, kind: 'github', isLocked: false, reconnect: null })}>
               <Plus size={13} />
               {text.addConnection}
             </Button>
@@ -313,10 +315,10 @@ export function GitCredentialsSection() {
                 key={provider}
                 type="button"
                 class="flex items-center gap-2.5 rounded-xl border bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/40"
-                onClick={() => setModalState({ open: true, kind: provider, reconnect: null })}
+                onClick={() => setModalState({ open: true, kind: provider, isLocked: true, reconnect: null })}
               >
                 <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-foreground">
-                  {provider === 'password' ? <KeyRound size={15} /> : <GitBranch size={15} />}
+                  <GitProviderIcon kind={provider} size={15} />
                 </span>
                 <span class="min-w-0">
                   <span class="block text-xs font-medium text-foreground">{text.kind[provider]}</span>
@@ -335,6 +337,7 @@ export function GitCredentialsSection() {
         onOpenChange={(open) => setModalState((prev) => ({ ...prev, open }))}
         placeId={placeId}
         initialKind={modalState.kind}
+        isProviderLocked={modalState.isLocked}
         reconnectCredential={modalState.reconnect}
         allowedHosts={view.allowedHosts}
         gitlabRedirectUri={view.gitlabRedirectUri}

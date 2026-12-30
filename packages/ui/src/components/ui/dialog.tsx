@@ -25,7 +25,7 @@ export function DialogFrame({
     <RadixDialog.Portal forceMount>
       <RadixDialog.Overlay
         forceMount={UNMOUNT_ON_CLOSE}
-        class="fixed inset-0 z-40 bg-scrim/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]"
+        class="fixed inset-0 z-50 bg-scrim/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]"
       />
       <RadixDialog.Content
         forceMount={UNMOUNT_ON_CLOSE}
