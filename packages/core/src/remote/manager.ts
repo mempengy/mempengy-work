@@ -46,6 +46,22 @@ export class RemoteManager {
     return this.hosts.list();
   }
 
+  /** Public account identity is fetched with each list so credentials and old account names are never persisted together. */
+  async listWithIdentity(): Promise<Place[]> {
+    return Promise.all(
+      this.list().map(async (place) => {
+        try {
+          const connection = this.ensureConnection(place.id);
+          const displayName = await connection.displayName();
+
+          return { ...place, displayName: this.connections.get(place.id) === connection ? displayName : undefined };
+        } catch {
+          return { ...place, displayName: undefined };
+        }
+      })
+    );
+  }
+
   /** Asks the server what it can do now and saves it, since an admin can turn a capability (BYOK, say) off after pairing. True when it changed; a server that is down keeps the saved list. */
   async refreshCapabilities(id: string, discover: (url: string) => Promise<HostDiscovery> = discoverRemoteHost): Promise<boolean> {
     const host = this.hosts.list().find((candidate) => candidate.id === id);

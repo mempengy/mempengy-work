@@ -120,6 +120,15 @@ test('a provisioner that fails fails the call and frees the lease', async () => 
   assert.equal(await plane.leases.current('alice'), undefined);
 });
 
+test('the control plane sweeps provisioner resources', async () => {
+  let sweeps = 0;
+  const provisioner = { id: 'stand-in', profiles: () => [], start: async () => undefined, stopAll: () => undefined, sweep: async () => void sweeps++ };
+  const plane = await startControlPlane('events', { provisioner });
+
+  await plane.sweep();
+  assert.equal(sweeps, 1);
+});
+
 test('events are passed to windows in the order the container sent them, however long each takes to check', async (context) => {
   const plane = await startControlPlane('events');
   const events = await readyContainer(plane, 'alice');

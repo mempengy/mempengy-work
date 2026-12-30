@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,7 +45,16 @@ async function fakeApi(listenOn: string | number, answer: (call: Recorded) => { 
       body: text ? JSON.parse(text) : undefined
     };
     calls.push(call);
-    const reply = answer(call);
+    let reply = answer(call);
+    if (
+      call.method === 'GET' &&
+      /^\/api\/v1\/namespaces\/[^/]+\/pods\/[^/?]+$/.test(call.path) &&
+      reply.status < 400 &&
+      !(reply.body as { metadata?: unknown })?.metadata
+    ) {
+      reply = { status: 404 };
+    }
+
     outgoing.writeHead(reply.status, { 'Content-Type': 'application/json' });
     outgoing.end(reply.body === undefined ? '' : JSON.stringify(reply.body));
   });
@@ -60,6 +70,7 @@ async function fakeApi(listenOn: string | number, answer: (call: Recorded) => { 
 }
 
 const folder = mkdtempSync(join(tmpdir(), 'provisioners-'));
+const workspaceName = (ownerId: string) => `workspace-${createHash('sha256').update(ownerId).digest('hex').slice(0, 40)}`;
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 describe('the Docker provisioner', () => {
@@ -150,7 +161,7 @@ describe('the Kubernetes provisioner', () => {
 
     await provisioner.start(request);
 
-    const [create] = api.calls;
+    const create = api.calls.find((call) => call.method === 'POST')!;
     assert.equal(create.path, '/api/v1/namespaces/work/pods');
     assert.equal(create.authorization, 'Bearer service-account-token');
     const pod = create.body as {
@@ -163,7 +174,7 @@ describe('the Kubernetes provisioner', () => {
         containers: { image: string; imagePullPolicy?: string; env: { name: string; value: string }[]; resources: unknown }[];
       };
     };
-    assert.equal(pod.metadata.name, 'workspace-trial');
+    assert.equal(pod.metadata.name, workspaceName(request.ownerId));
     assert.doesNotMatch(JSON.stringify(pod.metadata), /alice/);
     assert.equal(pod.spec.restartPolicy, 'Never');
     assert.equal(pod.spec.automountServiceAccountToken, false, 'the pod does not get the permission to make more pods');
@@ -174,7 +185,7 @@ describe('the Kubernetes provisioner', () => {
     assert.deepEqual(pod.spec.containers[0].env.map(({ name }) => name).sort(), ['PENGY_CONTAINER_HUB_URL', 'PENGY_JOIN_TOKEN', 'PENGY_WORKSPACE_ROOT']);
 
     await provisioner.release('trial');
-    assert.deepEqual(api.calls.at(-1), { ...api.calls.at(-1)!, method: 'DELETE', path: `/api/v1/namespaces/work/pods/${pod.metadata.name}` });
+    assert.ok(api.calls.some((call) => call.method === 'DELETE' && call.path === '/api/v1/namespaces/work/pods/workspace-trial'));
     await api.close();
   });
 
@@ -194,9 +205,113 @@ describe('the Kubernetes provisioner', () => {
 
     await provisioner.release('trial');
     assert.deepEqual(
-      api.calls.map((call) => call.path),
+      api.calls.filter((call) => call.method === 'DELETE').map((call) => call.path),
       ['/api/v1/namespaces/work/pods/workspace-trial', '/api/v1/namespaces/work/pods/pengy-agent-trial']
     );
+    await api.close();
+  });
+
+  it('waits for an existing user pod to disappear before creating its replacement', async () => {
+    const name = workspaceName(request.ownerId);
+    let isPresent = true;
+    const api = await fakeApi(0, (call) => {
+      if (call.method === 'GET' && call.path.endsWith(name)) {
+        return isPresent ? { status: 200, body: { metadata: { uid: 'old-uid', labels: { 'app.kubernetes.io/name': 'mempengy-compute' } } } } : { status: 404 };
+      }
+
+      if (call.method === 'DELETE') {
+        isPresent = false;
+      }
+
+      return { status: 201, body: {} };
+    });
+    const provisioner = new KubernetesProvisioner({ image: 'compute:1', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
+
+    await provisioner.start(request);
+    assert.deepEqual(
+      api.calls.map((call) => call.method),
+      ['GET', 'DELETE', 'GET', 'POST']
+    );
+    assert.deepEqual(api.calls[1].body, { apiVersion: 'v1', kind: 'DeleteOptions', preconditions: { uid: 'old-uid' } });
+    const pod = api.calls[3].body as { metadata: { name: string; labels: Record<string, string> } };
+    assert.equal(pod.metadata.name, name);
+    assert.equal(pod.metadata.labels['mempengy/container-id'], request.containerId);
+    await api.close();
+  });
+
+  it('does not release a replacement pod belonging to a newer lease', async () => {
+    const name = workspaceName(request.ownerId);
+    const api = await fakeApi(0, (call) =>
+      call.method === 'GET' && call.path.endsWith(name)
+        ? { status: 200, body: { metadata: { uid: 'new-uid', labels: { 'mempengy/container-id': 'new-lease' } } } }
+        : { status: 404 }
+    );
+    const provisioner = new KubernetesProvisioner({ image: 'compute:1', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
+
+    await provisioner.release('old-lease', request.ownerId);
+    assert.ok(!api.calls.some((call) => call.method === 'DELETE' && call.path.endsWith(name)));
+    await api.close();
+  });
+
+  it('releases the current user pod only with its uid precondition', async () => {
+    const name = workspaceName(request.ownerId);
+    let isPresent = true;
+    const api = await fakeApi(0, (call) => {
+      if (call.method === 'DELETE' && call.path.endsWith(name)) {
+        isPresent = false;
+      }
+
+      return call.method === 'GET' && call.path.endsWith(name) && isPresent
+        ? { status: 200, body: { metadata: { uid: 'current-uid', labels: { 'mempengy/container-id': 'trial' } } } }
+        : { status: 404 };
+    });
+    const provisioner = new KubernetesProvisioner({ image: 'compute:1', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
+
+    await provisioner.release('trial', request.ownerId);
+    const deletion = api.calls.find((call) => call.method === 'DELETE' && call.path.endsWith(name));
+    assert.deepEqual(deletion?.body, { apiVersion: 'v1', kind: 'DeleteOptions', preconditions: { uid: 'current-uid' } });
+    await api.close();
+  });
+
+  it('deletes only terminal managed pods and protects replacements by uid', async () => {
+    const pods = [
+      { metadata: { name: 'workspace-one', uid: 'one' }, status: { phase: 'Succeeded' } },
+      { metadata: { name: 'pengy-agent-two', uid: 'two' }, status: { phase: 'Failed' } },
+      { metadata: { name: 'pengy-compute-old', uid: 'old' }, status: { phase: 'Failed' } },
+      { metadata: { name: 'workspace-running', uid: 'running' }, status: { phase: 'Running' } },
+      { metadata: { name: 'workspace-pending', uid: 'pending' }, status: { phase: 'Pending' } },
+      { metadata: { name: 'other-pod', uid: 'other' }, status: { phase: 'Failed' } }
+    ];
+    const api = await fakeApi(0, (call) => (call.method === 'GET' ? { status: 200, body: { items: pods } } : { status: 200, body: {} }));
+    const provisioner = new KubernetesProvisioner({ image: 'compute:1', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
+
+    await provisioner.sweep();
+    assert.equal(api.calls[0].path, '/api/v1/namespaces/work/pods?labelSelector=app.kubernetes.io%2Fname%3Dmempengy-compute');
+    assert.deepEqual(
+      api.calls.slice(1).map((call) => [call.path, call.body]),
+      pods
+        .slice(0, 3)
+        .map((pod) => [
+          `/api/v1/namespaces/work/pods/${pod.metadata.name}`,
+          { apiVersion: 'v1', kind: 'DeleteOptions', gracePeriodSeconds: 0, preconditions: { uid: pod.metadata.uid } }
+        ])
+    );
+    await api.close();
+  });
+
+  it('retries failed deletions on a later sweep without stopping other deletions', async () => {
+    const pods = ['one', 'two'].map((name) => ({ metadata: { name: `workspace-${name}`, uid: name }, status: { phase: 'Failed' } }));
+    const api = await fakeApi(0, (call) => {
+      if (call.method === 'GET') {
+        return { status: 200, body: { items: pods } };
+      }
+
+      return call.path.endsWith('one') ? { status: 403, body: { message: 'forbidden' } } : { status: 404 };
+    });
+    const provisioner = new KubernetesProvisioner({ image: 'compute:1', namespace: 'work', baseUrl: `http://127.0.0.1:${api.port}`, token: 't' });
+
+    await assert.rejects(provisioner.sweep(), /Could not delete terminal workspace pods/);
+    assert.equal(api.calls.filter((call) => call.method === 'DELETE').length, 2);
     await api.close();
   });
 });
@@ -291,7 +406,7 @@ describe('a user’s container', () => {
     });
     await provisioner.start(agent);
 
-    const pod = api.calls[0].body as {
+    const pod = api.calls.find((call) => call.method === 'POST')!.body as {
       spec: {
         securityContext: { runAsUser: number; runAsNonRoot: boolean };
         automountServiceAccountToken: boolean;
@@ -388,7 +503,7 @@ describe('what goes wrong with a provisioner is said plainly', () => {
     await engine.close();
   });
 
-  it('Kubernetes: two starts with different container ids make two differently named pods, and releasing a gone pod is quiet', async () => {
+  it('Kubernetes: pod names are stable per user and releasing a gone pod is quiet', async () => {
     const api = await fakeApi(0, (call) => (call.method === 'DELETE' ? { status: 404, body: { message: 'not found' } } : { status: 201, body: {} }));
     const warnings: string[] = [];
     const original = console.warn;
@@ -400,7 +515,7 @@ describe('what goes wrong with a provisioner is said plainly', () => {
       const names = api.calls
         .filter((call) => call.path.endsWith('/pods') && call.method === 'POST')
         .map((call) => (call.body as { metadata: { name: string } }).metadata.name);
-      assert.deepEqual(names, ['workspace-one', 'workspace-two']);
+      assert.deepEqual(names, [workspaceName(request.ownerId), workspaceName(request.ownerId)]);
 
       await provisioner.release('one');
       await provisioner.release('two');
@@ -457,8 +572,8 @@ describe('a started computer’s files are scratch space', () => {
         ...request,
         workspaceRoot: '/projects'
       });
-      assert.equal(api.calls.length, 1, 'only the pod: nothing asks the cluster for storage');
-      assert.equal(api.calls[0].path, '/api/v1/namespaces/work/pods');
+      assert.equal(api.calls.length, 2, 'the pod lookup and creation do not ask the cluster for storage');
+      assert.equal(api.calls.find((call) => call.method === 'POST')?.path, '/api/v1/namespaces/work/pods');
       const pod = podOf(api.calls);
       assert.deepEqual(
         pod.spec.volumes.find((volume) => volume.name === 'workspace'),

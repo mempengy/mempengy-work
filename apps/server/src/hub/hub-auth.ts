@@ -253,7 +253,10 @@ export class HubAuth {
       id: `${config.id}:${result.subject}`,
       authenticatorId: config.id,
       subject: result.subject,
-      name: typeof result.name === 'string' ? result.name : undefined,
+      name:
+        typeof result.name === 'string' && result.name.trim() && result.name.length <= 256 && !/[\u0000-\u001f\u007f]/.test(result.name)
+          ? result.name.trim()
+          : undefined,
       email: typeof result.email === 'string' ? result.email : undefined,
       groups,
       attributes,

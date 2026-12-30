@@ -353,6 +353,10 @@ export function connectOtherWindows() {
   });
   const offStatus = window.pengy?.on('places:status', ({ placeId, status }) => {
     placeStatus.value = { ...placeStatus.peek(), [placeId]: status };
+    if (status === 'sign-in-required') {
+      places.value = places.peek().map((place) => (place.id === placeId ? { ...place, displayName: undefined } : place));
+    }
+
     if (status === 'connected') {
       if (currentPlace.peek() === placeId) {
         void setOpenProject(activeProjectId.peek());

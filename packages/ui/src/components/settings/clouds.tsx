@@ -95,7 +95,7 @@ export function CloudsSettings() {
                   }
                   on={condition === 'online'}
                   isFaulty={isOffline}
-                  status={<span class="truncate">{formatCloudHost(place.url)}</span>}
+                  status={<span class="truncate">{[place.displayName, formatCloudHost(place.url)].filter(Boolean).join(' · ')}</span>}
                   actions={
                     isExpired ? (
                       <Button size="sm" onClick={() => void reconnectCloud(place)}>

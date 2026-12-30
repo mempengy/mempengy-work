@@ -57,6 +57,7 @@ export interface WebBootstrap {
   surface: 'web';
   platform: string;
   authenticated: boolean;
+  displayName?: string;
   host: WebHostInfo;
   capabilities: HostCapability[];
   appVersion: string;

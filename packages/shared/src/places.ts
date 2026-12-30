@@ -17,6 +17,7 @@ export interface Place {
   id: string;
   url: string;
   name: string;
+  displayName?: string;
   mode: HostDiscovery['mode'];
   auth: HostDiscovery['auth'];
   capabilities: HostCapability[];

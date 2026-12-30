@@ -2,7 +2,9 @@ import * as RadixDialog from '@radix-ui/react-dialog';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PROFILE_LIMITS, type ProviderId, type PublicSettings } from '@mempengy/shared/ipc';
-import { api } from '@/api';
+import { apiAtPlace, currentPlace } from '@/api';
+import { places } from '@/state/library';
+import { webSession } from '../transport/web-session';
 import { overlays } from '@/layout';
 import { cn } from '@/lib/utils';
 import { appMode, composerFocusTick, draftText, newThread, providerAuthStates, setDraftText, settings } from '@/state';
@@ -217,6 +219,8 @@ function useOtherProviders(onAdded: () => void, onOpen: () => void) {
 
 /** What the dialog saves, one request at a time. */
 function useOnboardingActions(name: string, onNamed: () => void) {
+  const place = currentPlace.value;
+  const api = apiAtPlace(place);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -238,14 +242,22 @@ function useOnboardingActions(name: string, onNamed: () => void) {
 
   const finish = () =>
     run(async () => {
-      settings.value = await api.settings.finishOnboarding();
-      composerFocusTick.value++;
+      const result = await api.settings.finishOnboarding();
+      if (currentPlace.peek() === place) {
+        settings.value = result;
+        composerFocusTick.value++;
+      }
     });
 
   const saveName = () =>
     run(async () => {
       if (name.trim() !== settings.value!.profile.userName) {
-        settings.value = await api.profile.set({ userName: name });
+        const result = await api.profile.set({ userName: name });
+        if (currentPlace.peek() !== place) {
+          return;
+        }
+
+        settings.value = result;
       }
 
       onNamed();
@@ -317,7 +329,8 @@ export function Onboarding() {
   const current = settings.value!;
   const persona = current.profile.personaName;
   const [step, setStep] = useState<OnboardingStep>('hello');
-  const [name, setName] = useState(current.profile.userName);
+  const displayName = currentPlace.value ? places.value.find((place) => place.id === currentPlace.value)?.displayName : webSession.value?.displayName;
+  const [name, setName] = useState(current.profile.userName || displayName?.slice(0, PROFILE_LIMITS.name) || '');
   const { provider, setProvider, chosen } = useProviderChoice(step, () => setStep('ready'));
 
   // The native view would otherwise paint over the dialog.

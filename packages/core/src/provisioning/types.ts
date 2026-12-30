@@ -8,7 +8,9 @@ export interface ComputeProvisioner {
   /** Starts a computer that joins `hubUrl` with `joinToken`. Returns once it is started, not once it has joined. */
   start(request: ProvisionStart): Promise<void>;
   /** Releases only the resources of the ended lease, including after a server restart. */
-  release?(containerId: string): Promise<void>;
+  release?(containerId: string, ownerId: string): Promise<void>;
+  /** Removes resources that have reached a terminal state, including those left by an earlier server. */
+  sweep?(): Promise<void>;
   /** Stops every computer this provisioner started, as the server shuts down. */
   stopAll(): void;
   /** Whether and how it can deliver a location. Without it, none can be delivered. */

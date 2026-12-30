@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { callApi, type ApiTarget } from './api-client';
 import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, type ComputeProfile } from './compute-profiles';
 import type { LocationConfig, LocationService } from './locations';
@@ -87,6 +88,16 @@ function attach(name: string, source: ResolvedSource, path: string, isReadOnly: 
 const COMPUTE_USER = 1001;
 
 const SERVICE_ACCOUNT = '/var/run/secrets/kubernetes.io/serviceaccount';
+const DELETE_TIMEOUT_MS = 30_000;
+const DELETE_POLL_MS = 250;
+
+function workspacePodName(ownerId: string): string {
+  return `workspace-${createHash('sha256').update(ownerId).digest('hex').slice(0, 40)}`;
+}
+
+interface PodIdentity {
+  metadata: { uid: string; labels?: Record<string, string> };
+}
 
 /**
  * The options a server running in a pod can read for itself: the API address from the environment, the token, certificate and namespace
@@ -170,10 +181,12 @@ export class KubernetesProvisioner implements ComputeProvisioner {
 
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
-    const name = `workspace-${request.containerId}`;
+    const name = workspacePodName(request.ownerId);
     const plan = planStart(request, this.options);
     const storage = this.storageFor(request, plan.root);
     const environment = computeEnvironment({ ...request, role: 'agent', workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
+
+    await this.removeExisting(name);
 
     await callApi(this.target, 'POST', `/api/v1/namespaces/${this.options.namespace}/pods`, {
       apiVersion: 'v1',
@@ -184,6 +197,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
           ...this.options.labels,
           'app.kubernetes.io/name': 'mempengy-compute',
           'mempengy/owner': digest.slice(0, 24),
+          'mempengy/container-id': request.containerId,
           'mempengy/role': 'agent'
         }
       },
@@ -214,18 +228,131 @@ export class KubernetesProvisioner implements ComputeProvisioner {
     });
   }
 
-  async release(containerId: string): Promise<void> {
-    await callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/workspace-${containerId}`).catch((failure) => {
-      if (failure.status !== 404) {
-        throw failure;
+  private async pod(name: string): Promise<PodIdentity | undefined> {
+    return callApi<PodIdentity>(this.target, 'GET', `/api/v1/namespaces/${this.options.namespace}/pods/${name}`).catch((error) => {
+      if (error.status !== 404) {
+        throw error;
       }
 
-      return callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/pengy-agent-${containerId}`).catch((legacyFailure) => {
-        if (legacyFailure.status !== 404) {
-          throw legacyFailure;
+      return undefined;
+    });
+  }
+
+  private async deletePod(name: string, uid: string): Promise<void> {
+    await callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/${name}`, {
+      apiVersion: 'v1',
+      kind: 'DeleteOptions',
+      preconditions: { uid }
+    }).catch((error) => {
+      if (error.status !== 404 && error.status !== 409) {
+        throw error;
+      }
+    });
+  }
+
+  private async removeExisting(name: string): Promise<void> {
+    const existing = await this.pod(name);
+    if (!existing) {
+      return;
+    }
+
+    if (!existing.metadata?.uid || existing.metadata.labels?.['app.kubernetes.io/name'] !== 'mempengy-compute') {
+      throw new ProvisionRefused('failed', `Pod ${name} is not a managed workspace pod.`);
+    }
+
+    await this.deletePod(name, existing.metadata.uid);
+    await this.waitUntilGone(name);
+  }
+
+  private async waitUntilGone(name: string, uid?: string): Promise<void> {
+    const deadline = Date.now() + DELETE_TIMEOUT_MS;
+    for (;;) {
+      const pod = await this.pod(name);
+      if (!pod || (uid && pod.metadata.uid !== uid)) {
+        return;
+      }
+
+      if (Date.now() >= deadline) {
+        throw new ProvisionRefused('timeout', `Pod ${name} did not finish terminating.`);
+      }
+
+      await sleep(DELETE_POLL_MS);
+    }
+  }
+
+  async release(containerId: string, ownerId?: string): Promise<void> {
+    if (ownerId) {
+      const name = workspacePodName(ownerId);
+      const pod = await this.pod(name);
+      if (pod?.metadata.uid && pod.metadata.labels?.['mempengy/container-id'] === containerId) {
+        await this.deletePod(name, pod.metadata.uid);
+        await this.waitUntilGone(name, pod.metadata.uid);
+      }
+    }
+
+    // Release resources created before workspace names were derived from the user.
+    let name = `workspace-${containerId}`;
+    const wasDeleted = await callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/${name}`)
+      .then(() => true)
+      .catch((failure) => {
+        if (failure.status !== 404) {
+          throw failure;
+        }
+
+        return false;
+      });
+    if (!wasDeleted) {
+      name = `pengy-agent-${containerId}`;
+      await callApi(this.target, 'DELETE', `/api/v1/namespaces/${this.options.namespace}/pods/${name}`).catch((failure) => {
+        if (failure.status !== 404) {
+          throw failure;
         }
       });
-    });
+    }
+
+    await this.waitUntilGone(name);
+  }
+
+  /** Delete terminal pods, including pods left behind by an older server or after a failed release. */
+  async sweep(): Promise<void> {
+    const path = `/api/v1/namespaces/${this.options.namespace}/pods`;
+    const selector = encodeURIComponent('app.kubernetes.io/name=mempengy-compute');
+    const pods = await callApi<{ items: { metadata: { name: string; uid: string }; status?: { phase?: string } }[] }>(
+      this.target,
+      'GET',
+      `${path}?labelSelector=${selector}`
+    );
+    if (!pods || !Array.isArray(pods.items)) {
+      throw new Error('Kubernetes did not return a pod list.');
+    }
+
+    const terminal = pods.items.filter(
+      (pod) =>
+        /^(workspace-|pengy-agent-|pengy-compute-)/.test(pod.metadata.name) &&
+        !!pod.metadata.uid &&
+        (pod.status?.phase === 'Succeeded' || pod.status?.phase === 'Failed')
+    );
+    const results = await Promise.allSettled(
+      terminal.map((pod) =>
+        callApi(this.target, 'DELETE', `${path}/${encodeURIComponent(pod.metadata.name)}`, {
+          apiVersion: 'v1',
+          kind: 'DeleteOptions',
+          gracePeriodSeconds: 0,
+          preconditions: { uid: pod.metadata.uid }
+        }).catch((error) => {
+          if (error.status !== 404 && error.status !== 409) {
+            throw error;
+          }
+        })
+      )
+    );
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failures.length) {
+      throw new AggregateError(
+        failures.map((failure) => failure.reason),
+        'Could not delete terminal workspace pods.'
+      );
+    }
   }
 
   private placement() {

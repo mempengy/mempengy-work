@@ -60,7 +60,7 @@ export async function restartOnboarding() {
 }
 
 export function setHostSettings(result: PublicSettings) {
-  settings.value = currentPlace.peek() ? { ...result, onboarded: true } : result;
+  settings.value = result;
 
   return settings.value;
 }

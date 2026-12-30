@@ -17,6 +17,8 @@ Import only what you need: `@mempengy/hub-sdk/authenticator`, `/provisioner`, `/
 - Throw `ModuleConfigError` from a factory for bad `options`, so the server fails at startup. Throw `AuthenticationError` (`denied`, `invalid`, `unavailable`, `expired`) or `ProvisionError` (`capacity`, `quota`, `image`, `timeout`, `invalidIdentity`) for expected failures. Errors can reach logs: never put secrets in a message.
 - Model authorizers fail closed: a throw, a timeout or a malformed decision is a denial. See `ModelAuthorizer` for the shape; `checkModelAuthorizerConformance` in `/testing` checks it.
 
+Authenticators return the optional human-readable user display name in `AuthResult.name`. It is separate from the authenticator’s own sign-in button label.
+
 ## Write a module with a path
 
 Create a file next to the server configuration and name it with a path (a value that starts with `.` or `/`). It resolves against the configuration folder.

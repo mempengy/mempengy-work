@@ -52,6 +52,41 @@ test('two servers on one database never both start a container for a user', asyn
   assert.ok(starts.every((start) => start.epoch === 1));
 });
 
+test('a replaced lease cannot provision external resources', async () => {
+  const { appDb } = await openControlDatabase('control');
+  const { leases } = clockedLeases(appDb);
+  const first = await leases.start('alice', HERE);
+  assert.ok(first.isStarted);
+  await leases.end('alice', first.epoch);
+  const replacement = await leases.start('alice', THERE);
+  assert.ok(replacement.isStarted);
+  let isProvisioned = false;
+
+  await assert.rejects(
+    leases.provision({ ownerId: 'alice', containerId: first.containerId, epoch: first.epoch }, async () => void (isProvisioned = true)),
+    refusedAs('replaced')
+  );
+  assert.equal(isProvisioned, false);
+  await leases.provision({ ownerId: 'alice', containerId: replacement.containerId, epoch: replacement.epoch }, async () => void (isProvisioned = true));
+  assert.equal(isProvisioned, true);
+});
+
+test('a new lease is not provisioned when the previous resources cannot be released', async () => {
+  const { appDb } = await openControlDatabase('control');
+  const leases = new ContainerLeases(appDb, {
+    orphanExitMs: 60_000,
+    recover: async () => undefined,
+    release: async () => {
+      throw new Error('pod could not be removed');
+    }
+  });
+  const first = await leases.start('alice', HERE);
+  assert.ok(first.isStarted);
+  await leases.end('alice', first.epoch);
+  await assert.rejects(leases.start('alice', HERE), /pod could not be removed/);
+  assert.equal(await leases.current('alice'), undefined);
+});
+
 test('a join token works once, within two minutes, and only for the container it was made for', async () => {
   const { appDb } = await openControlDatabase('control');
   const { leases, clock } = clockedLeases(appDb);

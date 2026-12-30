@@ -8,7 +8,7 @@ import { Sidebar } from './components/Sidebar';
 import { TitleBarControls } from './components/TitleBarControls';
 import { Toast } from './components/ui/toast';
 import { PaneWorkspace } from './components/PaneWorkspace';
-import { api } from './api';
+import { api, currentPlace } from './api';
 import { focusPane, overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from './layout';
 import {
   activeId,
@@ -288,7 +288,7 @@ export function App() {
       <DeferredDialog open={searchOpen.value} Dialog={SearchDialog} />
       {settings.value && !settings.value.onboarded && (
         <Suspense fallback={<div class="fixed inset-0 z-50 grid place-items-center bg-background">{copy.common.loading}</div>}>
-          <Onboarding />
+          <Onboarding key={currentPlace.value ?? 'local'} />
         </Suspense>
       )}
       <Toast message={settingsOpen.value ? null : notice.value} onDismiss={() => (notice.value = null)} />

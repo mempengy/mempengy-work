@@ -11,7 +11,7 @@ export interface AppIpc {
   'places:localProviders': () => { id: string; label: string }[];
   'places:shareKey': (id: string, providerId?: string) => PublicSettings;
   'places:connect': (id?: string, url?: string) => void;
-  'places:list': () => Place[];
+  'places:list': () => Promise<Place[]>;
   'places:libraries': () => PlaceLibrary[];
   /** One cloud's library, so a change there does not read every other cloud's. */
   'places:library': (id: string) => PlaceLibrary;

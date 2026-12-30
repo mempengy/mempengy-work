@@ -92,3 +92,7 @@ Use `checkAuthenticatorConformance` from `@mempengy/hub-sdk/testing` against you
 ## Desktop
 
 Desktop connects to a Hub with the same browser sign-in as the web app: it opens the Hub in the system browser with a loopback callback and a PKCE challenge, the Hub sends the user through `/auth/login` (the page to return to is carried in `returnTo`, which must be a path on the Hub), and the web app then hands a one-time pairing code back to the loopback address. The code is bound to the signed-in user, so Desktop acts as that user. Desktop never sees the user's password or the identity provider's tokens.
+
+## User display names
+
+The signed-in user's display name appears in the cloud interface and suggests an initial name during setup. It is distinct from the sign-in button's `displayName` and from the editable profile name. OIDC accepts `options.nameClaim` (default `name`, dotted paths supported); OAuth2 accepts `options.nameClaim` (default `name`); SAML accepts `options.nameAttribute` (default `displayName`). The token authenticator accepts `options.name`, defaulting to its subject. Custom authenticators return the optional `name` in `AuthResult`. Missing or invalid names leave the suggestion empty. Changes to an identity provider name do not overwrite a saved profile name.

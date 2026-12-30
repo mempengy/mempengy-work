@@ -128,7 +128,7 @@ With `hub.compute.provisioner: kubernetes`, any of these you leave out are set f
 
 ## 9. Not covered
 
-- Cleaning up pods a crashed server left behind: an administrator deletes them by the label `app.kubernetes.io/name=mempengy-compute`.
+- Cleaning up nonterminal pods a crashed server left behind when their lease cannot be recovered: an administrator can find them by the label `app.kubernetes.io/name=mempengy-compute`. Terminal workspace pods are removed by the provisioner's sweep.
 - A `docker` or `process` provisioner in a cluster (use `hub.rawConfig` if you know you want it).
 - Certificates and DNS: bring your own ingress controller and issuer.
 - A Postgres server or an object store: the chart connects to one, it does not run one.

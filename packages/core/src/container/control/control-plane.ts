@@ -251,7 +251,7 @@ function openLeases(parts: ControlPlaneParts, stores: DatabaseData, onVersionMis
 
   return new ContainerLeases(appDb, {
     onVersionMismatch,
-    release: (containerId) => parts.provisioner.release?.(containerId),
+    release: (containerId, ownerId) => parts.provisioner.release?.(containerId, ownerId),
     orphanExitMs: ORPHAN_EXIT_MS,
     recover: async (ownerId) => {
       const interrupted = await runAsOwner(ownerId, () => recoverCutOffRuns(appDb, stores, ownerId));
@@ -338,6 +338,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     await oauthStates.sweep();
     await windowSide.sweepControls();
     await readers.sweep();
+    await parts.provisioner.sweep?.();
   };
 
   const close = async () => {

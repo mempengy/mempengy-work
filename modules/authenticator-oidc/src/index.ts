@@ -16,6 +16,8 @@ export interface OidcOptions {
   scopes?: string[];
   /** Where the groups are in the ID token or user info. Dots reach into objects. Default `groups`. */
   groupsClaim?: string;
+  /** Claim containing the display name. Dots reach into objects. Default `name`. */
+  nameClaim?: string;
   /** Ask the user info endpoint for more claims. */
   useUserInfo?: boolean;
   /** Where to send the browser after the provider's own sign-out. */
@@ -96,6 +98,10 @@ function unavailable(cause?: unknown): AuthenticationError {
 function validateOptions(options: OidcOptions): { issuer: string; algorithms: string[] } {
   if (!options || typeof options.issuer !== 'string' || typeof options.clientId !== 'string' || !options.clientId) {
     throw new ModuleConfigError('The OIDC authenticator needs `issuer` and `clientId`');
+  }
+
+  if (options.nameClaim !== undefined && (typeof options.nameClaim !== 'string' || !options.nameClaim.trim())) {
+    throw new ModuleConfigError('`nameClaim` must be a non-empty claim path');
   }
 
   let issuer: string;
@@ -241,11 +247,12 @@ class OidcAuthenticator implements Authenticator {
     const userInfo =
       this.options.useUserInfo && found.userinfo_endpoint && tokens.access_token ? await this.readUserInfo(found, tokens.access_token, payload.sub) : {};
     const claims: Record<string, unknown> = { ...userInfo, ...payload };
+    const name = readPath(claims, this.options.nameClaim ?? 'name');
     const sessionState: SessionState = { refreshToken: tokens.refresh_token, idToken: tokens.id_token };
 
     return {
       subject: String(payload.sub),
-      name: typeof claims.name === 'string' ? claims.name : undefined,
+      name: typeof name === 'string' ? name : undefined,
       email: typeof claims.email === 'string' ? claims.email : undefined,
       groups: toGroups(readPath(claims, this.groupsClaim)),
       claims,

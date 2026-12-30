@@ -139,11 +139,11 @@ authenticators:
   token:
     module: '@mempengy/authenticator-token'
     displayName: Access token
-    options: { token: { env: TEST_HUB_TOKEN }, groups: [hub-admins] }
+    options: { token: { env: TEST_HUB_TOKEN }, name: Ada Lovelace, groups: [hub-admins] }
   oidc:
     module: '@mempengy/authenticator-oidc'
     displayName: Company SSO
-    options: { issuer: '${idp.issuer}', clientId: pengy, groupsClaim: groups }
+    options: { issuer: '${idp.issuer}', clientId: pengy, groupsClaim: groups, nameClaim: preferred_username }
     attributes:
       username: { claim: preferred_username, as: path-segment }
 roles:
@@ -224,6 +224,14 @@ roles:
     assert.equal(user.result.id, 'token:admin');
     assert.equal(user.result.issuer, 'token');
     assert.deepEqual(user.result.groups, ['hub-admins']);
+    const session = await fetch(`${base}/api/auth/session`, { headers: { authorization: `Bearer ${token}` } });
+    assert.equal(session.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await session.json(), { authenticated: true, host: { name: 'Mempengy Server', mode: 'hub', auth: 'hub' }, displayName: 'Ada Lovelace' });
+    const anonymous = await json<{ authenticated: boolean; displayName?: string }>(fetch(`${base}/api/bootstrap`));
+    assert.equal(anonymous.authenticated, false);
+    assert.equal(anonymous.displayName, undefined);
+    const bootstrap = await json<{ displayName?: string }>(fetch(`${base}/api/bootstrap`, { headers: { authorization: `Bearer ${token}` } }));
+    assert.equal(bootstrap.displayName, 'Ada Lovelace');
   });
 
   it('pairs a Desktop session as the same Hub user, and not at all without a session', async () => {
@@ -242,6 +250,8 @@ roles:
     assert.notEqual(paired.token, token);
     const user = await json<{ result: { id: string; groups: string[] } }>(whoami({ authorization: `Bearer ${paired.token}` }));
     assert.equal(user.result.id, 'token:admin');
+    const session = await json<{ displayName?: string }>(fetch(`${base}/api/auth/session`, { headers: { authorization: `Bearer ${paired.token}` } }));
+    assert.equal(session.displayName, 'Ada Lovelace');
     assert.equal(await status(exchange()), 401, 'a code works once');
   });
 
@@ -335,6 +345,8 @@ roles:
     assert.equal(done.headers.get('location'), '/');
     const cookie = cookiesOf(done);
     assert.match(cookie, /pengy_session=/);
+    const bootstrap = await json<{ displayName?: string }>(fetch(`${base}/api/bootstrap`, { headers: { cookie } }));
+    assert.equal(bootstrap.displayName, 'ada');
     assert.equal(idp.tokenRequests.at(-1)?.get('grant_type'), 'authorization_code');
     assert.ok(idp.tokenRequests.at(-1)?.get('code_verifier'));
     const user = await json<{

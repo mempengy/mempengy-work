@@ -10,6 +10,8 @@ export interface TokenAuthenticatorOptions {
   token: string;
   /** Who the token signs in as. Default `admin`. */
   subject?: string;
+  /** Display name for this account. Defaults to the subject. */
+  name?: string;
   /** Groups to give that user, for example the one the Hub maps to the administrator role. */
   groups?: string[];
 }
@@ -32,6 +34,10 @@ export function createTokenAuthenticator(options: TokenAuthenticatorOptions): Au
     throw new ModuleConfigError('`groups` must be a list of strings');
   }
 
+  if (options.name !== undefined && (typeof options.name !== 'string' || !options.name.trim())) {
+    throw new ModuleConfigError('`name` must be a non-empty string');
+  }
+
   const subject = options.subject ?? 'admin';
 
   return {
@@ -43,7 +49,7 @@ export function createTokenAuthenticator(options: TokenAuthenticatorOptions): Au
         throw new AuthenticationError('invalid', 'Invalid token');
       }
 
-      return { subject, name: subject, groups: [...groups], claims: { sub: subject } };
+      return { subject, name: options.name ?? subject, groups: [...groups], claims: { sub: subject } };
     }
   };
 }

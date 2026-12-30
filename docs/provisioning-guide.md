@@ -152,7 +152,9 @@ Do **not** mount `/var/run/docker.sock` into the server: it gives the server roo
 
 ### `kubernetes`
 
-One pod per user's workspace in `compute.namespace`, named `workspace-<container-id>`, with `restartPolicy: Never`, no service account token, all capabilities dropped, no privilege escalation, an `emptyDir` named `workspace` for scratch, and labels `app.kubernetes.io/name=mempengy-compute` and `mempengy/owner=<digest>`. The server uses its own service account (token and certificate read from its pod). Existing `pengy-agent-<container-id>` pods are released when their leases end. The control plane stops idle workspace pods after `idleExitMinutes` (30 by default; 0 disables idle stopping), and removes the pod when its lease ends. There is no fixed maximum pod age.
+One pod per user in `compute.namespace`, named `workspace-<user-digest>`, with `restartPolicy: Never`, no service account token, all capabilities dropped, no privilege escalation, an `emptyDir` named `workspace` for scratch, and labels `app.kubernetes.io/name=mempengy-compute` and `mempengy/owner=<digest>`. After acquiring the user's database lease, the server deletes any existing pod with that name and waits for its removal before creating a replacement. Lease IDs and Kubernetes UID preconditions prevent delayed cleanup from deleting a newer pod. Existing `workspace-<container-id>` and `pengy-agent-<container-id>` pods are released when their leases end. The server uses its own service account (token and certificate read from its pod). The control plane stops idle workspace pods after `idleExitMinutes` (30 by default; 0 disables idle stopping), and removes the pod when its lease ends. There is no fixed maximum pod age.
+
+The provisioner also checks for `Succeeded` and `Failed` Mempengy workspace pods every five seconds and deletes them without a grace period, including terminal pods left by an earlier server. Pending pods, including those waiting for an image, remain subject to the normal startup timeout.
 
 ```yaml
 compute:
@@ -263,7 +265,7 @@ Commands run in a sandbox when the person has it on. On Linux that is bubblewrap
 ## 13. Operating it
 
 - **Idle and gone.** A started computer exits after `idleExitMinutes`. A started computer (label "Started for this project") that stays away for two minutes is forgotten, so the person's quota is free and the next call starts a new, empty one. A computer a person joined by hand is never forgotten.
-- **Crashes.** A computer lost mid-turn ends the turn as "Pengy was cut off" with **Resume where Pengy left off**. A container or pod left behind by a server that crashed is **not** found and removed: delete by label (`mempengy.compute` for Docker, `app.kubernetes.io/name=mempengy-compute` for Kubernetes).
+- **Crashes.** A computer lost mid-turn ends the turn as "Pengy was cut off" with **Resume where Pengy left off**. Kubernetes terminal pods are removed by the provisioner's sweep. If a nonterminal pod or Docker container is left behind and its lease cannot be recovered, find it by label (`mempengy.compute` for Docker, `app.kubernetes.io/name=mempengy-compute` for Kubernetes).
 - **Several servers.** On Postgres, several control processes act as one for sign-in, live chats and runs. A BYOK key is held in memory by the server that took the message and only for that turn, so a run handed to another server has none: BYOK and several servers do not mix yet. Messages sent while a process lost its database connection are not replayed; windows fetch the chat again.
 - **Upgrades.** Migrations run under a database lock in one instance while others wait. There is no separate `migrate` command and no protocol skew tolerance yet: upgrade servers and computers together. Computers started by the server use `compute.image`, so update the tag.
 - **Health.** Server: `/healthz`, `/readyz`. A compute process has no HTTP server; watch its exit code.

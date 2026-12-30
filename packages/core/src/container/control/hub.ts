@@ -330,7 +330,9 @@ export class ContainerHub {
   private async provision(ownerId: string, container: Held, joinToken: string, containerId: string): Promise<void> {
     const { leases, server, provisioner } = this.parts;
     try {
-      await provisioner.start({ role: 'agent', containerId, ownerId, workspaceId: ownerId, label: 'Container', hubUrl: server.serverUrl, joinToken });
+      await leases.provision(container.identity, () =>
+        provisioner.start({ role: 'agent', containerId, ownerId, workspaceId: ownerId, label: 'Container', hubUrl: server.serverUrl, joinToken })
+      );
     } catch (error) {
       await leases.end(ownerId, container.identity.epoch);
       this.held.delete(ownerId);

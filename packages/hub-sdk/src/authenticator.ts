@@ -4,6 +4,7 @@ import type { Json } from './json';
 export interface AuthResult {
   /** Stable and unique within this authenticator. The server builds the user ID as `${authenticatorId}:${subject}`. */
   subject: string;
+  /** Human-readable display name for the signed-in user, if known. */
   name?: string;
   email?: string;
   groups?: string[];

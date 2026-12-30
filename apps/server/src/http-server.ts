@@ -434,15 +434,18 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Bootstrap payload for the web renderer (always readable; reports auth status).
     if (request.method === 'GET' && pathname === '/api/bootstrap') {
+      const authenticated = await auth.isAuthorized(request, url);
+      const session = authenticated ? await gate.current(await requesterOf(request)) : undefined;
       const payload: WebBootstrap = {
         surface: 'web',
         platform: 'server',
-        authenticated: await auth.isAuthorized(request, url),
+        authenticated: authenticated && !gate.refuses(session),
+        displayName: session?.user?.name,
         host: hostInfo,
         capabilities: discovery.capabilities,
         appVersion: discovery.version
       };
-      sendJson(response, 200, payload);
+      sendJson(response, 200, payload, { 'cache-control': 'no-store' });
 
       return;
     }
@@ -524,7 +527,14 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Session status check: GET /api/auth/session
     if (request.method === 'GET' && pathname === '/api/auth/session') {
-      sendJson(response, 200, { authenticated: await auth.isAuthorized(request, url), host: hostInfo });
+      const authenticated = await auth.isAuthorized(request, url);
+      const session = authenticated ? await gate.current(await requesterOf(request)) : undefined;
+      sendJson(
+        response,
+        200,
+        { authenticated: authenticated && !gate.refuses(session), host: hostInfo, displayName: session?.user?.name },
+        { 'cache-control': 'no-store' }
+      );
 
       return;
     }

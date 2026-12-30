@@ -1,6 +1,8 @@
 import { signal } from '@preact/signals';
 import { Cloud, ExternalLink, LogOut, Moon, Settings, Sun } from 'lucide-preact';
 import { sidebarOpen } from '@/layout';
+import { currentPlace } from '@/api';
+import { places } from '../../state/library';
 import { notice, settingsOpen } from '@/state';
 import { openInDesktop, signOutWebSession, webSession } from '../../transport/web-session';
 import { Button } from '../ui/button';
@@ -14,6 +16,7 @@ export const isBrandPeeking = signal(false);
 
 export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
   const session = webSession.value;
+  const cloud = places.value.find((place) => place.id === currentPlace.value);
 
   if (session) {
     return (
@@ -29,8 +32,8 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
                 <Cloud size={15} />
               </div>
               <div class="min-w-0 flex-1">
-                <div class="truncate text-xs font-medium">{session.host.name}</div>
-                <div class="truncate text-[11px] text-muted-foreground">{copy.sidebar.footer.active}</div>
+                <div class="truncate text-xs font-medium">{session.displayName || session.host.name}</div>
+                <div class="truncate text-[11px] text-muted-foreground">{session.displayName ? session.host.name : copy.sidebar.footer.active}</div>
               </div>
               <span class="size-2 shrink-0 rounded-full bg-success" />
             </button>
@@ -75,6 +78,12 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
 
   return (
     <div class="relative border-t p-3">
+      {cloud && (
+        <div class="mb-2 min-w-0 px-1">
+          <div class="truncate text-xs font-medium">{cloud.displayName || cloud.name}</div>
+          {cloud.displayName && <div class="truncate text-[11px] text-muted-foreground">{cloud.name}</div>}
+        </div>
+      )}
       <div class="flex items-center gap-2">
         {isBrandPeeking.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
         <div class="group/mark flex min-w-0 flex-1 select-none items-center gap-2" onDblClick={() => (isBrandPeeking.value = true)}>

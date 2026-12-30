@@ -37,6 +37,24 @@ export class RemoteTransport {
     return { authorization: `Bearer ${token}`, 'x-pengy-client-id': this.clientId };
   }
 
+  /** The current account's public identity, without exposing its credential. */
+  async displayName(): Promise<string | undefined> {
+    const response = await cloudFetch(`${this.baseUrl}/api/auth/session`, {
+      headers: this.authHeaders(),
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) {
+      return undefined;
+    }
+
+    const session = (await response.json()) as { authenticated?: unknown; displayName?: unknown };
+
+    return session.authenticated === true && typeof session.displayName === 'string' && session.displayName.trim()
+      ? session.displayName.trim().slice(0, 256)
+      : undefined;
+  }
+
   connect(): Promise<void> {
     if (this.closed) {
       return Promise.reject(new Error('Remote transport is closed'));

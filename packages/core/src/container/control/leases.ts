@@ -32,7 +32,7 @@ export type LeaseStart =
 
 export interface ContainerLeaseOptions {
   onVersionMismatch?: (ownerId: string, epoch: number) => void;
-  release?: (containerId: string) => Promise<void> | undefined;
+  release?: (containerId: string, ownerId: string) => Promise<void> | undefined;
   orphanExitMs: number;
   now?: () => number;
   /** Ends the user's runs that were cut off. Called when no container can still be writing them. */
@@ -95,11 +95,16 @@ export class ContainerLeases {
       });
     });
     if (start.isStarted) {
-      if (previous) {
-        await this.release(previous);
-      }
+      try {
+        if (previous) {
+          await this.options.release?.(previous, ownerId);
+        }
 
-      await this.options.recover(ownerId);
+        await this.options.recover(ownerId);
+      } catch (error) {
+        await this.end(ownerId, start.epoch);
+        throw error;
+      }
     }
 
     return start;
@@ -153,7 +158,7 @@ export class ContainerLeases {
     );
     if (answer instanceof ContainerRefusal) {
       if (rejected) {
-        await this.release(rejected.containerId);
+        await this.release(rejected.containerId, rejected.ownerId);
         this.options.onVersionMismatch?.(rejected.ownerId, rejected.epoch);
       }
 
@@ -184,6 +189,16 @@ export class ContainerLeases {
     const row = await runUnscoped(() => this.db.selectFrom('container_leases').select(['epoch', 'state']).where('owner_id', '=', ownerId).executeTakeFirst());
 
     return !!row && row.state !== 'ended' && Number(row.epoch) === epoch;
+  }
+
+  /** Keep the lease row locked while its provisioner changes external resources. */
+  async provision(identity: ContainerIdentity, start: () => Promise<void>): Promise<void> {
+    await runUnscoped(() =>
+      joined(this.db, async () => {
+        await this.hold(identity);
+        await start();
+      })
+    );
   }
 
   /**
@@ -273,16 +288,16 @@ export class ContainerLeases {
         .executeTakeFirst()
     );
     if (ended) {
-      await this.release(ended.container_id);
+      await this.release(ended.container_id, ownerId);
       await this.options.recover(ownerId);
     }
 
     return !!ended;
   }
 
-  private async release(containerId: string): Promise<void> {
+  private async release(containerId: string, ownerId: string): Promise<void> {
     try {
-      await this.options.release?.(containerId);
+      await this.options.release?.(containerId, ownerId);
     } catch (error) {
       console.warn('[containers] Could not release the ended container:', error);
     }

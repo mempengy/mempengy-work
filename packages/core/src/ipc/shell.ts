@@ -66,7 +66,7 @@ export const shellHandlers = ({ projects, remote, settings }: Pick<Deps, 'projec
       remote?.saveConnection(server, discovery, credential);
       broadcast('places:changed', null);
     },
-    'places:list': () => remote?.list() ?? [],
+    'places:list': async () => (remote ? remote.listWithIdentity() : []),
     'places:libraries': () => remote?.libraries() ?? [],
     'places:library': (_e, id) => {
       if (!remote) {
