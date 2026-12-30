@@ -29,8 +29,8 @@
     "test:loopback": "tsx --import ./tests/support/loopback.ts --test \"tests/main/huddle/*.test.ts\" \"tests/main/agent*.test.ts\" \"tests/contrib/worker*.test.ts\" tests/main/code-review.test.ts tests/main/thread-service.test.ts tests/main/runs.test.ts tests/main/sessions.test.ts tests/main/chat-cuts.test.ts tests/main/checkpoint-saver.test.ts tests/main/tenancy-huddle-worker.test.ts",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "format": "prettier --write \"{apps,packages,tools,tests,evals,scripts,bench}/**/*.{ts,tsx,js,mjs,cjs}\"",
-    "format:check": "prettier --check \"{apps,packages,tools,tests,evals,scripts,bench}/**/*.{ts,tsx,js,mjs,cjs}\"",
+    "format": "prettier --write \"{apps,packages,modules,tools,tests}/**/*.{ts,tsx,js,mjs,cjs}\"",
+    "format:check": "prettier --check \"{apps,packages,modules,tools,tests}/**/*.{ts,tsx,js,mjs,cjs}\"",
     "build:server": "npm run build -w @mempengy/web -w @mempengy/server"
   },
   "dependencies": {

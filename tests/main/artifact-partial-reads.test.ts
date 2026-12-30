@@ -1,17 +1,15 @@
 // What keeps experts from sending whole documents over and over: several edits in one call, reading a part, and not repeating a text
 // that is still in view.
 import { test } from 'node:test';
-import { wrapTestDb } from '../support/db-fixture';
+import { wrapTestDb, createTestDb, migrateDatabase } from '../support/db-fixture';
 import assert from 'node:assert/strict';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
 import type { StructuredToolInterface } from '@langchain/core/tools';
-import { createTestDb } from '../support/db-fixture';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { migrateDatabase } from '../support/db-fixture';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { AgentService } from '@mempengy/core/agent/service';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';

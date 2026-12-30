@@ -26,9 +26,9 @@ Keep a change to one purpose. A refactor and a behaviour change go in separate c
 
 ## Adding a feature
 
-Put it in `packages/features/`. [Write your first feature](docs/write-your-first-feature.md) walks through one, and [`packages/features/src/README.md`](packages/features/src/README.md) is the reference. If the feature needs an extension point that does not exist yet, add the extension point to `src/` first, as its own change.
+Put its shared manifest and copy in `packages/shared/src/features/<id>/` and its main/window halves in `packages/features/src/<id>/`. [Write your first feature](docs/write-your-first-feature.md) walks through one, and [`packages/features/README.md`](packages/features/README.md) is the reference. If the feature needs an extension point that does not exist yet, add the extension point to `packages/core/` or `packages/ui/` first, as its own change.
 
-Do not add a feature's name to the core. `tests/architecture.test.ts` fails when `src/` imports from `packages/features/` outside the three registry files, when a feature imports another feature, or when the core names the huddle, the browser or computer tools, or a kind of artifact that a feature adds.
+Do not add a feature's name to the core. `tests/architecture.test.ts` fails when `packages/core/` imports from `packages/features/` outside the three registry files, when a feature imports another feature, or when the core names the huddle, the browser or computer tools, or a kind of artifact that a feature adds.
 
 ## Naming
 
@@ -51,7 +51,7 @@ The full rules are in [CLAUDE.md](CLAUDE.md). The short version:
 
 ## File size
 
-Oxlint warns above 400 lines per file and 80 per function. Treat the warning as a prompt to look for a seam: a responsibility that can move to its own module. Do not cut a class in two only to get under the number.
+Oxlint warns above 700 lines per file and 150 per function (`.tsx` files are exempt from the function-length limit). Treat the warning as a prompt to look for a seam: a responsibility that can move to its own module. Do not cut a class in two only to get under the number.
 
 ## Performance
 

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../../support/db-fixture';
-import { migrateDatabase } from '../../support/db-fixture';
+import { createTestDb, migrateDatabase } from '../../support/db-fixture';
 import { HatStore, TeamStore, hatLookup } from '@mempengy/features/huddle/server/hat-store';
 import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 import { huddleDatabaseOf, huddleDbOf } from '../../support/huddle-db';

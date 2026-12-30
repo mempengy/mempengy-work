@@ -138,27 +138,34 @@ npm run dev
 The app is built with Electron, Vite, Preact, Tailwind CSS, LangGraph and [Deep Agents](https://github.com/langchain-ai/deepagentsjs).
 
 ```
-packages/core/src/      Electron main process: agent, tools, sandbox, storage
-apps/web/  The window (Preact)
-packages/shared/src/    Types and logic used by both
-packages/themes/src/    Branding, colors and interface text
-contrib/       Features: browser, computer use, Office, flow, a2ui, html, huddle, worker, git, lsp
-tests/         Tests
-tools/bench/         Performance benchmarks
-tools/evals/         Agent evaluations against real models
+packages/core/src/        Engine: agent, tools, sandbox, storage, container control & runtime
+packages/ui/src/          The window components and state (Preact)
+packages/shared/src/      Pure types, logic, IPC contracts and feature manifests
+packages/themes/src/      Branding, colors and interface text
+packages/feature-api/src/ The facade features import from core and ui
+packages/features/src/    Features: browser, computer use, Office, flow, a2ui, html, huddle, worker, git, lsp, code-review
+packages/hub-sdk/src/     Contracts for admin-pluggable authenticators, provisioners and model authorizers
+apps/desktop/             Electron main process and preload bridge
+apps/server/              Headless HTTP control plane and container entrypoint
+apps/web/                 Web & Electron renderer entrypoint
+apps/cli/                 The `mempengy` CLI
+modules/                  Bundled auth and model-authorizer modules (`@mempengy/*`)
+tests/                    Tests
+tools/bench/              Performance benchmarks
+tools/evals/              Agent evaluations against real models
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code fits together and [CONTRIBUTING.md](CONTRIBUTING.md) for how to work in it.
 
 ### Adding a feature
 
-Everything beyond the plain chat is a feature in [`packages/features/`](packages/features/README.md): the browser, computer use, Office files, diagrams, git and the huddle. A feature can add agent tools, tabs, settings pages, kinds of artifact, chat cards and model providers without changing `src/`. [Write your first feature](docs/write-your-first-feature.md) is a step-by-step guide, and `packages/features/README.md` is the reference.
+Everything beyond the plain chat is a feature in [`packages/features/`](packages/features/README.md): the browser, computer use, Office files, diagrams, git and the huddle. A feature can add agent tools, tabs, settings pages, kinds of artifact, chat cards and model providers without changing `packages/core/`. [Write your first feature](docs/write-your-first-feature.md) is a step-by-step guide, and `packages/features/README.md` is the reference.
 
 ### File names
 
 - A file named after one component is capitalized and exports that component: `ArtifactEditor.tsx`.
 - Every other file is lower-case with dashes: `tool-display.tsx`, `change-tracker.ts`. So are the files in `components/ui/` and `components/settings/`.
-- In `packages/core/src/agent/`, tools go in `tools/` and the code that builds, reads and checks documents and decks goes in `office/`.
+- In `packages/core/src/agent/`, tools go in `tools/` and the code that reads documents lives in `documents/`.
 
 ## Building a release
 

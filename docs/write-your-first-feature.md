@@ -2,27 +2,29 @@
 
 This guide builds a small feature, `dice`, from an empty folder to a tested change. When you finish, the agent can roll a die, the chat draws the result as a card, a tab lists the chat's rolls, and the rolls are kept in a database of their own. Plan on an hour.
 
-Every file below is real: the feature was built, type-checked and tested exactly as written. Read [ARCHITECTURE.md](../ARCHITECTURE.md) first for the map, and keep [`packages/features/src/README.md`](../packages/features/README.md) open as the reference. For a finished feature to read, `packages/features/src/scratchpad/` uses each extension point once, and `packages/features/src/meeting/` is the smallest one with a card in the chat.
+Every file below is real: the feature was built, type-checked and tested exactly as written. Read [ARCHITECTURE.md](../ARCHITECTURE.md) first for the map, and keep [`packages/features/README.md`](../packages/features/README.md) open as the reference. For a finished feature to read, `packages/features/src/scratchpad/` uses each extension point once, and `packages/features/src/meeting/` is the smallest one with a card in the chat.
 
 ## What you need to know first
 
-- A feature is a folder in `packages/features/`. It is compiled into the app, so there is no runtime loading and most mistakes are a type error or a failing test.
+- A feature is split across two folders: its manifest, copy, and pure shared code live in `packages/shared/src/features/<id>/`, and its main/window/data halves live in `packages/features/src/<id>/`. It is compiled into the app, so there is no runtime loading and most mistakes are a type error or a failing test.
 - It has two halves because the app has two processes. The **main** half has Node, the file system and database access, and no DOM. The **window** half has the DOM and no Node. They talk over typed channels that the feature declares once.
-- The core never names a feature. It reads three lists (`packages/features/src/shared.ts`, `main.ts`, `renderer.ts`), and you add a line to each.
+- The core never names a feature. It reads three lists (`packages/shared/src/features/registry.ts`, `packages/features/src/main.ts`, `packages/features/src/renderer.ts`), and you add a line to each.
 - Tests enforce the boundaries (`tests/architecture.test.ts`). A feature imports from the core only through the facade, `packages/feature-api/src/` (`main.ts`, `renderer.ts`, `shared.ts`), and the parts in `@/components/ui/`. The facade only re-exports, so the core stays free to move what is behind it.
 
-## The folder
+## The folders
 
 ```
-packages/features/src/dice/
+packages/shared/src/features/dice/
   shared.ts            the manifest and the channels, read by both halves
   copy.ts              every word people read
+  common/roll.ts       pure logic, no Electron
+
+packages/features/src/dice/
   main.ts              the main half
   renderer.ts          the window half
-  common/roll.ts       pure logic, no Electron
   data/schema.ts       declarative table definitions
   data/operations.ts   what may be asked of the data, and database.ts and index.ts that answer it
-  data/migrations/   generated Kysely migrations (`0001_initial.ts`, `_snapshot.json`, `index.ts`)
+  data/migrations/     generated Kysely migrations (`0001_initial.ts`, `_snapshot.json`, `index.ts`)
   server/tools.ts      the agent's tool
   window/DiceTab.tsx   the tab
   window/DiceResult.tsx  the card in the chat
@@ -36,11 +38,28 @@ The split into `server/`, `common/` and `window/` is what the larger features us
 The manifest says what the feature adds. Its `id` is the folder's name, and every tool, group and tab kind starts with it.
 
 ```ts
-// packages/features/src/dice/shared.ts
-import { defineContract, type FeatureManifest } from '@mempengy/shared/feature-api/contract';
+// packages/shared/src/features/dice/shared.ts
+import { defineContract, type FeatureManifest } from '../../contrib';
+
+/** What the window calls. */
+export interface DiceApi {
+  list: (threadId: string) => number[];
+}
+
+/** What the main process tells the window. */
+export interface DiceEvents {
+  rolled: { threadId: string; value: number };
+}
+
+export const diceContract = defineContract<DiceApi, DiceEvents>('dice', {
+  placement: { list: 'container' },
+  scoped: { list: [0] },
+  chats: { list: [0] }
+});
 
 export const dice: FeatureManifest = {
   id: 'dice',
+  ipc: diceContract,
   tools: {
     // `view: true` is what makes the chat draw `window/DiceResult.tsx` under the call.
     dice_roll: { effect: 'internal', view: true, limits: { repeat: 'free' } }
@@ -53,21 +72,9 @@ export const dice: FeatureManifest = {
     }
   }
 };
-
-/** What the window calls. */
-export interface DiceApi {
-  list: (threadId: string) => number[];
-}
-
-/** What the main process tells the window. */
-export interface DiceEvents {
-  rolled: { threadId: string; value: number };
-}
-
-export const diceContract = defineContract<DiceApi, DiceEvents>(dice.id);
 ```
 
-- `effect: 'internal'` says the tool only touches what the app keeps itself, so it never asks the user. Pick the effect that matches the most the tool can do: the table is in [`packages/features/src/README.md`](../packages/features/README.md#tool-entries). A tool with no entry counts as `external` and asks every time.
+- `effect: 'internal'` says the tool only touches what the app keeps itself, so it never asks the user. Pick the effect that matches the most the tool can do: the table is in [`packages/features/README.md`](../packages/features/README.md#tool-entries). A tool with no entry counts as `external` and asks every time.
 - `limits.repeat: 'free'` says rolling the same die twice is normal. Use `'guard'` where the same call giving the same result again means the agent is stuck.
 - A tool in a group is held back until the agent loads the group, so a chat that never needs dice pays nothing for it.
 - `defineContract` carries the types of the channels, so a wrong name or argument does not compile.
@@ -396,13 +403,13 @@ export const diceRenderer: RendererFeature = {
 
 Add the feature to each of the three lists.
 
-| File                                | Add                                                                                        |
-| ----------------------------------- | ------------------------------------------------------------------------------------------ |
-| `packages/features/src/shared.ts`   | `import { dice } from './dice/shared';` and `dice` in `manifests`                          |
-| `packages/features/src/main.ts`     | `import { diceMain } from './dice/main';` and `diceMain` in `mainFeatures`                 |
-| `packages/features/src/renderer.ts` | `import { diceRenderer } from './dice/renderer';` and `diceRenderer` in `rendererFeatures` |
+| File                                        | Add                                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `packages/shared/src/features/registry.ts`  | `import { dice, diceContract } from './dice/shared';`, `dice` in `manifests`, `diceContract` in `contracts` |
+| `packages/features/src/main.ts`             | `import { diceMain } from './dice/main';` and `diceMain` in `mainFeatures`                                 |
+| `packages/features/src/renderer.ts`         | `import { diceRenderer } from './dice/renderer';` and `diceRenderer` in `rendererFeatures`                 |
 
-To remove a feature, delete its folder and its three lines.
+To remove a feature, delete its folders and its registry lines.
 
 ## 8. Test it
 
@@ -415,9 +422,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { rollDie } from '../../contrib/dice/common/roll';
-import { diceMain } from '../../contrib/dice/main';
-import { createFeatureHost, type HostDeps } from '../../packages/core/src/contrib-host/host';
+import { rollDie } from '@mempengy/shared/features/dice/common/roll';
+import { diceMain } from '@mempengy/features/dice/main';
+import { createFeatureHost, type HostDeps } from '@mempengy/core/contrib-host/host';
 import { channelOf, type ContribEvent } from '../../packages/shared/src/contrib';
 import { openFeatureDatabases } from '../support/db-fixture';
 
@@ -517,7 +524,7 @@ Each of these is a real feature to read. Start with the one that is closest to w
 | React to runs, change the prompt, make a chat stricter                             | `packages/features/src/worker/`, `packages/features/src/huddle/`                      | `hooks` and `capabilities`                                            |
 | Be told about app windows                                                          | `packages/features/src/browser/`                                                      | `FeatureRuntime.windows`                                              |
 | Make the chat's agents, claims and comments                                        | `packages/features/src/huddle/`                                                       | the `participants`, `claims`, `runs` capabilities                     |
-| Connect a model service                                                            | `packages/features/src/README.md#providers`                                           | `providers`                                                           |
+| Connect a model service                                                            | `packages/features/README.md#providers`                                               | `providers`                                                           |
 | Search what the feature keeps                                                      | `packages/features/src/huddle/`                                                       | `search`                                                              |
 
 ## When something is not working
@@ -533,4 +540,4 @@ Each of these is a real feature to read. Start with the one that is closest to w
 | The feature does nothing             | Look for `[contrib] <id>: … failed` in the terminal running `npm run dev`.                                                                                                         |
 | An architecture test names an import | The name is not in the facade. Add it to `packages/feature-api/src/` in the same change, one name at a time, and say so in the pull request: the core then has to keep it working. |
 
-If the feature needs an extension point that does not exist, add the point to `src/` first, as its own change, and say so in the pull request.
+If the feature needs an extension point that does not exist, add the point to `packages/core/` or `packages/ui/` first, as its own change, and say so in the pull request.

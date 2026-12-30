@@ -1,12 +1,10 @@
-import { wrapTestDb } from '../support/db-fixture';
+import { wrapTestDb, createTestDb, type TestDb, migrateDatabase } from '../support/db-fixture';
 import assert from 'node:assert/strict';
-import { createTestDb, type TestDb } from '../support/db-fixture';
 import { test } from 'node:test';
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { emptyCheckpoint } from '@langchain/langgraph';
 import { compactionNote } from '@mempengy/core/agent/internal-messages';
 import { openStores, saverOn, addChats } from '../support/stores';
-import { migrateDatabase } from '../support/db-fixture';
 const identities = (db: TestDb) =>
   Object.fromEntries(
     (db.prepare('SELECT id, kind, title_source AS source FROM threads ORDER BY id').all() as { id: string; kind: string; source: string }[]).map((row) => [

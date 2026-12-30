@@ -1,11 +1,11 @@
-# Adding features in contrib/
+# Adding features in `packages/features/`
 
-A contrib feature is a folder in `packages/features/` that adds something to the app without changing `src/`: a tool for the agent, a tab, a
-settings page, a model provider. Use it for what the app can do without. Code the app depends on belongs in `src/`.
+A feature adds something to the app without changing `packages/core/`: a tool for the agent, a tab, a
+settings page, a model provider. Use it for what the app can do without. Code the app depends on belongs in `packages/core/` or `packages/ui/`.
 
 Features are compiled into the app. There is no runtime loading, so most mistakes are a type error or a failing test.
 
-New here? [Write your first feature](../docs/write-your-first-feature.md) builds one from an empty folder, with a database, a tool, a card in the chat, a tab and a test. This page is the reference. Every built-in capability of the app beyond the plain chat (the browser, computer use, the huddle, Office files, diagrams, git) is a feature in this folder, so each is also an example.
+New here? [Write your first feature](../../docs/write-your-first-feature.md) builds one from an empty folder, with a database, a tool, a card in the chat, a tab and a test. This page is the reference. Every built-in capability of the app beyond the plain chat (the browser, computer use, the huddle, Office files, diagrams, git) is a feature in this folder, so each is also an example.
 
 - [Quick start](#quick-start): build a small feature, start to finish
 - [Choosing an extension point](#choosing-an-extension-point)
@@ -23,17 +23,21 @@ card.
 ## Layout
 
 ```
-contrib/
-  shared.ts            registry: every feature's manifest
+packages/shared/src/features/
+  registry.ts          registry: every feature's manifest and IPC contract
+  <feature>/
+    shared.ts          the manifest and the IPC contract, imported by both halves
+    copy.ts            the words people read
+    common/            pure code both halves use
+
+packages/features/src/
   main.ts              registry: every feature's main-process half
   renderer.ts          registry: every feature's window half
   <feature>/
-    shared.ts          the manifest and the IPC contract, imported by both halves
     main.ts            a MainFeature: tools, hooks, storage, providers
     renderer.ts        a RendererFeature: tabs, settings page, tool wording
-    copy.ts            the words people read
+    data/              tables, migrations, operation table and database implementation
     server/            what main.ts uses (larger features)
-    common/            pure code both halves use
     window/            what renderer.ts uses
 ```
 
@@ -51,15 +55,8 @@ This builds `dice`: the agent can roll dice, and a tab lists the chat's rolls.
 The `id` is the folder's name. Every tool is named `<id>_…`.
 
 ```ts
-// packages/features/src/dice/shared.ts
-import { defineContract, type FeatureManifest } from '../../packages/feature-api/src/shared';
-
-export const dice: FeatureManifest = {
-  id: 'dice',
-  tools: {
-    dice_roll: { effect: 'internal', limits: { repeat: 'free' } }
-  }
-};
+// packages/shared/src/features/dice/shared.ts
+import { defineContract, type FeatureManifest } from '../../contrib';
 
 export interface DiceApi {
   list: (threadId: string) => number[];
@@ -69,7 +66,19 @@ export interface DiceEvents {
   rolled: { threadId: string; value: number };
 }
 
-export const diceContract = defineContract<DiceApi, DiceEvents>(dice.id);
+export const diceContract = defineContract<DiceApi, DiceEvents>('dice', {
+  placement: { list: 'container' },
+  scoped: { list: [0] },
+  chats: { list: [0] }
+});
+
+export const dice: FeatureManifest = {
+  id: 'dice',
+  ipc: diceContract,
+  tools: {
+    dice_roll: { effect: 'internal', limits: { repeat: 'free' } }
+  }
+};
 ```
 
 ### 2. Write the main half
@@ -79,15 +88,15 @@ export const diceContract = defineContract<DiceApi, DiceEvents>(dice.id);
 import { tool } from 'langchain';
 import { z } from 'zod';
 import { implement, safe, threadOf, type MainFeature } from '@mempengy/feature-api/main';
-import { dice, diceContract } from './shared';
+import { dice, diceContract } from '@mempengy/shared/features/dice/shared';
 
 export const diceMain: MainFeature = {
   manifest: dice,
   setup(context) {
     const rolls = new Map<string, number[]>();
     const roll = tool(
-      safe(({ sides }: { sides: number }, cfg) => {
-        const threadId = threadOf(cfg, context.resourceIdOf);
+      safe(({ sides }: { sides: number }, config) => {
+        const threadId = threadOf(config, context.resourceIdOf);
         const value = 1 + Math.floor(Math.random() * sides);
         rolls.set(threadId, [...(rolls.get(threadId) ?? []), value]);
         context.push(diceContract, 'rolled', { threadId, value });
@@ -117,7 +126,7 @@ The rolls are lost when the app quits. See [storing data](#storing-data) to keep
 Text people read goes in the feature's own `copy.ts`.
 
 ```ts
-// packages/features/src/dice/copy.ts
+// packages/shared/src/features/dice/copy.ts
 export const copy = {
   title: 'Dice',
   empty: 'No rolls in this chat yet.',
@@ -128,9 +137,9 @@ export const copy = {
 ```tsx
 // packages/features/src/dice/DiceTab.tsx
 import { useEffect, useState } from 'preact/hooks';
-import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '../../packages/feature-api/src/renderer';
-import { copy } from './copy';
-import { diceContract } from './shared';
+import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '@mempengy/feature-api/renderer';
+import { copy } from '@mempengy/shared/features/dice/copy';
+import { diceContract } from '@mempengy/shared/features/dice/shared';
 
 const api = contribClient(diceContract);
 
@@ -156,9 +165,9 @@ export default function DiceTab({ threadId }: BodyProps<ContribTab>) {
 ```ts
 // packages/features/src/dice/renderer.ts
 import { Dices } from 'lucide-preact';
-import type { RendererFeature } from '../../packages/feature-api/src/renderer';
-import { copy } from './copy';
-import { dice } from './shared';
+import type { RendererFeature } from '@mempengy/feature-api/renderer';
+import { copy } from '@mempengy/shared/features/dice/copy';
+import { dice } from '@mempengy/shared/features/dice/shared';
 
 export const diceRenderer: RendererFeature = {
   manifest: dice,
@@ -181,11 +190,11 @@ export const diceRenderer: RendererFeature = {
 
 Add the feature to the list in each registry it has a half for:
 
-| File                                | Add                                                                                        |
-| ----------------------------------- | ------------------------------------------------------------------------------------------ |
-| `packages/features/src/shared.ts`   | `import { dice } from './dice/shared'`, and `dice` in `manifests`                          |
-| `packages/features/src/main.ts`     | `import { diceMain } from './dice/main'`, and `diceMain` in `mainFeatures`                 |
-| `packages/features/src/renderer.ts` | `import { diceRenderer } from './dice/renderer'`, and `diceRenderer` in `rendererFeatures` |
+| File                                        | Add                                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `packages/shared/src/features/registry.ts`  | `import { dice, diceContract } from './dice/shared'`, `dice` in `manifests`, `diceContract` in `contracts` |
+| `packages/features/src/main.ts`             | `import { diceMain } from './dice/main'`, and `diceMain` in `mainFeatures`                            |
+| `packages/features/src/renderer.ts`         | `import { diceRenderer } from './dice/renderer'`, and `diceRenderer` in `rendererFeatures`            |
 
 ### 5. Check it
 
@@ -621,8 +630,8 @@ What the core would otherwise keep to itself, a feature asks for in its manifest
 | `runs`            | start and stop runs, read and write transcripts, documents and comments       |
 | `core-stores`     | read the app's database and stores directly (`context.core`)                  |
 
-A feature that declares one may import more of `src/` than the facade gives. A feature of plain tools, tabs and settings needs none. The kinds of artifact (`flow`, `html`, `a2ui`, `office`) declare `core-stores` for the documents' store, `browser` and `computer` add `agent-extension` and `runs`, and the huddle declares all six.
+Every feature imports from the core only through `packages/feature-api/src/` and `@/components/ui/`. A feature of plain tools, tabs and settings needs no capabilities. The kinds of artifact (`flow`, `html`, `a2ui`, `office`) declare `core-stores` for the documents' store, `browser` and `computer` add `agent-extension` and `runs`, and the huddle declares all six.
 
 ## What is not covered
 
-A feature cannot yet add a slot to the composer's toolbar beyond the ones in `ChatSlots`, and it cannot create chats of its own kind without the `runs` capability. If a feature needs a new extension point, add the point to `src/` first, as its own change, and say so in the pull request.
+A feature cannot yet add a slot to the composer's toolbar beyond the ones in `ChatSlots`, and it cannot create chats of its own kind without the `runs` capability. If a feature needs a new extension point, add the point to `packages/core/` or `packages/ui/` first, as its own change, and say so in the pull request.

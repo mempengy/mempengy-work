@@ -1,10 +1,8 @@
 // Two members and the user work in one document at once, through the real tools and stores: what a Huddle does, without a model.
 import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { test } from 'node:test';
-import { wrapTestDb } from '../support/db-fixture';
+import { wrapTestDb, createTestDb, migrateDatabase } from '../support/db-fixture';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../support/db-fixture';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ClaimStore, locksOf } from '@mempengy/core/claims';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';

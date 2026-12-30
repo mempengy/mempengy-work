@@ -36,5 +36,5 @@
       "@mempengy/web/*": ["./apps/web/src/*"]
     }
   },
-  "include": ["apps", "packages", "tools/build", "tests", "tools/evals"]
+  "include": ["apps", "packages", "modules", "tools/build", "tests", "tools/evals"]
 }

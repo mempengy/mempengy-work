@@ -1,12 +1,10 @@
 // Locks on document sections stay with their section as the text changes, and the store itself refuses another agent's change.
 import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { saveText } from './save-text';
-import { wrapTestDb } from '../support/db-fixture';
+import { wrapTestDb, createTestDb, migrateDatabase } from '../support/db-fixture';
 import { replaceByTool } from './edit-text';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../support/db-fixture';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ClaimStore, locksOf } from '@mempengy/core/claims';
 import { artifactTools } from '@mempengy/core/agent/tools/artifact-tools';

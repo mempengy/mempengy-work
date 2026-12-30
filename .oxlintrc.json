@@ -114,7 +114,6 @@
     "no-sequences": "warn",
     "no-multi-assign": "warn",
     "prefer-template": "warn",
-    "unicorn/no-await-expression-member": "warn",
     "complexity": [
       "warn",
       {

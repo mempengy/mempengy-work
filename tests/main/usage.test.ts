@@ -1,12 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../support/db-fixture';
+import { createTestDb, migrateDatabase, wrapTestDb } from '../support/db-fixture';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HumanMessage } from '@langchain/core/messages';
-import { migrateDatabase } from '../support/db-fixture';
-import { wrapTestDb } from '../support/db-fixture';
 import { createUsageRecorder } from '@mempengy/core/usage';
 import { DatabaseUsage } from '@mempengy/core/data/database/usage';
 import { ProviderRegistry, createBuiltinProviders } from '@mempengy/core/agent/providers';

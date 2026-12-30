@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../../support/db-fixture';
-import { migrateDatabase } from '../../support/db-fixture';
+import { createTestDb, migrateDatabase } from '../../support/db-fixture';
 import { openStores } from '../../support/stores';
 import { BUDGET_STEP_TOKENS, DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 import { newHuddleStore } from '../../support/huddle-db';

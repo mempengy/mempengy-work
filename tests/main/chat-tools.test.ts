@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../support/db-fixture';
-import { wrapTestDb } from '../support/db-fixture';
+import { createTestDb, migrateDatabase, wrapTestDb } from '../support/db-fixture';
 import { SessionStore } from '@mempengy/core/sessions';
 import { chatTools } from '@mempengy/core/agent/tools/chat-tools';
 import { addSideChat, storesOn } from '../support/stores';
