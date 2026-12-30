@@ -1,6 +1,7 @@
 // Stateless interactive sign-ins (connector OAuth redirects and provider device-code flows) stored in PostgreSQL
 // (`oauth_pending_states`) so any control-plane replica can complete, poll, or cancel a sign-in even if the replica that started it died.
 import { randomUUID } from 'node:crypto';
+import { sql } from 'kysely';
 import { OAuthStore, PengyOAuthProvider, type McpAuth } from '../../agent/mcp-auth';
 import { auth, type OAuthDiscoveryState } from '@modelcontextprotocol/client';
 import { createBuiltinProviders, ProviderRegistry } from '../../agent/providers';
@@ -431,7 +432,7 @@ export class OAuthPendingStates {
     const due = await runUnscoped(() =>
       this.parts.appDb
         .updateTable('oauth_pending_states')
-        .set((eb) => ({ next_poll_at: eb(eb.val(now), '+', eb.ref('interval_ms')) }))
+        .set({ next_poll_at: sql<number>`cast(${now} as bigint) + interval_ms` })
         .where('mode', '=', 'device')
         .where('next_poll_at', '<=', now)
         .returningAll()
