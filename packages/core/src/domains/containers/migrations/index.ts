@@ -2,8 +2,10 @@
 import type { NamedMigrations } from '../../../storage';
 import * as m_0001_initial from './0001_initial';
 import * as m_0002_running_chats_and_submissions from './0002_running_chats_and_submissions';
+import * as m_0003_oauth_pending_states from './0003_oauth_pending_states';
 
 export const migrations: NamedMigrations = {
   '0001_initial': m_0001_initial,
-  '0002_running_chats_and_submissions': m_0002_running_chats_and_submissions
+  '0002_running_chats_and_submissions': m_0002_running_chats_and_submissions,
+  '0003_oauth_pending_states': m_0003_oauth_pending_states
 };

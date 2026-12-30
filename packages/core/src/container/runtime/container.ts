@@ -95,11 +95,21 @@ const CHANGES_EXTENSIONS = new Set([
   'plugins:removeMarketplace'
 ]);
 
+const STATUS_EVENTS = new Set(['run_start', 'run_end', 'interrupt', 'decision']);
+
 /** The windows' calls the container answers, the features' among them. */
-function answerWindows(host: AgentHost, connection: ControlConnection): Record<string, Call> {
+function answerWindows(host: AgentHost, connection: ControlConnection, onStatusChange: () => void): Record<string, Call> {
   // Every window of the user's is told what happens in their chats. A window may have asked to be told while no container was
   // there, so one that attached is not something this container can know.
-  const sink: Sink = { send: (delta) => connection.sendEvent(null, 'chat:delta', delta), alive: () => true };
+  const sink: Sink = {
+    send: (delta) => {
+      connection.sendEvent(null, 'chat:delta', delta);
+      if (delta.item.kind === 'event' && STATUS_EVENTS.has(delta.item.event.type)) {
+        onStatusChange();
+      }
+    },
+    alive: () => true
+  };
   host.sessions.attach(sink);
   const sinkFor = () => sink;
 
@@ -126,21 +136,6 @@ function answerWindows(host: AgentHost, connection: ControlConnection): Record<s
   );
 }
 
-/** How far up the chats that started a chat are asked, as the control plane does. */
-const MAX_STARTERS = 5;
-
-/** A chat, and those that started it. */
-function startersOf({ threads }: AgentHost, chatId: string): string[] {
-  const chain: string[] = [];
-  let current: string | null | undefined = chatId;
-  while (current && chain.length <= MAX_STARTERS) {
-    chain.push(current);
-    current = threads.cached(current)?.parentId;
-  }
-
-  return chain;
-}
-
 /** What still waits to be saved when a newer container takes over is refused, and nobody waits for it. */
 const hearRejection = (error: unknown) => {
   if (!(error instanceof Refused && error.code === 'replaced')) {
@@ -157,14 +152,14 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
   // The connection is made first so that whatever the parts below say has somewhere to go; it is opened once they are there.
   let calls: Record<string, Call> = {};
   let onStop: (reason: StopReason, deadlineAt: number) => void = () => undefined;
+  let onStatusChange: () => void = () => undefined;
   const connection = new ControlConnection(session, workspaceRoot, {
-    call: async (channel, senderId, args, { signal, lentModel, gitApprovals = [] }) => {
+    call: async (channel, senderId, args, { signal, lentModel }) => {
       const call = calls[channel];
       if (!call) {
         throw new Error(`This container does not answer ${channel}.`);
       }
 
-      session.gitApprovals.keep(gitApprovals);
       const answer = () => runAsOwner(session.ownerId, () => call(senderId, ...args));
 
       return runWithCallSignal(signal, () => carryingLend(lentModel, answer));
@@ -186,8 +181,7 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
   const environment = openCommandEnvironment(session, {
     dataDir,
     proxy: env.PENGY_OUTGOING_PROXY,
-    hosts: host.gitHosts,
-    approvalsOf: (chatId) => startersOf(host, chatId)
+    hosts: host.gitHosts
   });
   const refresh = async () => {
     await host.refreshSetup();
@@ -198,7 +192,7 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
     try {
       if (topic === 'chat') {
         notices.tell(payload as ChatNotice as unknown as ChatChange);
-      } else if (topic === 'settings' || topic === 'connectors' || topic === 'extensions') {
+      } else if (topic === 'setup') {
         await refresh();
       }
     } catch (error) {
@@ -206,13 +200,14 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
     }
   };
 
-  calls = answerWindows(host, connection);
+  calls = answerWindows(host, connection, () => onStatusChange());
 
   return {
     host,
     connection,
     environment,
-    onStop: (handler: typeof onStop) => (onStop = handler)
+    onStop: (handler: typeof onStop) => (onStop = handler),
+    onStatusChange: (handler: typeof onStatusChange) => (onStatusChange = handler)
   };
 }
 
@@ -222,7 +217,7 @@ async function serve(session: ControlSession, options: ContainerOptions & { env:
   session.onReplaced(() => exit(EXIT.replaced));
   process.on('unhandledRejection', hearRejection);
 
-  const { host, connection, environment, onStop } = await open(session, options);
+  const { host, connection, environment, onStop, onStatusChange } = await open(session, options);
   const activity = watchActivity(host);
   const leave = createLeaving(host, activity, connection);
   let isLeaving = false;
@@ -242,6 +237,7 @@ async function serve(session: ControlSession, options: ContainerOptions & { env:
   process.on('SIGTERM', onSignal);
   process.on('SIGINT', onSignal);
   const report = () => connection.sendStatus(activity.status());
+  onStatusChange(report);
   const watch = setInterval(() => {
     report();
     if (connection.disconnectedFor > session.orphanExitMs && !activity.isBusy()) {

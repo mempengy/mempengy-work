@@ -5,8 +5,7 @@ import type { GitCredential, GitCredentials } from '../../git-credentials';
 import { authorizationFor, DEFAULT_EGRESS_POLICY, type EgressPolicy, type GitUse } from '../../git-egress/egress';
 import { pushRefusal, readPushCommands } from '../../git-egress/push-refs';
 import { readPushCapabilities, refusedPushReport } from '../../git-egress/refusal-report';
-import { CHAT_HEADER, CONTAINER_PATHS, GIT_APPROVAL_HEADER } from '../protocol';
-import type { AccessTokens } from './access-tokens';
+import { CHAT_HEADER, CONTAINER_PATHS } from '../protocol';
 import { isLfsBatch, LFS_ROUTES, rewriteBatch } from './git-lfs';
 import type { ContainerIdentity } from './leases';
 import type { AddressPolicy } from './network';
@@ -14,7 +13,6 @@ import { openOutbound } from './outbound';
 import { Redactor } from './redact';
 import { ContainerRefusal } from './refusal';
 import { relayAnswer } from './relay';
-import type { TokenAccess } from './token-access';
 
 const REQUESTS_PER_MINUTE = 1200;
 const SERVICE = /^git-(upload|receive)-pack$/;
@@ -28,15 +26,11 @@ const ALLOWED: readonly { method: string; path: RegExp }[] = [
   { method: 'POST', path: /\/info\/lfs\/locks(\/verify|\/[A-Za-z0-9_-]+\/unlock)?$/ }
 ];
 const PASSED_HEADERS = ['accept', 'content-type', 'content-length', 'content-encoding', 'git-protocol', 'user-agent'];
-/** Far more credentials than a chat is allowed to use. */
-const MAX_APPROVALS = 50;
 /** A batch answer names at most some thousands of files. */
 const MAX_BATCH_BYTES = 8 * 1024 * 1024;
 
 export interface GitAddressParts {
   credentials: Pick<GitCredentials, 'find' | 'use' | 'markNeedsSignIn' | 'recordUse'>;
-  tokens: Pick<AccessTokens, 'readGitApproval'>;
-  access: Pick<TokenAccess, 'chatServed'>;
   policy?: EgressPolicy;
   addresses: AddressPolicy;
   /** Where containers reach this server, for the addresses that answers send them back to. */
@@ -89,12 +83,7 @@ class GitAddress {
 
   async serve(incoming: IncomingMessage, response: ServerResponse, identity: ContainerIdentity): Promise<void> {
     const request = await this.read(incoming, identity);
-    const { credential, chatId, method, path } = request;
-    if (credential && chatId === undefined) {
-      const message = `No running chat may use your ${credential.label} credential for ${credential.host} yet. Ask the user with the credential_access tool, then try again.`;
-
-      return this.stop(incoming, response, request, { status: 403, outcome: 'needs-approval', message });
-    }
+    const { method, path } = request;
 
     let buffered: Buffer | undefined;
     if (this.policy.pushBranchPrefix && method === 'POST' && path.endsWith('/git-receive-pack')) {
@@ -133,13 +122,7 @@ class GitAddress {
     }
 
     const credential = this.policy.allowUserCredentials ? await this.parts.credentials.find(ownerId, host, path) : null;
-    let chatId: string | undefined;
-    if (credential) {
-      const isAsked = this.policy.requireApproval && !credential.isAutoApproved;
-      // One the person need not be asked about is also used with no chat running: a project is cloned before its chat starts, and
-      // saved after it ended.
-      chatId = isAsked ? await this.chatThatMay(incoming, identity, credential, namedChatId) : (namedChatId ?? '');
-    }
+    const chatId = namedChatId ?? '';
 
     return { ownerId, method, host, path, query, namedChatId, credential, chatId };
   }
@@ -151,20 +134,6 @@ class GitAddress {
     this.recent.set(ownerId, times);
 
     return times.length > REQUESTS_PER_MINUTE;
-  }
-
-  /** The chat the credential serves, by the approvals the request brings: the person's yes to this credential, for a chat that runs. */
-  private async chatThatMay(incoming: IncomingMessage, identity: ContainerIdentity, credential: GitCredential, named: string | null) {
-    const sent = String(incoming.headers[GIT_APPROVAL_HEADER] ?? '');
-    for (const text of sent.split(',').slice(0, MAX_APPROVALS)) {
-      const token = await this.parts.tokens.readGitApproval(text.trim());
-      const chatId = token?.credentialId === credential.id ? await this.parts.access.chatServed(identity, token, named) : undefined;
-      if (chatId) {
-        return chatId;
-      }
-    }
-
-    return undefined;
   }
 
   private record({ ownerId, credential, chatId, namedChatId, host, method, path }: GitRequest, outcome: GitUse['outcome'], status: number | null): void {

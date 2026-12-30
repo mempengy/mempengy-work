@@ -128,10 +128,8 @@ export function mergeUnique<Entry>(what: string, ...tables: Record<string, Entry
 
 /** Who answers a window's call on a server whose users have containers (docs/container-contract.md, "Events and window calls"). */
 export type Placement =
-  /** The control plane, from its data. */
-  | 'data'
-  /** The control plane, with a stored secret. */
-  | 'secret'
+  /** The control plane, from its data or stored secrets. */
+  | 'control'
   /** The container if one is running, else the control plane from its data. Never starts one. */
   | 'live'
   /** The container. Starts one. */

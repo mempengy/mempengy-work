@@ -1,7 +1,7 @@
 // The gateway (docs/container-contract.md): a container's request to a service that needs a secret. The address says which secret and
 // which target; the secret is added here, only for an origin it was saved for, and nothing of it comes back.
 import type { IncomingHttpHeaders, IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
-import { CHAT_HEADER, CONTAINER_PATHS, GIT_APPROVAL_HEADER, LENT_KEY_HEADER, type GatewayKind } from '../protocol';
+import { CHAT_HEADER, CONTAINER_PATHS, LENT_KEY_HEADER, type GatewayKind } from '../protocol';
 import type { ContainerIdentity } from './leases';
 import { askForUsage, isGeneration, parseBody, requestedModel } from './model-request';
 import type { AddressPolicy } from './network';
@@ -83,8 +83,7 @@ const DROPPED_FROM_REQUEST: ReadonlySet<string> = new Set([
   'x-http-method-override',
   'x-method-override',
   CHAT_HEADER,
-  LENT_KEY_HEADER,
-  GIT_APPROVAL_HEADER
+  LENT_KEY_HEADER
 ]);
 /** Headers a secret sets whose values are no secret. */
 const OPEN_HEADERS: ReadonlySet<string> = new Set([

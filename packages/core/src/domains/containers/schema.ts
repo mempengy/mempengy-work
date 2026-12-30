@@ -69,5 +69,29 @@ export const schema = defineSchema({
       seen_at: col.bigint({ notNull: true })
     },
     primaryKey: ['owner_id', 'chat_id']
+  },
+  /**
+   * Pending interactive sign-ins (connector OAuth callbacks and provider device-code flows), so any control-plane replica can finish or
+   * cancel a sign-in even if the replica that started it died.
+   */
+  oauth_pending_states: {
+    columns: {
+      state: col.string(191, { primaryKey: true }),
+      owner_id: col.string(191, { notNull: true }),
+      /** `'connector'` or `'provider'`. */
+      kind: col.string(32, { notNull: true }),
+      /** `'redirect'` or `'device'`. */
+      mode: col.string(32, { notNull: true }),
+      target_id: col.string(191, { notNull: true }),
+      /** Sealed JSON holding PKCE verifier / client info / device code. */
+      payload_encrypted: col.text({ notNull: true }),
+      interval_ms: col.integer({ notNull: true, default: 5000 }),
+      next_poll_at: col.bigint({ notNull: true }),
+      expires_at: col.bigint({ notNull: true })
+    },
+    indexes: [
+      { name: 'oauth_pending_states_poll', columns: ['mode', 'next_poll_at'] },
+      { name: 'oauth_pending_states_owner_target', columns: ['owner_id', 'kind', 'target_id'] }
+    ]
   }
 });

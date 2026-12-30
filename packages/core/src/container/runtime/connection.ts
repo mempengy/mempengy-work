@@ -2,18 +2,17 @@
 // reconnects with growing pauses, sends unconfirmed events again and never runs a call twice.
 import type { LentModel } from '../../chat-lends';
 import { WebSocket } from 'ws';
-import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type ContainerFrame, type ControlFrame, type GitApproval } from '../protocol';
-import { decodeMessage, encodeMessage } from '../../data/wire';
+import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type ContainerFrame, type ControlFrame } from '../protocol';
+import { decodeValue, encodeValue } from '../../data/wire';
 import { describeError } from '../../data/errors';
 import { pauseFor, type ControlSession } from './session';
 
 export type StatusReport = Omit<Extract<ContainerFrame, { type: 'status' }>, 'type'>;
 
-/** What goes with one call: what ends it, the model lent for the turn it may start, and the git credentials the person approved in it. */
+/** What goes with one call: what ends it, and the model lent for the turn it may start. */
 export interface CallScope {
   signal: AbortSignal;
   lentModel?: LentModel;
-  gitApprovals?: GitApproval[];
 }
 
 export interface ConnectionHandlers {
@@ -155,7 +154,7 @@ export class ControlConnection {
         this.running.get(frame.id)?.abort();
         break;
       case 'notice':
-        this.handlers.notice(frame.topic, frame.payload === undefined ? undefined : decode(frame.payload));
+        this.handlers.notice(frame.topic, frame.payload === undefined ? undefined : decodeValue(frame.payload));
         break;
       case 'stop':
         this.handlers.stop(frame.reason, frame.deadlineAt);
@@ -189,7 +188,7 @@ export class ControlConnection {
     }
   }
 
-  private async answer({ id, channel, senderId, args, lentModel, gitApprovals }: Extract<ControlFrame, { type: 'call' }>): Promise<void> {
+  private async answer({ id, channel, senderId, args, lentModel }: Extract<ControlFrame, { type: 'call' }>): Promise<void> {
     const kept = this.answers.get(id);
     if (kept !== undefined) {
       this.socket?.send(kept);
@@ -205,8 +204,8 @@ export class ControlConnection {
     this.running.set(id, controller);
     let frame: ContainerFrame;
     try {
-      const value = await this.handlers.call(channel, senderId, args.map(decode), { signal: controller.signal, lentModel, gitApprovals });
-      frame = { type: 'answer', id, isOk: true, ...(value === undefined ? {} : { value: encode(value) }) };
+      const value = await this.handlers.call(channel, senderId, args.map(decodeValue), { signal: controller.signal, lentModel });
+      frame = { type: 'answer', id, isOk: true, ...(value === undefined ? {} : { value: encodeValue(value) }) };
     } catch (error) {
       frame = { type: 'answer', id, isOk: false, error: describeError(error) };
     }
@@ -227,7 +226,7 @@ export class ControlConnection {
 
   /** Something for one window, or for all of the user's. Kept until the control plane says it has it. */
   sendEvent(senderId: string | null, channel: string, payload: unknown): void {
-    const frame = { type: 'event' as const, sequence: ++this.sequence, senderId, channel, payload: payload === undefined ? null : encode(payload) };
+    const frame = { type: 'event' as const, sequence: ++this.sequence, senderId, channel, payload: payload === undefined ? null : encodeValue(payload) };
     const event = { frame, text: JSON.stringify(frame) };
     this.events.push(event);
     if (this.events.length > MAX_KEPT_EVENTS) {
@@ -266,7 +265,3 @@ export class ControlConnection {
     this.socket?.close();
   }
 }
-
-/** Values inside a frame are written as `data/wire.ts` writes them. */
-const encode = (value: unknown): unknown => (JSON.parse(encodeMessage({ isOk: true, value })) as { value: unknown }).value;
-const decode = (value: unknown): unknown => (decodeMessage(JSON.stringify({ isOk: true, value })) as { value: unknown }).value;

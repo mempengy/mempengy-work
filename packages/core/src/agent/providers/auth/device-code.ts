@@ -290,37 +290,62 @@ async function withAccountLabel(cfg: DeviceCodeFlowConfig, tokens: OAuthTokenRes
   }
 }
 
+export type DeviceTokenPollResult = { status: 'authorized'; tokens: OAuthTokenResult } | { status: 'pending'; slowDown?: true };
+
+/** Performs one RFC 8628 token poll attempt. Throws `DeviceAuthError` on terminal failure (denied, expired, error). */
+export async function pollDeviceTokenOnce(
+  config: DeviceCodeFlowConfig,
+  deviceCode: string,
+  options: Pick<PollOptions, 'fetch' | 'signal' | 'now'> = {}
+): Promise<DeviceTokenPollResult> {
+  const fetchFn = options.fetch ?? fetch;
+  const nowFn = options.now ?? Date.now;
+  const encoding = config.encoding ?? 'form';
+  const params: Record<string, unknown> = {
+    grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+    device_code: deviceCode,
+    client_id: config.clientId,
+    ...(config.extraTokenParams ?? {})
+  };
+  const request = { url: config.tokenUrl, ...encodeBody(params, encoding), headers: config.headers, signal: options.signal };
+  const response = await postAuthRequest(fetchFn, request, options.signal);
+  const json = await readAuthReply(response, copy.system.auth.tokenFailed(response.status), copy.system.auth.unreadableToken);
+  if (response.ok && !json.error) {
+    const tokens = await withAccountLabel(config, (config.parseTokenResponse ?? defaultParseTokenResponse)(json, nowFn()), fetchFn, options.signal);
+
+    return { status: 'authorized', tokens };
+  }
+
+  const code = typeof json.error === 'string' ? json.error : undefined;
+  if (code === 'slow_down') {
+    return { status: 'pending', slowDown: true };
+  }
+
+  if (code === 'authorization_pending') {
+    return { status: 'pending' };
+  }
+
+  throw pollFailure(code, json, response.status);
+}
+
 /** Step 2 of RFC 8628: polls the token endpoint until authorized, denied, expired, or cancelled. */
-export async function pollDeviceToken(cfg: DeviceCodeFlowConfig, auth: DeviceAuthorization, opts: PollOptions = {}): Promise<OAuthTokenResult> {
-  const fetchFn = opts.fetch ?? fetch;
-  const nowFn = opts.now ?? Date.now;
-  const sleepFn = opts.sleep ?? wait;
-  const encoding = cfg.encoding ?? 'form';
+export async function pollDeviceToken(config: DeviceCodeFlowConfig, auth: DeviceAuthorization, options: PollOptions = {}): Promise<OAuthTokenResult> {
+  const nowFn = options.now ?? Date.now;
+  const sleepFn = options.sleep ?? wait;
   let intervalMs = auth.intervalMs;
 
   while (true) {
-    assertStillWaiting(opts.signal, nowFn(), auth.expiresAt);
-    await sleepFn(intervalMs, opts.signal);
-    assertStillWaiting(opts.signal, nowFn(), auth.expiresAt);
+    assertStillWaiting(options.signal, nowFn(), auth.expiresAt);
+    await sleepFn(intervalMs, options.signal);
+    assertStillWaiting(options.signal, nowFn(), auth.expiresAt);
 
-    const params: Record<string, unknown> = {
-      grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-      device_code: auth.deviceCode,
-      client_id: cfg.clientId,
-      ...(cfg.extraTokenParams ?? {})
-    };
-    const request = { url: cfg.tokenUrl, ...encodeBody(params, encoding), headers: cfg.headers, signal: opts.signal };
-    const response = await postAuthRequest(fetchFn, request, opts.signal);
-    const json = await readAuthReply(response, copy.system.auth.tokenFailed(response.status), copy.system.auth.unreadableToken);
-    if (response.ok && !json.error) {
-      return withAccountLabel(cfg, (cfg.parseTokenResponse ?? defaultParseTokenResponse)(json, nowFn()), fetchFn, opts.signal);
+    const step = await pollDeviceTokenOnce(config, auth.deviceCode, options);
+    if (step.status === 'authorized') {
+      return step.tokens;
     }
 
-    const code = typeof json.error === 'string' ? json.error : undefined;
-    if (code === 'slow_down') {
+    if (step.slowDown) {
       intervalMs += 5_000;
-    } else if (code !== 'authorization_pending') {
-      throw pollFailure(code, json, response.status);
     }
   }
 }

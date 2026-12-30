@@ -2,7 +2,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createProcessStores } from '../../boot/stores';
-import { Cluster } from '../../cluster';
 import { createFeatureDatabases, registerFeatureStatics } from '../../contrib-host/host';
 import type { MainFeature } from '../../contrib-host/types';
 import { openAppDatabase } from '../../domains';
@@ -10,6 +9,7 @@ import { appPaths } from '../../paths';
 import { nodeIdIn } from '../../run-leases';
 import { storageRegistry } from '../../storage';
 import type { StorageLimits } from '../../blob-quota';
+import { createPostgresControlBus } from './control-bus';
 
 export interface ServerStorageOptions {
   dataDir: string;
@@ -40,7 +40,7 @@ export async function openServerStorage({ dataDir, databaseUrl, features, blobUr
   const stores = createProcessStores(paths, { appDb }, { blobs, limits: () => limits });
   const nodeId = named || nodeIdIn(join(paths.config, 'node-id'));
   const notifications = backend.notifications!;
-  const cluster = new Cluster(appDb, notifications, {
+  const bus = createPostgresControlBus(appDb, notifications, {
     nodeId,
     onFailure: (failure) => console.warn(`[cluster] ${failure.message}`)
   });
@@ -49,14 +49,14 @@ export async function openServerStorage({ dataDir, databaseUrl, features, blobUr
 
   return {
     appDb,
+    bus,
+    cluster: bus.cluster,
     stores,
-    cluster,
     nodeId,
     features,
     featureDatabases,
     async close() {
-      await cluster.close();
-      await notifications.close();
+      await bus.close();
       await featureDatabases.close();
       await appDb.destroy();
     }

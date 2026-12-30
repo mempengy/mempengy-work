@@ -9,7 +9,7 @@
   "packages/core/src/agent/model-status.ts": 4,
   "packages/core/src/agent/plan-mode.ts": 4,
   "packages/core/src/agent/providers/anthropic.ts": 2,
-  "packages/core/src/agent/providers/auth/device-code.ts": 7,
+  "packages/core/src/agent/providers/auth/device-code.ts": 4,
   "packages/core/src/agent/providers/auth/manager.ts": 13,
   "packages/core/src/agent/providers/auth/pkce.ts": 14,
   "packages/core/src/agent/providers/custom.ts": 2,

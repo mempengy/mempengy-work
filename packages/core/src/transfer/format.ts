@@ -82,6 +82,7 @@ export const NOT_EXPORTED: readonly string[] = [
   // The container each user has on this server and what it asked for: facts about this deployment.
   'container_leases',
   'container_submissions',
+  'oauth_pending_states',
   'container_join_tokens',
   'container_credentials',
   'container_writes',

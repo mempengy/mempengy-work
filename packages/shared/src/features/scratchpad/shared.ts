@@ -18,10 +18,10 @@ export interface ScratchpadEvents {
 
 export const scratchpadContract = defineContract<ScratchpadApi, ScratchpadEvents>('scratchpad', {
   placement: {
-    isEnabled: 'data',
-    setEnabled: 'data',
-    read: 'data',
-    write: 'data'
+    isEnabled: 'control',
+    setEnabled: 'control',
+    read: 'control',
+    write: 'control'
   },
   scoped: { read: [0], write: [0] },
   chats: { read: [0], write: [0] },

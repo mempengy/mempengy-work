@@ -201,7 +201,7 @@ async function chatNamed(plane: TestControlPlane, id: string) {
 }
 
 test('each feature’s data and sign-ins are answered without a container, by what the server may reach', async () => {
-  const expected = placedIn('data', 'secret').filter((channel) => channel.startsWith('contrib:'));
+  const expected = placedIn('control').filter((channel) => channel.startsWith('contrib:'));
   assert.deepEqual(
     expected.sort(),
     Object.keys(FEATURE_CALLS)
@@ -273,14 +273,13 @@ test('the container is told of each kind of change a window makes, and of none o
       .find((notice) => notice.topic === topic)!.payload;
   };
 
-  await told('settings', () => ask(plane, 'alice', 'instructions:setGlobal', 'new'));
-  await told('connectors', () => ask(plane, 'alice', 'mcp:add', 'docs', { target: 'https://docs.example/mcp', secrets: [] }));
-  await told('extensions', () => ask(plane, 'alice', 'skills:create', 'notes', 'Keeps notes', 'Write them down.', 'user'));
-  await told('projects', () => ask(plane, 'alice', 'workspaces:create', 'Side'));
+  await told('setup', () => ask(plane, 'alice', 'instructions:setGlobal', 'new'));
+  await told('setup', () => ask(plane, 'alice', 'mcp:add', 'docs', { target: 'https://docs.example/mcp', secrets: [] }));
+  await told('setup', () => ask(plane, 'alice', 'skills:create', 'notes', 'Keeps notes', 'Write them down.', 'user'));
   const renamed = await told('chat', () => ask(plane, 'alice', 'threads:rename', 'chat', 'Renamed'));
   assert.partialDeepStrictEqual(renamed, { id: 'chat', chat: { title: 'Renamed' } });
   const credential = { label: 'Work', kind: 'github', host: 'git.example', secret: 'token' };
-  await told('approvals', () => ask(plane, 'alice', 'gitCredentials:add', credential));
+  await told('setup', () => ask(plane, 'alice', 'gitCredentials:add', credential));
 
   const before = notices().length;
   await container.value('threads.setUsage', ['chat', { input: 1, limit: 2 }], randomUUID());

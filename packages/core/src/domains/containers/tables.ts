@@ -43,10 +43,23 @@ export interface ContainerSubmissionsTable {
   seen_at: number;
 }
 
+export interface OAuthPendingStatesTable {
+  state: string;
+  owner_id: string;
+  kind: 'connector' | 'provider';
+  mode: 'redirect' | 'device';
+  target_id: string;
+  payload_encrypted: string;
+  interval_ms: number;
+  next_poll_at: number;
+  expires_at: number;
+}
+
 export interface ContainersTables {
   container_leases: ContainerLeasesTable;
   container_join_tokens: ContainerJoinTokensTable;
   container_credentials: ContainerCredentialsTable;
   container_writes: ContainerWritesTable;
   container_submissions: ContainerSubmissionsTable;
+  oauth_pending_states: OAuthPendingStatesTable;
 }

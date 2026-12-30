@@ -250,8 +250,14 @@ test('a stop on another server than the one that prepares the message sends noth
   assert.deepEqual(phasesOf(one), ['session', 'ready']);
 
   // Nothing of it stays: the next message is taken.
+  const before = events.calls().length;
   const again = ask(two, 'alice', 'chat:submit', 'chat', 'next', []);
-  await until(() => events.calls().some((call) => call.channel === PREPARE_CHAT_CHANNEL && !call.args.includes('draft') && call !== events.calls()[0]));
+  await until(() =>
+    events
+      .calls()
+      .slice(before)
+      .some((call) => call.channel === PREPARE_CHAT_CHANNEL)
+  );
   events.answer(events.calls().at(-1)!, undefined);
   await until(() => events.calls().some((call) => call.channel === 'chat:submit'));
   events.answer(events.calls().at(-1)!, 'sent');
@@ -335,9 +341,9 @@ test('a change made on one server is told to the container on the other', async 
   const topics = () => events.frames.flatMap((frame) => (frame.type === 'notice' ? [frame.topic] : []));
 
   await ask(two, 'alice', 'instructions:setGlobal', 'told across');
-  await until(() => topics().includes('settings'));
-  await ask(two, 'alice', 'workspaces:create', 'Elsewhere');
-  await until(() => topics().includes('projects'));
+  await until(() => topics().includes('setup'));
+  await ask(two, 'alice', 'threads:rename', 'chat', 'Renamed');
+  await until(() => topics().includes('chat'));
   events.socket.close();
 });
 

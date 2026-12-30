@@ -21,9 +21,9 @@ export interface WebApi {
 
 export const webContract = defineContract<WebApi, Record<string, never>>(web.id, {
   placement: {
-    setSearch: 'data',
-    settings: 'secret',
-    setKey: 'secret',
-    clearKey: 'secret'
+    setSearch: 'control',
+    settings: 'control',
+    setKey: 'control',
+    clearKey: 'control'
   }
 });

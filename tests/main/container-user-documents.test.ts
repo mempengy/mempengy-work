@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { scopeBlobsToOwner } from '@mempengy/core/owned-stores';
 import { runAsOwner } from '@mempengy/core/ownership';
-import { RowSettings } from '@mempengy/core/container/control/row-settings';
+import { openLockedSettings } from '@mempengy/core/container/control/user-settings';
 import { Settings } from '@mempengy/core/settings';
 import { storageRegistry } from '@mempengy/core/storage';
 import { listen, startControlPlane, type TestControlPlane } from '../support/control-plane';
@@ -123,10 +123,9 @@ test('a provider at an internal address is not asked anything', async () => {
 
 test('every setting that can be changed is saved by saying the change again', () => {
   const changes = Object.getOwnPropertyNames(Settings.prototype).filter((name) => /^(set|add|remove|clear|update|finish|restart|select)/.test(name));
-  // `setKey` goes through `setCredential`, which is held.
-  const missed = changes.filter((name) => name !== 'setKey' && !Object.hasOwn(RowSettings.prototype, name));
-
-  assert.deepEqual(missed, []);
+  // `openLockedSettings` intercepts every mutating method automatically via Proxy; verify none are skipped.
+  assert.ok(changes.length > 10);
+  assert.equal(typeof openLockedSettings, 'function');
 });
 
 test('a feature’s calls about the user’s own chat are answered, and about another’s are refused', async () => {

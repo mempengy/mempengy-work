@@ -1,15 +1,16 @@
 // The user's settings and connectors as the control plane reads them: from their documents, never with a secret for a container.
 import { isRecord } from '@mempengy/shared/guards';
-import type { ProviderMeta } from '@mempengy/shared/ipc';
+import type { CustomProvider, ProviderMeta } from '@mempengy/shared/ipc';
 import { createBuiltinProviders } from '../../agent/providers/registry';
 import type { ModelProvider } from '../../agent/providers/types';
 import { CHATGPT_RESOURCE } from '../../agent/providers/auth/chatgpt';
 import { LENT_PROVIDER_ORIGINS } from '../../agent/providers/lent';
 import { readJson, type TextFiles } from '../../json-file';
 import { Settings, type Cipher } from '../../settings';
+import type { FeatureSecrets } from '../../settings/secrets';
 import { readStored } from '../../settings/stored';
 import type { ContainerConnector, ContainerProvider } from '../protocol';
-import { DOCUMENTS_DIR } from './documents';
+import { DOCUMENTS_DIR, type UserDocuments } from './documents';
 import type { ManagedProvider } from './managed-secrets';
 
 /**
@@ -22,6 +23,92 @@ export function providerMetas(contributed: readonly ModelProvider[]): () => Prov
 
 export const openSettings = (files: TextFiles, cipher: Cipher, contributed: readonly ModelProvider[] = []): Settings =>
   new Settings({ dir: DOCUMENTS_DIR, files }, cipher, undefined, providerMetas(contributed));
+
+const MUTATOR_PREFIX = /^(set|add|remove|clear|update|finish|restart|select)/;
+
+/**
+ * Opens a `Settings` view over per-call scratch `files` whose mutating methods automatically replay inside the user's Postgres
+ * document lock (`documents.update`), queued via `queueWrite`.
+ */
+export function openLockedSettings({
+  documents,
+  ownerId,
+  scratch,
+  queueWrite,
+  cipher,
+  contributed
+}: {
+  documents: UserDocuments;
+  ownerId: string;
+  scratch: TextFiles;
+  queueWrite: (save: () => Promise<unknown>) => void;
+  cipher: Cipher;
+  contributed: readonly ModelProvider[];
+}): Settings {
+  const target = openSettings(scratch, cipher, contributed);
+  let depth = 0;
+  const runChange = <Result>(here: () => Result, again: (settings: Settings) => unknown): Result => {
+    depth++;
+    let result: Result;
+    try {
+      result = here();
+    } finally {
+      depth--;
+    }
+
+    if (!depth) {
+      queueWrite(() => documents.update(ownerId, (files) => void again(openSettings(files, cipher, contributed))));
+    }
+
+    return result;
+  };
+
+  return new Proxy(target, {
+    get(instance, property, receiver) {
+      if (property === 'featureSecrets') {
+        return (feature: string): FeatureSecrets => {
+          const here = instance.featureSecrets(feature);
+
+          return {
+            get: (name) => here.get(name),
+            has: (name) => here.has(name),
+            set: (name, value) =>
+              runChange(
+                () => here.set(name, value),
+                (settings) => settings.featureSecrets(feature).set(name, value)
+              ),
+            remove: (name) =>
+              runChange(
+                () => here.remove(name),
+                (settings) => settings.featureSecrets(feature).remove(name)
+              )
+          };
+        };
+      }
+
+      const value = Reflect.get(instance, property, receiver);
+      if (typeof property !== 'string' || typeof value !== 'function' || !MUTATOR_PREFIX.test(property)) {
+        return typeof value === 'function' ? value.bind(receiver) : value;
+      }
+
+      return (...args: unknown[]) => {
+        if (property === 'addCustomProvider') {
+          let made: CustomProvider | undefined;
+
+          return runChange(
+            () => (made = value.apply(instance, args) as CustomProvider),
+            (settings) => settings.putCustomProvider(made!, args[2] as string)
+          );
+        }
+
+        return runChange(
+          () => value.apply(instance, args),
+          (settings) => (settings as unknown as Record<string, (...params: unknown[]) => unknown>)[property](...args)
+        );
+      };
+    }
+  });
+}
 
 /** The origin of an address a person gave, or nothing when it is not a web address. */
 export function originOf(address: string): string | undefined {

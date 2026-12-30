@@ -4,7 +4,7 @@ import type { LentModel } from '../../chat-lends';
 import type { Cluster } from '../../cluster';
 import type { ComputeProvisioner } from '../../provisioning/types';
 import type { CallTokens } from './call-tokens';
-import type { ContainerIdentity, ContainerLeases, ServerAddress } from './leases';
+import type { ContainerLeases, ServerAddress } from './leases';
 
 /** A WebSocket, as much of it as the hub uses. */
 export interface ContainerSocket {
@@ -55,8 +55,6 @@ export interface ContainerHubParts {
   /** How often the server a call was passed on from looks whether the container is still where it was. */
   holderCheckMs?: number;
   now?: () => number;
-  /** Sees each event of a container on its way to the windows, and returns what they are sent. */
-  onEvent?: (identity: ContainerIdentity, channel: string, payload: unknown) => unknown;
   /** Makes what goes with a call for the container to carry. */
   callTokens?: CallTokens;
 }

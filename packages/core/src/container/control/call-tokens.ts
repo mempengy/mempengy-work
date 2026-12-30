@@ -1,29 +1,22 @@
-// What goes with a window's call to a container: the key a Desktop lent and the git credentials the person just approved, each as a
-// token for that container alone. On its way to the server that holds the container, a lent key is encrypted as well.
+// What goes with a window's call to a container: the key a Desktop lent, as an encrypted token for that container alone. On its way to
+// the server that holds the container, a lent key is encrypted as well.
 import type { ModelLend } from '@mempengy/shared/model-lend';
-import type { GitApproval } from '../protocol';
 import type { AccessTokens } from './access-tokens';
-import type { GitApprovalRequests } from './git-approvals';
 import type { WindowCall } from './hub-parts';
 import type { ContainerIdentity } from './leases';
 
 export interface CarriedWithCall {
   lentKey?: string;
-  gitApprovals?: GitApproval[];
 }
 
 export class CallTokens {
-  constructor(
-    private readonly tokens: AccessTokens,
-    private readonly gitRequests: Pick<GitApprovalRequests, 'takeCall'>
-  ) {}
+  constructor(private readonly tokens: AccessTokens) {}
 
-  async forContainer(identity: ContainerIdentity, { lend, lentChatId, channel, args }: WindowCall): Promise<CarriedWithCall> {
+  async forContainer(identity: ContainerIdentity, { lend, lentChatId }: WindowCall): Promise<CarriedWithCall> {
     const { ownerId, containerId, epoch } = identity;
     const lentKey = lend && lentChatId ? await this.tokens.sealLentKey({ ownerId, containerId, epoch, chatId: lentChatId }, lend) : undefined;
-    const gitApprovals = await this.gitRequests.takeCall(identity, channel, args);
 
-    return { ...(lentKey ? { lentKey } : {}), ...(gitApprovals.length ? { gitApprovals } : {}) };
+    return lentKey ? { lentKey } : {};
   }
 
   /** The call's lend, for another server to open. */

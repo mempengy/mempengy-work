@@ -328,7 +328,7 @@ export function listenForCallback(port: number, expectedState: () => string, tim
 
 export interface CallbackListener {
   ready: Promise<void>;
-  result: Promise<{ code: string; iss?: string }>;
+  result: Promise<{ code: string; iss?: string; alreadyExchanged?: true }>;
   close: () => void;
   cancel: () => void;
 }

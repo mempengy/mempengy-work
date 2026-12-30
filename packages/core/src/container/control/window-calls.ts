@@ -16,8 +16,7 @@ export async function answerWindowCall(control: ControlSide, containers: Contain
   const { channel, senderId, args, ownerId } = request;
   const here = (kind: keyof ControlHandlers) => control.use(async (handlers) => handlers[kind][channel](senderId, ...args));
   switch (placementOf(channel)) {
-    case 'data':
-    case 'secret':
+    case 'control':
       return here('answers');
     case 'live':
       if (!(await containers.isLive(ownerId))) {

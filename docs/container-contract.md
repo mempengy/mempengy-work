@@ -69,7 +69,7 @@ Kept in the control plane as archives, one for each skill, skill installed from 
 - **The window** works on the archives in the control plane, with no container: it lists and reads skills, makes one, edits its
   `SKILL.md`, adds one from a zip or a `SKILL.md`, removes and switches them, switches and uninstalls plugins, and adds, refreshes
   and removes marketplaces. A marketplace added there holds its catalog only. Nothing is unpacked to the control plane's disk. Each
-  change tells the container with an `extensions` notice (a switched skill is a setting, so `settings`). What fetches a plugin's or a
+  change tells the container with a `setup` notice. What fetches a plugin's or a
   GitHub skill's files (`plugins:inspect` and `install`, `skills:previewGithub` and `installGithub`) runs in the container.
 - **A new container** unpacks what `setup.read` lists, and builds the plugin manager's `state.json` from the records.
 
@@ -104,7 +104,7 @@ A change is sent as that change (this field, this note added or removed, this sw
 One WebSocket per container, whose frames the control plane takes one at a time, in the order sent. A frame it cannot read, or one
 over 40 MB, ends that connection and nothing else. `packages/core/src/container/placement.ts` says for every core window channel who answers it (`Placement`), and each feature's contract says it for its own methods (`placement`), since the core does not name features; the types fail the build when a channel is missing. [The sorted list](./spike-agent-in-container-calls.md) is where it starts from.
 
-- **`data`, `secret`:** handled in the control plane, by handlers that hold no agent, no project files and no feature's working half.
+- **`control`:** handled in the control plane, by handlers that hold no agent, no project files and no feature's working half.
 - **`live`:** what the container holds is what counts while it runs: a run, its jobs and waiting questions, the queue, what was fetched and not installed, a feature's records in memory. If a container is ready it answers; else the control plane answers from its data as for a chat at rest. Never starts one.
 - **`container`:** starts a container if there is none, waits for `ready`, and passes the call on.
 - **`split`:** two functions (`ipc/split.ts`). The first runs in the control plane and returns either the answer or plain values; the second gets those, in the container, as the call's one argument. The first must leave a sound state if the second never runs. It may also give a way to finish alone, which the control plane takes when no container is ready: then none is started (a comment that mentions nobody, a rewind that puts no files back). There are four: `comments:add`, `comments:reply`, `threads:rewind`, `threads:rewindPreview`. No feature has one.
@@ -132,33 +132,25 @@ A container is connected to one server; a window may be on any. All of them shar
 - Events and `app:openExternal` reach windows on other servers by the server's own event bus.
 - A connector's sign-in comes back to a public address, so to any server: the one that took the call announces its `state`, and
   the server the browser reaches passes the address back to it.
-- What stays on one server, held in memory: a provider's sign-in under way (cancelling it, or opening its page again, works only
-  there), and the question a person is asked about a git credential. A server that restarts before the answer approves nothing, and
-  the agent asks again. The user chose this over keeping the question in PostgreSQL.
+- Pending connector OAuth callbacks and provider device-code sign-ins are kept sealed in `oauth_pending_states` so any server can
+  finish, poll or cancel a sign-in even if the server that began it restarts.
 
-### Tokens for lent keys and git approvals
+### Tokens for lent keys
 
 All servers may share one address, as behind a Kubernetes Service, so a container's request can reach any of them. The container
-therefore carries what the request needs, and any server can check it (`access-tokens.ts`, `token-access.ts`), with keys derived from
-`PENGY_SECRET_KEY`, which all servers share. Neither lent keys nor approvals are stored in PostgreSQL. The container keeps the tokens in
-memory.
+therefore carries what the request needs, and any server can check it (`access-tokens.ts`, `token-access.ts`), with a key derived from
+`PENGY_SECRET_KEY`, which all servers share. Lent keys are not stored in PostgreSQL; the container keeps the encrypted token in memory.
 
 - **Lent Desktop key: an encrypted token** (`lentModel.token` of the call frame, then the header `x-pengy-lent-key`). The control plane
   encrypts the key and sends it to the container with the message. The container sends it with each request to that provider's lent
   models; the server that receives it decrypts it, adds the real key and calls the provider. The container never sees the key.
-- **Git approval: a signed JWT** (`gitApprovals` of the call frame, then the header `x-pengy-git-approval`, several separated by
-  commas). Only the control plane issues it, and only from the person's own approval. It never holds the git credential. Without one,
-  the request is refused and the agent asks in the chat. Auto-approved credentials need none.
-- **Bound to:** the user, chat, container ID and lease number (epoch), plus the provider or the git credential.
+- **Bound to:** the user, chat, container ID and lease number (epoch), plus the provider.
 - **No time limit and no renewal.** Every request is checked instead: the container's own credential is valid and matches the token;
-  the lease is still the user's current one; the token's chat, or a chat it started, is running; for git, the credential still exists.
-  A chat named in the request has to be the token's or one it started. A request can overtake the `status` that says its chat runs, so
-  the check waits up to 2 seconds for it.
-- **A new container** needs a new git approval, and gets the lent key with the person's next message.
-- **Accepted trade-off:** withdrawing only a git approval takes effect when the container is replaced. Deleting the credential stops
-  access at once.
-- **How git sends it:** as an `http.<git address>.extraHeader` in each command's environment, beside the container's credential and the
-  chat, which git sends only to the control plane. A chat sends the approvals of the chats that started it too.
+  the lease is still the user's current one; the token's chat, or a chat it started, is running. A chat named in the request has to be
+  the token's or one it started. A request can overtake the `status` that says its chat runs, so the check waits up to 2 seconds for it.
+- **A new container** gets the lent key with the person's next message.
+- **Git approvals** are checked in the agent loop (`credential_access`) like every other tool approval, while the control plane's git
+  address enforces secret isolation, `allowedHosts`, `pushBranchPrefix` and audit.
 
 ### Calls while there is no container
 

@@ -32,7 +32,7 @@ import { loadManagedModels } from './managed-models';
 import { createProvisioner, provisionerSettings, type ProvisionerKind } from './provisioners';
 import { DeploymentError, sharedTrustProblem, type Deployment } from './roles';
 import { hubFactory, printAccess } from './sign-in';
-import { BusEventHub, createDatabaseState } from './state';
+import { BusEventHub, createSharedStateFromBus } from './state';
 import { currentKeyLend, TurnKeys } from './turn-keys';
 
 const SWEEP_MS = 5000;
@@ -240,7 +240,7 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
     limits: hubConfig?.storage ?? {},
     nodeId: process.env.PENGY_NODE_ID?.trim()
   });
-  const { state, close: closeState } = await createDatabaseState(databaseUrl, (failure) => console.error(`[mempengy-server] Shared state: ${failure.message}`));
+  const state = createSharedStateFromBus(storage.appDb, storage.bus.windowEvents);
   const { platform, events } = createNodePlatform({ appVersion: '0.1.0', events: new BusEventHub(state.bus) });
   setEventHub(events);
 
@@ -288,13 +288,12 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
   console.log(`[mempengy-server] Data dir: ${dataDir}`);
   stopOnSignal(running, plane, async () => {
     await storage.close();
-    await closeState();
   });
 }
 
 /** Containers go on while the server is down, and find it again when it is back. */
 function stopOnSignal(running: RunningHttpServer, plane: ContainerControlPlane, closeStorage: () => Promise<void>): void {
-  const sweep = setInterval(() => void plane.hub.sweep().catch((error: unknown) => console.warn('[containers] Could not sweep:', error)), SWEEP_MS);
+  const sweep = setInterval(() => void plane.sweep().catch((error: unknown) => console.warn('[containers] Could not sweep:', error)), SWEEP_MS);
   const stop = async () => {
     clearInterval(sweep);
     setTimeout(() => process.exit(0), CLOSE_TIMEOUT_MS).unref();

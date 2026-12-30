@@ -22,8 +22,8 @@ export interface MemoryApi {
 
 export const memoryContract = defineContract<MemoryApi, Record<string, never>>(memory.id, {
   placement: {
-    list: 'data',
-    remove: 'data',
-    clear: 'data'
+    list: 'control',
+    remove: 'control',
+    clear: 'control'
   }
 });

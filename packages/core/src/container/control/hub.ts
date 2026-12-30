@@ -7,8 +7,8 @@ import { deliverCall } from './delivery';
 import type { ContainerIdentity } from './leases';
 import { ContainerRefusal } from './refusal';
 import type { ContainerHubParts, ContainerSocket, WindowCall } from './hub-parts';
-import { forwardToHolder, serveForwardedCalls, type Holder, type WaitingCalls } from './peers';
-import { awaitReconnect, answerCall, failCalls, loseCalls, queueCall, sendCall, sendFrame, type CallTarget } from './pending-calls';
+import { forwardToHolder, HolderWatcher, serveForwardedCalls, type Holder, type WaitingCalls } from './peers';
+import { awaitReconnect, answerCall, failCalls, loseCalls, queueCall, sendCall, sendFrame, UndeliveredCall, type CallTarget } from './pending-calls';
 import { waitForStop, type Stopping } from './stopping';
 
 const CLUSTER_NOTICE = 'container:notice';
@@ -52,11 +52,13 @@ const isIdle = (container: Held) => container.isReady && !container.stopping && 
 export class ContainerHub {
   private readonly waiting: WaitingCalls = new Map();
   private readonly held = new Map<string, Held>();
+  private readonly watcher: HolderWatcher;
   private readonly now: () => number;
   private isClosed = false;
 
   constructor(private readonly parts: ContainerHubParts) {
     this.now = parts.now ?? Date.now;
+    this.watcher = new HolderWatcher(parts.leases, parts.holderCheckMs);
     if (parts.cluster) {
       serveForwardedCalls(parts.cluster, {
         call: (request) => this.deliver(request),
@@ -104,7 +106,7 @@ export class ContainerHub {
     const reached = await this.reach(request.ownerId);
     request.signal?.throwIfAborted();
     if ('serverId' in reached) {
-      return forwardToHolder({ ...this.parts, waiting: this.waiting }, reached, request);
+      return forwardToHolder({ ...this.parts, waiting: this.waiting, watcher: this.watcher }, reached, request);
     }
 
     const { container } = reached;
@@ -243,6 +245,7 @@ export class ContainerHub {
    */
   close(): void {
     this.isClosed = true;
+    this.watcher.close();
     for (const container of this.held.values()) {
       loseCalls(container, new ContainerRefusal('unavailable', 'This server is shutting down.'));
       container.socket?.close();
@@ -298,14 +301,24 @@ export class ContainerHub {
     }
 
     if (lease && lease.serverId !== server.serverId) {
+      if (lease.state !== 'ready') {
+        throw new UndeliveredCall('The session is starting.');
+      }
+
       return { serverId: lease.serverId };
     }
 
     const start = await leases.start(ownerId, server);
     if (!start.isStarted) {
-      return start.serverId === server.serverId
-        ? { container: this.heldFor({ ownerId, containerId: start.containerId, epoch: start.epoch }) }
-        : { serverId: start.serverId };
+      if (start.serverId !== server.serverId) {
+        if (!start.isReady) {
+          throw new UndeliveredCall('The session is starting.');
+        }
+
+        return { serverId: start.serverId };
+      }
+
+      return { container: this.heldFor({ ownerId, containerId: start.containerId, epoch: start.epoch }) };
     }
 
     const container = this.heldFor({ ownerId, containerId: start.containerId, epoch: start.epoch });
@@ -391,9 +404,7 @@ export class ContainerHub {
     if (frame.sequence > container.sequence) {
       container.sequence = frame.sequence;
       if (CONTAINER_EVENT_CHANNELS.has(frame.channel)) {
-        const payload = decodeValue(frame.payload);
-        const shown = this.parts.onEvent ? this.parts.onEvent(identity, frame.channel, payload) : payload;
-        this.parts.sendToWindows(identity.ownerId, frame.senderId, frame.channel, shown);
+        this.parts.sendToWindows(identity.ownerId, frame.senderId, frame.channel, decodeValue(frame.payload));
       } else {
         console.warn(`[containers] Dropped an event on ${frame.channel}, which a container may not send.`);
       }

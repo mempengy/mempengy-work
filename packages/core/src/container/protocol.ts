@@ -28,15 +28,6 @@ export const CHAT_HEADER = 'x-pengy-chat';
 
 /** The key a Desktop lent for a chat, encrypted by the control plane. Sent back with each request to its provider's models. */
 export const LENT_KEY_HEADER = 'x-pengy-lent-key';
-/** The git approvals a chat holds, signed by the control plane. Several are separated by commas. */
-export const GIT_APPROVAL_HEADER = 'x-pengy-git-approval';
-
-/** The person's yes to a git credential, as the control plane signed it for the container to carry. */
-export interface GitApproval {
-  chatId: string;
-  credentialId: string;
-  token: string;
-}
 
 /** Whose secret a gateway request needs: a model provider's, a connector's, a feature's (`search`) or a git host account's. */
 export type GatewayKind = 'provider' | 'connector' | 'feature' | 'git-account';
@@ -87,7 +78,7 @@ const failure = z.strictObject({ name: z.string().max(200), message: z.string().
 export type ControlFrame =
   | { type: 'welcome' }
   /** A window's call. Sent once; an unanswered one is sent again after a reconnect and has to be known by its ID. */
-  | { type: 'call'; id: string; channel: string; senderId: string; args: unknown[]; lentModel?: LentModel; gitApprovals?: GitApproval[] }
+  | { type: 'call'; id: string; channel: string; senderId: string; args: unknown[]; lentModel?: LentModel }
   | { type: 'cancel'; id: string }
   /** Something the container holds a copy of changed. Not kept for later: after a reconnect everything is read again. */
   | { type: 'notice'; topic: NoticeTopic; payload?: unknown }
@@ -97,7 +88,7 @@ export type ControlFrame =
   | { type: 'stop'; reason: 'idle' | 'upgrade' | 'shutdown' | 'replaced'; deadlineAt: number }
   | { type: 'ping' };
 
-export type NoticeTopic = 'settings' | 'connectors' | 'extensions' | 'projects' | 'chat' | 'approvals';
+export type NoticeTopic = 'chat' | 'setup';
 
 export const containerFrame = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('hello'), protocolVersion: z.number().int(), workspaceRoot: z.string().max(10_000) }),

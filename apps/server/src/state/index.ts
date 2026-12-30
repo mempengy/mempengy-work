@@ -1,4 +1,5 @@
-import { openAppDatabase } from '@mempengy/core/domains';
+import type { BusChannel } from '@mempengy/core/container/control/control-bus';
+import { openAppDatabase, type AppDb } from '@mempengy/core/domains';
 import { storageRegistry } from '@mempengy/core/storage';
 import { InMemoryEventBus, type EventBus } from './event-bus';
 import { DatabaseEventBus, DatabasePairingStore, DatabaseSessionStore } from './shared';
@@ -20,6 +21,18 @@ export interface ServerState {
 /** Single-replica state: everything in this process. */
 export function createInMemoryState(): ServerState {
   return { sessions: new InMemorySessionStore(), pairing: new InMemoryPairingStore(), bus: new InMemoryEventBus() };
+}
+
+/** Builds shared server state over an already-open database pool and `ControlBus` window channel. */
+export function createSharedStateFromBus(db: AppDb, windowEvents: BusChannel): ServerState {
+  return {
+    sessions: new DatabaseSessionStore(db),
+    pairing: new DatabasePairingStore(db),
+    bus: {
+      publish: (envelope) => windowEvents.publish(JSON.stringify(envelope)),
+      subscribe: (listener) => windowEvents.subscribe((text) => listener(JSON.parse(text)))
+    }
+  };
 }
 
 /**

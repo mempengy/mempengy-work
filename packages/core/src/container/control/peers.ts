@@ -1,7 +1,6 @@
 // What the control-plane servers on one database ask of each other through `Cluster`, so that it does not matter which of them a window or
 // a container is connected to. (Events reach windows of other servers through the server's own event bus.) A server's `serverId` in its leases is its cluster node ID. With no cluster there is one server.
 import { randomUUID } from 'node:crypto';
-import type { OAuthCallbackHub } from '../../agent/mcp-auth';
 import type { Cluster } from '../../cluster';
 import { reviveError } from '../../data/errors';
 import { encodeFailure } from '../../data/dispatcher';
@@ -16,16 +15,11 @@ const CALL = 'container:call';
 const CHECK = 'container:check';
 const CANCEL = 'container:cancel';
 const WAITING = 'container:waiting';
-const SIGN_IN = 'container:signIn';
-const SIGN_IN_NOTICE = 'container:signInStarted';
-/** Longer than a connector waits for the person to come back from signing in. */
-const SIGN_IN_KEEP_MS = 10 * 60_000;
 
-/** How often a server that passed a call on looks whether the container is still where it was. */
+/** How often a server that passed calls on looks whether their containers are still where they were. */
 const HOLDER_CHECK_MS = 5000;
-/** How long a server asked whether a container is ready waits for it to be. */
-const READY_WAIT_MS = 1000;
-const READY_PAUSE_MS = 50;
+/** How long we wait for a peer to prove it is alive and holds the ready container before committing an at-most-once call. */
+const PEER_CHECK_TIMEOUT_MS = 1500;
 
 /** Which server holds a container. */
 export interface Holder {
@@ -61,19 +55,11 @@ export function serveForwardedCalls(cluster: Cluster, { call, isReady, callToken
   const running = new Map<string, AbortController>();
   const tellWaiting = (serverId: string, ownerId: string, id: string) =>
     void cluster.call(serverId, WAITING, [id], ownerId).catch((error: unknown) => console.warn('[containers] Could not say that a call waits:', error));
-  const waitUntilReady = async (ownerId: string) => {
-    const givenUpAt = Date.now() + READY_WAIT_MS;
-    while (!isReady(ownerId) && Date.now() < givenUpAt) {
-      await new Promise((resolve) => setTimeout(resolve, READY_PAUSE_MS));
-    }
-
-    return isReady(ownerId);
-  };
 
   cluster.serve(
     async (method, args, ownerId) => {
       if (method === CHECK) {
-        return waitUntilReady(ownerId);
+        return isReady(ownerId);
       }
 
       if (method === WAITING) {
@@ -86,6 +72,10 @@ export function serveForwardedCalls(cluster: Cluster, { call, isReady, callToken
         running.get(keyOf(ownerId, args[0]))?.abort();
 
         return null;
+      }
+
+      if (!isReady(ownerId)) {
+        return encodeFailure(new UndeliveredCall('The session is reconnecting.'));
       }
 
       const [id, senderId, channel, sent, passed] = args as [string, string, string, unknown[], PassedWith];
@@ -118,19 +108,100 @@ export function serveForwardedCalls(cluster: Cluster, { call, isReady, callToken
   );
 }
 
-type PassingParts = ContainerHubParts & Pick<ForwardedCallParts, 'waiting'>;
+interface WatchedCall {
+  ownerId: string;
+  serverId: string;
+  isRepeatable: boolean;
+  missed: number;
+  reject: (error: Error) => void;
+}
 
-/**
- * Passes a call on once the holder says that the container is ready there, so that a holder that is lost while the container is on its
- * way never had the call, and it can go to the next one.
- */
+/** One shared timer per server that fails forwarded calls whose container moved or ended. */
+export class HolderWatcher {
+  private readonly watched = new Set<WatchedCall>();
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    private readonly leases: ContainerHubParts['leases'],
+    private readonly checkMs: number = HOLDER_CHECK_MS
+  ) {}
+
+  watch({ serverId }: Holder, { ownerId, isRepeatable = false }: WindowCall): { lost: Promise<never>; stop: () => void } {
+    let entry: WatchedCall;
+    const lost = new Promise<never>((_resolve, reject) => {
+      entry = { ownerId, serverId, isRepeatable, missed: 0, reject };
+      this.watched.add(entry);
+      this.ensureTimer();
+    });
+
+    return {
+      lost,
+      stop: () => {
+        this.watched.delete(entry);
+        if (!this.watched.size && this.timer) {
+          clearInterval(this.timer);
+          this.timer = undefined;
+        }
+      }
+    };
+  }
+
+  close(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = undefined;
+    }
+
+    this.watched.clear();
+  }
+
+  private ensureTimer(): void {
+    if (this.timer) {
+      return;
+    }
+
+    this.timer = setInterval(() => void this.check(), this.checkMs);
+    this.timer.unref();
+  }
+
+  private async check(): Promise<void> {
+    const owners = new Set([...this.watched].map((entry) => entry.ownerId));
+    const current = new Map<string, Awaited<ReturnType<ContainerHubParts['leases']['current']>>>();
+    for (const ownerId of owners) {
+      try {
+        current.set(ownerId, await this.leases.current(ownerId));
+      } catch {
+        // Skip this tick on transient DB error.
+      }
+    }
+
+    for (const entry of [...this.watched]) {
+      if (!current.has(entry.ownerId)) {
+        continue;
+      }
+
+      const lease = current.get(entry.ownerId);
+      entry.missed = lease?.serverId === entry.serverId ? 0 : entry.missed + 1;
+      // Twice, so that an answer already on its way arrives first.
+      if (entry.missed > 1) {
+        this.watched.delete(entry);
+        const reason = 'The container went to another server before it answered.';
+        entry.reject(entry.isRepeatable ? new UndeliveredCall(reason) : new ContainerRefusal('unavailable', reason));
+      }
+    }
+  }
+}
+
+type PassingParts = ContainerHubParts & Pick<ForwardedCallParts, 'waiting'> & { watcher: HolderWatcher };
+
+/** Passes a call on once the holder proves it is alive and ready, so a dead peer never swallows an at-most-once call. */
 export async function forwardToHolder(parts: PassingParts, holder: Holder, request: WindowCall): Promise<unknown> {
   const { cluster } = parts;
   if (!cluster) {
     throw new ContainerRefusal('unavailable', 'Another server holds this container and cannot be reached.');
   }
 
-  const isReady = await cluster.call(holder.serverId, CHECK, [], { ownerId: request.ownerId, timeoutMs: READY_WAIT_MS + 2000 }).catch(() => false);
+  const isReady = await cluster.call(holder.serverId, CHECK, [], { ownerId: request.ownerId, timeoutMs: PEER_CHECK_TIMEOUT_MS }).catch(() => false);
   if (isReady !== true) {
     throw new UndeliveredCall('The session is reconnecting.');
   }
@@ -138,30 +209,6 @@ export async function forwardToHolder(parts: PassingParts, holder: Holder, reque
   request.signal?.throwIfAborted();
 
   return forwardCall(parts, cluster, holder, request);
-}
-
-/** Fails once the user's container is no longer at the server the call was passed to: that server may be gone, and with it the answer. */
-function watchHolder({ leases, holderCheckMs = HOLDER_CHECK_MS }: ContainerHubParts, { serverId }: Holder, { ownerId, isRepeatable }: WindowCall) {
-  let timer: NodeJS.Timeout;
-  const lost = new Promise<never>((_resolve, reject) => {
-    let missed = 0;
-    timer = setInterval(() => {
-      void leases.current(ownerId).then(
-        (lease) => {
-          missed = lease?.serverId === serverId ? 0 : missed + 1;
-          // Twice, so that an answer already on its way arrives first.
-          if (missed > 1) {
-            const reason = 'The container went to another server before it answered.';
-            reject(isRepeatable ? new UndeliveredCall(reason) : new ContainerRefusal('unavailable', reason));
-          }
-        },
-        () => undefined
-      );
-    }, holderCheckMs);
-    timer.unref();
-  });
-
-  return { lost, stop: () => clearInterval(timer) };
 }
 
 async function forwardCall(parts: PassingParts, cluster: Cluster, holder: Holder, request: WindowCall): Promise<unknown> {
@@ -183,7 +230,7 @@ async function forwardCall(parts: PassingParts, cluster: Cluster, holder: Holder
   const answered = cluster.call(serverId, CALL, [id, senderId, channel, args.map(encodeValue), passed], { ownerId, timeoutMs });
   // Sent after the call, on the same channel, so it cannot arrive first.
   signal?.addEventListener('abort', cancel, { once: true });
-  const watch = watchHolder(parts, holder, request);
+  const watch = parts.watcher.watch(holder, request);
   if (request.onWait) {
     parts.waiting.set(keyOf(ownerId, id), request.onWait);
   }
@@ -199,65 +246,5 @@ async function forwardCall(parts: PassingParts, cluster: Cluster, holder: Holder
     watch.stop();
     parts.waiting.delete(keyOf(ownerId, id));
     signal?.removeEventListener('abort', cancel);
-  }
-}
-
-/**
- * Where a connector's sign-in comes back to. The server that began it waits for it in memory, and the browser may arrive at any server:
- * each is told which one a sign-in's `state` belongs to.
- */
-export class SignInReturns {
-  private readonly elsewhere = new Map<string, { serverId: string; ownerId: string; at: number }>();
-
-  constructor(
-    private readonly hub: OAuthCallbackHub | undefined,
-    private readonly cluster: Cluster | undefined,
-    private readonly now: () => number = Date.now
-  ) {
-    cluster?.onNotice(SIGN_IN_NOTICE, (body) => {
-      const { state, serverId, ownerId } = body as { state: string; serverId: string; ownerId: string };
-      this.forgetOld();
-      this.elsewhere.set(state, { serverId, ownerId, at: this.now() });
-    });
-    cluster?.serve(
-      async (_method, [address]) => this.here(new URL(String(address))),
-      (method) => method === SIGN_IN
-    );
-  }
-
-  /** A page to sign in at is about to open: what it will come back with is waited for here. */
-  begun(ownerId: string, page: string): void {
-    const state = URL.canParse(page) ? new URL(page).searchParams.get('state') : null;
-    if (state && this.hub && this.cluster) {
-      this.cluster.publishNotice(SIGN_IN_NOTICE, { state, serverId: this.cluster.nodeId, ownerId });
-    }
-  }
-
-  /** The page the browser is shown when it comes back to `address`, on whichever server it does. */
-  async finish(address: URL): Promise<{ status: number; html: string }> {
-    const holder = this.elsewhere.get(address.searchParams.get('state') ?? '');
-    if (!holder || !this.cluster) {
-      return this.here(address);
-    }
-
-    try {
-      return (await this.cluster.call(holder.serverId, SIGN_IN, [address.href], holder.ownerId)) as { status: number; html: string };
-    } catch (error) {
-      console.warn('[containers] Could not finish a sign-in:', error);
-
-      return { status: 502, html: 'The server that began this sign-in did not answer. Sign in again.' };
-    }
-  }
-
-  private here(address: URL): { status: number; html: string } {
-    return this.hub?.handleCallback(address) ?? { status: 404, html: '' };
-  }
-
-  private forgetOld(): void {
-    for (const [state, { at }] of this.elsewhere) {
-      if (this.now() - at > SIGN_IN_KEEP_MS) {
-        this.elsewhere.delete(state);
-      }
-    }
   }
 }

@@ -100,8 +100,8 @@ It was tried in a real browser on the new server, with containers as processes: 
 
 ## Known limits
 
-- Withdrawing only a git approval takes effect when the container is replaced. Deleting the credential stops access at once. The user accepted this.
-- If the control plane copy that saw a question about a git credential restarts before the answer, the agent asks again. The user chose this.
+- Git approval prompts are checked in the agent loop (`credential_access`) like every other tool approval; the control plane's git proxy still enforces secret isolation, `allowedHosts`, `pushBranchPrefix` and audit.
+- Pending connector OAuth callbacks and provider device-code sign-ins live in PostgreSQL (`oauth_pending_states`) so they survive replica restarts.
 - The copies of the folder made before and after each turn (`packages/core/src/snapshots.ts`) are lost when a container restarts. After that, rewinding a chat cannot put files back. The files themselves are saved work and are kept.
 - A container that dies without saying so is replaced only after 30 seconds of silence (`LEASE_SILENCE_MS`). A call made in that time waits for the new container; one the dead container was already sent fails.
 - Containers as processes are not isolation between users. They are for trials and tests.

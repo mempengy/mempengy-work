@@ -26,10 +26,10 @@ const channelsPlaced = (...placements: Placement[]) =>
     .map(([channel]) => channel)
     .sort();
 
-test('the control plane has exactly the handlers of the data, secret, live and split channels', () => {
+test('the control plane has exactly the handlers of the control, live and split channels', () => {
   const control = createControlHandlers(depsWith<ControlDeps>({}));
 
-  assert.deepEqual(Object.keys(control.answers).sort(), channelsPlaced('data', 'secret'));
+  assert.deepEqual(Object.keys(control.answers).sort(), channelsPlaced('control'));
   assert.deepEqual(Object.keys(control.atRest).sort(), channelsPlaced('live'));
   assert.deepEqual(Object.keys(control.firstHalves).sort(), channelsPlaced('split'));
 });
@@ -58,11 +58,11 @@ test('every feature with window calls has a contract in the list', () => {
   }
 });
 
-test('each feature answers its data, secret and live channels without an agent, and no other', async () => {
+test('each feature answers its control and live channels without an agent, and no other', async () => {
   for (const { manifest, controlSetup } of mainFeatures) {
     const placement = contracts.find((candidate) => candidate.id === manifest.id)?.placement ?? {};
     const expected = Object.entries(placement)
-      .filter(([, where]) => where === 'data' || where === 'secret' || where === 'live')
+      .filter(([, where]) => where === 'control' || where === 'live')
       .map(([method]) => channelOf(manifest.id, method))
       .sort();
     const half = await controlSetup?.(anything());

@@ -15,7 +15,6 @@ import { runAsOwner } from '../../ownership';
 import type { ComputeProvisioner } from '../../provisioning/types';
 import type { Cipher } from '../../settings';
 import type { BlobStore } from '../../storage';
-import type { NoticeTopic } from '../protocol';
 import { AccessTokens } from './access-tokens';
 import { UserArchives } from './archives';
 import { CallTokens } from './call-tokens';
@@ -25,12 +24,13 @@ import { UserDocuments } from './documents';
 import { createGateway, type GatewayParts } from './gateway';
 import { createSecretSource, type GatewaySecretParts } from './gateway-secrets';
 import { createGitAddress, type GitAddressParts } from './git';
-import { GitApprovalRequests } from './git-approvals';
 import { ContainerRoutes } from './http';
 import { ContainerHub, type ContainerHubParts, type WindowCall } from './hub';
+import { IdleCache } from './idle-cache';
 import { ContainerLeases, type ServerAddress } from './leases';
 import type { ManagedProvider } from './managed-secrets';
 import type { AddressPolicy } from './network';
+import { OAuthPendingStates } from './oauth-states';
 import { containerOperationSet, readerOf } from './operation-set';
 import { createSignInFetch } from './outbound';
 import { recoverCutOffRuns } from './recovery';
@@ -43,7 +43,6 @@ import { createStoredSecrets } from './stored-secrets';
 import { readBuiltinSkills } from './skills';
 import { openUserControl, type UserControl, type UserControlParts } from './user-control';
 import { openFeatureData } from './user-data';
-import { SignInReturns } from './peers';
 import { answerWindowCall } from './window-calls';
 import { createWindowRecords } from './window-records';
 import { createContainerOperations } from './writes';
@@ -117,114 +116,96 @@ function answerWithLend(controlFor: (ownerId: string) => Promise<UserControl>, h
 }
 
 /** Who answers windows: each user's control side, opened when first asked, and the containers. */
-function openWindowSide(parts: ControlPlaneParts, { documents, archives, hub }: { documents: UserDocuments; archives: UserArchives; hub: ContainerHub }) {
+function openWindowSide(
+  parts: ControlPlaneParts,
+  { documents, archives, hub, oauthStates }: { documents: UserDocuments; archives: UserArchives; hub: ContainerHub; oauthStates: OAuthPendingStates }
+) {
   const { appDb, features, featureDatabases, rootBlobs, cipher } = parts;
   const { records, core } = createWindowRecords(
     appDb,
     { artifacts: rootBlobs.scope('blobs'), attachments: rootBlobs.scope('attachments') },
     (ownerId, topic, payload) => hub.notify(ownerId, topic, payload)
   );
-  const signIns = new SignInReturns(parts.oauthCallback?.hub, parts.cluster);
   const builtinSkills = readBuiltinSkills(parts.builtinSkillsDir);
-  const controls = new Map<string, Promise<UserControl>>();
-  const controlFor = (ownerId: string) => {
-    let control = controls.get(ownerId);
-    if (!control) {
-      control = openUserControl(
-        {
-          appDb,
-          records,
-          core,
-          features,
-          featureDatabases,
-          rootBlobs,
-          documents,
-          archives,
-          builtinSkills,
-          managedProviders: parts.managedProviders,
-          storageUsage: parts.storageUsage,
-          cipher,
-          addresses: parts.addresses,
-          fetch: parts.fetch,
-          git: {
-            credentials: parts.gitCredentials,
-            policy: parts.gitPolicy,
-            // The hosts a container may clone from follow the credentials, and are part of its settings.
-            changed: (user) => {
-              hub.notify(user, 'settings');
-              hub.notify(user, 'approvals');
-            }
-          },
-          runningChats: (user) => hub.runningChats(user),
-          sendToWindows: parts.sendToWindows,
-          oauthCallback: parts.oauthCallback,
-          onSignInBegun: (user, page) => signIns.begun(user, page)
+  const controls = new IdleCache<UserControl>({ now: parts.timing?.now, dispose: (control) => control.close() });
+  const openControl = (ownerId: string) =>
+    openUserControl(
+      {
+        appDb,
+        records,
+        core,
+        features,
+        featureDatabases,
+        rootBlobs,
+        documents,
+        archives,
+        builtinSkills,
+        managedProviders: parts.managedProviders,
+        storageUsage: parts.storageUsage,
+        cipher,
+        addresses: parts.addresses,
+        fetch: parts.fetch,
+        git: {
+          credentials: parts.gitCredentials,
+          policy: parts.gitPolicy,
+          // The hosts and credentials a container sees are part of its setup.
+          changed: (user) => hub.notify(user, 'setup')
         },
-        ownerId
-      );
-      // A failed opening is tried again at the next call.
-      control.catch(() => controls.delete(ownerId));
-      controls.set(ownerId, control);
-    }
-
-    return control;
-  };
+        runningChats: (user) => hub.runningChats(user),
+        sendToWindows: parts.sendToWindows,
+        oauthCallback: parts.oauthCallback,
+        oauthStates
+      },
+      ownerId
+    );
+  const controlFor = (ownerId: string) => controls.get(ownerId, () => openControl(ownerId));
 
   const answer = prepareSubmissions({
     answer: answerWithLend(controlFor, hub),
     hub,
     threads: records.threads,
     submissions: new Submissions(appDb),
+    cluster: parts.cluster,
     send: parts.sendToWindows
   });
 
-  const frame = async (ownerId: string, pathname: string, search?: string) => {
-    const control = await controlFor(ownerId);
-
-    return control.frame(pathname, search);
-  };
+  const frame = (ownerId: string, pathname: string, search?: string) =>
+    controls.use(
+      ownerId,
+      () => openControl(ownerId),
+      (control) => control.frame(pathname, search)
+    );
 
   const close = async () => {
     hub.close();
-    for (const control of controls.values()) {
-      const opened = await control;
-      await opened.close();
-    }
+    await controls.close();
   };
 
-  /** The page a browser is shown when it comes back from a connector's sign-in. */
-  const finishSignIn = (address: URL) => signIns.finish(address);
+  /** The page a browser is shown when it comes back from a connector's sign-in, on whichever server it reaches. */
+  const finishSignIn = (address: URL) => oauthStates.finishConnector(address);
 
-  return { answer, frame, close, finishSignIn };
+  return { answer, frame, close, finishSignIn, sweepControls: () => controls.sweep() };
 }
 
 /** The rows a user's documents and archives are in. Their container is told of each change. */
 function openUserFiles({ appDb, cipher, rootBlobs }: Pick<ControlPlaneParts, 'appDb' | 'cipher' | 'rootBlobs'>, hub: ContainerHub) {
-  const documents = new UserDocuments(appDb, cipher, (ownerId, names) => {
-    const topics = new Set<NoticeTopic>(names.map((name) => (name.startsWith('mcp') ? 'connectors' : 'settings')));
-    topics.forEach((topic) => hub.notify(ownerId, topic));
-  });
-  const archives = new UserArchives(appDb, rootBlobs.scope('archives'), (ownerId) => hub.notify(ownerId, 'extensions'));
+  const documents = new UserDocuments(appDb, cipher, (ownerId) => hub.notify(ownerId, 'setup'));
+  const archives = new UserArchives(appDb, rootBlobs.scope('archives'), (ownerId) => hub.notify(ownerId, 'setup'));
 
   return { documents, archives };
 }
 
-/** One reader of the operations for each user, over their features' data. */
-function readersOf({ features, featureDatabases, rootBlobs }: ControlPlaneParts, core: CoreData, own: Parameters<typeof containerOperationSet>[2]) {
-  const readers = new Map<string, Promise<OperationReader>>();
+/** One reader of the operations for each user, over their features' data, evicted when idle. */
+function readersOf({ features, featureDatabases, rootBlobs, timing }: ControlPlaneParts, core: CoreData, own: Parameters<typeof containerOperationSet>[2]) {
+  const readers = new IdleCache<OperationReader>({ now: timing?.now });
 
-  return (ownerId: string) => {
-    let reader = readers.get(ownerId);
-    if (!reader) {
-      reader = openFeatureData({ features, databases: featureDatabases, rootBlobs }, ownerId).then((opened) =>
-        readerOf(containerOperationSet(core, opened, own))
-      );
-      // A failed opening is tried again at the next request.
-      reader.catch(() => readers.delete(ownerId));
-      readers.set(ownerId, reader);
-    }
-
-    return reader;
+  return {
+    readerFor: (ownerId: string) =>
+      readers.get(ownerId, () =>
+        openFeatureData({ features, databases: featureDatabases, rootBlobs }, ownerId).then((opened) => readerOf(containerOperationSet(core, opened, own)))
+      ),
+    sweep: () => readers.sweep(),
+    close: () => readers.close()
   };
 }
 
@@ -265,8 +246,6 @@ function openOutwardAddresses(
   });
   const git = createGitAddress({
     credentials: parts.gitCredentials,
-    tokens,
-    access,
     policy: parts.gitPolicy,
     upstreamOf: parts.gitUpstreamOf,
     serverUrl: server.serverUrl,
@@ -312,10 +291,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   const tokens = new AccessTokens(parts.secretKey);
   const leases = openLeases(parts, stores, (ownerId, epoch) => hub.refuseImage(ownerId, epoch));
   const access = new TokenAccess({ leases, chatOf, waitMs: parts.runningWaitMs });
-  const gitRequests = new GitApprovalRequests({ credentials: parts.gitCredentials, tokens });
   const hub = new ContainerHub({
-    onEvent: (identity, channel, payload) => gitRequests.takeEvent(identity, channel, payload),
-    callTokens: new CallTokens(tokens, gitRequests),
+    callTokens: new CallTokens(tokens),
     leases,
     server,
     provisioner: parts.provisioner,
@@ -325,6 +302,16 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   });
 
   const { documents, archives } = openUserFiles(parts, hub);
+  const oauthStates = new OAuthPendingStates({
+    appDb,
+    documents,
+    cipher,
+    fetch: parts.fetch ?? createSignInFetch(parts.addresses),
+    contributedProviders: [...features.flatMap((feature) => feature.providers?.() ?? []), ...(parts.managedProviders ?? [])],
+    sendToWindows: parts.sendToWindows,
+    cluster: parts.cluster,
+    now: parts.timing?.now
+  });
   const savedWork = new SavedWorkStore(appDb, rootBlobs.scope('saved-work'), async (projectId) => !!(await stores.projects.get(projectId)));
 
   const own = {
@@ -342,18 +329,32 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
       gitCredentials: (ownerId) => gitCredentialsOf(parts, ownerId)
     })
   };
-  const readerFor = readersOf(parts, core, own);
+  const readers = readersOf(parts, core, own);
 
   const { gateway, git } = openOutwardAddresses(parts, { documents, stores, tokens, access, ownsChat });
   const routes = new ContainerRoutes({
     leases,
-    operations: createContainerOperations({ appDb, leases, readerFor }),
+    operations: createContainerOperations({ appDb, leases, readerFor: readers.readerFor }),
     gateway,
     git,
     archives,
     savedWork,
     hub
   });
+
+  const windowSide = openWindowSide(parts, { documents, archives, hub, oauthStates });
+  const sweep = async () => {
+    await hub.sweep();
+    await oauthStates.sweep();
+    await windowSide.sweepControls();
+    await readers.sweep();
+  };
+
+  const close = async () => {
+    oauthStates.close();
+    await windowSide.close();
+    await readers.close();
+  };
 
   return {
     leases,
@@ -365,7 +366,12 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     stores,
     core,
     tokens,
-    ...openWindowSide(parts, { documents, archives, hub })
+    oauthStates,
+    sweep,
+    answer: windowSide.answer,
+    frame: windowSide.frame,
+    finishSignIn: windowSide.finishSignIn,
+    close
   };
 }
 

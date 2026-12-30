@@ -1,6 +1,7 @@
 // A message on its way to a chat (docs/container-contract.md, "Progress in the window"): the draft stays in the window until the
 // container and the project are ready, and a stop pressed until then, at whichever server, sends nothing.
 import type { ChatDelta } from '@mempengy/shared/session';
+import type { Cluster } from '../../cluster';
 import type { ThreadData } from '../../data/types';
 import { runAsOwner } from '../../ownership';
 import { PREPARE_CHAT_CHANNEL } from '../protocol';
@@ -13,6 +14,7 @@ import type { Submissions } from './submissions';
 const STOP_CHECK_MS = 1000;
 /** How often a container may be lost between being ready and being sent the message. */
 const MAX_TRIES = 5;
+const CANCEL_NOTICE = 'container:submissionCancel';
 
 type Phase = 'session' | 'ready' | 'failed';
 
@@ -23,6 +25,7 @@ export interface SubmissionParts {
   hub: Pick<ContainerHub, 'call' | 'isLive'>;
   threads: Pick<ThreadData, 'get'>;
   submissions: Submissions;
+  cluster?: Cluster;
   send: ContainerHubParts['sendToWindows'];
 }
 
@@ -31,11 +34,17 @@ class SubmissionGate {
   /** The preparing under way at this server, which a stop here ends at once. */
   private readonly preparing = new Map<string, AbortController>();
 
-  constructor(private readonly parts: SubmissionParts) {}
+  constructor(private readonly parts: SubmissionParts) {
+    parts.cluster?.onNotice(CANCEL_NOTICE, (body) => {
+      const { ownerId, threadId } = body as { ownerId: string; threadId: string };
+      this.preparing.get(keyOf(ownerId, threadId))?.abort();
+    });
+  }
 
   async stop(ownerId: string, threadId: string): Promise<void> {
     await this.parts.submissions.cancel(ownerId, threadId);
     this.preparing.get(keyOf(ownerId, threadId))?.abort();
+    this.parts.cluster?.publishNotice(CANCEL_NOTICE, { ownerId, threadId });
   }
 
   async submit(request: WindowCall, threadId: string): Promise<unknown> {

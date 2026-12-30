@@ -137,7 +137,7 @@ export function queueCall(
 
   const id = randomUUID();
   const build = async (): Promise<CallFrame> => {
-    const { lentKey, gitApprovals } = await tokensFor();
+    const { lentKey } = await tokensFor();
     const lentModel = lentModelOf(request);
 
     return {
@@ -146,8 +146,7 @@ export function queueCall(
       channel,
       senderId,
       args: args.map((arg) => encodeValue(arg)),
-      ...(lentModel ? { lentModel: { ...lentModel, ...(lentKey ? { token: lentKey } : {}) } } : {}),
-      ...(gitApprovals ? { gitApprovals } : {})
+      ...(lentModel ? { lentModel: { ...lentModel, ...(lentKey ? { token: lentKey } : {}) } } : {})
     };
   };
 

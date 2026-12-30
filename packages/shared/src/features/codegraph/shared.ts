@@ -36,8 +36,8 @@ export interface CodeGraphApi {
 
 export const codegraphContract = defineContract<CodeGraphApi>(codegraph.id, {
   placement: {
-    getSettings: 'data',
-    setEnabled: 'data',
-    setDirName: 'data'
+    getSettings: 'control',
+    setEnabled: 'control',
+    setDirName: 'control'
   }
 });

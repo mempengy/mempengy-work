@@ -6,7 +6,16 @@ import { MultiServerMCPClient, type Connection } from '@langchain/mcp-adapters';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { McpServerInfo, McpServerInput } from '@mempengy/shared/ipc';
 import type { Cipher } from '../settings';
-import { listenForCallback, offersSignIn, OAUTH_PORT, OAuthStore, PengyOAuthProvider, type OAuthCallbackHub } from './mcp-auth';
+import {
+  listenForCallback,
+  offersSignIn,
+  OAUTH_PORT,
+  OAuthStore,
+  PengyOAuthProvider,
+  type CallbackListener,
+  type McpAuth,
+  type OAuthCallbackHub
+} from './mcp-auth';
 import { newServer, parseMcpConfig, type McpServerConfig } from './mcp-config';
 import { DISK_FILES, type TextFiles } from '../json-file';
 import { copy } from '@mempengy/themes/active';
@@ -92,7 +101,17 @@ export class McpManager {
   private open: (url: string) => void;
   private port: number;
   private callbackUrl?: string;
-  private callbackHub?: OAuthCallbackHub;
+  private callbackHub?: Pick<OAuthCallbackHub, 'waitForCallback'>;
+  private onRedirect?: (redirect: {
+    name: string;
+    state: string;
+    serverUrl: string;
+    authConfig: Extract<McpAuth, { type: 'oauth' }>;
+    verifier: string;
+    discovery?: unknown;
+  }) => Promise<void> | void;
+
+  private onCancelSignIn?: (name: string) => Promise<void> | void;
   private canRunCommands: boolean;
   private extra: () => Record<string, PluginConnector>;
   private readonly servers?: () => Record<string, McpServerConfig>;
@@ -109,7 +128,17 @@ export class McpManager {
       open?: (url: string) => void;
       port?: number;
       callbackUrl?: string;
-      callbackHub?: OAuthCallbackHub;
+      callbackHub?: Pick<OAuthCallbackHub, 'waitForCallback'>;
+      /** Persists a pending OAuth redirect state so another replica can finish the callback. */
+      onRedirect?: (redirect: {
+        name: string;
+        state: string;
+        serverUrl: string;
+        authConfig: Extract<McpAuth, { type: 'oauth' }>;
+        verifier: string;
+        discovery?: unknown;
+      }) => Promise<void> | void;
+      onCancelSignIn?: (name: string) => Promise<void> | void;
       /** False for a user of a shared server: a command would run as the server itself, with its keys and everyone's files. Default true. */
       canRunCommands?: boolean;
       /** The servers to use instead of those in the file, where they are not the file's to say (a user's container). */
@@ -129,6 +158,8 @@ export class McpManager {
     this.port = opts.port ?? OAUTH_PORT;
     this.callbackUrl = opts.callbackUrl;
     this.callbackHub = opts.callbackHub;
+    this.onRedirect = opts.onRedirect;
+    this.onCancelSignIn = opts.onCancelSignIn;
     this.canRunCommands = opts.canRunCommands ?? true;
     this.extra = opts.extra ?? (() => ({}));
     this.servers = opts.servers;
@@ -439,6 +470,7 @@ export class McpManager {
   /** Stop waiting for a sign-in that was started. */
   cancelSignIn(name: string) {
     this.flows.get(name)?.();
+    void this.onCancelSignIn?.(name);
     this.signIns.finish(name, new Error('Connector sign-in cancelled'));
   }
 
@@ -469,13 +501,28 @@ export class McpManager {
       throw new Error('HTTPS is required for OAuth connectors on remote servers. Set PENGY_PUBLIC_URL=https://...');
     }
 
-    const provider = new PengyOAuthProvider(name, cfg.auth, { store: this.oauth, open: this.open, port: this.port, callbackUrl: this.callbackUrl });
+    const provider = new PengyOAuthProvider(name, cfg.auth, {
+      store: this.oauth,
+      open: (url) => {
+        const persist = this.onRedirect?.({
+          name,
+          state: provider.pendingState,
+          serverUrl: cfg.url,
+          authConfig: cfg.auth as Extract<McpAuth, { type: 'oauth' }>,
+          verifier: provider.codeVerifier(),
+          discovery: provider.discoveryState()
+        });
+        void Promise.resolve(persist).then(() => this.open(url));
+      },
+      port: this.port,
+      callbackUrl: this.callbackUrl
+    });
     provider.interactive = true;
     if (this.flows.has(name)) {
       throw new Error(copy.system.connectors.waiting);
     }
 
-    const listener = this.callbackHub
+    const listener: CallbackListener = this.callbackHub
       ? this.callbackHub.waitForCallback(() => provider.pendingState)
       : listenForCallback(this.port, () => provider.pendingState);
     this.flows.set(name, listener.cancel);
@@ -486,7 +533,9 @@ export class McpManager {
       const first = await auth(provider, { serverUrl: cfg.url, scope: cfg.auth.scope, fetchFn });
       if (first === 'REDIRECT') {
         const cb = await listener.result;
-        const second = await auth(provider, { serverUrl: cfg.url, authorizationCode: cb.code, iss: cb.iss, scope: cfg.auth.scope, fetchFn });
+        const second = cb.alreadyExchanged
+          ? 'AUTHORIZED'
+          : await auth(provider, { serverUrl: cfg.url, authorizationCode: cb.code, iss: cb.iss, scope: cfg.auth.scope, fetchFn });
         if (second !== 'AUTHORIZED') {
           throw new Error(copy.system.connectors.incomplete);
         }

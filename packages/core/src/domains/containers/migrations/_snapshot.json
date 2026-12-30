@@ -171,6 +171,69 @@
         "owner_id",
         "chat_id"
       ]
+    },
+    "oauth_pending_states": {
+      "columns": {
+        "state": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "kind": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "mode": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "target_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "payload_encrypted": {
+          "type": "text",
+          "notNull": true
+        },
+        "interval_ms": {
+          "type": "integer",
+          "notNull": true,
+          "default": 5000
+        },
+        "next_poll_at": {
+          "type": "bigint",
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "oauth_pending_states_poll",
+          "columns": [
+            "mode",
+            "next_poll_at"
+          ]
+        },
+        {
+          "name": "oauth_pending_states_owner_target",
+          "columns": [
+            "owner_id",
+            "kind",
+            "target_id"
+          ]
+        }
+      ]
     }
   }
 }
