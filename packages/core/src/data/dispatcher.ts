@@ -2,7 +2,7 @@
 // it is comes from the context, never from the request.
 import { z } from 'zod';
 import { runAsOwner } from '../ownership';
-import { runWithLease, runWithoutLease } from '../run-lease-context';
+import { runWithoutLease } from '../run-lease-context';
 import { DataRequestError, describeError } from './errors';
 import type { DataOperation, DataOperationKind, OperationTable } from './operation-table';
 import { DATA_INTERFACE_VERSION, decodeMessage, encodeMessage } from './wire';
@@ -10,8 +10,6 @@ import { DATA_INTERFACE_VERSION, decodeMessage, encodeMessage } from './wire';
 /** Who a request is from, as the connection it arrived on says. */
 export interface DataContext {
   ownerId: string;
-  /** Set where another fence stands in for the run lease a request names (a container's epoch). */
-  isLeaseIgnored?: boolean;
 }
 
 export type DataDispatcher = (request: string, context: DataContext) => Promise<string>;
@@ -57,7 +55,7 @@ export function createOperationReader<Families>(table: OperationTable<Families>,
       throw new DataRequestError('The request is malformed');
     }
 
-    const { operation: name, args, writeId, lease } = parsed.data;
+    const { operation: name, args, writeId } = parsed.data;
     const operation = Object.hasOwn(operations, name) ? operations[name] : undefined;
     if (!operation) {
       throw new DataRequestError(`There is no operation ${name}`);
@@ -84,8 +82,8 @@ export function createOperationReader<Families>(table: OperationTable<Families>,
       name,
       kind: operation.kind,
       writeId,
-      // The lease is the request's alone: what the dispatcher itself happens to run under says nothing about the caller.
-      run: (context) => runAsOwner(context.ownerId, () => (lease && !context.isLeaseIgnored ? runWithLease(lease, call) : runWithoutLease(call)))
+      // Container lease epochs fence writes on the control plane; no per-chat run lease is carried here.
+      run: (context) => runAsOwner(context.ownerId, () => runWithoutLease(call))
     };
   };
 }

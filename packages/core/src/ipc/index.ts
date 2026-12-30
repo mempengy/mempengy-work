@@ -33,7 +33,7 @@ function domainHandlers(deps: Deps): Handlers {
     ...controlDataHandlers(deps),
     ...workingHandlers(deps),
     ...joined,
-    ...computeHandlers(deps),
+    ...computeHandlers(),
     ...shellHandlers(deps),
     ...captureHandlers(deps),
     ...dataDesktopHandlers(deps),

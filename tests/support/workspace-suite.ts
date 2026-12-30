@@ -8,7 +8,6 @@ import { JobManager } from '@mempengy/core/jobs';
 import { SandboxManager } from '@mempengy/core/sandbox';
 import { SearchService } from '@mempengy/core/search';
 import { createLocalWorkspace, type Workspace } from '@mempengy/core/workspace';
-import { ComputeRuntime, createLinkPair, RemoteRuntime } from '@mempengy/core/workspace/remote';
 
 async function isRunning(workspace: Workspace, jobId: string) {
   const job = await workspace.jobs.get(jobId);
@@ -54,40 +53,7 @@ export function makeLocalWorkspace(): Fixture {
   return makeLocalParts();
 }
 
-/** The same workspace, reached through the executor channel: control sends every operation as JSON frames to a compute runtime that serves it. */
-export function makeRemoteWorkspace(
-  options: { graceMs?: number } = {}
-): Fixture & { local: Workspace; runtime: RemoteRuntime; compute: ComputeRuntime; reconnect: () => void; drop: () => void } {
-  const parts = makeLocalParts();
-  const local = parts.workspace;
-  const runtime = new RemoteRuntime(options);
-  const compute = new ComputeRuntime(parts.workspace, { runtimeId: 'test-runtime', ...options });
-  let current: ReturnType<typeof createLinkPair> | null = null;
-  const connect = () => {
-    current = createLinkPair();
-    runtime.attach(current[0]);
-    compute.attach(current[1]);
-  };
-
-  connect();
-
-  return {
-    workspace: runtime.workspace,
-    local,
-    folder: parts.folder,
-    runtime,
-    compute,
-    reconnect: connect,
-    drop: () => current?.[0].close(),
-    close: () => {
-      compute.stop();
-      runtime.close();
-      parts.jobs.killAll();
-    }
-  };
-}
-
-/** The behaviour every workspace must have, run against the local one and against one reached over the executor channel. */
+/** The behaviour every workspace must have, run against the local workspace. */
 export function defineWorkspaceSuite(label: string, make: () => Fixture): void {
   const test = (name: string, fn: () => void | Promise<void>) => nodeTest(`${label}: ${name}`, fn);
 

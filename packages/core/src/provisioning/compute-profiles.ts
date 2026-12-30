@@ -26,7 +26,7 @@ export const AGENT_COMMAND = [
 /** What a user's container may use when no profile says, and how little is set aside for it while idle. */
 export const AGENT_LIMITS = { memoryMb: 4096, cpus: 2, processes: 4096, idleMemoryMb: 256, idleCpus: 0.1 };
 
-/** The environment every started computer gets. The token is for one start, and the server's own secrets are never passed. */
+/** The environment every started container gets. The token is for one start, and the server's own secrets are never passed. */
 export function computeEnvironment(request: {
   role?: 'agent';
   /** The operator's proxy for connections out of a user's container. */
@@ -37,25 +37,11 @@ export function computeEnvironment(request: {
   idleExitMinutes?: number;
   home?: string;
 }): Record<string, string> {
-  if (request.role === 'agent') {
-    return {
-      PENGY_AGENT_IN_CONTAINER: '1',
-      PENGY_CONTAINER_HUB_URL: request.hubUrl,
-      PENGY_JOIN_TOKEN: request.joinToken,
-      PENGY_WORKSPACE_ROOT: request.workspaceRoot || '/workspace',
-      ...(request.home ? { HOME: request.home } : {}),
-      ...(request.outgoingProxy ? { PENGY_OUTGOING_PROXY: request.outgoingProxy } : {})
-    };
-  }
-
   return {
-    PENGY_ROLES: 'compute',
-    // The computer is a container or a pod: where bubblewrap cannot start, that is the boundary.
-    PENGY_ISOLATION: 'container',
-    PENGY_HUB_URL: request.hubUrl,
+    PENGY_CONTAINER_HUB_URL: request.hubUrl,
     PENGY_JOIN_TOKEN: request.joinToken,
     PENGY_WORKSPACE_ROOT: request.workspaceRoot || '/workspace',
     ...(request.home ? { HOME: request.home } : {}),
-    ...(request.idleExitMinutes ? { PENGY_IDLE_EXIT_MINUTES: String(request.idleExitMinutes) } : {})
+    ...(request.outgoingProxy ? { PENGY_OUTGOING_PROXY: request.outgoingProxy } : {})
   };
 }

@@ -8,7 +8,7 @@ Read these first: `CLAUDE.md`, [the design and its 16 decisions](spike-agent-in-
 
 Each server user gets one disposable container that runs the agent loop, tools and files. The control plane keeps all lasting data, secrets and sign-ins. Desktop keeps working as it does today.
 
-The new design is off unless `PENGY_AGENT_IN_CONTAINER=1` is set. It then needs Postgres, `PENGY_SECRET_KEY` and a provisioner.
+This is now the server's sole mode (Phase 5 switchover complete). It needs PostgreSQL (`PENGY_DATABASE_URL`), `PENGY_SECRET_KEY`, and a provisioner (`process`, `docker`, or `kubernetes`).
 
 ## Phases
 
@@ -19,7 +19,7 @@ The new design is off unless `PENGY_AGENT_IN_CONTAINER=1` is set. It then needs 
 | 2. Control plane   | Data, secrets, sign-ins, gateway, git address                                                   | Done                                |
 | 3. Container       | The agent running in the user's own container                                                   | Done                                |
 | 4. Real deployment | Real Docker and Kubernetes runs, network rules, progress in the window, full end-to-end tests   | Built; see what is not proven below |
-| 5. Switch over     | The new design becomes the default, the old one is removed, Helm chart and guides are rewritten | Not started, not authorised         |
+| 5. Switch over     | The new design becomes the sole server mode; legacy server, joined compute, and feature flag removed | Done                                |
 
 All of Phase 4 is built. What was fixed last, and how it was tested, is in [Phase 4: what is left](#phase-4-what-is-left); what nobody has tried yet is in [Not proven yet](#not-proven-yet). Phase 5 needs separate approval.
 

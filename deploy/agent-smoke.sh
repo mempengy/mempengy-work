@@ -58,7 +58,7 @@ CREATE ROLE pengy LOGIN PASSWORD '$POSTGRES_PASSWORD' NOSUPERUSER NOBYPASSRLS;
 ALTER DATABASE pengy OWNER TO pengy;
 EOF
     docker create --label "pengy.smoke=$name" --name "$name-hub" --network "$name" -p "127.0.0.1:$PENGY_SMOKE_PORT:47800" \
-      -e PENGY_PRESET=docker -e PENGY_AGENT_IN_CONTAINER=1 -e PENGY_DATABASE_URL -e PENGY_SECRET_KEY -e PENGY_SESSION_KEY \
+      -e PENGY_PRESET=docker -e PENGY_DATABASE_URL -e PENGY_SECRET_KEY -e PENGY_SESSION_KEY \
       -e PENGY_SMOKE_TOKEN -e PENGY_ALLOWED_INTERNAL_HOSTS -e "PENGY_OUTGOING_PROXY=http://$name-proxy:3128" \
       -v "$folder/hub.yaml:/hub.yaml:ro" "$image" node apps/server/dist/index.js --hub-config /hub.yaml >/dev/null
     docker network connect "$name-engine" "$name-hub"

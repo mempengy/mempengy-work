@@ -4,7 +4,7 @@ Status: **the agreement Phases 2 and 3 of [the design](./spike-agent-in-containe
 
 ## Switching it on
 
-The new design is off unless `PENGY_AGENT_IN_CONTAINER=1`. Without it a server behaves exactly as before. With it, the server needs Postgres and a provisioner and says so at start if one is missing. No code path of the old design is changed in what it does.
+The agent-in-container control plane is the server's sole mode. It needs PostgreSQL (`PENGY_DATABASE_URL`), `PENGY_SECRET_KEY`, and a provisioner (`PENGY_PROVISIONER=process|docker|kubernetes`) and says so at start if one is missing. Desktop keeps working locally as before.
 
 ## Who does what
 

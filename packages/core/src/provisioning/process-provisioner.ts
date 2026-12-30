@@ -31,21 +31,14 @@ export class ProcessProvisioner implements ComputeProvisioner {
     const [program, ...leading] = this.options.command;
     const folder = join(this.options.dataRoot, createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex').slice(0, 24));
     mkdirSync(folder, { recursive: true });
-    const isAgent = request.role === 'agent';
-    const child = spawn(program, isAgent ? [...leading, 'container'] : [...leading], {
-      stdio: [isAgent ? 'pipe' : 'ignore', 'inherit', 'inherit'],
+    const child = spawn(program, [...leading, 'container'], {
+      stdio: ['pipe', 'inherit', 'inherit'],
       env: {
         ...(this.options.environment ?? { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' }),
-        // The token is for this one start. A user's agent is given it on standard input; either way it stays out of the process list.
-        ...(isAgent ? {} : { PENGY_JOIN_TOKEN: request.joinToken }),
-        ...(isAgent
-          ? {
-              PENGY_AGENT_IN_CONTAINER: '1',
-              PENGY_CONTAINER_HUB_URL: request.hubUrl,
-              PENGY_CONTAINER_DATA: folder,
-              PENGY_WORKSPACE_ROOT: join(folder, 'workspace')
-            }
-          : { PENGY_ROLES: 'compute', PENGY_HUB_URL: request.hubUrl, PENGY_DATA_DIR: folder }),
+        // The token is for this one start and given on standard input so it stays out of the process list.
+        PENGY_CONTAINER_HUB_URL: request.hubUrl,
+        PENGY_CONTAINER_DATA: folder,
+        PENGY_WORKSPACE_ROOT: join(folder, 'workspace'),
         ...(request.workspaceRoot ? { PENGY_WORKSPACE_ROOT: request.workspaceRoot } : {}),
         ...(request.idleExitMinutes ? { PENGY_IDLE_EXIT_MINUTES: String(request.idleExitMinutes) } : {})
       }

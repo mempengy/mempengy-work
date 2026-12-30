@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createDatabaseIdentityPersistence } from '@mempengy/core/compute-store';
-import { openAppDatabase } from '@mempengy/core/domains';
-import { PersonIdentities, type IdentityPersistence } from '@mempengy/core/provisioning/identities';
 import {
   checkLocations,
   IdentityMissing,
@@ -17,7 +14,6 @@ import {
   type PersonIdentity
 } from '@mempengy/core/provisioning/locations';
 import { resolveSource, runAsOf, serviceFor } from '@mempengy/core/provisioning/mounts';
-import { storageRegistry } from '@mempengy/core/storage';
 import { parseBacking } from '@mempengy/server/hub/backing';
 import { parseHubConfig } from '@mempengy/server/hub/config';
 
@@ -214,46 +210,5 @@ describe('the ids a computer runs as', () => {
     refusal({ uid: 3_000_000_000, gid: 1001 });
     assert.deepEqual(runAsOf(identity({ uid: 500, gid: 500 }), 100), { uid: 500, gid: 500 }, 'the administrator may lower it, never to root');
     assert.throws(() => runAsOf(identity({ uid: 0, gid: 0 }), 0));
-  });
-});
-
-describe('what the sign-in said about each person', () => {
-  it('writes only what changed, and prefers the shared copy when asked', async () => {
-    const saved: string[] = [];
-    let stored: PersonIdentity | undefined;
-    const persistence: IdentityPersistence = {
-      load: async () => stored,
-      save: async (ownerId, identity) => {
-        saved.push(ownerId);
-        stored = identity;
-      }
-    };
-    const identities = new PersonIdentities(persistence);
-    identities.note('ldap:ada', ada);
-    identities.note('ldap:ada', { groups: [...ada.groups], attributes: { gid: 20000, uid: 20001, username: 'ada' } });
-    assert.deepEqual(saved, ['ldap:ada'], 'the same values in another order are not a change');
-    assert.deepEqual(identities.peek('ldap:ada'), ada);
-    identities.note('ldap:ada', { ...ada, attributes: { ...ada.attributes, uid: 20002 } });
-    assert.equal(saved.length, 2);
-
-    const elsewhere = new PersonIdentities(persistence);
-    assert.equal(elsewhere.peek('ldap:ada'), undefined);
-    const read = await elsewhere.get('ldap:ada');
-    assert.equal(read?.attributes.uid, 20002, 'another server reads what was kept');
-  });
-
-  it('keeps them in the database, one row a person', async () => {
-    const db = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
-    try {
-      const persistence = createDatabaseIdentityPersistence(db);
-      assert.equal(await persistence.load('ldap:ada'), undefined);
-      await persistence.save('ldap:ada', ada);
-      await persistence.save('ldap:ada', { groups: [], attributes: { uid: 9 } });
-      await persistence.save('ldap:grace', ada);
-      assert.deepEqual(await persistence.load('ldap:ada'), { groups: [], attributes: { uid: 9 } });
-      assert.deepEqual(await persistence.load('ldap:grace'), ada);
-    } finally {
-      await db.destroy();
-    }
   });
 });

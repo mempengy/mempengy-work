@@ -40,14 +40,6 @@ export function routeToUsers(processScope: ProcessScope, containers: UserContain
     return ownerId === undefined ? undefined : containers.ifOpen(ownerId);
   };
 
-  // A computer that does not come back in time cuts off the runs that were waiting on it: they end as cut off, ready to resume.
-  services.runtimes.onGaveUp((chatIds) => {
-    for (const chatId of chatIds) {
-      const container = containerOfChat(chatId);
-      container?.run(() => container.scope.parts.agent.agent.stopLost(chatId));
-    }
-  });
-
   // A job that ends starts work, so its owner's container is opened for it.
   services.jobs.onEnd((job) => {
     const ownerId = threads.ownerOf(job.threadId) ?? currentAudience()?.ownerId;

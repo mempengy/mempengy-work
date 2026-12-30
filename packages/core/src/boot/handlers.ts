@@ -18,7 +18,6 @@ import type { Runs } from './runs';
 import type { Services } from './services';
 import type { Stores } from './stores';
 import type { RemoteManager } from '../remote/manager';
-import { ComputerProjects } from '../computer-projects';
 
 export interface HandlerParts {
   remote?: RemoteManager;
@@ -48,19 +47,6 @@ function createThreadService({ models, stores, services, agent: { agent, feature
     projects: stores.projects,
     snapshots: runs.snapshots,
     hooks: [...features.privileged.threadHooks, { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }]
-  });
-}
-
-/** Browsing and cloning on the person's computer, starting one for them when the server can and none is connected. */
-function createComputerProjects({ services, stores }: HandlerParts) {
-  return new ComputerProjects({
-    runtimes: services.runtimes,
-    rootOf: (ownerId, workspaceId) => stores.projects.computer.rootOf(ownerId, workspaceId),
-    ensureComputer: async (ownerId, workspaceId) => {
-      const started = await services.provisioning.provision({ ownerId, workspaceId, startedBy: 'harness' });
-
-      return started.status === 'ready' ? null : started.message;
-    }
   });
 }
 
@@ -106,8 +92,6 @@ async function buildIpcDeps(parts: HandlerParts) {
     providers,
     providerAuth,
     usage: models.appData.usage,
-    runtimes: parts.services.runtimes,
-    computerProjects: createComputerProjects(parts),
     gitCredentials: parts.services.git,
     threads,
     transcripts,

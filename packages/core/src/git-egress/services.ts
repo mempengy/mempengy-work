@@ -1,12 +1,11 @@
 import type { GitAccess } from '../agent/tools/git-tools';
 import type { NetworkApprovals } from '../agent/network-approvals';
-import { duplexPair, type Duplex } from 'node:stream';
+import { duplexPair } from 'node:stream';
 import { bestMatch, GitCredentials, normalizeGitHost, type GitCredential } from '../git-credentials';
 import type { Cipher } from '../settings/secrets';
 import { GitApprovals } from './approvals';
 import { CertificateAuthority } from './ca';
 import { DEFAULT_EGRESS_POLICY, GitEgress, type EgressPolicy } from './egress';
-import type { EgressHandler } from './handler';
 import { writeCaBundle, type EgressPort } from './port';
 
 export interface GitServicesOptions {
@@ -26,8 +25,6 @@ export class GitServices {
   readonly credentials: GitCredentials;
   readonly approvals = new GitApprovals();
   readonly policy: EgressPolicy;
-  /** For computers that dial in: what their channel asks of the server. */
-  readonly handler: EgressHandler;
   /** For commands that run on this machine, where there is no channel. */
   readonly localPort: EgressPort;
   private readonly snapshots = new Map<string, GitCredential[]>();
@@ -57,20 +54,6 @@ export class GitServices {
       isRunning: (chatId) => this.isRunning(chatId),
       record: (use) => void this.credentials.recordUse(use)
     });
-    this.handler = {
-      configFor: async (ownerId) => {
-        const hosts = await this.credentials.hostsOf(ownerId);
-
-        const opened = await authority();
-
-        return { isActive: this.policy.allowUserCredentials && hosts.length > 0, caCertificate: opened.certificatePem };
-      },
-      open: async (request) => {
-        const refusal = await this.egress.refusal(request);
-
-        return refusal ? { refusal } : { serve: (connection: Duplex) => this.egress.serve(request, connection) };
-      }
-    };
     this.localPort = {
       isActive: () => this.hasAny && this.policy.allowUserCredentials,
       caBundlePath: () => this.bundle,

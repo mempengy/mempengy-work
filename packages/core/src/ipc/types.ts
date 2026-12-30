@@ -28,9 +28,7 @@ import type { TranscriptStore } from '../transcript-store';
 import type { ThreadService } from '../thread-service';
 import type { CaptureSource } from '@mempengy/shared/capture';
 import type { GitServices } from '../git-egress/services';
-import type { RuntimeRegistry } from '../workspace/remote';
 import type { RemoteManager } from '../remote/manager';
-import type { ComputerProjects } from '../computer-projects';
 import type { RemoteAnswer } from './remote-calls';
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
@@ -46,9 +44,6 @@ export interface Deps {
   threads: ThreadStore;
   transcripts: TranscriptStore;
   usage: UsageData;
-  runtimes: RuntimeRegistry;
-  /** Browsing and cloning on the person's computer, for a server whose projects are on computers. */
-  computerProjects: ComputerProjects;
   /** The signed-in person's git credentials and how they are used. */
   gitCredentials: GitServices;
   artifacts: ArtifactStore;

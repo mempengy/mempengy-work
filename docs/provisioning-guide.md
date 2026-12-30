@@ -6,7 +6,7 @@ This guide describes what the code does today. Things nobody has run against a r
 
 ## Experimental agent in a container
 
-With `PENGY_AGENT_IN_CONTAINER=1`, a session starts the user's agent on demand. Use a fresh PostgreSQL database, `PENGY_SECRET_KEY`, a provisioner and the same image for the server and its agents. The server keeps lasting data. A stopped session loses scratch files and restores saved Git work when the project reopens. The default idle period is 30 minutes. The process provisioner is for local testing only.
+A session starts the user's agent container on demand. Use PostgreSQL (`PENGY_DATABASE_URL`), `PENGY_SECRET_KEY`, a provisioner (`process`, `docker`, or `kubernetes`), and the same image for the server and its agents. The server keeps lasting data. A stopped session loses scratch files and restores saved Git work when the project reopens. The default idle period is 30 minutes. The process provisioner is for local testing only.
 
 For Docker, use an engine that supports isolated bridge gateways. Set `compute.hubUrl` to the hub container's name and port, and `PENGY_OUTGOING_PROXY` to the proxy container's name and port. Run the proxy separately with `node apps/server/dist/index.js outgoing-proxy` on port 3128 and no server secrets. Set `PENGY_PROXY_HOSTS` to a comma-separated list of public hostnames to limit requests. An unset list permits public hosts. The proxy checks all resolved addresses before connecting, including for HTTPS tunnels.
 

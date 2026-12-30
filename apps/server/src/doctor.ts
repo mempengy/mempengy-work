@@ -1,7 +1,6 @@
 // `mempengy-server doctor`, and the same checks at startup. Each check is one plain sentence that says what is wrong and what to do.
 // Nothing here changes anything: the database is opened without migrating and the blob store gets one probe object that is removed.
 import { accessSync, constants, existsSync, mkdirSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { sharedTrustProblem, type Deployment } from './roles';
 
 export interface Check {
@@ -22,10 +21,6 @@ export interface DoctorInput {
   publicUrl?: string;
   /** The address the Hub config says browsers use. */
   hubPublicUrl?: string;
-  /** For the compute role: the server it joins. */
-  hubUrl?: string;
-  /** For the compute role: it has a credential or a join token to use. */
-  hasJoinMaterial?: boolean;
   probes?: Partial<Probes>;
 }
 
@@ -34,10 +29,7 @@ export interface Probes {
   isDirectoryWritable(path: string): boolean;
   database(url: string | undefined, dataDir: string): Promise<{ dialect: string; role?: { name: string; bypassesRowSecurity: boolean } }>;
   blobStore(url: string | undefined, dataDir: string): Promise<void>;
-  commandExists(name: string): boolean;
-  fetchOk(url: string): Promise<{ ok: boolean; status: number }>;
   pathExists(path: string): boolean;
-  sandbox(): Promise<{ label: string | null; reason?: string }>;
 }
 
 const realProbes: Probes = {
@@ -61,18 +53,7 @@ const realProbes: Probes = {
     const { probeBlobStore } = await import('@mempengy/core/storage');
     await probeBlobStore(url, dataDir);
   },
-  commandExists: (name) => spawnSync(name, ['--version'], { stdio: 'ignore' }).error === undefined,
-  fetchOk: async (url) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
-
-    return { ok: response.ok, status: response.status };
-  },
-  pathExists: existsSync,
-  sandbox: async () => {
-    const { describeSandboxEngine } = await import('@mempengy/core/sandbox');
-
-    return describeSandboxEngine();
-  }
+  pathExists: existsSync
 };
 
 const ok = (id: string, message: string): Check => ({ id, status: 'ok', message });
@@ -95,7 +76,7 @@ async function controlChecks(input: DoctorInput, probes: Probes): Promise<Check[
       fail('database', `The database cannot be reached: ${database.error}. Check PENGY_DATABASE_URL, and that the database is running and accepts this server.`)
     );
   } else {
-    checks.push(ok('database', database.value.dialect === 'file' ? 'The database file opens and answers.' : `The ${database.value.dialect} database answers.`));
+    checks.push(ok('database', `The ${database.value.dialect} database answers.`));
     if (database.value.role?.bypassesRowSecurity && input.isMultiUser) {
       checks.push(
         warn(
@@ -127,75 +108,13 @@ async function controlChecks(input: DoctorInput, probes: Probes): Promise<Check[
 
   const trust = sharedTrustProblem(input.deployment, input.isMultiUser);
   checks.push(trust ? fail('shared-trust', trust) : ok('shared-trust', "Where users' commands run matches how many users there are."));
-  if (input.deployment.hasLocalCompute) {
-    checks.push(
-      probes.commandExists('git')
-        ? ok('git', 'git is installed, for code projects.')
-        : warn('git', 'git is not installed here, so code projects cannot use it. Install git on this machine.'),
-      await sandboxCheck(probes)
-    );
-  } else {
-    checks.push(ok('compute', "Users' commands run on computers that join this server, not on this machine."));
-  }
-
-  return checks;
-}
-
-/** Commands that ask for the sandbox are refused when there is no engine, so a machine without one is a warning, with what to do. */
-async function sandboxCheck(probes: Probes): Promise<Check> {
-  const found = await attempt(() => probes.sandbox());
-  if ('error' in found) {
-    return warn('sandbox', `Could not tell whether commands can be confined: ${found.error}`);
-  }
-
-  if (found.value.label) {
-    return ok('sandbox', `Commands run confined by: ${found.value.label}.`);
-  }
-
-  return warn(
-    'sandbox',
-    `No sandbox engine works here, so commands that ask for the sandbox are refused until one does. ${found.value.reason ?? ''} Install bubblewrap (bwrap), or if the container itself is the boundary, set PENGY_ISOLATION=container.`.trim()
-  );
-}
-
-async function computeChecks(input: DoctorInput, probes: Probes): Promise<Check[]> {
-  const checks: Check[] = [];
-  if (!input.hubUrl) {
-    return [fail('hub', 'No server address. Pass --hub <url> (or --join <url>), or set PENGY_HUB_URL.')];
-  }
-
-  const reachable = await attempt(() => probes.fetchOk(new URL('/readyz', input.hubUrl).toString()));
-  checks.push(
-    'error' in reachable
-      ? fail(
-          'hub',
-          `The server at ${input.hubUrl} cannot be reached: ${reachable.error}. Check the address, and that this machine may connect out to it (HTTPS_PROXY if it needs a proxy).`
-        )
-      : reachable.value.ok
-        ? ok('hub', `The server at ${input.hubUrl} is ready.`)
-        : warn('hub', `The server at ${input.hubUrl} answered ${reachable.value.status}: it is up but not ready.`)
-  );
-  checks.push(
-    input.hasJoinMaterial
-      ? ok('join', 'This computer has a join code or a saved key.')
-      : fail('join', 'This computer has not joined a server. Give it the join code the server showed (PENGY_JOIN_TOKEN).')
-  );
-  checks.push(
-    probes.isDirectoryWritable(input.dataDir)
-      ? ok('data-dir', `${input.dataDir} can be written.`)
-      : fail('data-dir', `${input.dataDir} cannot be written. Give this process a folder it owns.`)
-  );
-  checks.push(await sandboxCheck(probes));
+  checks.push(ok('compute', "Each user's agent runs in its own container, not on this server."));
 
   return checks;
 }
 
 export async function runChecks(input: DoctorInput): Promise<Check[]> {
   const probes = { ...realProbes, ...input.probes };
-  if (input.deployment.roles.has('compute')) {
-    return computeChecks(input, probes);
-  }
-
   const checks = probes.isDirectoryWritable(input.dataDir)
     ? [ok('data-dir', `${input.dataDir} can be written.`)]
     : [fail('data-dir', `${input.dataDir} cannot be written. Give the server a folder it owns (--data-dir), or mount a volume there.`)];

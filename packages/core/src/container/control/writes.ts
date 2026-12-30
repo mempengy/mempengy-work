@@ -30,7 +30,7 @@ export function createContainerOperations({ appDb, leases, readerFor, now = Date
     try {
       const operation = readRequest(request);
       // The lease a request names belongs to the old design's chat leases: the container's epoch is the fence here.
-      const run = () => operation.run({ ownerId, isLeaseIgnored: true });
+      const run = () => operation.run({ ownerId });
       if (operation.kind === 'read') {
         return encodeAnswer(await run());
       }

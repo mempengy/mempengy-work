@@ -81,13 +81,7 @@ describe('the Docker provisioner', () => {
     assert.doesNotMatch(create.path, /alice/);
     const body = create.body as { Image: string; Env: string[]; Labels: Record<string, string>; HostConfig: Record<string, unknown> };
     assert.equal(body.Image, 'compute:1');
-    assert.deepEqual(body.Env.sort(), [
-      'PENGY_HUB_URL=http://hub:47800',
-      'PENGY_ISOLATION=container',
-      'PENGY_JOIN_TOKEN=pgj_secret',
-      'PENGY_ROLES=compute',
-      'PENGY_WORKSPACE_ROOT=/workspace'
-    ]);
+    assert.deepEqual(body.Env.sort(), ['PENGY_CONTAINER_HUB_URL=http://hub:47800', 'PENGY_JOIN_TOKEN=pgj_secret', 'PENGY_WORKSPACE_ROOT=/workspace']);
     assert.equal(body.Labels.team, 'research');
     assert.doesNotMatch(JSON.stringify(body.Labels), /alice/);
     assert.doesNotMatch(JSON.stringify(body.HostConfig), /alice/);
@@ -161,13 +155,7 @@ describe('the Kubernetes provisioner', () => {
     assert.deepEqual(pod.spec.imagePullSecrets, [{ name: 'registry' }]);
     assert.equal(pod.spec.containers[0].imagePullPolicy, 'Always');
     assert.deepEqual(pod.spec.containers[0].resources, { limits: { memory: '2048Mi', cpu: '2' }, requests: { memory: '2048Mi', cpu: '2' } });
-    assert.deepEqual(pod.spec.containers[0].env.map(({ name }) => name).sort(), [
-      'PENGY_HUB_URL',
-      'PENGY_ISOLATION',
-      'PENGY_JOIN_TOKEN',
-      'PENGY_ROLES',
-      'PENGY_WORKSPACE_ROOT'
-    ]);
+    assert.deepEqual(pod.spec.containers[0].env.map(({ name }) => name).sort(), ['PENGY_CONTAINER_HUB_URL', 'PENGY_JOIN_TOKEN', 'PENGY_WORKSPACE_ROOT']);
 
     provisioner.stopAll();
     await sleep(100);
@@ -187,7 +175,6 @@ describe('the Kubernetes provisioner', () => {
 describe('a user’s container', () => {
   const agent: ProvisionStart = { ...request, role: 'agent', containerId: 'trial', profile: undefined };
   const environment = [
-    'PENGY_AGENT_IN_CONTAINER=1',
     'PENGY_CONTAINER_HUB_URL=http://hub:47800',
     'PENGY_JOIN_TOKEN=pgj_secret',
     'PENGY_OUTGOING_PROXY=http://proxy:3128',
@@ -477,11 +464,10 @@ describe('a started computer’s files are scratch space', () => {
     }
   });
 
-  it('a started computer is told where its projects are and when to stop, and nothing else changes', () => {
+  it('a started container is told where its projects are, and nothing else changes', () => {
     assert.equal(computeEnvironment({ hubUrl: 'h', joinToken: 't' }).PENGY_WORKSPACE_ROOT, '/workspace');
-    assert.equal(computeEnvironment({ hubUrl: 'h', joinToken: 't' }).PENGY_IDLE_EXIT_MINUTES, undefined);
-    const environment = computeEnvironment({ hubUrl: 'h', joinToken: 't', workspaceRoot: '/p', idleExitMinutes: 15 });
+    const environment = computeEnvironment({ hubUrl: 'h', joinToken: 't', workspaceRoot: '/p', outgoingProxy: 'http://proxy:3128' });
     assert.equal(environment.PENGY_WORKSPACE_ROOT, '/p');
-    assert.equal(environment.PENGY_IDLE_EXIT_MINUTES, '15');
+    assert.equal(environment.PENGY_OUTGOING_PROXY, 'http://proxy:3128');
   });
 });

@@ -4,9 +4,9 @@ The chart at `deploy/kubernetes/mempengy` installs the server in every shape thi
 
 **Status.** The chart renders and its values are checked by `tests/helm-chart.test.ts`. The experimental agent deployment ran on Rancher Desktop k3s. See the [handover](handover-agent-in-container.md) for the scope of the tests.
 
-## Experimental agent pods
+## Agent pods (default server topology)
 
-Start from `examples/topology-agent-in-container.yaml`. Set the public URL, image and Secret names. The Secret must contain the usual server keys, the PostgreSQL URL and the sign-in token. Use a fresh database. Set `agentInContainer.enabled: true`, `hub.compute.provisioner: kubernetes` and `networkPolicy.enabled: true`. The cluster must enforce NetworkPolicy. Use a dedicated namespace and a single hub with persistent storage for the trial.
+Start from `examples/topology-agent-in-container.yaml`. Set the public URL, image and Secret names. The Secret must contain the usual server keys (`PENGY_SECRET_KEY`, `PENGY_SESSION_KEY`), the PostgreSQL URL (`PENGY_DATABASE_URL`), and the sign-in token. Set `agentInContainer.enabled: true`, `hub.compute.provisioner: kubernetes` and `networkPolicy.enabled: true`. The cluster must enforce NetworkPolicy.
 
 The chart runs a separate outgoing proxy with no server Secret or service account token. Agent pods may reach DNS, the hub and the proxy. `agentInContainer.allowedHosts` lists exact public hostnames. An empty list permits public destinations. The proxy supports HTTP on port 80 and HTTPS tunnels on port 443. Set `hub.compute.runtimeClassName` to an installed RuntimeClass for additional isolation. See the [provisioning guide](provisioning-guide.md) for the lifecycle.
 

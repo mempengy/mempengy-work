@@ -1,6 +1,5 @@
-// The server of the design where the agent runs in each user's own container (PENGY_AGENT_IN_CONTAINER=1): it keeps the data and the
-// secrets, answers windows from them or passes their calls to the user's container, and starts containers. Nothing here runs a command
-// or holds a project's files. Sign-in, sessions, pairing, static files, blobs and the windows' socket are the other server's.
+// The control plane server: it keeps lasting data and secrets, answers windows from them or passes their calls to each user's
+// disposable agent container, and starts containers on demand. Nothing here runs a command or holds a project's files.
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -24,7 +23,6 @@ import { coreRouting } from '@mempengy/shared/ipc/routing';
 import type { HostCapability } from '@mempengy/shared/places';
 import { theme } from '@mempengy/themes/active';
 import { DesktopKeys } from './byok';
-import type { ControlOptions } from './control';
 import { headlessFeaturesOf } from './features';
 import type { ComputeStartConfig, HubConfig } from './hub/config';
 import { startHttpServer, type Download, type RpcHandler, type RunningHttpServer } from './http-server';
@@ -39,23 +37,29 @@ const SWEEP_MS = 5000;
 const DEFAULT_IDLE_MINUTES = 30;
 const CLOSE_TIMEOUT_MS = 10_000;
 
+export interface ControlOptions {
+  deployment: Deployment;
+  hubConfig: HubConfig | undefined;
+  argValue: (flag: string) => string | undefined;
+}
+
 const isProvisionerKind = (kind: string): kind is ProvisionerKind => ['process', 'docker', 'kubernetes'].includes(kind);
 
 /** What the administrator set, or a sentence that says what is missing. */
 function readSettings({ deployment, hubConfig }: { deployment: Deployment; hubConfig: HubConfig | undefined }, environment = process.env) {
   const databaseUrl = environment.PENGY_DATABASE_URL;
   if (!databaseUrl || !/^postgres(ql)?:/.test(databaseUrl)) {
-    throw new DeploymentError('PENGY_AGENT_IN_CONTAINER=1 keeps everything in PostgreSQL: set PENGY_DATABASE_URL to its address.');
+    throw new DeploymentError('The server keeps everything in PostgreSQL: set PENGY_DATABASE_URL to its address.');
   }
 
   if (!environment.PENGY_SECRET_KEY) {
-    throw new DeploymentError('PENGY_AGENT_IN_CONTAINER=1 keeps people’s keys and sign-ins: set PENGY_SECRET_KEY, which seals them.');
+    throw new DeploymentError('The server keeps people’s keys and sign-ins: set PENGY_SECRET_KEY, which seals them.');
   }
 
   const configured = hubConfig?.compute.provisioner;
   const kind = configured && configured !== 'none' ? configured : (environment.PENGY_PROVISIONER ?? 'none');
   if (!isProvisionerKind(kind)) {
-    throw new DeploymentError('PENGY_AGENT_IN_CONTAINER=1 starts a container for each user: set PENGY_PROVISIONER to process, docker or kubernetes.');
+    throw new DeploymentError('The server starts a container for each user: set PENGY_PROVISIONER to process, docker or kubernetes.');
   }
 
   // A process of this machine reads what this server reads.

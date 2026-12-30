@@ -55,8 +55,6 @@ spec:
             {{- end }}
           env:
             {{- if .Values.agentInContainer.enabled }}
-            - name: PENGY_AGENT_IN_CONTAINER
-              value: "1"
             - name: PENGY_OUTGOING_PROXY
               value: "http://{{ include "mempengy.fullname" . }}-proxy.{{ .Release.Namespace }}.svc:3128"
             {{- end }}

@@ -6,10 +6,6 @@ import { mainFeatures } from '@mempengy/features/main';
 import { headlessFeaturesOf } from './features';
 
 export async function runContainerRole(): Promise<void> {
-  if (process.env.PENGY_AGENT_IN_CONTAINER !== '1') {
-    throw new Error('The container role needs PENGY_AGENT_IN_CONTAINER=1.');
-  }
-
   // The built-in skills are read relative to the working directory, as the server reads them.
   process.exit(await runContainer({ mainFeatures: headlessFeaturesOf(mainFeatures), builtinSkillsDir: join(process.cwd(), 'skills') }));
 }

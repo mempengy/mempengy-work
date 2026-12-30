@@ -7,8 +7,6 @@ import { mainFeatures } from '@mempengy/features/main';
 import { exitCodeForOutcome, runHeadless } from '@mempengy/core/headless/runner';
 import { CLI_HELP, CliUsageError, parseCliArgs, resolvePrompt, resolveWorkspace } from './args';
 import { createOutputWriter } from './output';
-import { COMPUTE_HELP, parseComputeArgs } from './compute';
-import { proxyAgentFor, startComputeRole } from '@mempengy/core/workspace/remote';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -22,39 +20,7 @@ function readVersion(): string {
   }
 }
 
-async function runCompute(argv: string[]): Promise<void> {
-  const parsed = parseComputeArgs(argv);
-  if (parsed.kind === 'help') {
-    process.stdout.write(COMPUTE_HELP);
-
-    return;
-  }
-
-  const compute = await startComputeRole({
-    hubUrl: parsed.hubUrl,
-    credential: parsed.credential,
-    joinToken: parsed.joinToken,
-    dataDir: parsed.dataDir,
-    agent: await proxyAgentFor(parsed.hubUrl),
-    onStatus: (status) => process.stderr.write(`[compute] ${status}\n`),
-    onRefused: (reason) => {
-      process.stderr.write(`[compute] The server turned this runtime away: ${reason}\n`);
-      process.exitCode = 1;
-    }
-  });
-  const stop = () => {
-    compute.stop();
-    process.exit();
-  };
-  process.once('SIGINT', stop);
-  process.once('SIGTERM', stop);
-}
-
 async function main(): Promise<void> {
-  if (process.argv[2] === 'compute') {
-    return runCompute(process.argv.slice(3));
-  }
-
   const parsed = parseCliArgs(process.argv.slice(2));
   if (parsed.kind === 'help') {
     process.stdout.write(CLI_HELP);

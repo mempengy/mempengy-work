@@ -118,7 +118,6 @@ async function buildUserScope(processScope: ProcessScope, ownerId: string, optio
     canWake: (id) => runs!.runs.canWake(id),
     sessionStatus: (id) => sessions.statusOf(id),
     shutdown: cleanup,
-    hasLocalCompute: options.hasLocalCompute,
     platform: options.agentPlatform
   });
 

@@ -67,14 +67,7 @@ export function steerChatActions(deps: Deps, local: LocalActions): Record<ChatAc
 export async function serverOfChat(
   deps: Deps,
   threadId: string,
-  { isRunningCounted, isStart = true }: { isRunningCounted: boolean; isStart?: boolean }
+  { isRunningCounted }: { isRunningCounted: boolean; isStart?: boolean }
 ): Promise<string | undefined> {
-  const running = isRunningCounted ? await deps.leases?.holderElsewhere(threadId) : undefined;
-  if (running || !isStart) {
-    return running;
-  }
-
-  const thread = await deps.threads.get(threadId);
-
-  return deps.runtimes.nodeFor(currentOwnerId(), thread?.workspaceId ?? '');
+  return isRunningCounted ? await deps.leases?.holderElsewhere(threadId) : undefined;
 }

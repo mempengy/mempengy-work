@@ -15,7 +15,7 @@ const isProxyInUse = (environment: NodeJS.ProcessEnv) =>
 export function readAddressPolicy(environment: NodeJS.ProcessEnv): AddressPolicy {
   if (isProxyInUse(environment)) {
     throw new Error(
-      'PENGY_AGENT_IN_CONTAINER=1 cannot be used with an outgoing proxy: a proxy looks names up itself, so internal addresses could not be kept from containers. Unset NODE_USE_ENV_PROXY and the proxy variables.'
+      'The server cannot be used with an outgoing proxy: a proxy looks names up itself, so internal addresses could not be kept from containers. Unset NODE_USE_ENV_PROXY and the proxy variables.'
     );
   }
 
