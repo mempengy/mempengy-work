@@ -2,7 +2,9 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ComputeProvisioner, ProvisionStart } from './types';
+import type { ComputeProvisioner, ProvisionStart } from '@mempengy/hub-sdk/provisioner';
+
+export const apiVersion = 1;
 
 export interface ProcessProvisionerOptions {
   /** The program and leading arguments that run the server binary, such as `[process.execPath, '/app/server.js']`. */
@@ -61,4 +63,8 @@ export class ProcessProvisioner implements ComputeProvisioner {
 
     this.children.clear();
   }
+}
+
+export default function createProcessProvisioner(options: ProcessProvisionerOptions): ComputeProvisioner {
+  return new ProcessProvisioner(options);
 }

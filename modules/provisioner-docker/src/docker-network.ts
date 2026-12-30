@@ -1,6 +1,6 @@
+import { ProvisionRefused } from '@mempengy/hub-sdk/provisioner';
 import { callApi, type ApiError, type ApiTarget } from './api-client';
 import type { SubnetRange } from './subnets';
-import { ProvisionRefused } from './types';
 
 /** The engine's refusal of addresses that another of its networks has. */
 const isTaken = (error: unknown) => typeof (error as ApiError).status === 'number' && /overlaps/i.test((error as ApiError).message);

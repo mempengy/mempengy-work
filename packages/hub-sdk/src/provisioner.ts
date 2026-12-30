@@ -78,3 +78,5 @@ export interface Provisioner {
 }
 
 export type ProvisionerFactory = (options: unknown, context: ModuleContext) => Provisioner | Promise<Provisioner>;
+
+export * from './provisioner-runtime';

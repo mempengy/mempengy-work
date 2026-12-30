@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
 import { parseLocations, type LocationConfig } from '@mempengy/core/provisioning/locations';
-import { DEFAULT_POD_NAME_PREFIX, isValidPodNamePrefix } from '@mempengy/core/provisioning/kubernetes-provisioner';
+import { DEFAULT_POD_NAME_PREFIX, isValidPodNamePrefix } from '@mempengy/provisioner-kubernetes';
 import { parseBacking, type BackingConfig } from './backing';
 import { parseAttributeSpecs, type AttributeSpec } from './attributes';
 

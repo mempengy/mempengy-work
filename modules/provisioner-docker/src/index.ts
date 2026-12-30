@@ -1,11 +1,28 @@
 import { createHash } from 'node:crypto';
+import {
+  AGENT_COMMAND,
+  AGENT_LIMITS,
+  computeEnvironment,
+  isRootInLocations,
+  planStart,
+  ProvisionRefused,
+  resolveSource,
+  serviceFor,
+  type BackingSource,
+  type ComputeProfile,
+  type ComputeProvisioner,
+  type LocationConfig,
+  type LocationService,
+  type ProvisionStart,
+  type ResolvedSource,
+  type StartPlan
+} from '@mempengy/hub-sdk/provisioner';
 import { callApi, type ApiTarget } from './api-client';
 import { AgentNetwork } from './docker-network';
-import { AGENT_COMMAND, AGENT_LIMITS, computeEnvironment, type ComputeProfile } from './compute-profiles';
-import type { LocationConfig, LocationService } from './locations';
-import { isRootInLocations, planStart, resolveSource, serviceFor, type BackingSource, type ResolvedSource, type StartPlan } from './mounts';
 import { DEFAULT_NETWORK_RANGE, SubnetRange } from './subnets';
-import { ProvisionRefused, type ComputeProvisioner, type ProvisionStart } from './types';
+
+export const apiVersion = 1;
+export { DEFAULT_NETWORK_RANGE, SubnetRange } from './subnets';
 
 export interface DockerProvisionerOptions {
   /** The image a computer runs: the server's own, or one built on it. */
@@ -217,4 +234,8 @@ export class DockerProvisioner implements ComputeProvisioner {
       });
     }
   }
+}
+
+export default function createDockerProvisioner(options: DockerProvisionerOptions): ComputeProvisioner {
+  return new DockerProvisioner(options);
 }

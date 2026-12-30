@@ -1,0 +1,22 @@
+{
+  "name": "@mempengy/provisioner-docker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mempengy provisioner that runs each user's agent in an isolated Docker container and network.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "@mempengy/hub-sdk": "^0.1.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
