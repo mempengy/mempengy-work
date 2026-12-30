@@ -114,8 +114,6 @@ async function buildIpcDeps(parts: HandlerParts) {
     jobs: services.jobs,
     projects,
     sessions,
-    leases: models.leases,
-    cluster: models.cluster,
     runs,
     submission,
     commentAsks,

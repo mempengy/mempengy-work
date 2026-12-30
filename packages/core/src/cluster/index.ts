@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { ChatDelta, ChatSnapshot } from '@mempengy/shared/session';
-import { currentOwnerId, runAsOwner } from '../ownership';
-import type { RunLeases } from '../run-leases';
+import type { ChatDelta } from '@mempengy/shared/session';
+import { runAsOwner } from '../ownership';
 import type { AppDb } from '../domains';
 import type { Notifications } from '../storage';
 import { OverflowChannel } from './overflow-channel';
 
 export { OverflowChannel } from './overflow-channel';
-export { Synced } from './synced';
 
 /** What a process asks of another: a name, its arguments (JSON), and whose request it is, so it runs as that person. */
 type Call = { kind: 'call'; id: string; from: string; method: string; args: unknown[]; ownerId: string };
@@ -193,24 +191,5 @@ export class Cluster {
       this.mailbox.flush(),
       ...[...this.otherMailboxes.values()].map((mailbox) => mailbox.flush())
     ]);
-  }
-}
-
-/**
- * What the server running a chat holds of it (a run under way, an approval waiting: in no log yet), or nothing when no other server is
- * running it or it cannot be reached.
- */
-export async function liveChatFrom(cluster: Cluster, leases: RunLeases, threadId: string): Promise<ChatSnapshot | undefined> {
-  const holder = await leases.holderElsewhere(threadId);
-  if (!holder) {
-    return undefined;
-  }
-
-  // Asked outside the `try`, so that a caller with no user fails instead of reading as a server that cannot be reached.
-  const ownerId = currentOwnerId();
-  try {
-    return (await cluster.call(holder, 'chat:snapshot', [threadId], ownerId)) as ChatSnapshot;
-  } catch {
-    return undefined;
   }
 }

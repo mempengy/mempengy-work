@@ -1,6 +1,4 @@
 import { join } from 'node:path';
-import { Cluster } from '../cluster';
-import { nodeIdIn, RunLeases } from '../run-leases';
 import type { MainFeature } from '../contrib-host/types';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders, type ModelProvider } from '../agent/providers';
 import { createRejectedRequestFetch } from '../agent/providers/rejected-requests';
@@ -48,24 +46,9 @@ function defaultModelsPlatform(): ModelsPlatform {
 export function createProcessModels(
   paths: AppPaths,
   shutdown: Shutdown,
-  { estimateDatabaseBytes, openFeature, appDb, appData, threads, notifications }: Library,
+  { estimateDatabaseBytes, openFeature, appDb, appData, threads }: Library,
   platform: ModelsPlatform = defaultModelsPlatform()
 ) {
-  // Who runs a chat. The name is kept in the config folder, so a restarted server takes back the chats it was running.
-  // Servers that share a configuration folder (replicas on one volume) must not share a name: each sets its own.
-  const leases = new RunLeases(appDb, { holderId: process.env['PENGY_NODE_ID']?.trim() || nodeIdIn(join(paths.config, 'node-id')) });
-  // With a database that carries messages between processes, the servers on it show each other's chats and pass requests to whoever runs one.
-  const cluster = notifications
-    ? new Cluster(appDb, notifications, { nodeId: leases.holderId, onFailure: (failure) => console.warn(`[cluster] ${failure.message}`) })
-    : undefined;
-  if (cluster) {
-    appData.threads.joinCluster(cluster);
-    shutdown.add('cluster', async () => {
-      await cluster.close();
-      await notifications?.close();
-    });
-  }
-
   // Commands may read `shared` (their workspace, the skills copy) and nothing under `private` or feature caches.
   const sandbox = new SandboxManager({ denyReadPaths: [paths.private, join(paths.cache, 'contrib')], toolSetup: toolSetup(paths.cache, paths.skillsMirror) });
   shutdown.add('sandbox', () => sandbox.dispose());
@@ -73,7 +56,7 @@ export function createProcessModels(
   shutdown.add('transcripts', () => transcripts.flushAll());
   const { cipher } = platform;
 
-  return { platform, cluster, cipher, sandbox, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, appData, leases };
+  return { platform, cipher, sandbox, estimateDatabaseBytes, openFeature, appDb, threads, transcripts, appData };
 }
 
 export type ProcessModels = ReturnType<typeof createProcessModels>;

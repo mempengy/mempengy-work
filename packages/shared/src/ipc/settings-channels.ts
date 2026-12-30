@@ -1,9 +1,6 @@
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { Connected } from './common';
-import type { ComputerFolders } from './projects';
 import type {
-  ComputeJoin,
-  ComputeRuntimeInfo,
   GitCredentialDraft,
   GitCredentialInfo,
   GitCredentialsView,
@@ -48,16 +45,6 @@ export interface SettingsIpc {
   'usage:daily': (days: number) => UsageReport;
   /** One chat's tokens by model, its helpers' included. */
   'usage:chat': (threadId: string) => UsageReport['models'];
-  /** The compute runtimes the signed-in user has joined to this server. */
-  'compute:list': () => ComputeRuntimeInfo[];
-  /** Joins a new runtime: returns its credential once. `workspaceId` limits it to one workspace. */
-  'compute:join': (label: string, workspaceId?: string) => ComputeJoin;
-  /** The folders inside one folder of the person's computer (its project folder without a path), or null when this server's files are its own. Starts a computer if it can and none is connected. */
-  'compute:folders': (path?: string, workspaceId?: string) => ComputerFolders | null;
-  /** Clones a repository onto the person's computer, in a folder of its own, and says where. Link that folder to a project afterwards. */
-  'compute:clone': (address: string, workspaceId?: string) => { folder: string };
-  /** Removes a runtime of the user: its credential stops working and its connection is closed. */
-  'compute:remove': (runtimeId: string) => boolean;
   /** The signed-in person's saved git credentials (never their secrets), what may be added, and recent uses. */
   'gitCredentials:list': () => GitCredentialsView;
   /** Saves a credential for the signed-in person. The secret is encrypted on the server and never sent back. */

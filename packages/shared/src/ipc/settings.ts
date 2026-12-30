@@ -109,27 +109,6 @@ export interface GitCredentialsView {
   uses: { credentialId: string; host: string; method: string; path: string; outcome: string; at: number }[];
 }
 
-/** A compute runtime joined to this server: a machine that serves a user's folders and commands over its own connection. */
-export interface ComputeRuntimeInfo {
-  runtimeId: string;
-  label: string;
-  /** The workspace it serves, or empty for all of the user's workspaces. */
-  workspaceId: string;
-  isConnected: boolean;
-  createdAt: number;
-  lastSeenAt: number | null;
-}
-
-/**
- * What the person is given once, to add a computer: a token that works once and for a short while. The computer trades it for its own
- * long-lived key when it first connects, so that key is never shown or typed.
- */
-export interface ComputeJoin {
-  joinToken: string;
-  /** When the token stops working, in ms since 1970. */
-  expiresAt: number;
-}
-
 /** Token usage over the last days, by the computer's local date. */
 export interface UsageReport {
   /** Oldest first, one for every day in the range, including days with nothing. `day` is YYYY-MM-DD. */

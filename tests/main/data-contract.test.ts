@@ -241,8 +241,8 @@ for (const [name, connect] of Object.entries(connections)) {
     assert.deepEqual(await asAlice(() => kept.transcripts.load('alices-chat')), []);
   });
 
-  // A chat's lease fences the old design's runs. A container is fenced by its own (container-leases and the control-plane tests).
-  if (name !== 'container') {
+  // Direct DB calls still respect an explicit run lease when held; dispatcher/container writes are fenced by container_leases.epoch.
+  if (name === 'direct') {
     test(`${name}: a run whose chat was taken over writes nothing more`, async () => {
       const { kept, leases } = await setUp(connect);
       const epoch = await asAlice(() => leases.acquire('alices-chat'));

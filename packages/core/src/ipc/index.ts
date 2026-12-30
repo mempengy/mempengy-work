@@ -5,7 +5,6 @@ import type { Sink } from '../sessions';
 import { asCall, type Call } from './call';
 import { captureHandlers } from './capture';
 import { refuseOtherChats } from './chat-ownership';
-import { computeHandlers } from './compute';
 import { controlDataHandlers } from './control';
 import { dataDesktopHandlers } from './data';
 import { tryElectron } from './electron-ui';
@@ -33,7 +32,6 @@ function domainHandlers(deps: Deps): Handlers {
     ...controlDataHandlers(deps),
     ...workingHandlers(deps),
     ...joined,
-    ...computeHandlers(),
     ...shellHandlers(deps),
     ...captureHandlers(deps),
     ...dataDesktopHandlers(deps),

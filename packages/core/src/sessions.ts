@@ -1,4 +1,4 @@
-import { liveChatFrom, SEQ_PER_EPOCH, type Cluster } from './cluster';
+import { SEQ_PER_EPOCH, type Cluster } from './cluster';
 import { LeaseLostError, type RunLeases } from './run-leases';
 import { recoverLostRuns } from './session-recovery';
 import type { OrphanedRun } from './data/database/control-plane';
@@ -146,13 +146,6 @@ export class SessionStore {
       // The chat must be this user's: the database narrows this lookup to their rows.
       if (!(await this.threads.get(threadId))) {
         throw new Error('Chat not found');
-      }
-
-      // A chat another server runs has live state that is in no log yet: ask that server.
-      const live = this.cluster && this.leases ? await liveChatFrom(this.cluster, this.leases, threadId) : undefined;
-      session = this.sessions.get(threadId);
-      if (!session && live) {
-        session = this.adopt(threadId, live.state, live.seq);
       }
     }
 

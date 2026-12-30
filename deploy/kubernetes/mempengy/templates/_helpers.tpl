@@ -133,12 +133,11 @@ true
 
 {{/* Stops the install, with the reason, when the values contradict a rule the server enforces or the topology needs. */}}
 {{- define "mempengy.validate" -}}
-{{- if and .Values.agentInContainer.enabled (or (not .Values.networkPolicy.enabled) (ne (include "mempengy.provisioner" .) "kubernetes") (not .Values.database.secretName) .Values.joinedCompute.enabled) -}}
-{{- fail "agentInContainer needs NetworkPolicy, the Kubernetes provisioner, a PostgreSQL secret and no joined computers." -}}
+{{- if and .Values.agentInContainer.enabled (or (not .Values.networkPolicy.enabled) (ne (include "mempengy.provisioner" .) "kubernetes") (not .Values.database.secretName)) -}}
+{{- fail "agentInContainer needs NetworkPolicy, the Kubernetes provisioner, and a PostgreSQL secret." -}}
 {{- end -}}
 {{- $replicas := int .Values.replicas -}}
 {{- $isHub := .Values.hub.enabled -}}
-{{- $runsCommands := or (eq .Values.preset "solo") (eq .Values.preset "team") -}}
 {{- $provisioner := include "mempengy.provisioner" . -}}
 {{- if and $isHub (not .Values.hub.rawConfig) (not .Values.hub.authenticators) -}}
 {{- fail "hub.enabled needs at least one authenticator in hub.authenticators (or hub.rawConfig). The examples folder of the chart shows each kind." -}}
@@ -146,33 +145,15 @@ true
 {{- if and (not $isHub) (or .Values.hub.authenticators .Values.hub.compute .Values.hub.locations .Values.hub.git .Values.hub.storage .Values.hub.rawConfig) -}}
 {{- fail "hub.authenticators, hub.compute, hub.locations, hub.git, hub.storage and hub.rawConfig only apply with hub.enabled: true." -}}
 {{- end -}}
-{{- if and $isHub $runsCommands (not .Values.acknowledgeSharedTrust) -}}
-{{- fail "With a Hub and the solo or team preset, people's commands run inside the server's pod, where they can read its keys and other people's files. Set acknowledgeSharedTrust: true to accept that, or use preset: kubernetes." -}}
-{{- end -}}
-{{- if and $runsCommands (ne $provisioner "none") -}}
-{{- fail "hub.compute.provisioner needs preset: kubernetes. The solo and team presets run commands in the server's own pod." -}}
-{{- end -}}
 {{- if and (ne $provisioner "none") (not $isHub) -}}
-{{- fail "A provisioner needs hub.enabled: true, because computers are started for signed-in people." -}}
+{{- fail "A provisioner needs hub.enabled: true, because agent pods are started for signed-in people." -}}
 {{- end -}}
 {{- if and (not (has $provisioner (list "none" "kubernetes"))) (not .Values.hub.rawConfig) -}}
-{{- fail (printf "hub.compute.provisioner is %q. In a cluster use kubernetes (or none, with computers that join). The docker provisioner needs the Docker engine's socket." $provisioner) -}}
-{{- end -}}
-{{- if and .Values.joinedCompute.enabled $runsCommands -}}
-{{- fail "joinedCompute needs preset: kubernetes. With solo or team the server runs commands itself." -}}
+{{- fail (printf "hub.compute.provisioner is %q. In a cluster use kubernetes. The docker provisioner needs the Docker engine's socket." $provisioner) -}}
 {{- end -}}
 {{- if gt $replicas 1 -}}
-{{- if $runsCommands -}}
-{{- fail "The solo and team presets run commands in the server's pod and keep files on one volume: use replicas: 1, or preset: kubernetes for several servers." -}}
-{{- end -}}
 {{- if not .Values.database.secretName -}}
 {{- fail "More than one replica needs a Postgres database: set database.secretName to a Secret that holds PENGY_DATABASE_URL." -}}
-{{- end -}}
-{{- if not .Values.persistence.enabled -}}
-{{- fail "More than one replica needs the shared data volume (settings and secrets are files on it): persistence.enabled: true with accessMode ReadWriteMany." -}}
-{{- end -}}
-{{- if and (not .Values.persistence.existingClaim) (ne .Values.persistence.accessMode "ReadWriteMany") -}}
-{{- fail "More than one replica needs persistence.accessMode ReadWriteMany, so every pod can write the data volume." -}}
 {{- end -}}
 {{- if include "mempengy.usesModule" (dict "root" . "module" "@mempengy/authenticator-saml") -}}
 {{- fail "The SAML authenticator keeps its request and replay memory in one process. Run replicas: 1 with SAML, or sign in through OIDC when you need several replicas." -}}

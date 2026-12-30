@@ -1,37 +1,16 @@
 // What the process hears and a user must be told of, or asked. The process holds no user's objects: it finds the user's container by
 // owner each time (docs/user-scopes.md).
-import { Synced } from '../cluster';
-import { isChatCall } from '../ipc/chat-steering';
-import { isWorkspaceCall } from '../ipc/workspace-forwarding';
-import { currentAudience, LOCAL_OWNER_ID, runAsOwner } from '../ownership';
+import { currentAudience, LOCAL_OWNER_ID } from '../ownership';
 import type { Shutdown } from '../shutdown';
 import type { AppUserContainer, ProcessScope } from './user';
 import type { UserContainers } from './user-containers';
 
-/** Sets up how each server says which user's settings or connectors it changed. */
-export function createUserSync({ cluster }: ProcessScope['models']): ProcessScope['synced'] {
-  return cluster && { settings: new Synced(cluster, 'settings'), connectors: new Synced(cluster, 'connectors') };
-}
-
-/** Another server changed a user's files: a container that is open reads them again in place. One that is not will read them when it opens. */
-export function followOtherServers(synced: NonNullable<ProcessScope['synced']>, containers: UserContainers<AppUserContainer>, shutdown: Shutdown): void {
-  const onUser = (apply: (container: AppUserContainer) => void | Promise<void>) => (body: unknown) => {
-    const opening = containers.ifOpening((body as { ownerId: string }).ownerId);
-
-    return opening?.then((container) => container.run(() => apply(container)));
-  };
-
-  shutdown.add('settings sync', synced.settings.listen(onUser((container) => container.scope.parts.models.settings.reload())));
-  shutdown.add('connectors sync', synced.connectors.listen(onUser((container) => container.scope.parts.extensions.mcp.reload())));
-}
-
 /** Joins the process's events to the users they are about. Call once, before the first container is opened. */
 export function routeToUsers(processScope: ProcessScope, containers: UserContainers<AppUserContainer>, shutdown: Shutdown): void {
   const {
-    models: { threads, cluster },
+    models: { threads },
     services,
-    extensions: { plugins, sharedSkills },
-    synced
+    extensions: { plugins, sharedSkills }
   } = processScope;
 
   const containerOfChat = (chatId: string) => {
@@ -69,13 +48,5 @@ export function routeToUsers(processScope: ProcessScope, containers: UserContain
         void container?.run(() => container.scope.parts.extensions.skillSources(null)).catch((error: unknown) => console.warn('[skills]', error));
       })
     );
-  }
-
-  cluster?.serve(
-    (method, args, ownerId) => runAsOwner(ownerId, () => containers.use(ownerId, (container) => container.answerRemote(method, args))),
-    (method) => isChatCall(method) || isWorkspaceCall(method)
-  );
-  if (synced) {
-    followOtherServers(synced, containers, shutdown);
   }
 }

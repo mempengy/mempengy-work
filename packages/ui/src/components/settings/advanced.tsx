@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import { hasRepositoryProjects } from '../../state/project-source';
 import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { renderSurface } from '@/surface';
 import { Input } from '../ui/input';
 import { Switch } from '../ui/switch';
 import { CommandLineSection } from './command-line';
-import { ComputersSection } from './computers';
 import { GitCredentialsSection } from './git-credentials';
 import { copy } from '@mempengy/themes/active';
 import { findModel, modelLabel } from '@mempengy/shared/model-ref';
@@ -139,7 +137,6 @@ export function Advanced() {
       <ContextSection />
       {!placeId && <GitCredentialsSection />}
       {renderSurface() !== 'web' && !placeId && <CommandLineSection />}
-      {renderSurface() === 'web' && !placeId && !hasRepositoryProjects(null) && <ComputersSection />}
     </div>
   );
 }

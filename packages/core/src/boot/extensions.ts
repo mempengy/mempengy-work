@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { Synced } from '../cluster';
 import { ownerDirectory } from '../owned-stores';
 import { LOCAL_OWNER_ID } from '../ownership';
 import { McpManager } from '../agent/mcp';
@@ -36,12 +35,7 @@ function defaultExtensionsPlatform(): ExtensionsPlatform {
 }
 
 /** What is installed on disk for everyone: plugins and skills, and the copy of the skills that shell commands read. */
-export function createProcessExtensions(
-  paths: AppPaths,
-  { cluster }: Pick<Models, 'cluster'>,
-  shutdown: Shutdown,
-  platform: ExtensionsPlatform = defaultExtensionsPlatform()
-) {
+export function createProcessExtensions(paths: AppPaths, _models: unknown, shutdown: Shutdown, platform: ExtensionsPlatform = defaultExtensionsPlatform()) {
   const plugins = new PluginManager(join(paths.user, 'plugins'));
   shutdown.add('plugins', () => plugins.dispose());
   shutdown.add(
@@ -63,19 +57,6 @@ export function createProcessExtensions(
     plugins: () => ({ items: plugins.skillItems(), enabled: (folder) => plugins.isEnabled(folder) })
   });
   const skillMirror = new SkillMirror(paths.skillsMirror, { builtin: builtinDir, user: sharedSkills.userDir, plugins: plugins.installedRoot });
-
-  // With several servers on shared files: what one changes, the others read again. Skills are read from disk on each use, so they need
-  // only the rebuild of what is made from them.
-  if (cluster) {
-    for (const [topic, store, refresh] of [
-      ['plugins', plugins, () => plugins.reload()],
-      ['skills', sharedSkills, () => sharedSkills.changed.emit()]
-    ] as const) {
-      const synced = new Synced(cluster, topic);
-      store.changed.on(() => synced.announce());
-      shutdown.add(`${topic} sync`, synced.listen(refresh));
-    }
-  }
 
   return { plugins, sharedSkills, skillMirror, platform };
 }

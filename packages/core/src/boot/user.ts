@@ -1,6 +1,5 @@
 // What one user's container is made of, for every app that has one (docs/user-scopes.md).
 import type { WebFrameMain } from 'electron';
-import type { Synced } from '../cluster';
 import type { ChatAccess } from '../chat-access';
 import type { FrameServer } from '../frame-scheme';
 import type { AppPaths } from '../paths';
@@ -31,8 +30,6 @@ export interface ProcessScope {
   services: Services;
   sessions: SessionStore;
   agentState: AgentState;
-  /** With several servers on shared files: how each tells the others that a user's settings or connectors changed. */
-  synced?: { settings: Synced; connectors: Synced };
 }
 
 export interface UserOptions {
@@ -78,19 +75,6 @@ function isUserBusy(processScope: ProcessScope, ownerId: string, { models, agent
   );
 }
 
-/** Tells the other servers, which share the files, that this user's settings or connectors changed. */
-export function announceChanges(
-  synced: NonNullable<ProcessScope['synced']>,
-  ownerId: string,
-  { settings, mcp }: { settings: Pick<Settings, 'changed' | 'persisted'>; mcp: { changed: Settings['changed'] } }
-): void {
-  // What is written to its files, changed for the agent or not, is what another server must read again.
-  const announceSettings = () => synced.settings.announce({ ownerId });
-  settings.changed.on(announceSettings);
-  settings.persisted.on(announceSettings);
-  mcp.changed.on(() => synced.connectors.announce({ ownerId }));
-}
-
 async function buildUserScope(processScope: ProcessScope, ownerId: string, options: UserOptions, cleanup: Shutdown): Promise<UserScope> {
   const { paths, mainFeatures, services, sessions, agentState } = processScope;
   const userModels = createUserModels(paths, processScope.models, { ownerId, mainFeatures, cleanup });
@@ -128,9 +112,6 @@ async function buildUserScope(processScope: ProcessScope, ownerId: string, optio
   cleanup.add('runs', () => coordinator.close(), CLOSE_RUNS_TIMEOUT_MS);
   const { remote, appVersion, captureMainFrame } = options;
   const parts: HandlerParts = { remote, appVersion, captureMainFrame, paths, models, stores, extensions, services, agent, sessions, runs };
-  if (processScope.synced) {
-    announceChanges(processScope.synced, ownerId, { settings: models.settings, mcp: extensions.mcp });
-  }
 
   return {
     ownerId,

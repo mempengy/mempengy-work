@@ -7,9 +7,7 @@ import { afterCommit } from '../../storage/transactions';
 import type { Queue } from '@mempengy/shared/queue';
 import { kindsWith } from '@mempengy/shared/thread-kinds';
 import { copy } from '@mempengy/themes/active';
-import { Synced, type Cluster } from '../../cluster';
 import type { AppDb, ThreadKind, ThreadsTable, TitleSource } from '../../domains';
-import { runUnscoped } from '../../ownership';
 import { OWNED_KINDS } from '../../chat-owner';
 import { ownerChatOf } from './chat-owner';
 import { listedSql, userChatsOnlySql } from './chat-kinds';
@@ -34,7 +32,6 @@ const sandboxHeirs = (): readonly ThreadKind[] => kindsWith('inheritsSandbox');
 
 export class DatabaseThreads implements ThreadData, ChatNotices {
   private readonly listeners = new Set<(change: ChatChange) => void>();
-  private synced?: Synced;
 
   constructor(private readonly db: AppDb) {}
 
@@ -44,23 +41,9 @@ export class DatabaseThreads implements ThreadData, ChatNotices {
     return () => this.listeners.delete(listener);
   }
 
-  /** Tells the other servers on this database of changes made here, and the listeners here of those made there. */
-  joinCluster(cluster: Cluster): void {
-    const synced = new Synced(cluster, 'threads');
-    this.synced = synced;
-    // What another server changed may be anyone's: the notice says only which chat to read again.
-    synced.listen(async (id) => {
-      await runUnscoped(() => this.notify(id as string));
-    });
-  }
-
   /** A chat changed: everyone who keeps a copy of it is told what it is now. Returns that. */
   async changed(id: string): Promise<ChatRecord | null> {
-    const chat = await this.notify(id);
-    // Another server reads the chat when it hears of it, so it hears once the change can be read.
-    afterCommit(() => this.synced?.announce(id));
-
-    return chat;
+    return this.notify(id);
   }
 
   private async notify(id: string): Promise<ChatRecord | null> {

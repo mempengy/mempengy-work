@@ -13,7 +13,6 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from './ui/menu';
 import { Select } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { api } from '@/api';
-import { chooseComputerFolder } from '../state/computer-folders';
 import { copy } from '@mempengy/themes/active';
 import { renderSurface } from '../surface';
 import { useProjectFolders, FolderField, AllowedCommands } from './project-folders';
@@ -265,7 +264,7 @@ export function ProjectDialog({
               source={folderPath}
               isRepository={isRepository}
               onSource={(next) => setFolders(next.trim() ? [next] : [])}
-              onBrowse={() => void chooseComputerFolder(wsId).then((chosen) => chosen && setFolders([chosen, ...folders.slice(1)]))}
+              onBrowse={() => undefined}
             />
           ) : (
             <CloudWorkNote host={hosts.find((host) => host.id === target)} />
