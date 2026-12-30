@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { accountIdentity, type AccountIdentity } from '@mempengy/shared/account-identity';
 import WebSocket from 'ws';
 import { BINARY_RETURN_CHANNELS, decodeRpcValue, encodeRpcValue, type EventFrame, type RpcRequest, type RpcResponse } from '@mempengy/shared/transport';
 import type { ModelLend } from '@mempengy/shared/model-lend';
@@ -38,7 +39,7 @@ export class RemoteTransport {
   }
 
   /** The current account's public identity, without exposing its credential. */
-  async displayName(): Promise<string | undefined> {
+  async account(): Promise<AccountIdentity | undefined> {
     const response = await cloudFetch(`${this.baseUrl}/api/auth/session`, {
       headers: this.authHeaders(),
       redirect: 'error',
@@ -48,11 +49,13 @@ export class RemoteTransport {
       return undefined;
     }
 
-    const session = (await response.json()) as { authenticated?: unknown; displayName?: unknown };
+    const session = (await response.json()) as { authenticated?: unknown; displayName?: unknown; account?: unknown };
 
-    return session.authenticated === true && typeof session.displayName === 'string' && session.displayName.trim()
-      ? session.displayName.trim().slice(0, 256)
-      : undefined;
+    if (session.authenticated !== true) {
+      return undefined;
+    }
+
+    return accountIdentity(session.account) ?? accountIdentity({ name: session.displayName });
   }
 
   connect(): Promise<void> {

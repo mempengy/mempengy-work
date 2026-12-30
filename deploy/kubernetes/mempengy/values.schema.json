@@ -64,11 +64,8 @@
         },
         "preset": {
           "enum": [
-            "solo",
-            "team",
             "kubernetes"
-          ],
-          "description": "solo and team run commands in the server's pod; kubernetes runs the server alone."
+          ]
         },
         "publicUrl": {
           "type": "string",
@@ -324,6 +321,8 @@
     },
     "resourceNamePrefix": {
       "type": "string"
-    }
-  }
+    },
+    "serviceAccount": {}
+  },
+  "additionalProperties": false
 }

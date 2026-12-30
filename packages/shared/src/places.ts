@@ -1,5 +1,6 @@
 import type { HostDiscovery } from './transport';
 import type { ThreadRow, WorkspaceTree } from './ipc';
+import type { AccountIdentity } from './account-identity';
 
 /**
  * What a host can do, as it advertises itself. The core's own; a feature adds the ones it needs to `FeatureHostCapabilities`.
@@ -18,6 +19,7 @@ export interface Place {
   url: string;
   name: string;
   displayName?: string;
+  account?: AccountIdentity;
   mode: HostDiscovery['mode'];
   auth: HostDiscovery['auth'];
   capabilities: HostCapability[];

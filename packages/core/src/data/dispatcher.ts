@@ -2,7 +2,7 @@
 // it is comes from the context, never from the request.
 import { z } from 'zod';
 import { runAsOwner } from '../ownership';
-import { runWithoutLease } from '../run-lease-context';
+import { runWithoutLease, runWithLease, type RunLease } from '../run-lease-context';
 import { DataRequestError, describeError } from './errors';
 import type { DataOperation, DataOperationKind, OperationTable } from './operation-table';
 import { DATA_INTERFACE_VERSION, decodeMessage, encodeMessage } from './wire';
@@ -10,6 +10,7 @@ import { DATA_INTERFACE_VERSION, decodeMessage, encodeMessage } from './wire';
 /** Who a request is from, as the connection it arrived on says. */
 export interface DataContext {
   ownerId: string;
+  lease?: RunLease;
 }
 
 export type DataDispatcher = (request: string, context: DataContext) => Promise<string>;
@@ -27,6 +28,7 @@ export interface PreparedOperation {
   name: string;
   kind: DataOperationKind;
   writeId?: string;
+  lease?: RunLease;
   /** Runs it for whoever the context names, throwing what it throws. */
   run(context: DataContext): Promise<unknown>;
 }
@@ -55,7 +57,7 @@ export function createOperationReader<Families>(table: OperationTable<Families>,
       throw new DataRequestError('The request is malformed');
     }
 
-    const { operation: name, args, writeId } = parsed.data;
+    const { operation: name, args, writeId, lease } = parsed.data;
     const operation = Object.hasOwn(operations, name) ? operations[name] : undefined;
     if (!operation) {
       throw new DataRequestError(`There is no operation ${name}`);
@@ -82,8 +84,9 @@ export function createOperationReader<Families>(table: OperationTable<Families>,
       name,
       kind: operation.kind,
       writeId,
-      // Container lease epochs fence writes on the control plane; no per-chat run lease is carried here.
-      run: (context) => runAsOwner(context.ownerId, () => runWithoutLease(call))
+      lease,
+      // The caller supplies trusted context: container operations use their own lease fence instead of the request's run lease.
+      run: (context) => runAsOwner(context.ownerId, () => (context.lease ? runWithLease(context.lease, call) : runWithoutLease(call)))
     };
   };
 }
@@ -97,7 +100,9 @@ export function createDispatcher<Families>(table: OperationTable<Families>, impl
 
   return async (request, context) => {
     try {
-      return encodeAnswer(await readRequest(request).run(context));
+      const operation = readRequest(request);
+
+      return encodeAnswer(await operation.run({ ...context, lease: operation.lease }));
     } catch (error) {
       return encodeFailure(error);
     }

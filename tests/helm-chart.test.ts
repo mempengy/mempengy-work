@@ -53,10 +53,7 @@ const examples = readdirSync(join(chart, 'examples')).filter((file) => file.ends
 
 test('the chart has an example for every topology and every bundled authenticator', { skip }, () => {
   for (const name of [
-    'topology-solo',
-    'topology-team-shared-server',
-    'topology-control-only',
-    'topology-hub-joined-compute',
+    'topology-agent-in-container',
     'topology-hub-provisioned',
     'topology-hub-ha',
     'auth-token',
@@ -254,12 +251,8 @@ test('hub and workspace images can be configured independently', { skip }, () =>
   assert.equal(computeImageOf(['--set', 'workspace.image.tag=java']), 'ghcr.io/mempengy/mempengy-work-server:java');
 });
 
-test('a joined computer is told its role and isolation, since the image says neither', { skip }, () => {
-  const { manifests } = render(['-f', join(chart, 'examples/topology-hub-joined-compute.yaml')]);
-  const statefulSet = JSON.stringify(manifests.find((manifest) => manifest.kind === 'StatefulSet'));
-  assert.match(statefulSet, /"name":"PENGY_ROLES","value":"compute"/);
-  assert.match(statefulSet, /"name":"PENGY_ISOLATION","value":"container"/);
-  assert.match(statefulSet, /"image":"ghcr\.io\/mempengy\/mempengy-work-server:latest"/);
+test('the chart refuses the removed joined-computer configuration', { skip }, () => {
+  assert.match(render(['--set', 'joinedCompute.enabled=true']).error, /joinedCompute/);
 });
 
 test('models.debugByok turns on the key-sharing log, and is off otherwise', { skip }, () => {
@@ -318,13 +311,9 @@ const REFUSED: [string, string[], RegExp][] = [
   ['several servers without a database', ['--set', 'hub.replicaCount=3'], /needs a Postgres database/],
   ['several servers on a volume one pod can write', ['--set', 'hub.replicaCount=3', '--set', 'database.secretName=db'], /ReadWriteMany/],
   ['a Hub with no way to sign in', ['--set', 'hub.config.enabled=true'], /at least one authenticator/],
+  ['the removed team preset', ['--set', 'hub.preset=team', '--set', 'hub.config.enabled=true', '--set', 'hub.config.authenticators.a.module=x'], /preset/],
   [
-    'a shared-trust Hub that did not accept the trust',
-    ['--set', 'hub.preset=team', '--set', 'hub.config.enabled=true', '--set', 'hub.config.authenticators.a.module=x'],
-    /acknowledgeSharedTrust/
-  ],
-  [
-    'a provisioner on a preset that runs commands in the server',
+    'the removed solo preset with a provisioner',
     [
       '--set',
       'hub.preset=solo',
@@ -337,7 +326,7 @@ const REFUSED: [string, string[], RegExp][] = [
       '--set',
       'hub.config.compute.provisioner=kubernetes'
     ],
-    /needs preset: kubernetes/
+    /preset/
   ],
   [
     'SAML on several servers',

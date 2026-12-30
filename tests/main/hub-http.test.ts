@@ -226,12 +226,21 @@ roles:
     assert.deepEqual(user.result.groups, ['hub-admins']);
     const session = await fetch(`${base}/api/auth/session`, { headers: { authorization: `Bearer ${token}` } });
     assert.equal(session.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(await session.json(), { authenticated: true, host: { name: 'Mempengy Server', mode: 'hub', auth: 'hub' }, displayName: 'Ada Lovelace' });
-    const anonymous = await json<{ authenticated: boolean; displayName?: string }>(fetch(`${base}/api/bootstrap`));
+    assert.deepEqual(await session.json(), {
+      authenticated: true,
+      host: { name: 'Mempengy Server', mode: 'hub', auth: 'hub' },
+      displayName: 'Ada Lovelace',
+      account: { name: 'Ada Lovelace', id: 'token:admin' }
+    });
+    const anonymous = await json<{ authenticated: boolean; displayName?: string; account?: unknown }>(fetch(`${base}/api/bootstrap`));
     assert.equal(anonymous.authenticated, false);
     assert.equal(anonymous.displayName, undefined);
-    const bootstrap = await json<{ displayName?: string }>(fetch(`${base}/api/bootstrap`, { headers: { authorization: `Bearer ${token}` } }));
+    assert.equal(anonymous.account, undefined);
+    const bootstrap = await json<{ displayName?: string; account?: { id?: string } }>(
+      fetch(`${base}/api/bootstrap`, { headers: { authorization: `Bearer ${token}` } })
+    );
     assert.equal(bootstrap.displayName, 'Ada Lovelace');
+    assert.equal(bootstrap.account?.id, 'token:admin');
   });
 
   it('pairs a Desktop session as the same Hub user, and not at all without a session', async () => {
@@ -338,15 +347,18 @@ roles:
   }
 
   it('signs in through OIDC end to end, with attributes, and ends at the provider on logout', async () => {
-    const login = await signInWithOidc({ sub: 'u-1', preferred_username: 'ada', groups: ['hub-admins'] });
+    const login = await signInWithOidc({ sub: 'u-1', preferred_username: 'ada', email: 'ada@example.com', groups: ['hub-admins'] });
     assert.equal(await status(login.callback(`code=abc&state=${login.state}`, {})), 401, 'no browser cookie, no sign-in');
     const done = await login.callback(`code=abc&state=${login.state}`);
     assert.equal(done.status, 302);
     assert.equal(done.headers.get('location'), '/');
     const cookie = cookiesOf(done);
     assert.match(cookie, /pengy_session=/);
-    const bootstrap = await json<{ displayName?: string }>(fetch(`${base}/api/bootstrap`, { headers: { cookie } }));
+    const bootstrap = await json<{ displayName?: string; account?: { name?: string; email?: string; username?: string; id?: string } }>(
+      fetch(`${base}/api/bootstrap`, { headers: { cookie } })
+    );
     assert.equal(bootstrap.displayName, 'ada');
+    assert.deepEqual(bootstrap.account, { name: 'ada', email: 'ada@example.com', username: 'ada', id: 'oidc:u-1' });
     assert.equal(idp.tokenRequests.at(-1)?.get('grant_type'), 'authorization_code');
     assert.ok(idp.tokenRequests.at(-1)?.get('code_verifier'));
     const user = await json<{
@@ -365,6 +377,9 @@ roles:
     assert.equal(new URL(body.redirectUrl!).origin, idp.issuer);
     assert.ok(new URL(body.redirectUrl!).searchParams.get('id_token_hint'));
     assert.equal(await status(whoami({ cookie })), 401);
+    const afterLogout = await json<{ authenticated: boolean; account?: unknown }>(fetch(`${base}/api/auth/session`, { headers: { cookie } }));
+    assert.equal(afterLogout.authenticated, false);
+    assert.equal(afterLogout.account, undefined);
   });
 
   it('refuses a tampered ID token, a wrong nonce, a user whose attribute is unsafe, and a provider error', async () => {

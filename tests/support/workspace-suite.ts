@@ -1,9 +1,9 @@
 import { SnapshotStore } from '@mempengy/core/snapshots';
 import { test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { JobManager } from '@mempengy/core/jobs';
 import { SandboxManager } from '@mempengy/core/sandbox';
 import { SearchService } from '@mempengy/core/search';
@@ -93,13 +93,17 @@ export function defineWorkspaceSuite(label: string, make: () => Fixture): void {
 
   test('files refuses a path outside the folder', async () => {
     const { workspace, folder, close } = make();
+    const outsideFolder = mkdtempSync(join(tmpdir(), 'workspace-outside-'));
     try {
       mkdirSync(join(folder, 'inside'));
       const files = workspace.files({ workspace: folder });
-      const outside = await files.read('/../../etc/hostname');
+      const outsidePath = join(outsideFolder, 'private.txt');
+      writeFileSync(outsidePath, 'outside-secret-marker');
+      const outside = await files.read(`/${relative(folder, outsidePath)}`);
 
-      assert.doesNotMatch(JSON.stringify(outside), new RegExp(readFileSync('/etc/hostname', 'utf8').trim()));
+      assert.doesNotMatch(JSON.stringify(outside), /outside-secret-marker/);
     } finally {
+      rmSync(outsideFolder, { recursive: true, force: true });
       close();
     }
   });

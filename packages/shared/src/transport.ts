@@ -1,6 +1,7 @@
 import type { EventChannel, IpcEvents } from './ipc';
 import type { ModelLend } from './model-lend';
 import type { HostCapability } from './places';
+import type { AccountIdentity } from './account-identity';
 
 /** Request payload sent to `POST /api/rpc`. */
 export interface RpcRequest {
@@ -58,6 +59,7 @@ export interface WebBootstrap {
   platform: string;
   authenticated: boolean;
   displayName?: string;
+  account?: AccountIdentity;
   host: WebHostInfo;
   capabilities: HostCapability[];
   appVersion: string;

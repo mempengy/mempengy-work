@@ -21,7 +21,7 @@ The server starts pods using a namespaced Role and its service account. Set `rba
 
 `proxy.enabled` enables the shared restricted outgoing proxy and requires the Kubernetes provisioner, PostgreSQL and NetworkPolicy. `workspace.network.allowedHosts` lists exact allowed public hosts; an empty list allows public destinations. The proxy checks resolved addresses and permits HTTP on port 80 and HTTPS tunnels on port 443. It uses the hub image, without hub secrets or a service account token. Agent pods reach DNS, the hub and proxy. See [the provisioning guide](provisioning-guide.md) for the isolation boundary and lifecycle.
 
-For multiple hub replicas use PostgreSQL and appropriately shared storage; SAML supports one hub replica. `hub.podDisruptionBudget`, pod scheduling and resource settings apply to the hub workload. `persistence` configures its data volume; `blob.url` selects an object store.
+For multiple hub replicas use PostgreSQL and a ReadWriteMany data volume; when supplying `persistence.existingClaim`, ensure that claim supports shared access. SAML supports one hub replica. `hub.podDisruptionBudget`, pod scheduling and resource settings apply to the hub workload. `persistence` configures its data volume; `blob.url` selects an object store. The chart accepts the `kubernetes` preset; the removed `solo`, `team` and joined-computer settings are refused.
 
 ## Authenticators and model authorizers
 

@@ -1,5 +1,6 @@
 import { request as httpsRequest } from 'node:https';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { TLSSocket, createSecureContext } from 'node:tls';
 import type { GitCredential, GitCredentials } from '../git-credentials';
@@ -236,7 +237,14 @@ export class GitEgress {
   private upstreamRequest(tunnel: TunnelRequest, request: { method: string; path: string; headers: Record<string, string | string[] | undefined> }) {
     const host = this.options.upstream?.host ?? tunnel.host;
 
-    return httpsRequest({ host, port: this.options.upstream?.port ?? tunnel.port, servername: host, ...request, ca: this.options.upstream?.ca, agent: false });
+    return httpsRequest({
+      host,
+      port: this.options.upstream?.port ?? tunnel.port,
+      servername: isIP(host) ? '' : host,
+      ...request,
+      ca: this.options.upstream?.ca,
+      agent: false
+    });
   }
 
   close(): void {

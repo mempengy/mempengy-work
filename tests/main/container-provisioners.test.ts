@@ -17,6 +17,14 @@ interface Recorded {
   body: unknown;
 }
 
+function networkReply(call: Recorded, reply: { status: number; body?: unknown }) {
+  if (call.method === 'GET' && /^\/networks\/[^/]+$/.test(call.path) && reply.status < 400 && !(reply.body as { Containers?: unknown })?.Containers) {
+    return { status: 200, body: { Containers: {} } };
+  }
+
+  return reply;
+}
+
 const request: ProvisionStart = {
   role: 'agent',
   containerId: 'trial',
@@ -45,7 +53,7 @@ async function fakeApi(listenOn: string | number, answer: (call: Recorded) => { 
       body: text ? JSON.parse(text) : undefined
     };
     calls.push(call);
-    let reply = answer(call);
+    let reply = networkReply(call, answer(call));
     if (
       call.method === 'GET' &&
       /^\/api\/v1\/namespaces\/[^/]+\/pods\/[^/?]+$/.test(call.path) &&
@@ -113,7 +121,7 @@ describe('the Docker provisioner', () => {
     assert.deepEqual(provisioner.profiles(), [{ id: 'large', label: 'Large' }]);
 
     await provisioner.release('trial');
-    assert.equal(engine.calls.at(-2)?.path, '/containers/workspace-trial?force=true');
+    assert.equal(engine.calls.at(-3)?.path, '/containers/workspace-trial?force=true');
     assert.equal(engine.calls.at(-1)?.path, '/networks/workspace-trial');
     await engine.close();
   });
@@ -138,7 +146,8 @@ describe('the Docker provisioner', () => {
         'POST /containers/create',
         'POST /containers/dead/start',
         'DELETE /containers/dead',
-        'GET /networks/workspace-trial'
+        'GET /networks/workspace-trial',
+        'DELETE /networks/workspace-trial'
       ]
     );
     await engine.close();
@@ -498,9 +507,16 @@ describe('the Kubernetes provisioner in a cluster', () => {
 describe('what goes wrong with a provisioner is said plainly', () => {
   it("Docker: a refused create names the engine's reason, and an engine that is not there says so", async () => {
     const socketPath = join(folder, 'refuse-create.sock');
-    const engine = await fakeApi(socketPath, () => ({ status: 404, body: { message: 'No such image: compute:missing' } }));
+    const engine = await fakeApi(socketPath, (call) =>
+      call.path.startsWith('/containers/create') ? { status: 404, body: { message: 'No such image: compute:missing' } } : { status: 201, body: {} }
+    );
     await assert.rejects(new DockerProvisioner({ image: 'compute:missing', socketPath }).start(request), /No such image: compute:missing/);
-    assert.equal(engine.calls.at(-1)?.path, '/containers/create?name=workspace-trial', 'nothing was started or removed after a refused create');
+    assert.ok(engine.calls.some((call) => call.path === '/containers/create?name=workspace-trial'));
+    assert.ok(!engine.calls.some((call) => call.path.endsWith('/start')), 'a refused container is not started');
+    assert.ok(
+      engine.calls.some((call) => call.method === 'DELETE' && call.path === '/networks/workspace-trial'),
+      'its network is cleaned up'
+    );
     await engine.close();
 
     await assert.rejects(new DockerProvisioner({ image: 'compute:1', socketPath: join(folder, 'nobody-listens.sock') }).start(request), /ENOENT|ECONNREFUSED/);
@@ -518,7 +534,9 @@ describe('what goes wrong with a provisioner is said plainly', () => {
 
   it('Docker: releasing what is already gone is not a warning, and an http address (a socket proxy) works as the socket does', async () => {
     const api = await fakeApi(0, (call) =>
-      call.method === 'DELETE' ? { status: 404, body: { message: 'No such container' } } : { status: 201, body: { Id: 'abc' } }
+      call.method === 'DELETE' || (call.method === 'GET' && call.path.startsWith('/networks/'))
+        ? { status: 404, body: { message: 'Not found' } }
+        : { status: 201, body: { Id: 'abc' } }
     );
     const warnings: string[] = [];
     const original = console.warn;

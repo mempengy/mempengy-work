@@ -14,6 +14,7 @@ import { DATA_INTERFACE_VERSION, decodeMessage, encodeMessage, type DataResponse
 import type { CoreData } from '@mempengy/core/data/types';
 import type { AppDb } from '@mempengy/core/domains';
 import { runAsOwner, runUnscoped } from '@mempengy/core/ownership';
+import { currentLease, runWithLease } from '@mempengy/core/run-lease-context';
 import { openControlDatabase } from '../support/control-database';
 
 const isOkOf = <Value>(value: Promise<{ isOk: Value }>) => value.then(({ isOk }) => isOk);
@@ -199,6 +200,32 @@ test('an old epoch changes and reads nothing', async () => {
   await assert.rejects(ask(old.identity, 'projects.createWorkspace', newWorkspace('Late'), randomUUID()), refusedAs('replaced'));
   await assert.rejects(ask(old.identity, 'projects.tree', []), refusedAs('replaced'));
   assert.deepEqual(await workspaceNames(appDb, 'alice'), []);
+});
+
+test('container operations use the container fence rather than a request or ambient run lease', async () => {
+  const { appDb } = await openControlDatabase('control');
+  const { leases } = clockedLeases(appDb);
+  const { identity } = await join(leases, 'alice');
+  const stores = createDatabaseData(appDb) as unknown as CoreData;
+  const create = stores.projects.createWorkspace.bind(stores.projects);
+  stores.projects.createWorkspace = async (name) => {
+    assert.equal(currentLease(), undefined);
+
+    return create(name);
+  };
+
+  const reader = createOperationReader(CORE_OPERATIONS, stores);
+  const ask = createContainerOperations({ appDb, leases, readerFor: async () => reader });
+  const request = encodeMessage({
+    version: DATA_INTERFACE_VERSION,
+    operation: 'projects.createWorkspace',
+    args: newWorkspace('Plans'),
+    writeId: randomUUID(),
+    lease: { threadId: 'other-chat', epoch: 999 }
+  });
+  const answer = await runWithLease({ threadId: 'ambient-chat', epoch: 123 }, () => ask(request, identity));
+  assert.equal((decodeMessage(answer) as DataResponse).isOk, true);
+  assert.deepEqual(await workspaceNames(appDb, 'alice'), ['Plans']);
 });
 
 test('an operation that fails leaves nothing behind, and its ID is free', async () => {

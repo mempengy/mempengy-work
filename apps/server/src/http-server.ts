@@ -31,6 +31,7 @@ import { formatSessionCookie, isSecureRequest, readCookie, ServerAuth, SESSION_C
 import { replyInTime, type RpcAnswer } from './late-answers';
 import { PairingCodes } from './pairing';
 import type { ServerState, SessionRecord } from './state';
+import { sessionAccount } from './account-identity';
 import type { HubAuth } from './hub/hub-auth';
 import { SessionGate } from './hub/session-gate';
 import { handleHubAuthRoute } from './hub/routes';
@@ -436,11 +437,13 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     if (request.method === 'GET' && pathname === '/api/bootstrap') {
       const authenticated = await auth.isAuthorized(request, url);
       const session = authenticated ? await gate.current(await requesterOf(request)) : undefined;
+      const isAuthenticated = authenticated && !gate.refuses(session);
       const payload: WebBootstrap = {
         surface: 'web',
         platform: 'server',
-        authenticated: authenticated && !gate.refuses(session),
-        displayName: session?.user?.name,
+        authenticated: isAuthenticated,
+        displayName: isAuthenticated ? session?.user?.name : undefined,
+        account: isAuthenticated ? sessionAccount(session) : undefined,
         host: hostInfo,
         capabilities: discovery.capabilities,
         appVersion: discovery.version
@@ -529,10 +532,16 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     if (request.method === 'GET' && pathname === '/api/auth/session') {
       const authenticated = await auth.isAuthorized(request, url);
       const session = authenticated ? await gate.current(await requesterOf(request)) : undefined;
+      const isAuthenticated = authenticated && !gate.refuses(session);
       sendJson(
         response,
         200,
-        { authenticated: authenticated && !gate.refuses(session), host: hostInfo, displayName: session?.user?.name },
+        {
+          authenticated: isAuthenticated,
+          host: hostInfo,
+          displayName: isAuthenticated ? session?.user?.name : undefined,
+          account: isAuthenticated ? sessionAccount(session) : undefined
+        },
         { 'cache-control': 'no-store' }
       );
 

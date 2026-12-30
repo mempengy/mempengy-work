@@ -137,7 +137,7 @@ export async function refreshPlaces() {
     return;
   }
 
-  places.value = hosts;
+  places.value = hosts.map((host) => (placeStatus.peek()[host.id] === 'sign-in-required' ? { ...host, displayName: undefined, account: undefined } : host));
   hostCapabilities.value = capabilitiesForPlace(currentPlace.peek()) ?? hostCapabilities.peek();
   const isRemoved = (placeId: string | null) => !!placeId && !hosts.some((host) => host.id === placeId);
   if (isRemoved(placeFilter.peek()) || isRemoved(currentPlace.peek())) {

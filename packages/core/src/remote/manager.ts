@@ -52,11 +52,13 @@ export class RemoteManager {
       this.list().map(async (place) => {
         try {
           const connection = this.ensureConnection(place.id);
-          const displayName = await connection.displayName();
+          const account = await connection.account();
 
-          return { ...place, displayName: this.connections.get(place.id) === connection ? displayName : undefined };
+          const current = this.connections.get(place.id) === connection ? account : undefined;
+
+          return { ...place, displayName: current?.name, account: current };
         } catch {
-          return { ...place, displayName: undefined };
+          return { ...place, displayName: undefined, account: undefined };
         }
       })
     );

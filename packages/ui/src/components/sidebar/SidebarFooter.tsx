@@ -1,8 +1,13 @@
 import { signal } from '@preact/signals';
-import { Cloud, ExternalLink, LogOut, Moon, Settings, Sun } from 'lucide-preact';
+import type { Place } from '@mempengy/shared/places';
+import type { AccountIdentity } from '@mempengy/shared/account-identity';
+import { ExternalLink, LogOut, Moon, Settings, Sun, UserRound } from 'lucide-preact';
 import { sidebarOpen } from '@/layout';
 import { currentPlace } from '@/api';
-import { places } from '../../state/library';
+import { cloudCondition, places } from '../../state/library';
+import type { CloudCondition } from '../../state/place-status';
+import { reconnectCloud } from './reconnect-cloud';
+import { accountInitials, accountSubtitle } from './account-footer';
 import { notice, settingsOpen } from '@/state';
 import { openInDesktop, signOutWebSession, webSession } from '../../transport/web-session';
 import { Button } from '../ui/button';
@@ -14,39 +19,82 @@ import { copy, theme } from '@mempengy/themes/active';
 /** Plays the penguin peek easter egg over the sidebar footer line. */
 export const isBrandPeeking = signal(false);
 
+const STATUS_COLORS: Record<CloudCondition, string> = {
+  online: 'bg-success',
+  offline: 'bg-danger',
+  'sign-in-required': 'bg-warning',
+  checking: 'bg-muted-foreground'
+};
+
 export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
   const session = webSession.value;
   const cloud = places.value.find((place) => place.id === currentPlace.value);
+  const host = session?.host ?? cloud;
+  const displayName = session ? session.displayName : cloud?.displayName;
+  const account = session ? session.account : cloud?.account;
 
-  if (session) {
+  if (host) {
     return (
-      <div class="relative border-t p-2.5">
-        {isBrandPeeking.value && sidebarOpen.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
-        <Menu>
-          <MenuTrigger asChild>
-            <button
-              type="button"
-              class="flex w-full items-center gap-2 rounded-md p-1.5 text-left transition-colors hover:bg-accent data-[state=open]:bg-accent"
-            >
-              <div class="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-                <Cloud size={15} />
-              </div>
-              <div class="min-w-0 flex-1">
-                <div class="truncate text-xs font-medium">{session.displayName || session.host.name}</div>
-                <div class="truncate text-[11px] text-muted-foreground">{session.displayName ? session.host.name : copy.sidebar.footer.active}</div>
-              </div>
-              <span class="size-2 shrink-0 rounded-full bg-success" />
-            </button>
-          </MenuTrigger>
-          <MenuContent side="top" align="start" class="w-56">
-            <div class="px-2.5 py-1.5 text-xs">
-              <div class="truncate font-medium">{session.host.name}</div>
-              <div class="flex items-center gap-1.5 text-muted-foreground">
-                <span class="inline-block size-1.5 rounded-full bg-success" />
-                <span>{copy.sidebar.footer.active}</span>
-              </div>
+      <CloudFooter hostName={host.name} displayName={displayName} account={account} cloud={cloud} isWeb={!!session} dark={dark} onToggleTheme={onToggleTheme} />
+    );
+  }
+
+  return <LocalFooter dark={dark} onToggleTheme={onToggleTheme} />;
+}
+
+function CloudFooter({
+  hostName,
+  displayName,
+  account,
+  cloud,
+  isWeb,
+  dark,
+  onToggleTheme
+}: {
+  hostName: string;
+  displayName?: string;
+  account?: AccountIdentity;
+  cloud?: Place;
+  isWeb: boolean;
+  dark: boolean;
+  onToggleTheme: () => void;
+}) {
+  const condition: CloudCondition = cloud && !isWeb ? cloudCondition(cloud.id) : 'online';
+  const status = {
+    online: copy.sidebar.footer.active,
+    offline: copy.sidebar.footer.offline,
+    'sign-in-required': copy.sidebar.footer.signInRequired,
+    checking: copy.sidebar.footer.checking
+  }[condition];
+  const initials = accountInitials(displayName);
+  const subtitle = accountSubtitle(account) ?? (displayName ? hostName : status);
+
+  return (
+    <div class="relative border-t p-2.5">
+      {isBrandPeeking.value && sidebarOpen.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
+      <Menu>
+        <MenuTrigger asChild>
+          <button type="button" class="flex w-full items-center gap-2 rounded-md p-1.5 text-left transition-colors hover:bg-accent data-[state=open]:bg-accent">
+            <div aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+              {initials ?? <UserRound size={16} />}
             </div>
-            <MenuSeparator />
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-xs font-medium">{displayName || hostName}</div>
+              <div class="truncate text-[11px] text-muted-foreground">{subtitle}</div>
+            </div>
+            <span class={`size-2 shrink-0 rounded-full ${STATUS_COLORS[condition]}`} role="img" aria-label={status} />
+          </button>
+        </MenuTrigger>
+        <MenuContent side="top" align="start" class="w-56">
+          <div class="px-2.5 py-1.5 text-xs">
+            <div class="truncate font-medium">{hostName}</div>
+            <div class="flex items-center gap-1.5 text-muted-foreground">
+              <span class={`inline-block size-1.5 rounded-full ${STATUS_COLORS[condition]}`} />
+              <span>{status}</span>
+            </div>
+          </div>
+          <MenuSeparator />
+          {isWeb && (
             <MenuItem
               onSelect={() =>
                 void openInDesktop().catch(
@@ -57,33 +105,34 @@ export function SidebarFooter({ dark, onToggleTheme }: { dark: boolean; onToggle
               <ExternalLink size={14} />
               {copy.sidebar.footer.openInDesktop}
             </MenuItem>
-            <MenuItem onSelect={() => (settingsOpen.value = true)}>
-              <Settings size={14} />
-              {copy.sidebar.footer.settings}
-            </MenuItem>
-            <MenuItem onSelect={onToggleTheme}>
-              {dark ? <Sun size={14} /> : <Moon size={14} />}
-              {dark ? copy.sidebar.footer.light : copy.sidebar.footer.dark}
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void signOutWebSession()}>
-              <LogOut size={14} />
-              {copy.sidebar.footer.signOut}
-            </MenuItem>
-          </MenuContent>
-        </Menu>
-      </div>
-    );
-  }
+          )}
+          {cloud && condition === 'sign-in-required' && <MenuItem onSelect={() => void reconnectCloud(cloud)}>{copy.sidebar.footer.reconnect}</MenuItem>}
+          <MenuItem onSelect={() => (settingsOpen.value = true)}>
+            <Settings size={14} />
+            {copy.sidebar.footer.settings}
+          </MenuItem>
+          <MenuItem onSelect={onToggleTheme}>
+            {dark ? <Sun size={14} /> : <Moon size={14} />}
+            {dark ? copy.sidebar.footer.light : copy.sidebar.footer.dark}
+          </MenuItem>
+          {isWeb && (
+            <>
+              <MenuSeparator />
+              <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void signOutWebSession()}>
+                <LogOut size={14} />
+                {copy.sidebar.footer.signOut}
+              </MenuItem>
+            </>
+          )}
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+}
 
+function LocalFooter({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
   return (
     <div class="relative border-t p-3">
-      {cloud && (
-        <div class="mb-2 min-w-0 px-1">
-          <div class="truncate text-xs font-medium">{cloud.displayName || cloud.name}</div>
-          {cloud.displayName && <div class="truncate text-[11px] text-muted-foreground">{cloud.name}</div>}
-        </div>
-      )}
       <div class="flex items-center gap-2">
         {isBrandPeeking.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
         <div class="group/mark flex min-w-0 flex-1 select-none items-center gap-2" onDblClick={() => (isBrandPeeking.value = true)}>

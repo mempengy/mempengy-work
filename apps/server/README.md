@@ -18,3 +18,5 @@ Presets (`--preset` or `PENGY_PRESET`): `docker` (default) or `kubernetes`.
 **Trust rule.** Using `PENGY_PROVISIONER=process` with a multi-user Hub config runs agent processes on the server's own machine. The server refuses to start unless `--acknowledge-shared-trust` (or `PENGY_ACKNOWLEDGE_SHARED_TRUST=true`) is set. Otherwise use `docker` or `kubernetes`.
 
 **Health endpoints.** `/healthz` returns 200 while the process is up; `/readyz` returns 200 while PostgreSQL answers.
+
+The authenticated bootstrap and session responses include the signed-in account's public name, email, mapped username and user ID when available; they never include authenticator claims or credentials.

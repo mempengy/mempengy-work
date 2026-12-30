@@ -180,6 +180,9 @@ true
 {{- if not .Values.database.secretName -}}
 {{- fail "More than one replica needs a Postgres database: set database.secretName to a Secret that holds PENGY_DATABASE_URL." -}}
 {{- end -}}
+{{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) (ne .Values.persistence.accessMode "ReadWriteMany") -}}
+{{- fail "More than one replica needs a ReadWriteMany data volume, or an existing claim with shared access." -}}
+{{- end -}}
 {{- if include "mempengy.usesModule" (dict "root" . "module" "@mempengy/authenticator-saml") -}}
 {{- fail "The SAML authenticator keeps its request and replay memory in one process. Run hub.replicaCount: 1 with SAML, or sign in through OIDC when you need several replicas." -}}
 {{- end -}}
