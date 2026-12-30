@@ -59,9 +59,10 @@ function RecentCard({ session }: { session: ReviewSessionSummary }) {
 }
 
 /** The reviews you already started, newest first, one click from where you stopped. */
-export function RecentReviews({ source }: { source?: ReviewSource }) {
+export function RecentReviews({ source, shouldHideLocal = false }: { source?: ReviewSource; shouldHideLocal?: boolean }) {
   const { items } = useAsyncList(async () => (await reviewApi.listRecentSessions(source)) ?? [], [source]);
-  if (items.length === 0) {
+  const visible = shouldHideLocal ? items.filter((session) => session.source !== 'git') : items;
+  if (visible.length === 0) {
     return null;
   }
 
@@ -69,7 +70,7 @@ export function RecentReviews({ source }: { source?: ReviewSource }) {
     <section class="space-y-2">
       <h2 class="text-[13px] font-semibold text-muted-foreground">{copy.home.recentTitle}</h2>
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-        {items.slice(0, 6).map((session) => (
+        {visible.slice(0, 6).map((session) => (
           <RecentCard key={session.id} session={session} />
         ))}
       </div>

@@ -1,4 +1,4 @@
-import { ipcErrorMessage, notice } from '@mempengy/feature-api/renderer';
+import { currentPlace, hasRepositoryProjects, ipcErrorMessage, notice } from '@mempengy/feature-api/renderer';
 import type { RemotePullItem, ReviewSessionSummary } from '@mempengy/shared/features/code-review/common/types';
 import { folderName } from './codeFolders';
 import { friendlyGitError } from './gitErrors';
@@ -81,7 +81,8 @@ export async function openReview(target: OpenTarget): Promise<void> {
   openingReviewKey.value = keyOfTarget(target);
   reviewLoading.value = true;
   try {
-    activeReview.value = await load(target, reviewRepoFolder.value || null);
+    const localRepoPath = hasRepositoryProjects(currentPlace.value) ? null : reviewRepoFolder.value || null;
+    activeReview.value = await load(target, localRepoPath);
   } catch (e) {
     notice.value = target.kind === 'git' ? friendlyGitError(ipcErrorMessage(e), folderName(target.repoPath)) : ipcErrorMessage(e);
   } finally {

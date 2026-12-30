@@ -1,6 +1,7 @@
 export const copy = {
   title: 'Code Review',
   subtitle: 'Open a pull request, merge request, or compare two local branches.',
+  subtitleCloud: 'Open a pull request or merge request.',
   urlPlaceholder: 'Paste a GitHub PR or GitLab MR URL…',
   open: 'Open',
   sources: {
@@ -132,7 +133,7 @@ export const copy = {
     split: 'Split',
     reviewDiff: 'Review diff',
     legendSolid: (remote: string) => `Solid box = on ${remote}`,
-    legendDashed: 'Dashed box = private AI notes (only on your computer)',
+    legendDashed: 'Dashed box = private AI notes (only visible to you)',
     viewed: 'Viewed',
     viewedCount: (done: number, total: number) => `${done} / ${total} viewed`,
     binaryFile: 'Binary file — diff preview unavailable.',
@@ -291,7 +292,7 @@ export const copy = {
     noSkillsHint: 'No skills picked. The built-in review prompt is used.',
     extraNoteLabel: 'Anything specific?',
     extraNotePlaceholder: 'e.g. check error handling and race conditions',
-    reassuranceRemote: (remote: string) => `Nothing is posted to ${remote}. Notes stay on this computer until you post them.`,
+    reassuranceRemote: (remote: string) => `Nothing is posted to ${remote}. Notes stay private to you until you post them.`,
     reassuranceLocal: 'Notes are saved on this computer.',
     startReview: 'Start review',
     removeSkill: (name: string) => `Remove ${name}`

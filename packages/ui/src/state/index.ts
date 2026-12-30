@@ -89,4 +89,4 @@ export {
 } from './chats';
 export { connectOpenRequests, initState } from './start';
 export { ago } from './time';
-export { sourceName, sourceOf } from './project-source';
+export { hasRepositoryProjects, sourceName, sourceOf } from './project-source';

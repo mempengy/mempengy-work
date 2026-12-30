@@ -58,6 +58,9 @@ const roleModel = (settings: PublicSettings, model: string) => (model ? modelLab
 export function OrchestratorRows({ view, settings }: { view: OrchestratorView; settings: PublicSettings }) {
   const { orchestrator, search, open } = view;
   const text = copy.model.orchestrator;
+  if (settings.models.length === 0 && !orchestrator.isOn) {
+    return null;
+  }
 
   return (
     <>
@@ -91,7 +94,7 @@ export function OrchestratorRows({ view, settings }: { view: OrchestratorView; s
       {orchestrator.isOn && matchesName(search) && (!orchestrator.build || orchestrator.build === orchestrator.design) && (
         <p class="px-2 py-1 text-[11px] text-muted-foreground">{text.pickBuild}</p>
       )}
-      <CommandSeparator />
+      {settings.models.length > 0 && <CommandSeparator />}
     </>
   );
 }

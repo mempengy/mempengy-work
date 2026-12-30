@@ -1,6 +1,6 @@
 import { GitBranch, GitPullRequest, Inbox } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import { cn } from '@mempengy/feature-api/renderer';
+import { cn, currentPlace, hasRepositoryProjects } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import { AuthDialog, type AuthDialogProps } from './AuthDialog';
 import { GitHubPanel } from './GitHubPanel';
@@ -34,6 +34,14 @@ const TABS: ReadonlyArray<{ value: HomeTab; label: string }> = [
   { value: 'gitlab', label: copy.home.tabs.gitlab }
 ];
 
+export function visibleHomeTabs(isCloud: boolean): ReadonlyArray<{ value: HomeTab; label: string }> {
+  return isCloud ? TABS.filter((item) => item.value !== 'git') : TABS;
+}
+
+export function effectiveHomeTab(tab: HomeTab, isCloud: boolean): HomeTab {
+  return isCloud && tab === 'git' ? 'inbox' : tab;
+}
+
 function TabIcon({ value }: { value: HomeTab }) {
   if (value === 'inbox') {
     return <Inbox size={13} class="shrink-0" />;
@@ -49,11 +57,19 @@ function TabIcon({ value }: { value: HomeTab }) {
 /** Where a review starts: open a link, pick up what is waiting for you, or compare two revisions. */
 export function ReviewHome() {
   const config = reviewConfig.value;
-  const tab = reviewSourceTab.value;
+  const isCloud = hasRepositoryProjects(currentPlace.value);
+  const tabs = visibleHomeTabs(isCloud);
+  const tab = effectiveHomeTab(reviewSourceTab.value, isCloud);
   const [authDialog, setAuthDialog] = useState<AuthDialogProps['mode']>(null);
 
   useEffect(() => {
-    if (reviewRepoFolder.value) {
+    if (isCloud && reviewSourceTab.value === 'git') {
+      reviewSourceTab.value = 'inbox';
+    }
+  }, [isCloud]);
+
+  useEffect(() => {
+    if (isCloud || reviewRepoFolder.value) {
       return;
     }
 
@@ -66,7 +82,7 @@ export function ReviewHome() {
         }
       }
     });
-  }, []);
+  }, [isCloud]);
 
   return (
     <div class="scroll-y min-h-0 flex-1">
@@ -77,14 +93,14 @@ export function ReviewHome() {
           </div>
           <div>
             <h1 class="text-lg font-semibold tracking-tight">{copy.title}</h1>
-            <p class="mt-0.5 text-[13px] text-muted-foreground">{copy.subtitle}</p>
+            <p class="mt-0.5 text-[13px] text-muted-foreground">{isCloud ? copy.subtitleCloud : copy.subtitle}</p>
           </div>
         </div>
 
         <ReviewOpener />
 
         <nav class="flex items-center gap-1 border-b" role="tablist" aria-label={copy.title}>
-          {TABS.map((item) => {
+          {tabs.map((item) => {
             const isActive = tab === item.value;
 
             return (
@@ -115,11 +131,13 @@ export function ReviewHome() {
 
         <div key={tab} class="enter-soft space-y-5">
           {tab === 'inbox' && <InboxPanel config={config} onAuth={setAuthDialog} />}
-          {tab === 'git' && <LocalCompare />}
+          {!isCloud && tab === 'git' && <LocalCompare />}
           {tab === 'github' && <GitHubPanel config={config} onAuth={setAuthDialog} />}
           {tab === 'gitlab' && <GitLabPanel config={config} onAuth={setAuthDialog} />}
 
-          {(tab === 'inbox' || tab === 'git') && <RecentReviews source={tab === 'git' ? 'git' : undefined} />}
+          {(tab === 'inbox' || (!isCloud && tab === 'git')) && (
+            <RecentReviews source={!isCloud && tab === 'git' ? 'git' : undefined} shouldHideLocal={isCloud} />
+          )}
         </div>
       </div>
 
