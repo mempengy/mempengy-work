@@ -1,6 +1,6 @@
 import type { Attachment } from '@mempengy/shared/attachments';
 import type { SubmitResult } from '@mempengy/shared/ipc';
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import { setWorkspaceStarting, showPreparation, workspaceStarting } from './tool-drafts';
 
 /** A user message shown in the transcript before the container confirms it with a real `user` delta. */

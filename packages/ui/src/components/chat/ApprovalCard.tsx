@@ -1,5 +1,5 @@
-import { Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-react';
+import { useState } from 'react';
 import { type Decision } from '@mempengy/shared/events';
 import { allowKey } from '@mempengy/shared/command-allow';
 import { decideThread } from '@/agent';
@@ -103,12 +103,16 @@ function DecidedRow({ b, canAnimate }: { b: ApprovalBlock; canAnimate: boolean }
   const label = statusLabel(b.status);
 
   return (
-    <div class={cn(enter, 'activity-row flex items-center gap-2 px-1 py-1 text-muted-foreground')}>
-      <span class="activity-icon shrink-0">
-        {b.status === 'rejected' ? <ShieldAlert size={14} class="text-danger/80" /> : <AnimatedCheck animate={canAnimate} size={14} class="text-success/70" />}
+    <div className={cn(enter, 'activity-row flex items-center gap-2 px-1 py-1 text-muted-foreground')}>
+      <span className="activity-icon shrink-0">
+        {b.status === 'rejected' ? (
+          <ShieldAlert size={14} className="text-danger/80" />
+        ) : (
+          <AnimatedCheck animate={canAnimate} size={14} className="text-success/70" />
+        )}
       </span>
-      <span class="shrink-0">{label}</span>
-      <span class="min-w-0 flex-1 truncate opacity-80">{b.requests.map((request) => toolMeta(request.call.name, request.call.args).label).join(', ')}</span>
+      <span className="shrink-0">{label}</span>
+      <span className="min-w-0 flex-1 truncate opacity-80">{b.requests.map((request) => toolMeta(request.call.name, request.call.args).label).join(', ')}</span>
     </div>
   );
 }
@@ -117,12 +121,12 @@ function ShellOptions({ editor }: { editor: RequestEdit }) {
   const { netOpt, setNetOpt, unsandboxedOpt, setUnsandboxedOpt } = editor;
 
   return (
-    <div class="flex flex-wrap gap-4 text-xs text-muted-foreground">
-      <label class="flex cursor-pointer items-center gap-1.5">
+    <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+      <label className="flex cursor-pointer items-center gap-1.5">
         <Checkbox checked={netOpt} onChange={(e) => setNetOpt((e.target as HTMLInputElement).checked)} />
         {copy.chat.approval.allowNetwork}
       </label>
-      <label class="flex cursor-pointer items-center gap-1.5">
+      <label className="flex cursor-pointer items-center gap-1.5">
         <Checkbox checked={unsandboxedOpt} onChange={(e) => setUnsandboxedOpt((e.target as HTMLInputElement).checked)} />
         {copy.chat.approval.runUnsandboxed}
       </label>
@@ -146,31 +150,31 @@ function RequestItem({ request, isSingle, isSingleShell, editor, sandbox }: Requ
   return (
     <div>
       {!isSingle && (
-        <p class="flex flex-wrap items-center gap-1.5 font-medium">
+        <p className="flex flex-wrap items-center gap-1.5 font-medium">
           <span>{words.title}</span>
           {rb && (
-            <Badge shape="pill" class={rb.cls}>
+            <Badge shape="pill" className={rb.cls}>
               {rb.label}
             </Badge>
           )}
         </p>
       )}
-      {words.location && <p class="break-all font-mono text-[11px] text-muted-foreground">{words.location}</p>}
-      {words.hint && <p class="mt-0.5 text-xs text-muted-foreground">{words.hint}</p>}
-      {desc && <p class="mt-0.5 text-xs text-muted-foreground">{desc}</p>}
+      {words.location && <p className="break-all font-mono text-[11px] text-muted-foreground">{words.location}</p>}
+      {words.hint && <p className="mt-0.5 text-xs text-muted-foreground">{words.hint}</p>}
+      {desc && <p className="mt-0.5 text-xs text-muted-foreground">{desc}</p>}
       {editor.editing && isSingle ? (
-        <div class="mt-1.5 space-y-2">
+        <div className="mt-1.5 space-y-2">
           <Textarea
-            class={cn('min-h-24 max-h-80 resize-y p-2.5', words.hasVisibleEdit ? 'text-[13px]' : 'font-mono text-xs')}
+            className={cn('min-h-24 max-h-80 resize-y p-2.5', words.hasVisibleEdit ? 'text-[13px]' : 'font-mono text-xs')}
             value={editor.draft}
-            onInput={(e) => {
+            onChange={(e) => {
               editor.setInvalid(false);
               editor.setDraft((e.target as HTMLTextAreaElement).value);
             }}
-            spellcheck={false}
+            spellCheck={false}
           />
           {editor.isInvalid && (
-            <p role="alert" class="text-xs text-danger">
+            <p role="alert" className="text-xs text-danger">
               {copy.chat.approval.invalidEdit}
             </p>
           )}
@@ -202,37 +206,37 @@ function MoreActions({ options, send, onEdit, approveWith }: Omit<ActionProps, '
           <MoreHorizontal size={14} />
         </Button>
       </MenuTrigger>
-      <MenuContent class="w-64">
+      <MenuContent className="w-64">
         {canAlways && (
           <MenuItem onSelect={() => send([{ type: 'approve', alwaysAllow: always! }])}>
-            <ShieldCheck size={13} class="text-muted-foreground" />
-            <span class="min-w-0 truncate">
+            <ShieldCheck size={13} className="text-muted-foreground" />
+            <span className="min-w-0 truncate">
               {copy.chat.approval.always}
-              <code class="font-mono text-[12px]">{always}</code>
+              <code className="font-mono text-[12px]">{always}</code>
               {copy.chat.approval.inProject(project!.name)}
             </span>
           </MenuItem>
         )}
         {canEdit && (
           <MenuItem onSelect={onEdit}>
-            <Pencil size={13} class="text-muted-foreground" />
+            <Pencil size={13} className="text-muted-foreground" />
             {copy.chat.approval.editFirst}
           </MenuItem>
         )}
         {canNet && (
           <MenuItem onSelect={() => approveWith({ network: true })}>
-            <Globe size={13} class="text-muted-foreground" />
+            <Globe size={13} className="text-muted-foreground" />
             {copy.chat.approval.onceNetwork}
           </MenuItem>
         )}
         {canNet && (
           <MenuItem onSelect={() => approveWith({ network: true }, 'chat')}>
-            <Globe size={13} class="text-muted-foreground" />
+            <Globe size={13} className="text-muted-foreground" />
             {copy.chat.approval.allowNetworkChatItem}
           </MenuItem>
         )}
         {canUnsandbox && (
-          <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => approveWith({ unsandboxed: true })}>
+          <MenuItem className="text-danger data-[highlighted]:text-danger" onSelect={() => approveWith({ unsandboxed: true })}>
             <ShieldOff size={13} />
             {copy.chat.approval.allowUnsandboxed}
           </MenuItem>
@@ -262,7 +266,7 @@ function DecisionButtons(props: ActionProps) {
       <Button
         size="sm"
         variant="outline"
-        class="hover:border-danger/40 hover:bg-danger/5 hover:text-danger"
+        className="hover:border-danger/40 hover:bg-danger/5 hover:text-danger"
         onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}
       >
         {words ? words.deny : copy.chat.approval.deny}
@@ -318,29 +322,29 @@ function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: str
   const approveWith = (extra: Record<string, unknown>, scope?: 'chat') => single && send([approvalWith(single, extra, scope)]);
 
   return (
-    <div class={cn(enter, 'relative overflow-hidden rounded-lg border border-warning/35 bg-card p-3.5 pl-4 shadow-card')}>
-      <div class="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-warning" />
-      <div class="flex items-center gap-2 font-medium">
+    <div className={cn(enter, 'relative overflow-hidden rounded-lg border border-warning/35 bg-card p-3.5 pl-4 shadow-card')}>
+      <div className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-warning" />
+      <div className="flex items-center gap-2 font-medium">
         <span>{words ? words.title : copy.chat.approval.manyTitle(b.requests.length)}</span>
         {singleBadge && (
-          <Badge shape="pill" class={cn('ml-auto', singleBadge.cls)}>
+          <Badge shape="pill" className={cn('ml-auto', singleBadge.cls)}>
             {singleBadge.label}
           </Badge>
         )}
         {warning && (
-          <Badge shape="pill" class="ml-auto bg-danger/15 text-danger">
+          <Badge shape="pill" className="ml-auto bg-danger/15 text-danger">
             {warning.badge}
           </Badge>
         )}
       </div>
       <Collapse open>
-        <div class={cn('space-y-2 pt-2', b.requests.length > 1 && 'max-h-[50vh] overflow-y-auto pr-1')}>
+        <div className={cn('space-y-2 pt-2', b.requests.length > 1 && 'max-h-[50vh] overflow-y-auto pr-1')}>
           {b.requests.map((request: Request) => (
             <RequestItem sandbox={sandbox} key={request.call.id} request={request} isSingle={!!single} isSingleShell={isSingleShell} editor={editor} />
           ))}
         </div>
-        {warning && <p class="mt-2 text-xs text-muted-foreground">{warning.note(personaName())}</p>}
-        <div class="mt-3 flex flex-wrap gap-2 pb-0.5">
+        {warning && <p className="mt-2 text-xs text-muted-foreground">{warning.note(personaName())}</p>}
+        <div className="mt-3 flex flex-wrap gap-2 pb-0.5">
           {editing ? (
             <>
               <Button size="sm" onClick={submitEdit}>

@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@mempengy/shared/events';
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 
 /** A call the model is writing, or has written and not run yet. */
 export interface ToolDraft {

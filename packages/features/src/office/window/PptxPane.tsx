@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'react';
 import { PptxEditor } from '@betteroffice/pptx-react';
 import { Floating } from './Floating';
 import type { SlideSpot } from '@mempengy/shared/features/office/common/live';
@@ -148,7 +148,7 @@ export default function PptxPane(props: PaneProps) {
   const bar = makeBar((rgb) => void runCommand(setBackground(paneDom(), editor.current, rgb)), comment, artifactId);
 
   return (
-    <div ref={root} class="h-full">
+    <div ref={root} className="h-full">
       <style>{EDITOR_CSS}</style>
       <PptxEditor
         file={file}

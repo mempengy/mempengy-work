@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { type BodyProps, type ContribTab, onContribEvent } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/scratchpad/copy';
 import { scratchpadContract } from '@mempengy/shared/features/scratchpad/shared';
@@ -18,7 +18,7 @@ export default function ScratchpadTab({ threadId }: BodyProps<ContribTab>) {
   }, [threadId]);
 
   if (!threadId) {
-    return <div class="p-4 text-xs text-muted-foreground">{copy.noChat}</div>;
+    return <div className="p-4 text-xs text-muted-foreground">{copy.noChat}</div>;
   }
 
   return (
@@ -28,8 +28,8 @@ export default function ScratchpadTab({ threadId }: BodyProps<ContribTab>) {
       // Until this chat's note has loaded, typing would overwrite it.
       disabled={note?.threadId !== threadId}
       value={note?.threadId === threadId ? note.text : ''}
-      class="h-full w-full resize-none bg-transparent p-4 text-[13px] leading-relaxed outline-none"
-      onInput={(e) => {
+      className="h-full w-full resize-none bg-transparent p-4 text-[13px] leading-relaxed outline-none"
+      onChange={(e) => {
         const text = e.currentTarget.value;
         setNote({ threadId, text });
         void api.write(threadId, text);

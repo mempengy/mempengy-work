@@ -1,7 +1,6 @@
-import { createContext } from 'preact';
-import { useContext, useEffect, useRef } from 'preact/hooks';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { Handle, type Node, type NodeProps } from '@xyflow/react';
-import { GitBranch, LogIn, LogOut, Settings2 } from 'lucide-preact';
+import { GitBranch, LogIn, LogOut, Settings2 } from 'lucide-react';
 import type { FlowNodeKind } from '@mempengy/shared/features/flow/common/flow';
 import { cn } from '@mempengy/feature-api/renderer';
 import { Tip } from '@mempengy/ui/components/ui/tooltip';
@@ -49,7 +48,7 @@ function NodeLabelInput({ id, label }: { id: string; label: string }) {
   return (
     <input
       ref={inputRef}
-      class="nodrag nopan nowheel w-full rounded border-0 bg-background px-1 py-0.5 text-xs font-medium outline-none ring-1 ring-primary/60"
+      className="nodrag nopan nowheel w-full rounded border-0 bg-background px-1 py-0.5 text-xs font-medium outline-none ring-1 ring-primary/60"
       defaultValue={label}
       aria-label={flowCopy.editor.nodeLabel}
       onKeyDown={(e) => {
@@ -77,7 +76,7 @@ export function PengyNode({ id, data: nodeData, selected }: NodeProps<Node<Pengy
 
   return (
     <div
-      class={cn(
+      className={cn(
         'group relative min-w-[160px] max-w-[240px] rounded-lg border bg-card px-3.5 py-2.5 text-card-foreground shadow-sm transition-shadow',
         kind === 'input' && 'border-primary/60 bg-primary/5',
         kind === 'output' && 'border-success/60 bg-success/5',
@@ -85,20 +84,20 @@ export function PengyNode({ id, data: nodeData, selected }: NodeProps<Node<Pengy
         selected && 'ring-2 ring-primary/40'
       )}
     >
-      <Handle type="target" position={targetPos(dir)} class="!size-2 !border-card !bg-muted-foreground/60" />
+      <Handle type="target" position={targetPos(dir)} className="!size-2 !border-card !bg-muted-foreground/60" />
       {meta && (
-        <div class="mb-0.5 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="mb-0.5 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
           <meta.Icon size={10} aria-hidden="true" />
           {meta.label}
         </div>
       )}
-      {editing ? <NodeLabelInput id={id} label={nodeData.label} /> : <div class="text-xs font-medium leading-snug">{nodeData.label}</div>}
-      {nodeData.description && <div class="mt-0.5 text-[11px] leading-snug text-muted-foreground">{nodeData.description}</div>}
+      {editing ? <NodeLabelInput id={id} label={nodeData.label} /> : <div className="text-xs font-medium leading-snug">{nodeData.label}</div>}
+      {nodeData.description && <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{nodeData.description}</div>}
       {selected && !editing && (
         <Tip label={flowCopy.editor.editDetails}>
           <button
             type="button"
-            class="nodrag nopan absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
+            className="nodrag nopan absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
             aria-label={flowCopy.editor.editDetailsTitle}
             onClick={(e) => {
               e.stopPropagation();
@@ -109,7 +108,7 @@ export function PengyNode({ id, data: nodeData, selected }: NodeProps<Node<Pengy
           </button>
         </Tip>
       )}
-      <Handle type="source" position={sourcePos(dir)} class="!size-2 !border-card !bg-muted-foreground/60" />
+      <Handle type="source" position={sourcePos(dir)} className="!size-2 !border-card !bg-muted-foreground/60" />
     </div>
   );
 }

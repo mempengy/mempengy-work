@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import type { ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { copy } from '@mempengy/themes/active';
 import { Button } from '../ui/button';
 import { MentionField } from './MentionField';
@@ -11,7 +11,7 @@ type Props = {
   onCancel: () => void;
   onAdd: () => void;
   /** Another button, at the start of the row. */
-  extra?: ComponentChildren;
+  extra?: ReactNode;
 };
 
 /** The field for a new comment on the quoted passage. */
@@ -22,9 +22,9 @@ export function CommentDraft({ quote, text, onText, onCancel, onAdd, extra }: Pr
 
   return (
     <>
-      <div class="mb-1.5 line-clamp-2 border-l-2 border-primary/50 pl-2 text-[11px] text-muted-foreground">{quote || copy.editor.comments.selectFirst}</div>
+      <div className="mb-1.5 line-clamp-2 border-l-2 border-primary/50 pl-2 text-[11px] text-muted-foreground">{quote || copy.editor.comments.selectFirst}</div>
       <MentionField text={text} field={field} onText={onText} onSend={onAdd} onCancel={onCancel} />
-      <div class="mt-1.5 flex items-center justify-end gap-1.5">
+      <div className="mt-1.5 flex items-center justify-end gap-1.5">
         {extra}
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {copy.common.cancel}

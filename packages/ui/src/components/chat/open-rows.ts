@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import { usePaneId } from '@/pane-context';
 
 /** The rows the user opened. Kept outside the components: a row is drawn anew when the fold around it opens again. */

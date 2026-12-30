@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect } from 'react';
 import { liveSections } from '@/agent';
 import { fillSection } from '@mempengy/shared/outline';
 import { splitTitle } from '@mempengy/shared/doc-title';

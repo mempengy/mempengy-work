@@ -1,5 +1,5 @@
-import { useEffect } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import { useEffect } from 'react';
+import type { RefObject } from 'react';
 import { api } from '@/api';
 import type { CursorBlock } from '@mempengy/shared/cursor-block';
 import type { DocEditor } from './use-doc-content';

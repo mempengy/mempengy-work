@@ -116,6 +116,7 @@ function dueNotes(
     state.files.clear();
     state.lines = 0;
   }
+
   if (!call.failed && args.unsandboxed === true && effectOf(name) === 'shell' && !/^(Plan mode is on|Error)/.test(call.output)) {
     notes.push(UNSANDBOXED_NOTE);
   }
@@ -151,6 +152,7 @@ function dueNotes(
 
 function allCurrentChecksPass(state: VerificationState): boolean {
   const roots = [...state.roots.values()];
+
   return (
     roots.length > 0 &&
     roots.every(
@@ -199,6 +201,7 @@ export function runNotes() {
         if (helperEdits) {
           trackHelperEdits(state, helperEdits);
         }
+
         if (name === 'task' && args.subagent_type === 'reviewer' && !failed) {
           // A reviewer may have requested a fix. Fresh checks are still required, but do not recursively ask again.
           state.reviewAttempted = true;

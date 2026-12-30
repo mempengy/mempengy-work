@@ -1,5 +1,5 @@
-import { X } from 'lucide-preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { X } from 'lucide-react';
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { stateOf } from '@/agent';
 import { docsOf } from '@/docs';
 import { activateTab, keyOf, type layoutOf, type Tab } from '@/tabs';
@@ -79,7 +79,7 @@ export function TabStrip({ id, layout, width, onClose, onCloseOther }: TabStripP
   const activeTab = layout.open.find((tab) => keyOf(tab) === layout.active);
   const ctxMenu = useMenuOverNativeView(activeTab);
 
-  const openContextMenu = (tab: Tab, e: MouseEvent) => {
+  const openContextMenu = (tab: Tab, e: ReactMouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setCtx({ tab, x: e.clientX, y: e.clientY });
@@ -98,7 +98,7 @@ export function TabStrip({ id, layout, width, onClose, onCloseOther }: TabStripP
   return (
     <>
       {isOverflowing && (
-        <div ref={listButton} class="flex shrink-0">
+        <div ref={listButton} className="flex shrink-0">
           <TabListMenu threadId={id} tabs={layout.open} activeKey={layout.active} isBusy={isBusy} onPick={pickTab} activeTab={activeTab} />
         </div>
       )}
@@ -106,7 +106,7 @@ export function TabStrip({ id, layout, width, onClose, onCloseOther }: TabStripP
       <div
         ref={strip}
         role="tablist"
-        class={cn(
+        className={cn(
           'no-scrollbar edge-fade relative flex min-w-0 scroll-px-6 items-center gap-1 overflow-x-auto',
           hasMoreBefore && 'edge-fade-start',
           hasMoreAfter && 'edge-fade-end'
@@ -116,7 +116,7 @@ export function TabStrip({ id, layout, width, onClose, onCloseOther }: TabStripP
         onTransitionEnd={measure}
       >
         <div
-          class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
+          className={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
           style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
         />
         {layout.open.map((tab, i) => {
@@ -143,22 +143,22 @@ export function TabStrip({ id, layout, width, onClose, onCloseOther }: TabStripP
       {ctx && (
         <Menu open={ctxMenu.open} onOpenChange={ctxMenu.onOpenChange}>
           <MenuTrigger asChild>
-            <span aria-hidden class="pointer-events-none fixed size-0" style={{ left: ctx.x, top: ctx.y }} />
+            <span aria-hidden className="pointer-events-none fixed size-0" style={{ left: ctx.x, top: ctx.y }} />
           </MenuTrigger>
           <MenuContent
             align="start"
-            class="min-w-44"
+            className="min-w-44"
             onExited={() => {
               ctxMenu.release();
               setCtx(null);
             }}
           >
             <MenuItem onSelect={() => onClose(ctx.tab)}>
-              <X size={13} class="shrink-0 text-muted-foreground" />
+              <X size={13} className="shrink-0 text-muted-foreground" />
               <span>{copy.pane.closeTab}</span>
             </MenuItem>
             <MenuItem disabled={layout.open.length <= 1} onSelect={() => onCloseOther(ctx.tab)}>
-              <span class="w-[13px] shrink-0" />
+              <span className="w-[13px] shrink-0" />
               <span>{copy.pane.closeOtherTabs}</span>
             </MenuItem>
           </MenuContent>

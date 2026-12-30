@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import { useEffect, useState } from 'react';
+import type { RefObject } from 'react';
 import type { FlowNodeKind } from '@mempengy/shared/features/flow/common/flow';
 
 export type NodeDraft = { id: string; label: string; description: string; kind: FlowNodeKind };

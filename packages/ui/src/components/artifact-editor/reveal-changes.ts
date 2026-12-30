@@ -1,4 +1,4 @@
-import type { RefObject } from 'preact';
+import type { RefObject } from 'react';
 import type { BlockNoteEditor } from '@blocknote/core';
 import { fadeWords } from '../doc-editor/fade';
 import type { Changed } from '../doc-editor/markdown';

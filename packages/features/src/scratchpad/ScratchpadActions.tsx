@@ -1,4 +1,4 @@
-import { Copy } from 'lucide-preact';
+import { Copy } from 'lucide-react';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { copy } from '@mempengy/shared/features/scratchpad/copy';
 import { api } from './state';

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { usePaneDom } from '@mempengy/feature-api/renderer';
 
 /** What is on screen of the deck, read back from the editor, which offers no callbacks for it. */

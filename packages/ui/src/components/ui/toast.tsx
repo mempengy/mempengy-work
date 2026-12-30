@@ -1,5 +1,5 @@
-import { AlertCircle, X } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { AlertCircle, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { copy } from '@mempengy/themes/active';
 import { cn } from '@/lib/utils';
 import type { Notice } from '../../state/notice';
@@ -135,7 +135,7 @@ export function Toast({ message, onDismiss, durationMs = DEFAULT_DURATION_MS }: 
   }
 
   return (
-    <div class="pointer-events-none fixed inset-x-0 top-14 z-[60] flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 top-14 z-[60] flex justify-center px-4">
       <div
         role="alert"
         aria-live="assertive"
@@ -148,37 +148,37 @@ export function Toast({ message, onDismiss, durationMs = DEFAULT_DURATION_MS }: 
             setIsNudging(false);
           }
         }}
-        class={cn(
+        className={cn(
           'pointer-events-auto relative w-fit max-w-md overflow-hidden rounded-md border border-danger/35 bg-popover shadow-lg',
           toastMotionClass(isClosing, isNudging)
         )}
       >
-        <div aria-hidden class="pointer-events-none absolute inset-0 bg-danger/[0.07]" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-danger/[0.07]" />
 
-        <div class="relative flex items-center gap-2.5 py-2 pl-3 pr-2 text-[13px]">
-          <AlertCircle size={15} class={cn('shrink-0 text-danger', typeof visibleMessage !== 'string' && 'self-start mt-0.5')} />
+        <div className="relative flex items-center gap-2.5 py-2 pl-3 pr-2 text-[13px]">
+          <AlertCircle size={15} className={cn('shrink-0 text-danger', typeof visibleMessage !== 'string' && 'self-start mt-0.5')} />
           {typeof visibleMessage === 'string' ? (
-            <span class="min-w-0 flex-1 select-text font-medium leading-snug text-foreground">{visibleMessage}</span>
+            <span className="min-w-0 flex-1 select-text font-medium leading-snug text-foreground">{visibleMessage}</span>
           ) : (
-            <div class="min-w-0 flex-1 select-text space-y-0.5 leading-snug">
-              <div class="font-medium text-foreground">{visibleMessage.title}</div>
-              <div class="text-xs text-muted-foreground">{visibleMessage.body}</div>
+            <div className="min-w-0 flex-1 select-text space-y-0.5 leading-snug">
+              <div className="font-medium text-foreground">{visibleMessage.title}</div>
+              <div className="text-xs text-muted-foreground">{visibleMessage.body}</div>
             </div>
           )}
           <button
             type="button"
             aria-label={copy.common.dismiss}
             onClick={onDismiss}
-            class="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <X size={13} />
           </button>
         </div>
 
-        <div aria-hidden class="relative h-[2px] w-full">
+        <div aria-hidden className="relative h-[2px] w-full">
           <div
             key={revision}
-            class="h-full w-full origin-left bg-danger/50"
+            className="h-full w-full origin-left bg-danger/50"
             style={{
               animationName: 'toast-progress',
               animationDuration: `${durationMs}ms`,

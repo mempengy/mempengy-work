@@ -1,5 +1,5 @@
-import { KeyRound, Loader2 } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { KeyRound, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { invokeAtPlace } from '../../api';
 import { placeOf } from '../../state/library';
 import { guarded } from '../../state/notice';
@@ -67,22 +67,22 @@ export function ConnectorSignIn({ id }: { id: string | null }) {
   return (
     <>
       {names.map((name) => (
-        <div key={name} class="enter mx-auto my-2 flex w-full max-w-3xl flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-card">
-          <div class="grid size-9 shrink-0 place-items-center rounded-lg border bg-secondary text-warning">
+        <div key={name} className="enter mx-auto my-2 flex w-full max-w-3xl flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-card">
+          <div className="grid size-9 shrink-0 place-items-center rounded-lg border bg-secondary text-warning">
             <KeyRound size={15} />
           </div>
-          <div class="min-w-0 flex-1">
-            <div class="text-[13px] font-medium text-foreground">{words.connectorAuthTitle}</div>
-            <div class="text-xs text-muted-foreground">{words.connectorAuthHint(name)}</div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-foreground">{words.connectorAuthTitle}</div>
+            <div className="text-xs text-muted-foreground">{words.connectorAuthHint(name)}</div>
           </div>
-          <div class="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Button size="sm" variant="ghost" onClick={() => void guarded(invokeAtPlace(placeOf(id), 'mcp:cancelsignin', name))}>
               {copy.common.cancel}
             </Button>
             <Button size="sm" disabled={!!signing} onClick={() => void signIn(name)}>
               {signing === name ? (
                 <>
-                  <Loader2 size={13} class="animate-spin" />
+                  <Loader2 size={13} className="animate-spin" />
                   {words.signingIn}
                 </>
               ) : (

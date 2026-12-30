@@ -1,4 +1,4 @@
-import { MessageSquare, PanelLeft } from 'lucide-preact';
+import { MessageSquare, PanelLeft } from 'lucide-react';
 import { usePinState } from './pin-state';
 import { cn, OpenCommentCount, DownloadMenu, downloadPdf, usePaneThreadId, useCommentsStore } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/feature-api/shared';
@@ -15,12 +15,12 @@ export function PptxHeader({ docId }: { docId: number }) {
   const { slide, count } = useSlidePosition();
 
   return (
-    <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b bg-card px-3">
-      <div class="flex min-w-0 items-center gap-2">
+    <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b bg-card px-3">
+      <div className="flex min-w-0 items-center gap-2">
         <Button
           variant="ghost"
           size="icon"
-          class={cn(!isSlideListHidden.value && 'bg-accent text-foreground')}
+          className={cn(!isSlideListHidden.value && 'bg-accent text-foreground')}
           title={officeCopy.slides.slideList}
           aria-label={officeCopy.slides.slideList}
           aria-pressed={!isSlideListHidden.value}
@@ -28,13 +28,13 @@ export function PptxHeader({ docId }: { docId: number }) {
         >
           <PanelLeft size={14} />
         </Button>
-        {slide > 0 && <span class="truncate text-xs text-muted-foreground tabular-nums">{officeCopy.slides.position(slide, count)}</span>}
+        {slide > 0 && <span className="truncate text-xs text-muted-foreground tabular-nums">{officeCopy.slides.position(slide, count)}</span>}
       </div>
-      <div class="flex shrink-0 items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         <Button
           variant="ghost"
           size="icon"
-          class={cn('relative', commentsShown.value && 'bg-accent text-foreground')}
+          className={cn('relative', commentsShown.value && 'bg-accent text-foreground')}
           title={copy.pane.comments}
           aria-label={copy.pane.comments}
           aria-pressed={commentsShown.value}

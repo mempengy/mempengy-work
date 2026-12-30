@@ -1,5 +1,5 @@
-import type { RefObject } from 'preact';
-import { useLayoutEffect, useState } from 'preact/hooks';
+import type { RefObject } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { Comment } from '@mempengy/shared/ipc';
 import { restingHeight } from './card-height';
 import { placeCards } from './place-cards';

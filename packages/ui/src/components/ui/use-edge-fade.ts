@@ -1,5 +1,5 @@
-import type { RefObject } from 'preact';
-import { useCallback, useLayoutEffect, useState } from 'preact/hooks';
+import type { RefObject } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 
 /** Which sides of a sideways scroller have more to scroll to, so that only those are faded. */
 export function useEdgeFade<Scroller extends HTMLElement>(scroller: RefObject<Scroller | null>) {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'react';
 import { countMenuOverNativeView } from '@/layout';
 import { featureTab } from '@/contrib-host/registry';
 import { renderSurface } from '@/surface';

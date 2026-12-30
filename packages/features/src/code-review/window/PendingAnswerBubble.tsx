@@ -18,24 +18,27 @@ export function PendingAnswerBubble({ answerKey, isIndented = false }: { answerK
   const streamed = answer.noteId ? streamingNoteDeltas.value[answer.noteId] : undefined;
 
   return (
-    <div class={cn('cr-unfold-in flex items-start gap-2.5', isIndented ? 'px-3 py-2.5 pl-11' : 'p-3')} role="status" aria-live="polite">
+    <div className={cn('cr-unfold-in flex items-start gap-2.5', isIndented ? 'px-3 py-2.5 pl-11' : 'p-3')} role="status" aria-live="polite">
       {streamed ? (
         <PengyMarkAvatar size={isIndented ? 'sm' : 'md'} />
       ) : (
         <span
-          class={cn('grid shrink-0 place-items-center rounded-full border border-primary/25 bg-primary/10 text-foreground', isIndented ? 'size-5' : 'size-6')}
+          className={cn(
+            'grid shrink-0 place-items-center rounded-full border border-primary/25 bg-primary/10 text-foreground',
+            isIndented ? 'size-5' : 'size-6'
+          )}
           aria-hidden="true"
         >
           <Waiting size={isIndented ? 13 : 15} />
         </span>
       )}
-      <div class="min-w-0 flex-1">
-        <div class="text-[13px] font-semibold">{persona}</div>
-        <div class="mt-0.5">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-semibold">{persona}</div>
+        <div className="mt-0.5">
           {streamed ? (
             <CommentMarkdown text={streamed} isStreaming />
           ) : (
-            <span class="text-[13px] text-muted-foreground">{copy.thread.isReplying(persona)}</span>
+            <span className="text-[13px] text-muted-foreground">{copy.thread.isReplying(persona)}</span>
           )}
         </div>
       </div>

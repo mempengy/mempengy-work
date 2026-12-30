@@ -1,5 +1,5 @@
-import { GripVertical, Pencil } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { GripVertical, Pencil } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import { api } from '@/api';
 import { renderSurface } from '@/surface';
 import { usePaneContext } from '@/pane-context';
@@ -76,7 +76,7 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
   lastTitle.current = { id, title };
   const { renamingTitle, titleDraft, setTitleDraft, titleInputRef, startRename, commitTitleRename, cancelTitleRename } = useTitleRename(id, thread, title);
 
-  const handleDragStart = (e: DragEvent) => {
+  const handleDragStart = (e: ReactDragEvent) => {
     if (!e.dataTransfer) {
       return;
     }
@@ -98,7 +98,7 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
     }
   };
 
-  const handleDragEnd = (e: DragEvent) => {
+  const handleDragEnd = (e: ReactDragEvent) => {
     isThreadDragging.value = false;
     if (renderSurface() === 'electron') {
       void api.windows.setDragActive(false);
@@ -115,15 +115,15 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
   return (
     <>
       {renamingTitle && thread ? (
-        <span class="no-drag -mx-1.5 inline-grid h-7 min-w-[88px] items-center rounded-md bg-accent/50 text-[14px] leading-7 font-medium">
-          <span aria-hidden class="invisible col-start-1 row-start-1 truncate whitespace-pre px-1.5">
+        <span className="no-drag -mx-1.5 inline-grid h-7 min-w-[88px] items-center rounded-md bg-accent/50 text-[14px] leading-7 font-medium">
+          <span aria-hidden className="invisible col-start-1 row-start-1 truncate whitespace-pre px-1.5">
             {titleDraft || ' '}
           </span>
           <input
             ref={titleInputRef}
             value={titleDraft}
-            onInput={(e) => setTitleDraft((e.currentTarget as HTMLInputElement).value)}
-            class="col-start-1 row-start-1 h-7 w-full min-w-0 bg-transparent px-1.5 text-[14px] leading-7 font-medium caret-primary outline-none"
+            onChange={(e) => setTitleDraft((e.currentTarget as HTMLInputElement).value)}
+            className="col-start-1 row-start-1 h-7 w-full min-w-0 bg-transparent px-1.5 text-[14px] leading-7 font-medium caret-primary outline-none"
             maxLength={120}
             aria-label={copy.chat.header.titleLabel}
             onKeyDown={(e) => {
@@ -148,13 +148,13 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
             title={copy.chat.header.dragTitle}
-            class={cn(
+            className={cn(
               'no-drag group -ml-1 flex min-w-[88px] cursor-grab items-center gap-0.5 truncate rounded-md px-1 py-0.5 font-medium transition-colors hover:bg-accent/50 active:cursor-grabbing',
               titleChanged && 'enter-soft'
             )}
           >
-            <GripVertical size={12} class="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-70" />
-            <span class="truncate">{title}</span>
+            <GripVertical size={12} className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-70" />
+            <span className="truncate">{title}</span>
           </span>
           {thread && (
             <button
@@ -162,7 +162,7 @@ export function ChatTitle({ id, thread, title }: { id: string | null; thread: Th
               title={copy.chat.header.rename}
               aria-label={copy.chat.header.rename}
               onClick={startRename}
-              class="no-drag -ml-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+              className="no-drag -ml-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
             >
               <Pencil size={12} />
             </button>

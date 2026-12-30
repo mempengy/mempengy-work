@@ -1,5 +1,5 @@
-import { ChevronDown } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { invokeAtPlace } from '@/api';
 import { placeOf } from '../../state/library';
 import { cn } from '@/lib/utils';
@@ -37,10 +37,10 @@ function ConnectorStatus({ server }: { server: McpServerInfo }) {
   }
 
   if (needsSignIn(server)) {
-    return <span class="shrink-0 text-warning">{copy.chat.environment.connect}</span>;
+    return <span className="shrink-0 text-warning">{copy.chat.environment.connect}</span>;
   }
 
-  return server.ok ? null : <span class="shrink-0 text-danger">{copy.chat.environment.failed}</span>;
+  return server.ok ? null : <span className="shrink-0 text-danger">{copy.chat.environment.failed}</span>;
 }
 
 /** The connectors a chat can use, each opening its details. */
@@ -50,17 +50,17 @@ export function ConnectorRows({ list, rowClass, onOpen }: { list: McpServerInfo[
 
   return (
     <>
-      <button type="button" aria-expanded={isOpen} class="flex h-8 items-center gap-1 px-2 text-[13px] font-medium" onClick={() => setOpen(!isOpen)}>
+      <button type="button" aria-expanded={isOpen} className="flex h-8 items-center gap-1 px-2 text-[13px] font-medium" onClick={() => setOpen(!isOpen)}>
         {words.connectors}
-        <ChevronDown size={13} class={cn('text-muted-foreground transition-transform', !isOpen && '-rotate-90')} />
+        <ChevronDown size={13} className={cn('text-muted-foreground transition-transform', !isOpen && '-rotate-90')} />
       </button>
       {isOpen && (
-        <div class="scroll-y max-h-52">
-          {list?.length === 0 && <p class="px-2 py-1 text-xs text-muted-foreground">{words.noConnectors}</p>}
+        <div className="scroll-y max-h-52">
+          {list?.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">{words.noConnectors}</p>}
           {list?.map((server) => (
-            <button key={server.name} type="button" class={`${rowClass} transition-colors hover:bg-accent`} onClick={() => onOpen(server.name)}>
-              <span class="grid size-5 shrink-0 place-items-center rounded border text-[11px] text-muted-foreground">{server.name[0].toUpperCase()}</span>
-              <span class="min-w-0 flex-1 truncate">{server.name}</span>
+            <button key={server.name} type="button" className={`${rowClass} transition-colors hover:bg-accent`} onClick={() => onOpen(server.name)}>
+              <span className="grid size-5 shrink-0 place-items-center rounded border text-[11px] text-muted-foreground">{server.name[0].toUpperCase()}</span>
+              <span className="min-w-0 flex-1 truncate">{server.name}</span>
               <ConnectorStatus server={server} />
             </button>
           ))}

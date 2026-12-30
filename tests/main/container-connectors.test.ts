@@ -69,6 +69,7 @@ async function setUp(database: string, entry: (url: string) => object, signIn?: 
   if (signIn) {
     await plane.documents.putField('alice', 'mcp-oauth.json', 'tracker', signIn);
   }
+
   const alice = await joinContainer(plane, 'alice');
   const ask = async (target = `${connector.url}/mcp`, id = 'tracker', headers: Record<string, string> = {}) => {
     const path = new URL(gatewayUrl(plane.url, 'connector', id, target)).pathname;

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'react';
 import type { BlockNoteEditor } from '@blocknote/core';
 import type { Actor } from '@mempengy/shared/actor';
 import type { Artifact } from '@mempengy/shared/ipc';

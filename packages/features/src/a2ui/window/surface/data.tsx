@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-preact';
+import { AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-react';
 import { resolveBinding } from '@mempengy/shared/features/a2ui/common/surface';
 import { cn } from '@mempengy/feature-api/renderer';
 
@@ -34,11 +34,11 @@ export function renderStat({ component, props, surfaceData }: NodeContext) {
   const negative = delta.startsWith('-');
 
   return (
-    <div key={component.id} class="min-w-0 rounded-lg border bg-card p-3.5">
-      {label && <div class="text-[11px] font-medium text-muted-foreground">{label}</div>}
-      <div class="mt-1 flex items-baseline gap-2">
-        <div class="truncate text-xl font-bold tracking-tight text-foreground">{value}</div>
-        {delta && <span class={cn('text-[11px] font-medium', deltaClass(positive, negative))}>{delta}</span>}
+    <div key={component.id} className="min-w-0 rounded-lg border bg-card p-3.5">
+      {label && <div className="text-[11px] font-medium text-muted-foreground">{label}</div>}
+      <div className="mt-1 flex items-baseline gap-2">
+        <div className="truncate text-xl font-bold tracking-tight text-foreground">{value}</div>
+        {delta && <span className={cn('text-[11px] font-medium', deltaClass(positive, negative))}>{delta}</span>}
       </div>
     </div>
   );
@@ -51,15 +51,15 @@ export function renderProgress({ component, props, surfaceData }: NodeContext) {
   const pct = Math.round((progressValue / max) * 100);
 
   return (
-    <div key={component.id} class="w-full space-y-1">
+    <div key={component.id} className="w-full space-y-1">
       {(label || props.showValue !== false) && (
-        <div class="flex items-center justify-between text-xs">
-          <span class="text-foreground">{label}</span>
-          <span class="font-mono text-[11px] text-muted-foreground">{pct}%</span>
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-foreground">{label}</span>
+          <span className="font-mono text-[11px] text-muted-foreground">{pct}%</span>
         </div>
       )}
-      <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
-        <div class="h-full rounded-full bg-primary transition-[width]" style={{ width: `${pct}%` }} />
+      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+        <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -72,11 +72,11 @@ export function renderAlert({ component, props, surfaceData }: NodeContext) {
   const { Icon, className: cls } = alertStyle(variant);
 
   return (
-    <div key={component.id} class={cn('flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs', cls)}>
-      <Icon size={14} class="mt-0.5 shrink-0" />
-      <div class="min-w-0 flex-1 text-foreground">
-        {title && <div class="font-semibold">{title}</div>}
-        {text && <div class={cn('text-muted-foreground', title && 'mt-0.5')}>{text}</div>}
+    <div key={component.id} className={cn('flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs', cls)}>
+      <Icon size={14} className="mt-0.5 shrink-0" />
+      <div className="min-w-0 flex-1 text-foreground">
+        {title && <div className="font-semibold">{title}</div>}
+        {text && <div className={cn('text-muted-foreground', title && 'mt-0.5')}>{text}</div>}
       </div>
     </div>
   );
@@ -87,13 +87,13 @@ export function renderList({ component, props, surfaceData }: NodeContext) {
   const items = Array.isArray(raw) ? raw : [];
 
   return (
-    <ul key={component.id} class="m-0 divide-y rounded-lg border bg-card p-0 list-none">
+    <ul key={component.id} className="m-0 divide-y rounded-lg border bg-card p-0 list-none">
       {items.map((item: unknown, i: number) => (
-        <li key={i} class="px-3 py-2 text-xs text-foreground">
+        <li key={i} className="px-3 py-2 text-xs text-foreground">
           {isRecord(item) ? (
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-medium">{asStr(item.title ?? item.label ?? item.name)}</span>
-              {item.meta && <span class="text-muted-foreground">{asStr(item.meta)}</span>}
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">{asStr(item.title ?? item.label ?? item.name)}</span>
+              {Boolean(item.meta) && <span className="text-muted-foreground">{asStr(item.meta)}</span>}
             </div>
           ) : (
             asStr(item)
@@ -110,25 +110,25 @@ export function renderTable({ component, props, surfaceData }: NodeContext) {
   const rows = Array.isArray(rawRows) ? rawRows : [];
 
   return (
-    <div key={component.id} class="overflow-x-auto rounded-lg border bg-card">
-      <table class="w-full border-collapse text-left text-xs">
+    <div key={component.id} className="overflow-x-auto rounded-lg border bg-card">
+      <table className="w-full border-collapse text-left text-xs">
         {rawCols.length > 0 && (
-          <thead class="border-b bg-muted/50 text-[11px] font-medium text-muted-foreground">
+          <thead className="border-b bg-muted/50 text-[11px] font-medium text-muted-foreground">
             <tr>
               {rawCols.map((col: unknown, i: number) => (
-                <th key={i} class="px-3 py-2 font-medium">
+                <th key={i} className="px-3 py-2 font-medium">
                   {isRecord(col) ? asStr(col.label ?? col.key) : asStr(col)}
                 </th>
               ))}
             </tr>
           </thead>
         )}
-        <tbody class="divide-y">
+        <tbody className="divide-y">
           {rows.map((row: unknown, rIdx: number) => (
-            <tr key={rIdx} class="hover:bg-muted/30">
+            <tr key={rIdx} className="hover:bg-muted/30">
               {Array.isArray(row)
                 ? row.map((cell: unknown, cIdx: number) => (
-                    <td key={cIdx} class="px-3 py-2 text-foreground">
+                    <td key={cIdx} className="px-3 py-2 text-foreground">
                       {asStr(cell)}
                     </td>
                   ))
@@ -136,7 +136,7 @@ export function renderTable({ component, props, surfaceData }: NodeContext) {
                     const key = isRecord(col) ? asStr(col.key ?? col.label) : asStr(col);
 
                     return (
-                      <td key={cIdx} class="px-3 py-2 text-foreground">
+                      <td key={cIdx} className="px-3 py-2 text-foreground">
                         {asStr(isRecord(row) ? row[key] : undefined)}
                       </td>
                     );
@@ -161,7 +161,7 @@ export function renderAvatar({ component, props, surfaceData }: NodeContext) {
   return (
     <div
       key={component.id}
-      class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary"
       title={name}
     >
       {initials || '?'}
@@ -175,11 +175,11 @@ export function renderImage({ component, props, surfaceData }: NodeContext) {
   const safe = src.startsWith('data:image/') || src.startsWith('blob:');
   if (!safe) {
     return (
-      <div key={component.id} class="flex h-28 items-center justify-center rounded-lg border border-dashed bg-muted/40 text-xs text-muted-foreground">
+      <div key={component.id} className="flex h-28 items-center justify-center rounded-lg border border-dashed bg-muted/40 text-xs text-muted-foreground">
         {alt}
       </div>
     );
   }
 
-  return <img key={component.id} src={src} alt={alt} class="max-h-64 w-full rounded-lg border object-cover" />;
+  return <img key={component.id} src={src} alt={alt} className="max-h-64 w-full rounded-lg border object-cover" />;
 }

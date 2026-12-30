@@ -1,6 +1,6 @@
 import { placeOf } from '../state/library';
-import { signal } from '@preact/signals';
-import { useState } from 'preact/hooks';
+import { signal } from '@preact/signals-react';
+import { useState } from 'react';
 import type { ThreadRow } from '@mempengy/shared/ipc';
 import { api } from '@/api';
 import { renderSurface } from '@/surface';
@@ -18,8 +18,8 @@ function ExportContents() {
   return (
     <>
       <div>
-        <p class="font-medium">{copy.editor.export.included}</p>
-        <ul class="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+        <p className="font-medium">{copy.editor.export.included}</p>
+        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
           <li>{copy.editor.export.messagesLine}</li>
           <li>{copy.editor.export.replies}</li>
           <li>{copy.editor.export.toolLine}</li>
@@ -28,8 +28,8 @@ function ExportContents() {
         </ul>
       </div>
       <div>
-        <p class="font-medium">{copy.editor.export.notIncluded}</p>
-        <ul class="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+        <p className="font-medium">{copy.editor.export.notIncluded}</p>
+        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
           <li>{copy.editor.export.noContents}</li>
           <li>{copy.editor.export.noSubagents}</li>
         </ul>
@@ -82,25 +82,25 @@ export function ExportDialog() {
       title={copy.editor.export.title}
       description={target ? copy.editor.export.saved(target.title) : ''}
     >
-      <div class="space-y-3 text-[13px]">
+      <div className="space-y-3 text-[13px]">
         <ExportContents />
-        <label class="flex cursor-default items-start gap-2 rounded-md border bg-muted/30 p-2.5">
-          <Checkbox class="mt-0.5" checked={reasoning} onChange={(e) => setReasoning((e.target as HTMLInputElement).checked)} />
+        <label className="flex cursor-default items-start gap-2 rounded-md border bg-muted/30 p-2.5">
+          <Checkbox className="mt-0.5" checked={reasoning} onChange={(e) => setReasoning((e.target as HTMLInputElement).checked)} />
           <span>
-            <span class="font-medium">{copy.editor.export.reasoning}</span>
-            <span class="block text-xs text-muted-foreground">{copy.editor.export.reasoningDetail}</span>
+            <span className="font-medium">{copy.editor.export.reasoning}</span>
+            <span className="block text-xs text-muted-foreground">{copy.editor.export.reasoningDetail}</span>
           </span>
         </label>
-        <label class="flex cursor-default items-start gap-2 rounded-md border bg-muted/30 p-2.5">
-          <Checkbox class="mt-0.5" checked={toolCalls} onChange={(e) => setToolCalls((e.target as HTMLInputElement).checked)} />
+        <label className="flex cursor-default items-start gap-2 rounded-md border bg-muted/30 p-2.5">
+          <Checkbox className="mt-0.5" checked={toolCalls} onChange={(e) => setToolCalls((e.target as HTMLInputElement).checked)} />
           <span>
-            <span class="font-medium">{copy.editor.export.tools}</span>
-            <span class="block text-xs text-muted-foreground">{copy.editor.export.toolsDetail}</span>
+            <span className="font-medium">{copy.editor.export.tools}</span>
+            <span className="block text-xs text-muted-foreground">{copy.editor.export.toolsDetail}</span>
           </span>
         </label>
-        {error && <p class="text-xs text-destructive">{error}</p>}
+        {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
-      <div class="mt-4 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={close}>
           {copy.common.cancel}
         </Button>

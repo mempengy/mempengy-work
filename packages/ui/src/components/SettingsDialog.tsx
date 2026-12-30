@@ -21,10 +21,8 @@ import {
   UserRound,
   X,
   ToggleRight
-} from 'lucide-preact';
-import { lazy, Suspense } from 'preact/compat';
-import { Fragment } from 'preact';
-import { useEffect } from 'preact/hooks';
+} from 'lucide-react';
+import { lazy, Suspense, Fragment, useEffect } from 'react';
 import { overlays } from '@/layout';
 import { notice, noticeText, personaName, pluginSection, settingsOpen, settingsTab } from '@/state';
 import { SettingsContext, useSettingsSession } from '../state/settings-scope';
@@ -151,24 +149,24 @@ const tabs = (name: string, featurePage: SettingsSlot | undefined, placeId: stri
 
 function SettingsNav({ entries, scope, onScope }: { entries: readonly ReturnType<typeof tabs>[number][]; scope: string; onScope: (id: string) => void }) {
   return (
-    <nav class="flex min-h-0 w-52 shrink-0 flex-col border-r bg-sidebar p-3">
-      <RadixDialog.Title class="shrink-0 px-2.5 pb-2 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
+    <nav className="flex min-h-0 w-52 shrink-0 flex-col border-r bg-sidebar p-3">
+      <RadixDialog.Title className="shrink-0 px-2.5 pb-2 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
       {places.value.length > 0 && (
-        <div class="mb-2 shrink-0 space-y-1">
-          <div class="px-2.5 text-[11px] text-muted-foreground">{copy.sidebar.footer.editingSettingsFor}</div>
-          <PlacePicker managing selected={scope} onPick={(id) => onScope(id ?? '')} class="w-full" />
+        <div className="mb-2 shrink-0 space-y-1">
+          <div className="px-2.5 text-[11px] text-muted-foreground">{copy.sidebar.footer.editingSettingsFor}</div>
+          <PlacePicker managing selected={scope} onPick={(id) => onScope(id ?? '')} className="w-full" />
         </div>
       )}
-      <div class="scroll-y min-h-0 flex-1 pr-0.5">
-        <RadixTabs.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
+      <div className="scroll-y min-h-0 flex-1 pr-0.5">
+        <RadixTabs.List aria-label={copy.settings.dialog.sections} className="flex flex-col gap-0.5">
           {entries.map((tab, i) => (
             <Fragment key={tab.id}>
               {(i === 0 || entries[i - 1].group !== tab.group) && (
-                <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{tab.group}</div>
+                <div className={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{tab.group}</div>
               )}
               <RadixTabs.Trigger
                 value={tab.id}
-                class="relative flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100"
+                className="relative flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100"
               >
                 <tab.icon size={15} />
                 {tab.label}
@@ -177,7 +175,7 @@ function SettingsNav({ entries, scope, onScope }: { entries: readonly ReturnType
           ))}
         </RadixTabs.List>
       </div>
-      <div class="shrink-0 border-t px-2.5 pb-0.5 pt-2.5 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
+      <div className="shrink-0 border-t px-2.5 pb-0.5 pt-2.5 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
     </nav>
   );
 }
@@ -187,44 +185,44 @@ const PANEL_CLASS = 'outline-none data-[state=active]:animate-[fade-in_0.16s_var
 function SettingsPanels({ featurePage, placeId }: { featurePage: SettingsSlot | undefined; placeId: string | null }) {
   return (
     <>
-      <RadixTabs.Content value="providers" class={PANEL_CLASS}>
+      <RadixTabs.Content value="providers" className={PANEL_CLASS}>
         <Providers />
       </RadixTabs.Content>
-      <RadixTabs.Content value="models" class={PANEL_CLASS}>
+      <RadixTabs.Content value="models" className={PANEL_CLASS}>
         <Models />
       </RadixTabs.Content>
-      <RadixTabs.Content value="usage" class={PANEL_CLASS}>
+      <RadixTabs.Content value="usage" className={PANEL_CLASS}>
         <Usage />
       </RadixTabs.Content>
-      <RadixTabs.Content value="profile" class={PANEL_CLASS}>
+      <RadixTabs.Content value="profile" className={PANEL_CLASS}>
         <ProfileTab />
       </RadixTabs.Content>
-      <RadixTabs.Content value="git" class={PANEL_CLASS}>
+      <RadixTabs.Content value="git" className={PANEL_CLASS}>
         <GitConnections />
       </RadixTabs.Content>
-      <RadixTabs.Content value="clouds" class={PANEL_CLASS}>
+      <RadixTabs.Content value="clouds" className={PANEL_CLASS}>
         <CloudsSettings />
       </RadixTabs.Content>
-      <RadixTabs.Content value="features" class={PANEL_CLASS}>
+      <RadixTabs.Content value="features" className={PANEL_CLASS}>
         <Features />
       </RadixTabs.Content>
       {featurePage && (
-        <RadixTabs.Content value={featurePage.id} class={PANEL_CLASS}>
+        <RadixTabs.Content value={featurePage.id} className={PANEL_CLASS}>
           <featurePage.Component />
         </RadixTabs.Content>
       )}
       {settingsSections(placeId, capabilitiesForPlace(placeId)).map((section) => (
-        <RadixTabs.Content key={section.id} value={section.id} class={PANEL_CLASS}>
+        <RadixTabs.Content key={section.id} value={section.id} className={PANEL_CLASS}>
           <section.Component />
         </RadixTabs.Content>
       ))}
-      <RadixTabs.Content value="instructions" class={PANEL_CLASS}>
+      <RadixTabs.Content value="instructions" className={PANEL_CLASS}>
         <Instructions />
       </RadixTabs.Content>
-      <RadixTabs.Content value="data" class={PANEL_CLASS}>
+      <RadixTabs.Content value="data" className={PANEL_CLASS}>
         <Data />
       </RadixTabs.Content>
-      <RadixTabs.Content value="advanced" class={PANEL_CLASS}>
+      <RadixTabs.Content value="advanced" className={PANEL_CLASS}>
         <Advanced />
       </RadixTabs.Content>
     </>
@@ -257,7 +255,7 @@ export function SettingsDialog() {
   return (
     <SettingsContext.Provider value={session}>
       <RadixDialog.Root open={open} onOpenChange={(isOpen) => (settingsOpen.value = isOpen)}>
-        <DialogFrame aria-describedby={undefined} class="h-[640px] max-h-[90vh] w-[880px] max-w-[94vw] flex-row">
+        <DialogFrame aria-describedby={undefined} className="h-[640px] max-h-[90vh] w-[880px] max-w-[94vw] flex-row">
           <RadixTabs.Root
             orientation="vertical"
             value={tab.id}
@@ -266,14 +264,14 @@ export function SettingsDialog() {
 
               return (notice.value = null);
             }}
-            class="flex min-h-0 w-full"
+            className="flex min-h-0 w-full"
           >
             <SettingsNav entries={TABS} scope={scope} onScope={applyScope} />
-            <div class="flex min-w-0 flex-1 flex-col">
-              <header class="flex items-start gap-3 border-b px-6 py-4">
-                <div class="flex-1">
-                  <h2 class="text-[15px] font-semibold">{tab.label}</h2>
-                  <p class="mt-0.5 text-[13px] text-muted-foreground">{tab.blurb}</p>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <header className="flex items-start gap-3 border-b px-6 py-4">
+                <div className="flex-1">
+                  <h2 className="text-[15px] font-semibold">{tab.label}</h2>
+                  <p className="mt-0.5 text-[13px] text-muted-foreground">{tab.blurb}</p>
                 </div>
                 <RadixDialog.Close asChild>
                   <Button variant="ghost" size="icon" aria-label={copy.settings.dialog.close}>
@@ -281,12 +279,12 @@ export function SettingsDialog() {
                   </Button>
                 </RadixDialog.Close>
               </header>
-              <div class="scroll-y min-h-0 flex-1 select-text px-6 py-5">
+              <div className="scroll-y min-h-0 flex-1 select-text px-6 py-5">
                 {notice.value && (
-                  <div role="alert" class="mb-3 flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
-                    <AlertCircle size={14} class="mt-px shrink-0" />
-                    <span class="flex-1 break-words">{noticeText(notice.value)}</span>
-                    <button class="shrink-0 opacity-70 hover:opacity-100" aria-label={copy.settings.dialog.dismiss} onClick={() => (notice.value = null)}>
+                  <div role="alert" className="mb-3 flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
+                    <AlertCircle size={14} className="mt-px shrink-0" />
+                    <span className="flex-1 break-words">{noticeText(notice.value)}</span>
+                    <button className="shrink-0 opacity-70 hover:opacity-100" aria-label={copy.settings.dialog.dismiss} onClick={() => (notice.value = null)}>
                       <X size={13} />
                     </button>
                   </div>
@@ -326,33 +324,33 @@ export function PluginsWorkspace() {
   ] as const;
   if (!session?.settings.value || isLoading) {
     return (
-      <main class="flex min-w-0 flex-1 flex-col bg-background">
-        <div class="drag h-12 shrink-0" />
-        <div class="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">{copy.settings.plugins.loading}</div>
+      <main className="flex min-w-0 flex-1 flex-col bg-background">
+        <div className="drag h-12 shrink-0" />
+        <div className="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">{copy.settings.plugins.loading}</div>
       </main>
     );
   }
 
   return (
-    <main class="flex min-w-0 flex-1 flex-col bg-background">
-      <div class="drag h-12 shrink-0" />
-      <div class="scroll-y min-h-0 flex-1">
-        <div class="mx-auto flex min-h-full w-full max-w-5xl flex-col px-8">
-          <div class="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-3">
-              <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+    <main className="flex min-w-0 flex-1 flex-col bg-background">
+      <div className="drag h-12 shrink-0" />
+      <div className="scroll-y min-h-0 flex-1">
+        <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-8">
+          <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                 <Puzzle size={17} />
               </div>
-              <div class="min-w-0">
-                <h1 class="text-lg font-semibold tracking-tight">{copy.settings.plugins.title}</h1>
-                <p class="mt-0.5 text-[13px] text-muted-foreground">{copy.settings.plugins.subtitle}</p>
+              <div className="min-w-0">
+                <h1 className="text-lg font-semibold tracking-tight">{copy.settings.plugins.title}</h1>
+                <p className="mt-0.5 text-[13px] text-muted-foreground">{copy.settings.plugins.subtitle}</p>
               </div>
             </div>
-            <PlacePicker managing selected={session.placeId} onPick={(id) => void applyScope(id ?? '')} class="shrink-0" />
+            <PlacePicker managing selected={session.placeId} onPick={(id) => void applyScope(id ?? '')} className="shrink-0" />
           </div>
           <SettingsContext.Provider value={session}>
-            <Tabs key={session.placeId} value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex flex-col">
-              <TabsList aria-label={copy.settings.plugins.sections} class="w-fit shrink-0">
+            <Tabs key={session.placeId} value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} className="flex flex-col">
+              <TabsList aria-label={copy.settings.plugins.sections} className="w-fit shrink-0">
                 {sections.map((section) => (
                   <TabsTrigger key={section.id} value={section.id}>
                     <section.icon size={14} /> {section.label}
@@ -360,12 +358,12 @@ export function PluginsWorkspace() {
                 ))}
               </TabsList>
               {sections.map((section) => (
-                <TabsContent key={section.id} value={section.id} class="mt-0 pb-8 pt-3.5">
+                <TabsContent key={section.id} value={section.id} className="mt-0 pb-8 pt-3.5">
                   {section.id === 'discover' || section.id === 'installed' ? (
                     <Plugins tab={section.id} description={section.description} onTabChange={(tab) => (pluginSection.value = tab)} />
                   ) : (
                     <>
-                      <p class="mb-4 text-[13px] text-muted-foreground">{section.description}</p>
+                      <p className="mb-4 text-[13px] text-muted-foreground">{section.description}</p>
                       {section.id === 'connectors' ? <Connectors /> : <Skills />}
                     </>
                   )}

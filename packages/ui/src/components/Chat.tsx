@@ -1,6 +1,6 @@
 import { ConnectorSignIn } from './chat/ConnectorSignIn';
-import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import type { ReactNode, RefObject } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { stateOf } from '@/agent';
 import { hasPendingBubbles, isBeingSent } from '@/session-progress';
 import { workspaceStarting } from '@/tool-drafts';
@@ -108,7 +108,7 @@ interface ChatFooterProps {
   jumpLabel: string | undefined;
   jump: () => void;
   pendingAsk: AskBlock | undefined;
-  children: ComponentChildren;
+  children: ReactNode;
 }
 
 /** The composer under the messages, with what waits for an answer above it: the agent's question, or else a feature's card. */
@@ -117,17 +117,17 @@ function ChatFooter({ threadId, atBottom, jumpLabel, jump, pendingAsk, children 
   const FeatureCard = !pendingAsk && composerCard?.isShown(threadId) ? composerCard.Component : undefined;
 
   return (
-    <div class="relative shrink-0 px-6 pb-5 pt-1">
-      <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
+    <div className="relative shrink-0 px-6 pb-5 pt-1">
+      <div className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
       <JumpToLatest atBottom={atBottom} label={jumpLabel} onJump={jump} />
       {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
       {FeatureCard && <FeatureCard threadId={threadId} />}
       {/* One line for what is going on now: who is replying on the left, background jobs on the right. */}
-      <div class="@container mx-auto flex w-full max-w-3xl items-end gap-3">
-        <div class="min-w-0 flex-1">{ComposerNote && <ComposerNote threadId={threadId} />}</div>
+      <div className="@container mx-auto flex w-full max-w-3xl items-end gap-3">
+        <div className="min-w-0 flex-1">{ComposerNote && <ComposerNote threadId={threadId} />}</div>
         {threadId && <BackgroundStatus key={threadId} threadId={threadId} />}
       </div>
-      <div class={cn((pendingAsk || FeatureCard) && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>{children}</div>
+      <div className={cn((pendingAsk || FeatureCard) && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>{children}</div>
     </div>
   );
 }
@@ -214,7 +214,7 @@ export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOp
   return (
     <main
       aria-hidden={obscured}
-      class={cn(
+      className={cn(
         'relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[opacity,transform] duration-[320ms] ease-[var(--ease)] motion-reduce:transition-none',
         obscured && 'pointer-events-none -translate-x-2 opacity-0'
       )}

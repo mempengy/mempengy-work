@@ -1,5 +1,5 @@
-import { Monitor } from 'lucide-preact';
-import { useRef } from 'preact/hooks';
+import { Monitor } from 'lucide-react';
+import { useRef } from 'react';
 import { computerClient, computerSession } from './state';
 import { frameKey, lastFrames, PreviewCard, useLiveStream } from '@mempengy/feature-api/renderer';
 import type { ComputerWindow } from '@mempengy/shared/features/computer/common/rules';
@@ -48,12 +48,12 @@ function LiveCard({ threadId, target, doing, blocks }: { threadId: string; targe
       cardRef={card}
       picture={
         <>
-          <video ref={video} muted playsInline aria-label={computerCopy.banner.preview(target.appName)} class="h-full w-full object-contain" />
-          {still && <img src={still} alt="" class="absolute inset-0 h-full w-full bg-muted object-contain" />}
-          {!still && !hasFrame && <Monitor size={24} class="absolute text-muted-foreground" />}
+          <video ref={video} muted playsInline aria-label={computerCopy.banner.preview(target.appName)} className="h-full w-full object-contain" />
+          {still && <img src={still} alt="" className="absolute inset-0 h-full w-full bg-muted object-contain" />}
+          {!still && !hasFrame && <Monitor size={24} className="absolute text-muted-foreground" />}
         </>
       }
-      icon={<Monitor size={16} class="shrink-0" />}
+      icon={<Monitor size={16} className="shrink-0" />}
       title={target.appName}
       detail={target.isOnScreen ? doing : computerCopy.banner.notOnScreen}
       open={{ label: computerCopy.banner.showApp, onClick: () => void computerClient.showApp() }}

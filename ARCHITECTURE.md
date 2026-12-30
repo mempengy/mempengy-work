@@ -1,6 +1,6 @@
 # Architecture
 
-Mempengy Work is an Electron app: a main process that runs the agent and owns the data, a window (Preact) that draws it, and code shared by both. This page is the map. Read it first, then the README of the area you are changing.
+Mempengy Work is an Electron app: a main process that runs the agent and owns the data, a window (React) that draws it, and code shared by both. This page is the map. Read it first, then the README of the area you are changing.
 
 ## Repository layout
 
@@ -11,7 +11,7 @@ The repository is an npm workspace. Code lives in packages (libraries) and apps 
 | `packages/shared`      | Pure types and logic, the IPC contract, feature manifests (`features/<id>/`) | themes                   |
 | `packages/themes`      | Theme tokens, copy and assets                                                | nothing                  |
 | `packages/core`        | The engine: agent, runs, stores, tools, MCP, IPC handlers                    | shared, themes           |
-| `packages/ui`          | The Preact window                                                            | shared, themes           |
+| `packages/ui`          | The React window                                                             | shared, themes           |
 | `packages/feature-api` | The facade features import                                                   | shared, themes, core, ui |
 | `packages/features`    | The features (`<id>/main.ts`, `renderer.ts`, `server/`, `window/`)           | the above                |
 | `packages/hub-sdk`     | Contracts and helpers for authenticators, provisioners, model authorizers    | nothing                  |
@@ -29,7 +29,7 @@ Imports between packages use `@mempengy/<name>/<path>`, resolved through `tsconf
 | Folder                 | Runs in               | Has                                                        | Does not have             |
 | ---------------------- | --------------------- | ---------------------------------------------------------- | ------------------------- |
 | `packages/core/src/`   | Electron main process | Node, the file system, database adapters, the agent, tools | the DOM                   |
-| `apps/web/`            | The window            | the DOM, Preact, signals                                   | Node                      |
+| `apps/web/`            | The window            | the DOM, React, signals                                    | Node                      |
 | `packages/shared/src/` | Both                  | pure types and logic                                       | anything process-specific |
 
 `apps/desktop/src/preload/` is the only bridge. `packages/themes/src/` holds branding, colors and all text people read.

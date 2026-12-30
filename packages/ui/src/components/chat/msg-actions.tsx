@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import { Check, Copy } from 'lucide-preact';
+import { useState } from 'react';
+import { Check, Copy } from 'lucide-react';
 import { Tip } from '../ui/tooltip';
 import { Button } from '../ui/button';
 import { copy as catalog } from '@mempengy/themes/active';
@@ -27,7 +27,7 @@ export function when(at: number) {
 
 export function MsgTime({ at }: { at?: number }) {
   return at === undefined ? null : (
-    <span class="mr-1 text-xs text-muted-foreground" title={new Date(at).toLocaleString()}>
+    <span className="mr-1 text-xs text-muted-foreground" title={new Date(at).toLocaleString()}>
       {when(at)}
     </span>
   );

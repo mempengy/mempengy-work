@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'react';
 import type { HuddleInfo, HuddleMemberInfo } from '@mempengy/shared/features/huddle/common/types';
 import { cn, colorOf, ipcErrorMessage, MemberAvatar, notice, PERSONA_COLOR, personaName, profileForName, ProfilePopover } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -88,28 +88,28 @@ export function HuddleRoster({
   const { hasMoreBefore, hasMoreAfter, measure } = useEdgeFade(avatarRow);
 
   return (
-    <div class="relative px-3 pb-1 pt-2.5">
+    <div className="relative px-3 pb-1 pt-2.5">
       {/* Fades out what scrolls past above the card. */}
-      <div class="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />
-      <div class="relative rounded-2xl border bg-card shadow-sm">
-        <div class="flex items-center gap-4 px-4 pt-2.5">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />
+      <div className="relative rounded-2xl border bg-card shadow-sm">
+        <div className="flex items-center gap-4 px-4 pt-2.5">
           <div
             ref={avatarRow}
-            class={cn(
+            className={cn(
               'no-scrollbar edge-fade -my-2 flex min-w-0 items-center gap-3 overflow-x-auto px-1.5 py-3',
               hasMoreBefore && 'edge-fade-start',
               hasMoreAfter && 'edge-fade-end'
             )}
             onScroll={measure}
           >
-            <span class="relative flex shrink-0" title={`${personaName()}: ${working ? huddleCopy.status.thinking : huddleCopy.status.moderating}`}>
+            <span className="relative flex shrink-0" title={`${personaName()}: ${working ? huddleCopy.status.thinking : huddleCopy.status.moderating}`}>
               <ModeratorAvatar size={34} working={working} />
               <span
-                class="pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-card transition-colors duration-300"
+                className="pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-card transition-colors duration-300"
                 style={{ background: moderatorDot(working) }}
               />
             </span>
-            {members.length > 0 && <span class="h-6 w-px shrink-0 bg-border" aria-hidden="true" />}
+            {members.length > 0 && <span className="h-6 w-px shrink-0 bg-border" aria-hidden="true" />}
             {members.map((member) => (
               <RosterMember
                 key={member.threadId}
@@ -122,12 +122,12 @@ export function HuddleRoster({
               />
             ))}
           </div>
-          <div class="ml-auto flex shrink-0 items-center gap-4">
+          <div className="ml-auto flex shrink-0 items-center gap-4">
             <TokenBudget used={huddleInfo.usedTokens} budget={huddleInfo.budgetTokens} />
             {huddleInfo.status !== 'ending' && (
               <button
                 type="button"
-                class="rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 onClick={() => void runAction(() => huddleClient.end(threadId))}
               >
                 {huddleCopy.roster.end}
@@ -161,10 +161,10 @@ function RosterMember({
   const finished = member.status === 'done' || member.status === 'blocked';
 
   return (
-    <div class="relative shrink-0">
+    <div className="relative shrink-0">
       <ProfilePopover
         profile={profileForName(member.name)}
-        class="group relative flex rounded-full"
+        className="group relative flex rounded-full"
         title={huddleCopy.roster.memberMenu(member.name, memberStatus(member))}
         ariaLabel={huddleCopy.roster.memberOpen(member.name, memberStatus(member))}
         onContextMenu={(e) => {
@@ -172,24 +172,24 @@ function RosterMember({
           onToggleMenu();
         }}
       >
-        <span class={`flex transition-opacity duration-200 ${finished ? 'opacity-55 group-hover:opacity-100' : ''}`}>
+        <span className={`flex transition-opacity duration-200 ${finished ? 'opacity-55 group-hover:opacity-100' : ''}`}>
           <MemberAvatar initials={member.initials} color={color} size={34} working={member.status === 'running'} avatar={member.avatar} />
         </span>
         <span
-          class="pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-card transition-colors duration-300"
+          className="pointer-events-none absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-card transition-colors duration-300"
           style={{ background: memberDot(member) }}
         />
       </ProfilePopover>
       {isMenuOpen && (
-        <div class="enter-soft absolute left-0 top-full z-20 mt-1.5 min-w-44 rounded-xl border bg-popover p-1 text-sm shadow-lg" role="menu">
-          <div class="px-2.5 pb-1 pt-1.5 text-xs" style={{ color }}>
-            {member.name} <span class="text-muted-foreground">· {memberStatus(member)}</span>
+        <div className="enter-soft absolute left-0 top-full z-20 mt-1.5 min-w-44 rounded-xl border bg-popover p-1 text-sm shadow-lg" role="menu">
+          <div className="px-2.5 pb-1 pt-1.5 text-xs" style={{ color }}>
+            {member.name} <span className="text-muted-foreground">· {memberStatus(member)}</span>
           </div>
           {onOpenMember && (
             <button
               type="button"
               role="menuitem"
-              class="block w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
+              className="block w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
               onClick={() => {
                 onCloseMenu();
 
@@ -202,7 +202,7 @@ function RosterMember({
           <button
             type="button"
             role="menuitem"
-            class="block w-full rounded-lg px-2.5 py-1.5 text-left text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="block w-full rounded-lg px-2.5 py-1.5 text-left text-muted-foreground hover:bg-accent hover:text-foreground"
             onClick={() => {
               onCloseMenu();
 
@@ -224,15 +224,15 @@ function TokenBudget({ used, budget }: { used: number; budget: number }) {
   const over = !unlimited && used > budget;
 
   return (
-    <span class="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title={huddleCopy.roster.tokensTitle}>
-      <span class="tabular-nums">
-        <span class={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{formatUsedTokens(shown)}</span>
+    <span className="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title={huddleCopy.roster.tokensTitle}>
+      <span className="tabular-nums">
+        <span className={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{formatUsedTokens(shown)}</span>
         {unlimited ? huddleCopy.roster.noLimit : ` / ${formatUsedTokens(budget)}`}
       </span>
       {!unlimited && (
-        <span class="h-[3px] w-20 overflow-hidden rounded-full bg-foreground/10">
+        <span className="h-[3px] w-20 overflow-hidden rounded-full bg-foreground/10">
           <span
-            class={`block h-full rounded-full transition-[width,background-color] duration-500 ${ratio > 0.85 ? 'bg-warning' : 'bg-foreground/70'}`}
+            className={`block h-full rounded-full transition-[width,background-color] duration-500 ${ratio > 0.85 ? 'bg-warning' : 'bg-foreground/70'}`}
             style={{ width: `${Math.round(ratio * 100)}%` }}
           />
         </span>
@@ -243,19 +243,19 @@ function TokenBudget({ used, budget }: { used: number; budget: number }) {
 
 function ActivityLine({ activity, hasQuestions }: { activity: ReturnType<typeof useActivity>; hasQuestions: boolean }) {
   return (
-    <div class="mt-2.5 flex h-9 items-center gap-2 rounded-b-2xl border-t bg-muted/30 px-4 text-xs" aria-live="polite">
+    <div className="mt-2.5 flex h-9 items-center gap-2 rounded-b-2xl border-t bg-muted/30 px-4 text-xs" aria-live="polite">
       {activity ? (
-        <span key={`${activity.who}:${activity.text}`} class="ticker-in flex min-w-0 items-center gap-1.5">
-          <span class="size-1.5 shrink-0 animate-pulse rounded-full" style={{ background: activity.color }} />
-          <ProfilePopover profile={profileForName(activity.who)} class="shrink-0 whitespace-nowrap font-medium">
+        <span key={`${activity.who}:${activity.text}`} className="ticker-in flex min-w-0 items-center gap-1.5">
+          <span className="size-1.5 shrink-0 animate-pulse rounded-full" style={{ background: activity.color }} />
+          <ProfilePopover profile={profileForName(activity.who)} className="shrink-0 whitespace-nowrap font-medium">
             <span style={{ color: activity.color }}>{activity.who}</span>
           </ProfilePopover>
-          <span class="truncate text-muted-foreground">{activity.text}</span>
+          <span className="truncate text-muted-foreground">{activity.text}</span>
         </span>
       ) : (
-        <span class="text-muted-foreground/70">{hasQuestions ? huddleCopy.roster.waitingForYou : huddleCopy.roster.allIdle}</span>
+        <span className="text-muted-foreground/70">{hasQuestions ? huddleCopy.roster.waitingForYou : huddleCopy.roster.allIdle}</span>
       )}
-      {activity && activity.more > 0 && <span class="ml-auto shrink-0 text-muted-foreground/70">{huddleCopy.roster.moreWorking(activity.more)}</span>}
+      {activity && activity.more > 0 && <span className="ml-auto shrink-0 text-muted-foreground/70">{huddleCopy.roster.moreWorking(activity.more)}</span>}
     </div>
   );
 }
@@ -270,20 +270,20 @@ export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string;
     return (
       <Banner>
         {huddleCopy.roster.wrapping}
-        <span class="ml-auto flex items-center gap-2.5">
-          <span class="h-[3px] w-16 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
+        <span className="ml-auto flex items-center gap-2.5">
+          <span className="h-[3px] w-16 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
             <span
-              class="block h-full rounded-full bg-foreground/70 transition-[width] duration-500"
+              className="block h-full rounded-full bg-foreground/70 transition-[width] duration-500"
               style={{ width: `${live.length ? Math.round((done / live.length) * 100) : 0}%` }}
             />
           </span>
-          <span class="tabular-nums text-muted-foreground" aria-live="polite">
+          <span className="tabular-nums text-muted-foreground" aria-live="polite">
             {huddleCopy.roster.progress(done, live.length)}
           </span>
           <Button
             size="sm"
             variant="ghost"
-            class="h-7 rounded-full border border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="h-7 rounded-full border border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
             title={huddleCopy.roster.stopNow}
             onClick={() => void runAction(() => huddleClient.forceStop(threadId))}
           >
@@ -303,11 +303,11 @@ export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string;
     return (
       <Banner>
         {huddleCopy.roster.paused}
-        <span class="ml-auto flex gap-2">
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => huddleClient.resume(threadId))}>
+        <span className="ml-auto flex gap-2">
+          <Button size="sm" variant="ghost" className="h-7 rounded-full border" onClick={() => void runAction(() => huddleClient.resume(threadId))}>
             {huddleCopy.roster.resume}
           </Button>
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => huddleClient.end(threadId))}>
+          <Button size="sm" variant="ghost" className="h-7 rounded-full border" onClick={() => void runAction(() => huddleClient.end(threadId))}>
             {huddleCopy.roster.endSummary}
           </Button>
         </span>
@@ -318,11 +318,11 @@ export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string;
   return null;
 }
 
-function Banner({ children }: { children: preact.ComponentChildren }) {
+function Banner({ children }: { children: React.ReactNode }) {
   return (
-    <div class="banner-in">
-      <div class="min-h-0 overflow-hidden">
-        <div class="mt-2.5 flex min-h-9 items-center gap-2 rounded-b-2xl border-t bg-muted/30 px-4 py-1 text-xs text-foreground">{children}</div>
+    <div className="banner-in">
+      <div className="min-h-0 overflow-hidden">
+        <div className="mt-2.5 flex min-h-9 items-center gap-2 rounded-b-2xl border-t bg-muted/30 px-4 py-1 text-xs text-foreground">{children}</div>
       </div>
     </div>
   );

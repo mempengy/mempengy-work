@@ -1,4 +1,4 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo } from 'react';
 import hljs from 'highlight.js/lib/common';
 import ReactDiffViewer, { DiffMethod } from 'react-diff-viewer-continued';
 import type { FileChange } from '@mempengy/shared/ipc';
@@ -62,7 +62,7 @@ export function DiffView({ c, dark = document.documentElement.classList.contains
   );
 
   return (
-    <div class={`enter-soft mx-2 mb-2 overflow-auto rounded-md border bg-muted/40 select-text ${tall ? '' : 'max-h-72'}`}>
+    <div className={`enter-soft mx-2 mb-2 overflow-auto rounded-md border bg-muted/40 select-text ${tall ? '' : 'max-h-72'}`}>
       <ReactDiffViewer
         oldValue={c.before}
         newValue={c.after}

@@ -1,3 +1,4 @@
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Edge } from '@xyflow/react';
 import type { FlowNode } from './model';
 
@@ -69,7 +70,7 @@ function openSelected(target: HTMLElement, actions: KeyActions) {
   return true;
 }
 
-function runShortcut(e: KeyboardEvent, actions: KeyActions) {
+function runShortcut(e: ReactKeyboardEvent, actions: KeyActions) {
   const mod = e.metaKey || e.ctrlKey;
   const key = e.key.toLowerCase();
   const used = mod ? runModShortcut(key, e.shiftKey, actions) : null;
@@ -85,7 +86,7 @@ function runShortcut(e: KeyboardEvent, actions: KeyActions) {
 }
 
 /** Runs the canvas shortcut for a key, unless it was typed into a field. */
-export function handleCanvasKey(e: KeyboardEvent, actions: KeyActions) {
+export function handleCanvasKey(e: ReactKeyboardEvent, actions: KeyActions) {
   if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) {
     return;
   }

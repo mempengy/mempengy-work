@@ -1,5 +1,5 @@
-import { ChevronDown, Loader2, Sparkles, TriangleAlert, Wrench } from 'lucide-preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { ChevronDown, Loader2, Sparkles, TriangleAlert, Wrench } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { STANDALONE_TOOLS } from '@mempengy/shared/transcript';
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
 
@@ -67,7 +67,7 @@ export function peekLabel(item: GroupItem): string {
 
 export function groupIcon(isWorking: boolean, hasTools: boolean) {
   if (isWorking) {
-    return <Loader2 size={14} class="animate-spin text-primary" />;
+    return <Loader2 size={14} className="animate-spin text-primary" />;
   }
 
   return hasTools ? <Wrench size={14} /> : <Sparkles size={14} />;
@@ -134,12 +134,12 @@ function useGroupPeek(group: ReturnType<typeof readGroup>, isWorking: boolean, d
 /** A call the model is writing or has written, where its own row will be once it starts. */
 function DraftRow({ draft }: { draft: ToolDraft }) {
   return (
-    <div class="activity-row flex w-full items-center gap-2 px-1 py-1 text-muted-foreground">
-      <span class="activity-icon shrink-0 opacity-70">{toolIcon(draft.name)}</span>
-      <span class="min-w-0 flex-1 truncate">{draftLabel(draft)}</span>
+    <div className="activity-row flex w-full items-center gap-2 px-1 py-1 text-muted-foreground">
+      <span className="activity-icon shrink-0 opacity-70">{toolIcon(draft.name)}</span>
+      <span className="min-w-0 flex-1 truncate">{draftLabel(draft)}</span>
       <StepSpinner />
       {/* As wide as the arrow the row gets once it starts, so the spinner does not move. */}
-      <span class="w-3 shrink-0" />
+      <span className="w-3 shrink-0" />
     </div>
   );
 }
@@ -185,8 +185,8 @@ function GroupSteps({ items, drafts, threadId, isOpen, isWorking }: GroupStepsPr
   const { listRef, fade, updateFade } = useListFade(isOpen, items.length + draftRows.length, isWorking);
 
   return (
-    <div class="relative ml-[11px] mt-0.5 border-l">
-      <div ref={listRef} onScroll={updateFade} class="activity-nested scroll-y flex max-h-96 flex-col pl-2">
+    <div className="relative ml-[11px] mt-0.5 border-l">
+      <div ref={listRef} onScroll={updateFade} className="activity-nested scroll-y flex max-h-96 flex-col pl-2">
         {items.map((item, i) =>
           item.kind === 'thought' ? (
             <ThoughtBlock key={item.id} b={item} />
@@ -198,8 +198,8 @@ function GroupSteps({ items, drafts, threadId, isOpen, isWorking }: GroupStepsPr
           <DraftRow key={draft.index} draft={draft} />
         ))}
       </div>
-      {fade.top && <div class="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />}
-      {fade.bottom && <div class="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background to-transparent" />}
+      {fade.top && <div className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />}
+      {fade.bottom && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background to-transparent" />}
     </div>
   );
 }
@@ -231,18 +231,18 @@ export function ActivityGroup({ items, active = false, threadId, runStartedAt }:
   const summaryEnter = useEnter(items[0].id, 'ticker-in');
 
   return (
-    <div class={groupEnter}>
+    <div className={groupEnter}>
       <button
         type="button"
         aria-expanded={open}
-        class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
+        className="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
         onClick={toggleOpen}
       >
-        <span class="activity-icon shrink-0 opacity-70">{groupIcon(isWorking, group.hasTools)}</span>
+        <span className="activity-icon shrink-0 opacity-70">{groupIcon(isWorking, group.hasTools)}</span>
         <GroupLine label={isWorking ? copy.chat.status.working : undefined} peek={peek} summary={group.summary} summaryEnter={summaryEnter} />
         {isWorking && <ElapsedTime startedAt={runStartedAt ?? items[0].startedAt} />}
-        {!isWorking && group.failed && <TriangleAlert size={13} class="text-danger" />}
-        <ChevronDown size={12} class={cn('shrink-0 transition-transform duration-300 ease-[var(--ease)]', !open && '-rotate-90')} />
+        {!isWorking && group.failed && <TriangleAlert size={13} className="text-danger" />}
+        <ChevronDown size={12} className={cn('shrink-0 transition-transform duration-300 ease-[var(--ease)]', !open && '-rotate-90')} />
       </button>
       {!open && latest?.kind === 'tool' && latest.image && <Screenshot src={latest.image} label={toolMeta(latest.name, latest.args).label} />}
       <Collapse open={open} shouldUnmountClosed>

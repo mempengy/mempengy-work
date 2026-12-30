@@ -1,6 +1,6 @@
 /**
  * Vite aliases generated from the `paths` of the root tsconfig.json, so the build and the type checker cannot disagree about where
- * `@mempengy/<name>/*` and the UI's own `@/*` point. The `react` entries are left out: the Preact plugin of the renderer owns them.
+ * `@mempengy/<name>/*` and the UI's own `@/*` point.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

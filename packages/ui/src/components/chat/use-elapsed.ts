@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 
 /** Elapsed whole seconds since `startedAt`, ticking once per second while `active`. */
 export function useElapsed(startedAt: number | undefined, active: boolean) {

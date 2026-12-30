@@ -1,5 +1,5 @@
-import { AlertCircle, Check, Cpu, Loader2, Square, Users } from 'lucide-preact';
-import { useRef } from 'preact/hooks';
+import { AlertCircle, Check, Cpu, Loader2, Square, Users } from 'lucide-react';
+import { useRef } from 'react';
 import { loadedStateOf, stateOf } from '@/agent';
 import { cn } from '@/lib/utils';
 import { settings } from '@/state';
@@ -31,19 +31,19 @@ function useCalmSeq(id: string | null, callId: string, running: boolean) {
 function statusOf(taskState: string, chatStatus: string, compacting?: boolean) {
   if (taskState === 'running' || taskState === 'waiting') {
     if (compacting) {
-      return { label: copy.chat.status.summarizing, icon: <Loader2 size={12} class="animate-spin text-primary" /> };
+      return { label: copy.chat.status.summarizing, icon: <Loader2 size={12} className="animate-spin text-primary" /> };
     }
 
-    return { label: copy.common.working, icon: <Loader2 size={12} class="animate-spin text-primary" /> };
+    return { label: copy.common.working, icon: <Loader2 size={12} className="animate-spin text-primary" /> };
   }
 
   if (taskState !== 'error') {
-    return { label: copy.common.done, icon: <Check size={12} class="text-success" /> };
+    return { label: copy.common.done, icon: <Check size={12} className="text-success" /> };
   }
 
   return chatStatus === 'stopped'
     ? { label: copy.common.stopped, icon: <Square size={10} fill="currentColor" /> }
-    : { label: copy.common.failed, icon: <AlertCircle size={12} class="text-danger" /> };
+    : { label: copy.common.failed, icon: <AlertCircle size={12} className="text-danger" /> };
 }
 
 /** Whether the sub-agent's last words are its report, so the report is not shown twice. */
@@ -68,29 +68,29 @@ function TraceHeader({
   status: ReturnType<typeof statusOf>;
 }) {
   return (
-    <div class="shrink-0 border-b px-6 py-4">
-      <div class="flex items-center gap-2 text-[13px]">
-        <Users size={14} class="shrink-0 text-muted-foreground" />
-        <span class="font-medium">{copy.pane.subagents.one}</span>
+    <div className="shrink-0 border-b px-6 py-4">
+      <div className="flex items-center gap-2 text-[13px]">
+        <Users size={14} className="shrink-0 text-muted-foreground" />
+        <span className="font-medium">{copy.pane.subagents.one}</span>
         <Badge>{String(args.subagent_type ?? 'general-purpose')}</Badge>
-        <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
           {usage && <ContextMeter used={usage.input} limit={usage.limit} owner={copy.chat.context.subagent} />}
           {status.icon} {status.label}
         </span>
       </div>
       {model && (
-        <div class="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground" title={model}>
-          <Cpu size={12} class="shrink-0" aria-label={copy.pane.subagents.model} />
-          <span class="truncate">{modelLabel(settings.value?.models ?? [], model)}</span>
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground" title={model}>
+          <Cpu size={12} className="shrink-0" aria-label={copy.pane.subagents.model} />
+          <span className="truncate">{modelLabel(settings.value?.models ?? [], model)}</span>
         </div>
       )}
       {checks && (
-        <p class={cn('mt-1.5 select-text whitespace-pre-wrap text-xs', checks.state === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
+        <p className={cn('mt-1.5 select-text whitespace-pre-wrap text-xs', checks.state === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
           {copy.chat.subagent.checks[checks.state]}: {checks.summary}
         </p>
       )}
       {args.description != null && (
-        <p class="mt-2 max-h-28 select-text overflow-auto whitespace-pre-wrap text-[13px] text-muted-foreground">{String(args.description)}</p>
+        <p className="mt-2 max-h-28 select-text overflow-auto whitespace-pre-wrap text-[13px] text-muted-foreground">{String(args.description)}</p>
       )}
     </div>
   );
@@ -107,9 +107,9 @@ export function TraceView({ callId }: { callId: string }) {
 
   if (!task) {
     return (
-      <div class="flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
-        <div class="text-sm font-medium">{copy.pane.subagents.gone}</div>
-        <div class="text-xs text-muted-foreground">{copy.common.closeThisTab}</div>
+      <div className="flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
+        <div className="text-sm font-medium">{copy.pane.subagents.gone}</div>
+        <div className="text-xs text-muted-foreground">{copy.common.closeThisTab}</div>
       </div>
     );
   }
@@ -123,7 +123,7 @@ export function TraceView({ callId }: { callId: string }) {
     <RunTrace header={header} calm={calmSeq} ready={isLoaded} bottom={id && <SubagentInput key={callId} threadId={id} callId={callId} isWorking={running} />}>
       {(ref) => (
         <>
-          {sub.blocks.length === 0 && !running && <div class="text-xs text-muted-foreground">{copy.pane.subagents.noActivity}</div>}
+          {sub.blocks.length === 0 && !running && <div className="text-xs text-muted-foreground">{copy.pane.subagents.noActivity}</div>}
           <Blocks st={sub} status={running ? 'running' : 'idle'} scrollRef={ref} />
           {report && <ReportCard text={report} />}
         </>

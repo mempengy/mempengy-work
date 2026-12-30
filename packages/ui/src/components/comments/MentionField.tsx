@@ -1,6 +1,5 @@
-import { ArrowUp } from 'lucide-preact';
-import type { RefObject } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { ArrowUp } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { mentionedNames } from '@mempengy/shared/comment-rules';
 import type { MentionEntry } from '@/chat-slots';
 import { cn } from '@/lib/utils';
@@ -44,7 +43,7 @@ function SendButton({ label, isReady, onClick }: { label: string; isReady: boole
       aria-label={label}
       title={label}
       disabled={!isReady}
-      class={cn(
+      className={cn(
         'm-1.5 flex size-6 shrink-0 items-center justify-center rounded-md transition-colors',
         isReady ? 'bg-primary text-primary-foreground' : 'text-muted-foreground/50'
       )}
@@ -70,12 +69,15 @@ const BORDERED = 'rounded-md border bg-background transition-colors focus-within
 /** Under the box: who the mentions in it will ask. */
 function AskedHint({ names, isBare }: { names: string[]; isBare: boolean }) {
   return names.length > 0 ? (
-    <div class={cn('mt-1 text-[11px] text-muted-foreground', isBare && 'px-3 pb-2')}>{copy.editor.comments.willAsk(names.join(', '))}</div>
+    <div className={cn('mt-1 text-[11px] text-muted-foreground', isBare && 'px-3 pb-2')}>{copy.editor.comments.willAsk(names.join(', '))}</div>
   ) : null;
 }
 
 /** The keys of the box: the list's own while the @ menu is open, then Escape to cancel and Cmd or Ctrl with Enter to send. */
-function handleFieldKey(e: KeyboardEvent, options: { keys: Parameters<typeof handleListKey>[1]; isOpen: boolean; onSend: () => void; onCancel: () => void }) {
+function handleFieldKey(
+  e: ReactKeyboardEvent,
+  options: { keys: Parameters<typeof handleListKey>[1]; isOpen: boolean; onSend: () => void; onCancel: () => void }
+) {
   const isSend = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
   if (options.isOpen && !isSend && handleListKey(e, options.keys)) {
     e.stopPropagation(); // Escape closes the menu only, not what the field is in
@@ -136,14 +138,14 @@ export function MentionField({
   return (
     <Popover open={isOpen}>
       <PopoverAnchor asChild>
-        <div class={cn('flex items-end', !isBare && BORDERED)}>
+        <div className={cn('flex items-end', !isBare && BORDERED)}>
           <textarea
             ref={ref}
             rows={rows}
             value={text}
             placeholder={placeholder ?? copy.editor.comments.mentionHint(personaName())}
-            class="block min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2 text-[13px] leading-5 caret-primary outline-none"
-            onInput={(e) => {
+            className="block min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2 text-[13px] leading-5 caret-primary outline-none"
+            onChange={(e) => {
               onText((e.target as HTMLTextAreaElement).value);
               setClosed(false);
               setPick(0);
@@ -161,7 +163,7 @@ export function MentionField({
         side="top"
         avoidCollisions={false}
         collisionPadding={8}
-        class="w-(--radix-popover-trigger-width) p-0"
+        className="w-(--radix-popover-trigger-width) p-0"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <MentionMenu placement="popover" items={entries} pick={shownPick} onHover={setPick} onPick={choose} />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { renderSurface } from '@/surface';
@@ -19,22 +19,22 @@ function SandboxSection() {
 
   return (
     <section>
-      <h4 class="text-[13px] font-medium">{copy.settings.advanced.sandbox.title}</h4>
-      <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.sandbox.detail(current.sandboxAvailable)}</p>
-      <div class="mt-3 divide-y rounded-lg border bg-card">
-        <div class="flex items-center gap-3 px-3.5 py-3">
-          <div class="min-w-0 flex-1">
-            <div class="text-[13px] font-medium">{copy.settings.advanced.sandbox.enable}</div>
-            <div class="text-xs text-muted-foreground">
+      <h4 className="text-[13px] font-medium">{copy.settings.advanced.sandbox.title}</h4>
+      <p className="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.sandbox.detail(current.sandboxAvailable)}</p>
+      <div className="mt-3 divide-y rounded-lg border bg-card">
+        <div className="flex items-center gap-3 px-3.5 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium">{copy.settings.advanced.sandbox.enable}</div>
+            <div className="text-xs text-muted-foreground">
               {current.sandboxAvailable ? copy.settings.advanced.sandbox.limited : copy.settings.advanced.sandbox.noEngine}
             </div>
           </div>
           <Switch on={current.sandbox.enabled} onChange={(enabled) => setSandbox({ enabled })} label={copy.settings.advanced.sandbox.enable} />
         </div>
-        <div class="flex items-center gap-3 px-3.5 py-3">
-          <div class="min-w-0 flex-1">
-            <div class={cn('text-[13px] font-medium', !current.sandbox.enabled && 'text-muted-foreground')}>{copy.settings.advanced.network.title}</div>
-            <div class="text-xs text-muted-foreground">{copy.settings.advanced.network.detail}</div>
+        <div className="flex items-center gap-3 px-3.5 py-3">
+          <div className="min-w-0 flex-1">
+            <div className={cn('text-[13px] font-medium', !current.sandbox.enabled && 'text-muted-foreground')}>{copy.settings.advanced.network.title}</div>
+            <div className="text-xs text-muted-foreground">{copy.settings.advanced.network.detail}</div>
           </div>
           <Switch
             on={current.sandbox.network}
@@ -43,12 +43,12 @@ function SandboxSection() {
             disabled={!current.sandbox.enabled}
           />
         </div>
-        <div class="flex items-center gap-3 px-3.5 py-3">
-          <div class="min-w-0 flex-1">
-            <div class={cn('text-[13px] font-medium', (!current.sandbox.enabled || current.sandbox.network) && 'text-muted-foreground')}>
+        <div className="flex items-center gap-3 px-3.5 py-3">
+          <div className="min-w-0 flex-1">
+            <div className={cn('text-[13px] font-medium', (!current.sandbox.enabled || current.sandbox.network) && 'text-muted-foreground')}>
               {copy.settings.advanced.registries.title}
             </div>
-            <div class="text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground">
               {current.sandbox.network ? copy.settings.advanced.registries.notNeeded : copy.settings.advanced.registries.detail}
             </div>
           </div>
@@ -77,18 +77,18 @@ function ContextSection() {
 
   return (
     <section>
-      <h4 class="text-[13px] font-medium">{copy.settings.advanced.context.title}</h4>
-      <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.context.detail(personaName())}</p>
-      <div class="mt-3 rounded-lg border bg-card p-3.5">
+      <h4 className="text-[13px] font-medium">{copy.settings.advanced.context.title}</h4>
+      <p className="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.context.detail(personaName())}</p>
+      <div className="mt-3 rounded-lg border bg-card p-3.5">
         {model ? (
           <>
-            <div class="mb-2.5 text-xs text-muted-foreground">
+            <div className="mb-2.5 text-xs text-muted-foreground">
               {copy.settings.advanced.context.for}
-              <span class="text-foreground">{modelLabel(current.models, model)}</span>
+              <span className="text-foreground">{modelLabel(current.models, model)}</span>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
-                class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', !cur ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')}
+                className={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', !cur ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')}
                 aria-pressed={!cur}
                 onClick={() => set(0)}
               >
@@ -97,7 +97,7 @@ function ContextSection() {
               {PRESETS.map((preset) => (
                 <button
                   key={preset}
-                  class={cn(
+                  className={cn(
                     'h-7 rounded-md border px-2.5 text-xs transition-colors',
                     cur === preset ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent'
                   )}
@@ -108,19 +108,19 @@ function ContextSection() {
                 </button>
               ))}
               <Input
-                class="ml-1 h-7 w-28 text-xs"
+                className="ml-1 h-7 w-28 text-xs"
                 inputMode="numeric"
                 placeholder={copy.settings.advanced.context.custom}
                 aria-label={copy.settings.advanced.context.customLimit}
                 value={PRESETS.includes(cur) ? '' : draft}
-                onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+                onChange={(e) => setDraft((e.target as HTMLInputElement).value)}
                 onBlur={() => draft && set(Number(draft.replace(/[^\d]/g, '')) || 0)}
                 onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               />
             </div>
           </>
         ) : (
-          <div class="text-xs text-muted-foreground">{copy.settings.advanced.context.chooseModel}</div>
+          <div className="text-xs text-muted-foreground">{copy.settings.advanced.context.chooseModel}</div>
         )}
       </div>
     </section>
@@ -131,7 +131,7 @@ export function Advanced() {
   const { placeId } = useSettingsScope();
 
   return (
-    <div class="space-y-6">
+    <div className="space-y-6">
       <SandboxSection />
       <ContextSection />
       {renderSurface() !== 'web' && !placeId && <CommandLineSection />}

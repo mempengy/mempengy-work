@@ -1,4 +1,4 @@
-import { effect, signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals-react';
 import { keepPerPane, keyedForPane, keyedOfPane, openPanes } from './state/pane-workspace';
 
 import type { Quote } from '@mempengy/shared/quotes';

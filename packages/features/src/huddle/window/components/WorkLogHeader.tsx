@@ -1,4 +1,4 @@
-import { Check, Loader2, X } from 'lucide-preact';
+import { Check, Loader2, X } from 'lucide-react';
 import { ContextMeter, MemberAvatar } from '@mempengy/feature-api/renderer';
 import { type AvatarLook, copy } from '@mempengy/shared/feature-api/shared';
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
@@ -28,15 +28,16 @@ export function WorkLogHeader({
   usage?: { input: number; limit: number };
 }) {
   return (
-    <div class="flex shrink-0 items-center gap-3 border-b px-6 py-4">
+    <div className="flex shrink-0 items-center gap-3 border-b px-6 py-4">
       <MemberAvatar initials={look.initials} color={look.color} size={32} working={state === 'working' || state === 'summarizing'} avatar={look.avatar} />
-      <div class="min-w-0">
-        <div class="text-sm font-semibold" style={{ color: look.color }}>
-          {look.name} <span class="ml-1 rounded-full border px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{role}</span>
+      <div className="min-w-0">
+        <div className="text-sm font-semibold" style={{ color: look.color }}>
+          {look.name}{' '}
+          <span className="ml-1 rounded-full border px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{role}</span>
         </div>
-        <div class="truncate text-xs text-muted-foreground">{line}</div>
+        <div className="truncate text-xs text-muted-foreground">{line}</div>
       </div>
-      <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
         {usage && <ContextMeter used={usage.input} limit={usage.limit} owner={look.name} />}
         <StateIcon state={state} />
         {STATE_LABEL[state]}
@@ -47,12 +48,12 @@ export function WorkLogHeader({
 
 function StateIcon({ state }: { state: WorkLogState }) {
   if (state === 'working' || state === 'summarizing') {
-    return <Loader2 size={12} class="animate-spin text-primary" />;
+    return <Loader2 size={12} className="animate-spin text-primary" />;
   }
 
   if (state === 'blocked') {
-    return <X size={12} class="text-destructive" />;
+    return <X size={12} className="text-destructive" />;
   }
 
-  return <Check size={12} class={state === 'done' ? 'text-success' : 'text-muted-foreground/60'} />;
+  return <Check size={12} className={state === 'done' ? 'text-success' : 'text-muted-foreground/60'} />;
 }

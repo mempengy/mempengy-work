@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect } from 'react';
 import { chatSlots, type MentionEntry } from '@/chat-slots';
 import { applyMention, mentionQuery } from '@mempengy/shared/comment-rules';
 import { copy } from '@mempengy/themes/active';

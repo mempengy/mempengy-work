@@ -1,4 +1,4 @@
-import { effect, signal, type Signal } from '@preact/signals';
+import { effect, signal, type Signal } from '@preact/signals-react';
 import type { EventOrigin } from '@mempengy/shared/ipc';
 import { placeForCall } from '@mempengy/shared/place-rpc';
 import { currentPlace } from '../api';

@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 import { Markdown } from '../Markdown';
 import { useStickToBottom } from '../ui/motion';
 import { Calm } from './enter';
@@ -19,20 +19,20 @@ export function RunTrace({
   bottom,
   children
 }: {
-  header: ComponentChildren;
+  header: ReactNode;
   calm: number;
   ready: boolean;
-  bottom?: ComponentChildren;
-  children: (scrollRef: ScrollRef) => ComponentChildren;
+  bottom?: ReactNode;
+  children: (scrollRef: ScrollRef) => ReactNode;
 }) {
   const { ref } = useStickToBottom<HTMLDivElement>(null, ready);
 
   return (
-    <div class="flex h-full flex-col">
+    <div className="flex h-full flex-col">
       {header}
-      <div ref={ref} class="scroll-y min-h-0 flex-1">
+      <div ref={ref} className="scroll-y min-h-0 flex-1">
         <Calm.Provider value={calm}>
-          <div class="flex flex-col gap-4 px-6 py-5">{children(ref)}</div>
+          <div className="flex flex-col gap-4 px-6 py-5">{children(ref)}</div>
         </Calm.Provider>
       </div>
       {bottom}
@@ -43,9 +43,9 @@ export function RunTrace({
 /** What the sub-agent or expert reported when it finished. */
 export function ReportCard({ text }: { text: string }) {
   return (
-    <div class="rounded-lg border bg-card p-4">
-      <div class="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.chat.trace.reportedBack}</div>
-      <div class="select-text text-[13px]">
+    <div className="rounded-lg border bg-card p-4">
+      <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.chat.trace.reportedBack}</div>
+      <div className="select-text text-[13px]">
         <Markdown text={text} />
       </div>
     </div>

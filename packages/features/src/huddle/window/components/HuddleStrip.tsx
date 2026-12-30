@@ -3,7 +3,7 @@ import { isHuddleLive } from '../members';
 import { HuddleDialog } from './HuddleDialog';
 import { openTrace } from './huddle-messages';
 import { HuddleRoster } from './HuddleRoster';
-import { useEffect } from 'preact/hooks';
+import { useEffect } from 'react';
 import { usePaneContext } from '@mempengy/feature-api/renderer';
 import { loadHuddle } from '../api';
 

@@ -1,5 +1,5 @@
-import { X } from 'lucide-preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { notice } from '@/state';
 import { activateTab, isArtifactTab, isContribTab, isUnread, keyOf, moveTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
@@ -30,9 +30,9 @@ function RenameInput({ id, tab, onDone }: { id: string | null; tab: Tab; onDone:
       defaultValue={labelOf(tab, id)}
       maxLength={120}
       aria-label={copy.common.rename}
-      class="h-6 min-w-16 max-w-36 [field-sizing:content] rounded border border-foreground/30 bg-background px-1.5 text-[13px] text-foreground caret-primary outline-none dark:border-highlight/25"
+      className="h-6 min-w-16 max-w-36 [field-sizing:content] rounded border border-foreground/30 bg-background px-1.5 text-[13px] text-foreground caret-primary outline-none dark:border-highlight/25"
       onClick={(e) => e.stopPropagation()}
-      onDblClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
       onBlur={onDone}
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -82,7 +82,7 @@ interface TabChipProps {
   onDrag: (drag: TabDrag) => void;
   onRename: (key: string | null) => void;
   onClose: (tab: Tab) => void;
-  onContextMenu: (tab: Tab, e: MouseEvent) => void;
+  onContextMenu: (tab: Tab, e: ReactMouseEvent) => void;
 }
 
 function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
@@ -90,7 +90,7 @@ function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
   const endDrag = () => onDrag({ key: '', over: undefined });
 
   return {
-    onDragStart: (e: DragEvent) => {
+    onDragStart: (e: ReactDragEvent) => {
       e.dataTransfer?.setData('text/plain', tabKey);
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
@@ -98,7 +98,7 @@ function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
 
       onDrag({ key: tabKey, over: undefined });
     },
-    onDragOver: (e: DragEvent) => {
+    onDragOver: (e: ReactDragEvent) => {
       if (!drag.key) {
         return;
       }
@@ -112,7 +112,7 @@ function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
         onDrag({ key: drag.key, over: next });
       }
     },
-    onDrop: (e: DragEvent) => {
+    onDrop: (e: ReactDragEvent) => {
       e.preventDefault();
       if (id && drag.key && drag.over !== undefined) {
         moveTab(id, drag.key, drag.over);
@@ -205,17 +205,21 @@ export function TabChip(props: TabChipProps) {
       draggable={!isRenaming}
       {...dragHandlers(props)}
       title={labelOf(tab, id)}
-      class={cn(motionClass(isLeaving, isNew), chipClass(tab, isActive, drag, !following))}
+      className={cn(motionClass(isLeaving, isNew), chipClass(tab, isActive, drag, !following))}
       onClick={() => id && activateTab(id, tabKey)}
-      onDblClick={() => isArtifactTab(tab) && onRename(tabKey)}
+      onDoubleClick={() => isArtifactTab(tab) && onRename(tabKey)}
       onContextMenu={(e) => onContextMenu(tab, e)}
       onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), leave())}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, tabKey)}
     >
-      <Icon size={14} class="shrink-0" />
-      {isRenaming && isArtifactTab(tab) ? <RenameInput id={id} tab={tab} onDone={() => onRename(null)} /> : <span class="truncate">{labelOf(tab, id)}</span>}
+      <Icon size={14} className="shrink-0" />
+      {isRenaming && isArtifactTab(tab) ? (
+        <RenameInput id={id} tab={tab} onDone={() => onRename(null)} />
+      ) : (
+        <span className="truncate">{labelOf(tab, id)}</span>
+      )}
       <span
-        class={cn(
+        className={cn(
           'size-1.5 shrink-0 rounded-full bg-primary transition-[width,opacity,transform] duration-300',
           isPulsing || isUnread(id, tabKey) ? 'scale-100 opacity-100' : 'w-0 scale-0 opacity-0',
           isPulsing && 'animate-pulse'
@@ -223,7 +227,7 @@ export function TabChip(props: TabChipProps) {
       />
       <button
         aria-label={copy.pane.closeTab}
-        class={cn(
+        className={cn(
           'flex size-5 shrink-0 items-center justify-center rounded-md transition-opacity hover:bg-foreground/10',
           isActive ? 'opacity-70' : 'opacity-0 group-hover:opacity-70'
         )}

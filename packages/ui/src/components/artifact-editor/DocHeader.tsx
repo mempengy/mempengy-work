@@ -1,4 +1,4 @@
-import { History, ListTree, MessageSquare, Search } from 'lucide-preact';
+import { History, ListTree, MessageSquare, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { copy } from '@mempengy/themes/active';
 import { ClaimNote } from '../../actors/ClaimNote';
@@ -33,14 +33,14 @@ export function DocHeader({ docId, onJumpToClaim }: { docId: number; onJumpToCla
   const isOutlineShown = outlineListed.value && (outlineRail.value ? !outlineHidden.value : outlineOpen.value);
 
   return (
-    <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b bg-card px-3">
-      <div class="flex min-w-0 items-center gap-1.5">
+    <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b bg-card px-3">
+      <div className="flex min-w-0 items-center gap-1.5">
         {/* Always there, so the bar does not shift as a document's headings load. */}
         <Button
           variant="ghost"
           size="icon"
           data-popover="outline"
-          class={cn(isOutlineShown && 'bg-accent text-foreground')}
+          className={cn(isOutlineShown && 'bg-accent text-foreground')}
           title={outlineListed.value ? copy.pane.contents : copy.pane.contentsNeeds}
           aria-label={copy.pane.contents}
           aria-pressed={isOutlineShown}
@@ -51,14 +51,14 @@ export function DocHeader({ docId, onJumpToClaim }: { docId: number; onJumpToCla
         </Button>
         <ClaimNote artifactId={docId} onJump={onJumpToClaim} />
       </div>
-      <div class="flex shrink-0 items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         <ModeMenu docId={docId} />
         <Tip label={copy.pane.find} side="bottom">
           <Button
             variant="ghost"
             size="icon"
             data-popover="find"
-            class={cn(docFindOpen.value && 'bg-accent text-foreground')}
+            className={cn(docFindOpen.value && 'bg-accent text-foreground')}
             aria-label={copy.pane.find}
             aria-pressed={docFindOpen.value}
             onClick={() => (docFindOpen.value = !docFindOpen.value)}
@@ -69,7 +69,7 @@ export function DocHeader({ docId, onJumpToClaim }: { docId: number; onJumpToCla
         <Button
           variant="ghost"
           size="icon"
-          class={cn('relative', commentsShown.value && 'bg-accent text-foreground')}
+          className={cn('relative', commentsShown.value && 'bg-accent text-foreground')}
           title={copy.pane.comments}
           aria-label={copy.pane.comments}
           aria-pressed={commentsShown.value}
@@ -82,7 +82,7 @@ export function DocHeader({ docId, onJumpToClaim }: { docId: number; onJumpToCla
           variant="ghost"
           size="icon"
           data-popover="history"
-          class={cn(historyOpen.value && 'bg-accent text-foreground')}
+          className={cn(historyOpen.value && 'bg-accent text-foreground')}
           title={copy.common.history.title}
           aria-label={copy.common.history.title}
           aria-pressed={historyOpen.value}

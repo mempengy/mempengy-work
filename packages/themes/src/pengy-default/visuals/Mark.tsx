@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 
 /** Joins the class names that are set; a theme cannot reach the UI package's `cn`. */
 const cn = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ');
@@ -35,7 +35,7 @@ function Eye({ blink }: { blink: boolean }) {
       cy="9.3"
       r="1.25"
       fill="currentColor"
-      class={cn('origin-[19.2px_9.3px]', blink && isBlinking && 'animate-[mark-blink_0.2s_step-end]')}
+      className={cn('origin-[19.2px_9.3px]', blink && isBlinking && 'animate-[mark-blink_0.2s_step-end]')}
       onAnimationEnd={() => setIsBlinking(false)}
     />
   );
@@ -43,23 +43,30 @@ function Eye({ blink }: { blink: boolean }) {
 
 export function Mark({ size = 56, hop = false, blink = true }: { size?: number; hop?: boolean; blink?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden class={cn('overflow-visible', hop && 'animate-[mark-hop_0.44s_var(--ease)]')}>
-      <path d={PENGY_PATHS.body} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden
+      className={cn('overflow-visible', hop && 'animate-[mark-hop_0.44s_var(--ease)]')}
+    >
+      <path d={PENGY_PATHS.body} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       <path
         d={PENGY_PATHS.wing}
         stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        class={cn(
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        className={cn(
           'origin-[13.5px_14.5px] transition-transform duration-300 ease-[var(--ease-spring)] group-hover/mark:-rotate-12',
           hop && 'animate-[mark-wing_0.44s_var(--ease)]'
         )}
       />
-      <path d={PENGY_PATHS.ground} stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+      <path d={PENGY_PATHS.ground} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
       <path
         d={PENGY_PATHS.beak}
         fill="var(--primary)"
-        class="origin-[22.5px_10.2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover/mark:scale-110"
+        className="origin-[22.5px_10.2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover/mark:scale-110"
       />
       <Eye blink={blink} />
     </svg>

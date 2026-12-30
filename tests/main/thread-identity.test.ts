@@ -5,6 +5,7 @@ import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { emptyCheckpoint } from '@langchain/langgraph';
 import { compactionNote } from '@mempengy/core/agent/internal-messages';
 import { openStores, saverOn, addChats } from '../support/stores';
+
 const identities = (db: TestDb) =>
   Object.fromEntries(
     (db.prepare('SELECT id, kind, title_source AS source FROM threads ORDER BY id').all() as { id: string; kind: string; source: string }[]).map((row) => [

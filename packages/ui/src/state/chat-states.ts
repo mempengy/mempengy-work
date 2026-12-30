@@ -1,4 +1,4 @@
-import { computed, signal, type ReadonlySignal } from '@preact/signals';
+import { computed, signal, type ReadonlySignal } from '@preact/signals-react';
 import type { AgentEvent } from '@mempengy/shared/events';
 import { emptyState, type TState } from '@mempengy/shared/transcript';
 

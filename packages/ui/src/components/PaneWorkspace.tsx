@@ -1,7 +1,6 @@
 import { renderSurface } from '../surface';
 import { DockviewReact, type DockviewApi, type DockviewDidDropEvent, type DockviewReadyEvent, type IDockviewPanelProps } from 'dockview-react';
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { createContext } from 'preact';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { ensureLoaded } from '@/agent';
 import { api } from '@/api';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -139,7 +138,7 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
   );
 
   const handleFocusPane = useCallback(
-    (e?: Event) => {
+    (e?: SyntheticEvent) => {
       if (!panelApi.isActive) {
         view.focusedBy.current = e?.target ?? null;
         panelApi.setActive();
@@ -204,17 +203,17 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
         <div
           ref={view.dom}
           data-pane={panelApi.id}
-          class="relative flex h-full w-full min-w-0 overflow-hidden bg-background"
+          className="relative flex h-full w-full min-w-0 overflow-hidden bg-background"
           onPointerDownCapture={handleFocusPane}
         >
           <div
-            class={cn(
+            className={cn(
               'relative flex h-full w-full min-w-0 overflow-hidden transition-opacity duration-200 ease-[var(--ease)] motion-reduce:transition-none',
               paneCount > 1 && !isFocused && 'opacity-[0.62]'
             )}
           >
             {isNarrowPane && rightPaneOpen && !isFullWidth && (
-              <div class="enter-soft absolute inset-0 z-30 bg-scrim/25" onClick={() => setRightPaneOpen(false)} />
+              <div className="enter-soft absolute inset-0 z-30 bg-scrim/25" onClick={() => setRightPaneOpen(false)} />
             )}
             <Chat
               sidebarOpen={sidebarOpen.value && isTopLeft && !extras.containerNarrow && !isFullWidth}
@@ -387,7 +386,7 @@ export function PaneWorkspace({ dark, narrow }: { dark: boolean; narrow: boolean
   );
 
   return (
-    <div ref={hostRef} class="pengy-dockview relative min-w-0 flex-1 overflow-hidden">
+    <div ref={hostRef} className="pengy-dockview relative min-w-0 flex-1 overflow-hidden">
       <WorkspaceExtrasContext.Provider value={extras}>
         <DockviewReact className="h-full w-full" components={PANEL_COMPONENTS} onReady={handleReady} onDidDrop={handleDrop} disableFloatingGroups />
       </WorkspaceExtrasContext.Provider>

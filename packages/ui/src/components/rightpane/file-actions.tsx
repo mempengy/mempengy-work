@@ -1,6 +1,6 @@
 import { placeOf } from '../../state/library';
-import { Download, Eye, FolderOpen, Trash2 } from 'lucide-preact';
-import { useRef, useState } from 'preact/hooks';
+import { Download, Eye, FolderOpen, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { notice } from '@/state';
 import { filesTick } from '@/agent';
 import type { FileNode } from '@mempengy/shared/ipc';
@@ -54,7 +54,7 @@ export function FileMenu({ menu, threadId, onClose, onDelete }: FileMenuProps) {
       <MenuTrigger asChild>
         <span aria-hidden style={{ position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1, pointerEvents: 'none' }} />
       </MenuTrigger>
-      <MenuContent class="min-w-44" side="bottom" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <MenuContent className="min-w-44" side="bottom" onOpenAutoFocus={(e) => e.preventDefault()}>
         {menu && !menu.node.dir && (
           <MenuItem onSelect={() => threadId && openTab(threadId, { kind: 'workspaceFile', id: menu.node.path })}>
             <Eye size={14} />
@@ -78,7 +78,7 @@ export function FileMenu({ menu, threadId, onClose, onDelete }: FileMenuProps) {
         {menu && !menu.node.folder && (
           <>
             <MenuSeparator />
-            <MenuItem class="text-danger focus:text-danger" onSelect={() => onDelete(menu.node)}>
+            <MenuItem className="text-danger focus:text-danger" onSelect={() => onDelete(menu.node)}>
               <Trash2 size={14} />
               {copy.common.deleteAction}
             </MenuItem>
@@ -133,7 +133,7 @@ export function DeleteFileDialog({ node, threadId, onClose }: { node: FileNode |
       title={deleteTitle(target)}
       description={target?.dir ? copy.pane.files.deleteFolderDetail : copy.pane.files.deleteDetail}
     >
-      <div class="flex justify-end gap-2">
+      <div className="flex justify-end gap-2">
         <Button variant="ghost" disabled={deleting} onClick={onClose}>
           {copy.common.cancel}
         </Button>

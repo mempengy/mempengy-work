@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import type { JobEvent, JobInfo } from '@mempengy/shared/ipc';
 import {} from './state';
 import { setPane } from './layout';

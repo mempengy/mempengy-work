@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useState } from 'react';
 import type { CodeReviewConfigView } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import type { AuthDialogProps } from './AuthDialog';
@@ -32,7 +32,7 @@ export function InboxPanel({ config, onAuth }: { config: CodeReviewConfigView | 
   }
 
   return (
-    <div class="space-y-3">
+    <div className="space-y-3">
       <FilterBar
         filter={filter}
         onFilter={setFilter}

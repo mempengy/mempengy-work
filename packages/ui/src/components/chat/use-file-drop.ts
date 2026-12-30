@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState, type DragEvent as ReactDragEvent } from 'react';
 import { addFiles } from '@/attachments';
 import { useComposerKey, usePaneContext, type PaneContextValue } from '@/pane-context';
 
@@ -53,7 +53,7 @@ export function useComposerDrop() {
   const key = useComposerKey();
   const [isOver, setIsOver] = useState(false);
   const dropHandlers = {
-    onDragOver: (e: DragEvent) => {
+    onDragOver: (e: ReactDragEvent) => {
       if (!e.dataTransfer?.types.includes('Files')) {
         return;
       }
@@ -61,12 +61,12 @@ export function useComposerDrop() {
       e.preventDefault();
       setIsOver(true);
     },
-    onDragLeave: (e: DragEvent) => {
+    onDragLeave: (e: ReactDragEvent) => {
       if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) {
         setIsOver(false);
       }
     },
-    onDrop: (e: DragEvent) => {
+    onDrop: (e: ReactDragEvent) => {
       if (!e.dataTransfer?.files.length) {
         return;
       }

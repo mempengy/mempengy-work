@@ -1,5 +1,5 @@
-import { MessageSquare, MessageSquarePlus, Trash2 } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { MessageSquare, MessageSquarePlus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { removeThread, threads } from '@/state';
 import { createSideChat, statusOf } from '@/agent';
 import type { SideChatInfo } from '@mempengy/shared/ipc';
@@ -32,11 +32,11 @@ export function SideChatsList({ parentId }: { parentId: string }) {
   }, [parentId, threads.value]);
 
   return (
-    <div class="flex h-full flex-col">
-      <div class="flex items-center justify-between border-b px-4 py-3">
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between border-b px-4 py-3">
         <div>
-          <div class="text-sm font-medium">{copy.pane.tabs.sideChats}</div>
-          <div class="mt-0.5 text-xs text-muted-foreground">{copy.sideChats.detail}</div>
+          <div className="text-sm font-medium">{copy.pane.tabs.sideChats}</div>
+          <div className="mt-0.5 text-xs text-muted-foreground">{copy.sideChats.detail}</div>
         </div>
         <Button
           size="sm"
@@ -48,17 +48,17 @@ export function SideChatsList({ parentId }: { parentId: string }) {
           {copy.common.newInline}
         </Button>
       </div>
-      <div class="scroll-y flex-1 p-3">
+      <div className="scroll-y flex-1 p-3">
         {items.length === 0 ? (
-          <div class="grid h-full place-items-center px-6 text-center">
+          <div className="grid h-full place-items-center px-6 text-center">
             <div>
-              <MessageSquarePlus size={20} class="mx-auto mb-2 text-muted-foreground" />
-              <div class="text-sm font-medium">{copy.sideChats.none}</div>
-              <div class="mt-1 max-w-56 text-xs text-muted-foreground">{copy.sideChats.noneDetail}</div>
+              <MessageSquarePlus size={20} className="mx-auto mb-2 text-muted-foreground" />
+              <div className="text-sm font-medium">{copy.sideChats.none}</div>
+              <div className="mt-1 max-w-56 text-xs text-muted-foreground">{copy.sideChats.noneDetail}</div>
             </div>
           </div>
         ) : (
-          <div class="space-y-1">
+          <div className="space-y-1">
             {items.map((item) => (
               <SideChatRow key={item.thread.id} parentId={parentId} detail={item} />
             ))}
@@ -71,16 +71,16 @@ export function SideChatsList({ parentId }: { parentId: string }) {
 
 function SideChatRow({ parentId, detail: { thread, source } }: { parentId: string; detail: SideChatInfo }) {
   return (
-    <div class="group/side-chat flex items-stretch gap-1 rounded-lg border bg-card p-1 transition-colors hover:bg-accent">
+    <div className="group/side-chat flex items-stretch gap-1 rounded-lg border bg-card p-1 transition-colors hover:bg-accent">
       <button
-        class="flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left"
+        className="flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left"
         onClick={() => openTab(parentId, { kind: 'sideChat', id: thread.id, title: thread.title })}
       >
-        <MessageSquare size={14} class="mt-0.5 shrink-0 text-primary" />
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-[13px] font-medium">{thread.title}</span>
-          <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">{copy.sideChats.from(source.label)}</span>
-          {source.quote && <span class="mt-1 block line-clamp-2 text-xs text-muted-foreground">“{source.quote}”</span>}
+        <MessageSquare size={14} className="mt-0.5 shrink-0 text-primary" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-medium">{thread.title}</span>
+          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{copy.sideChats.from(source.label)}</span>
+          {source.quote && <span className="mt-1 block line-clamp-2 text-xs text-muted-foreground">“{source.quote}”</span>}
         </span>
       </button>
       <Button
@@ -88,7 +88,7 @@ function SideChatRow({ parentId, detail: { thread, source } }: { parentId: strin
         variant="ghost"
         aria-label={copy.sideChats.delete}
         title={copy.sideChats.delete}
-        class="self-center opacity-0 transition-opacity group-hover/side-chat:opacity-100 focus-visible:opacity-100"
+        className="self-center opacity-0 transition-opacity group-hover/side-chat:opacity-100 focus-visible:opacity-100"
         onClick={(e) => {
           e.stopPropagation();
           void removeThread(thread.id).then(() => forgetTab(parentId, `sideChat:${thread.id}`));

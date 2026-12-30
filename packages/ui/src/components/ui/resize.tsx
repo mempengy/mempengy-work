@@ -1,4 +1,4 @@
-import { useRef } from 'preact/hooks';
+import { useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { dragging, resizeIntent } from '@/layout';
 
@@ -10,7 +10,7 @@ export function ResizeHandle({ edge, onDrag, onReset }: { edge: 'left' | 'right'
     <div
       role="separator"
       aria-orientation="vertical"
-      class={cn('no-drag group absolute inset-y-0 z-20 w-2 cursor-col-resize touch-none', edge === 'right' ? '-right-1' : '-left-1')}
+      className={cn('no-drag group absolute inset-y-0 z-20 w-2 cursor-col-resize touch-none', edge === 'right' ? '-right-1' : '-left-1')}
       onPointerDown={(e) => {
         active.current = true;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -24,11 +24,11 @@ export function ResizeHandle({ edge, onDrag, onReset }: { edge: 'left' | 'right'
         dragging.value = false;
         document.body.style.cursor = '';
       }}
-      onDblClick={onReset}
+      onDoubleClick={onReset}
       onPointerEnter={() => (resizeIntent.value = true)}
       onPointerLeave={() => (resizeIntent.value = false)}
     >
-      <div class="mx-auto h-full w-px bg-transparent transition-colors duration-200 group-hover:bg-primary/60 group-active:bg-primary" />
+      <div className="mx-auto h-full w-px bg-transparent transition-colors duration-200 group-hover:bg-primary/60 group-active:bg-primary" />
     </div>
   );
 }

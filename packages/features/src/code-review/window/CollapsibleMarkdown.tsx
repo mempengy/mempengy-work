@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import { CommentMarkdown } from './CommentMarkdown';
@@ -37,7 +37,7 @@ export function CollapsibleMarkdown({ text, isStreaming = false, collapsedHeight
     <div>
       <div
         ref={contentRef}
-        class={cn(
+        className={cn(
           'relative overflow-hidden transition-[max-height] duration-250 ease-[var(--ease)]',
           shouldClamp && '[mask-image:linear-gradient(to_bottom,black_62%,transparent)]'
         )}
@@ -49,7 +49,7 @@ export function CollapsibleMarkdown({ text, isStreaming = false, collapsedHeight
         <button
           type="button"
           onClick={() => setIsExpanded((previous) => !previous)}
-          class="mt-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          className="mt-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           {isExpanded ? copy.diff.showLess : copy.diff.showMore}
         </button>

@@ -1,5 +1,5 @@
-import type { RefObject } from 'preact';
-import { useCallback, useLayoutEffect, useState } from 'preact/hooks';
+import type { RefObject } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 
 /** The space between the button and the strip, as in the header's `gap-1`. */
 const BUTTON_GAP = 4;

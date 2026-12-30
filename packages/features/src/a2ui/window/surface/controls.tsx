@@ -34,7 +34,7 @@ export function renderButton({ component, props, surfaceData, trigger }: NodeCon
       type="button"
       disabled={Boolean(props.disabled)}
       onClick={() => trigger(component)}
-      class={cn(
+      className={cn(
         'inline-flex h-8 cursor-pointer items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         cls
       )}
@@ -50,15 +50,15 @@ export function renderTextField({ component, props, surfaceData, updateValue }: 
   const text = asStr(resolveBinding(props.value, surfaceData));
 
   return (
-    <label key={component.id} class="flex min-w-[160px] flex-1 flex-col gap-1">
-      {label && <span class="text-xs font-medium text-foreground">{label}</span>}
+    <label key={component.id} className="flex min-w-[160px] flex-1 flex-col gap-1">
+      {label && <span className="text-xs font-medium text-foreground">{label}</span>}
       <Input
         type={asStr(props.inputType, 'text') as 'text'}
         value={text}
         placeholder={asStr(props.placeholder)}
         readOnly={!path}
-        onInput={(e) => updateValue(path, (e.target as HTMLInputElement).value)}
-        class="h-8 bg-background px-2.5 text-xs"
+        onChange={(e) => updateValue(path, (e.target as HTMLInputElement).value)}
+        className="h-8 bg-background px-2.5 text-xs"
       />
     </label>
   );
@@ -70,15 +70,15 @@ export function renderTextArea({ component, props, surfaceData, updateValue }: N
   const text = asStr(resolveBinding(props.value, surfaceData));
 
   return (
-    <label key={component.id} class="flex w-full flex-col gap-1">
-      {label && <span class="text-xs font-medium text-foreground">{label}</span>}
+    <label key={component.id} className="flex w-full flex-col gap-1">
+      {label && <span className="text-xs font-medium text-foreground">{label}</span>}
       <Textarea
         rows={Math.max(2, asNum(props.rows, 3))}
         value={text}
         placeholder={asStr(props.placeholder)}
         readOnly={!path}
-        onInput={(e) => updateValue(path, (e.target as HTMLTextAreaElement).value)}
-        class="bg-background px-2.5 py-1.5 text-xs"
+        onChange={(e) => updateValue(path, (e.target as HTMLTextAreaElement).value)}
+        className="bg-background px-2.5 py-1.5 text-xs"
       />
     </label>
   );
@@ -91,9 +91,9 @@ export function renderSelect({ component, props, surfaceData, updateValue }: Nod
   const opts = Array.isArray(props.options) ? props.options : [];
 
   return (
-    <label key={component.id} class="flex min-w-[160px] flex-1 flex-col gap-1">
-      {label && <span class="text-xs font-medium text-foreground">{label}</span>}
-      <Select value={text} onChange={(e) => updateValue(path, (e.target as HTMLSelectElement).value)} class="h-8 bg-background px-2 text-xs">
+    <label key={component.id} className="flex min-w-[160px] flex-1 flex-col gap-1">
+      {label && <span className="text-xs font-medium text-foreground">{label}</span>}
+      <Select value={text} onChange={(e) => updateValue(path, (e.target as HTMLSelectElement).value)} className="h-8 bg-background px-2 text-xs">
         {opts.map((option: unknown, i: number) => {
           const ov = isRecord(option) ? asStr(option.value ?? option.label) : asStr(option);
           const ol = isRecord(option) ? asStr(option.label ?? option.value) : asStr(option);
@@ -115,7 +115,7 @@ export function renderCheckbox({ component, props, surfaceData, updateValue }: N
   const checked = asBool(resolveBinding(props.checked ?? props.value, surfaceData));
 
   return (
-    <label key={component.id} class="inline-flex cursor-pointer items-center gap-2 text-xs text-foreground">
+    <label key={component.id} className="inline-flex cursor-pointer items-center gap-2 text-xs text-foreground">
       <Checkbox checked={checked} onChange={(e) => updateValue(path, (e.target as HTMLInputElement).checked)} />
       <span>{label}</span>
     </label>
@@ -128,7 +128,7 @@ export function renderSwitch({ component, props, surfaceData, updateValue }: Nod
   const checked = asBool(resolveBinding(props.checked ?? props.value, surfaceData));
 
   return (
-    <label key={component.id} class="inline-flex cursor-pointer items-center gap-2.5 text-xs text-foreground">
+    <label key={component.id} className="inline-flex cursor-pointer items-center gap-2.5 text-xs text-foreground">
       <Switch on={checked} onChange={(isChecked) => updateValue(path, isChecked)} label={label} />
       <span>{label}</span>
     </label>

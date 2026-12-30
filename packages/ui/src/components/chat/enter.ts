@@ -1,5 +1,4 @@
-import { createContext } from 'preact';
-import { useContext } from 'preact/hooks';
+import { createContext, useContext } from 'react';
 
 /**
  * Blocks with an id at or below this were already on screen when the chat was opened (or the view is not streaming/loading,

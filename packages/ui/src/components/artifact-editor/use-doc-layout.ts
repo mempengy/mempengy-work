@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'react';
 import { findMarks, findSpots, type Mark, type Spot } from '../doc-editor/positions';
 import type { Changed } from '../doc-editor/markdown';
 import { MARK_MS } from '../editor-state';

@@ -1,7 +1,7 @@
-import { X } from 'lucide-preact';
+import { X } from 'lucide-react';
 import { usePinState } from './pin-state';
-import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { api, CommentDraft, CommentThread, addComment, type CommentsStore, useCommentsStore } from '@mempengy/feature-api/renderer';
 import type { Point } from '@mempengy/shared/features/office/common/slide-pin';
 import { type Comment, copy } from '@mempengy/shared/feature-api/shared';
@@ -39,7 +39,7 @@ interface CardProps {
   isKept?: boolean;
   /** The editor, which the card stays inside. */
   within: Element | null;
-  children: ComponentChildren;
+  children: ReactNode;
 }
 
 /** A popover beside the puck, on whichever side the editor has room for, and never taller than the editor. */
@@ -55,7 +55,7 @@ function CardBeside({ at, box, onDismiss, isKept, within, children }: CardProps)
     <Popover open onOpenChange={(isOpen) => !isOpen && onDismiss()}>
       <PopoverAnchor asChild>
         <div
-          class="absolute"
+          className="absolute"
           style={{ left: box.left + at.x * box.width, top: box.top + at.y * box.height - PUCK_SIZE, width: PUCK_SIZE, height: PUCK_SIZE }}
         />
       </PopoverAnchor>
@@ -63,7 +63,7 @@ function CardBeside({ at, box, onDismiss, isKept, within, children }: CardProps)
         side={sideFor(at, box)}
         collisionBoundary={within}
         collisionPadding={8}
-        class="max-h-[var(--radix-popover-content-available-height)] overflow-auto p-3"
+        className="max-h-[var(--radix-popover-content-available-height)] overflow-auto p-3"
         onOpenAutoFocus={(e) => e.preventDefault()}
         onInteractOutside={stayOpen}
       >
@@ -101,7 +101,7 @@ export function DraftCard({ threadId, docId, slide, at, box, within }: DraftCard
         onCancel={cancelPlacing}
         onAdd={() => void add({ slide, at })}
         extra={
-          <Button variant="ghost" size="sm" class="mr-auto px-1 text-muted-foreground" disabled={!text.trim()} onClick={() => void add({ slide })}>
+          <Button variant="ghost" size="sm" className="mr-auto px-1 text-muted-foreground" disabled={!text.trim()} onClick={() => void add({ slide })}>
             {officeCopy.slides.wholeInstead}
           </Button>
         }

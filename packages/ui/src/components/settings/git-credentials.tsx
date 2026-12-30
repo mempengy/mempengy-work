@@ -1,5 +1,5 @@
-import { ChevronDown, Plus, RefreshCw, ShieldCheck } from 'lucide-preact';
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { ChevronDown, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import type { GitCredentialInfo, GitCredentialsView } from '@mempengy/shared/ipc/settings';
 import { errorMessage } from '@mempengy/shared/errors';
 import { notice } from '@/state';
@@ -61,15 +61,15 @@ function CredentialCard({
       on={!credential.needsSignIn}
       isFaulty={credential.needsSignIn}
       title={
-        <span class="flex flex-wrap items-center gap-1.5">
-          <span class="truncate">{credential.label}</span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="truncate">{credential.label}</span>
           <Badge variant={credential.needsSignIn ? 'warning' : 'success'}>{credential.needsSignIn ? text.reconnectRequired : text.connected}</Badge>
           <Badge variant="muted">{text.authMethod[credential.authMethod] ?? credential.authMethod}</Badge>
         </span>
       }
-      status={<span class="truncate">{credential.needsSignIn ? text.needsSignIn : statusLine}</span>}
+      status={<span className="truncate">{credential.needsSignIn ? text.needsSignIn : statusLine}</span>}
       actions={
-        <div class="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           {credential.needsSignIn && (
             <Button size="sm" disabled={isBusy} onClick={onReconnect}>
               <RefreshCw size={12} />
@@ -83,35 +83,35 @@ function CredentialCard({
       }
     >
       {isOpen && (
-        <div class="space-y-3 text-xs">
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div class="space-y-1">
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
               <Label>{text.label}</Label>
-              <Input value={label} onInput={(e) => setLabel((e.target as HTMLInputElement).value)} />
+              <Input value={label} onChange={(e) => setLabel((e.target as HTMLInputElement).value)} />
             </div>
-            <div class="space-y-1">
+            <div className="space-y-1">
               <Label>{text.path}</Label>
               <Input
                 value={pathPrefix}
                 placeholder={text.pathPlaceholder}
-                class="text-xs"
-                onInput={(e) => setPathPrefix((e.target as HTMLInputElement).value)}
+                className="text-xs"
+                onChange={(e) => setPathPrefix((e.target as HTMLInputElement).value)}
               />
             </div>
           </div>
 
           {isCloudScope && view.isApprovalRequired && (
-            <div class="flex items-center justify-between gap-3 rounded-lg border bg-background px-3 py-2.5">
-              <div class="min-w-0">
-                <div class="font-medium text-foreground">{text.askFirst}</div>
-                <div class="text-muted-foreground">{text.askFirstDetail}</div>
+            <div className="flex items-center justify-between gap-3 rounded-lg border bg-background px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="font-medium text-foreground">{text.askFirst}</div>
+                <div className="text-muted-foreground">{text.askFirstDetail}</div>
               </div>
               <Switch on={!credential.isAutoApproved} disabled={isBusy} label={text.askFirst} onChange={(shouldAsk) => void onToggleApproval(!shouldAsk)} />
             </div>
           )}
 
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div class="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2">
               {isDirty && (
                 <Button size="xs" disabled={isBusy || !label.trim()} onClick={() => void onUpdate({ label: label.trim(), pathPrefix: pathPrefix.trim() })}>
                   {text.saveChanges}
@@ -134,7 +134,7 @@ function CredentialCard({
               <Button size="xs" variant="outline" disabled={isBusy} onClick={onReconnect}>
                 {text.reconnect}
               </Button>
-              {verifyMessage && <span class="text-xs text-muted-foreground">{verifyMessage}</span>}
+              {verifyMessage && <span className="text-xs text-muted-foreground">{verifyMessage}</span>}
             </div>
 
             <ConfirmRemove label={text.disconnect} disabled={isBusy} onConfirm={() => void onRemove()} />
@@ -151,35 +151,35 @@ function RecentActivity({ uses, credentials }: { uses: GitCredentialsView['uses'
   const labelOf = (credentialId: string) => credentials.find((credential) => credential.id === credentialId)?.label ?? '';
 
   return (
-    <div class="overflow-hidden rounded-xl border bg-card">
+    <div className="overflow-hidden rounded-xl border bg-card">
       <button
         type="button"
-        class="flex w-full items-center justify-between px-4 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent/40"
+        className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent/40"
         onClick={() => setOpen((prev) => !prev)}
       >
         <span>
           {text.recent} {uses.length > 0 ? `(${uses.length})` : ''}
         </span>
-        <ChevronDown size={14} class={cn('text-muted-foreground transition-transform duration-200', isOpen && 'rotate-180')} />
+        <ChevronDown size={14} className={cn('text-muted-foreground transition-transform duration-200', isOpen && 'rotate-180')} />
       </button>
       <Collapse open={isOpen}>
-        <div class="border-t">
+        <div className="border-t">
           {uses.length === 0 ? (
-            <p class="px-4 py-3 text-xs text-muted-foreground">{text.noUses}</p>
+            <p className="px-4 py-3 text-xs text-muted-foreground">{text.noUses}</p>
           ) : (
-            <ul class="divide-y text-xs">
+            <ul className="divide-y text-xs">
               {uses.slice(0, 12).map((use) => {
                 const { verb, repoPath } = formatGitUseActivity(use.method, use.host, use.path);
                 const credLabel = labelOf(use.credentialId);
 
                 return (
-                  <li key={`${use.at}-${use.path}-${use.method}`} class="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                    <div class="flex min-w-0 items-center gap-2">
+                  <li key={`${use.at}-${use.path}-${use.method}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <Badge variant="muted">{verb}</Badge>
-                      <span class="truncate text-foreground">{repoPath}</span>
-                      {credLabel && <span class="truncate text-muted-foreground">· {credLabel}</span>}
+                      <span className="truncate text-foreground">{repoPath}</span>
+                      {credLabel && <span className="truncate text-muted-foreground">· {credLabel}</span>}
                     </div>
-                    <span class={cn(use.outcome === 'rejected' || use.outcome === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
+                    <span className={cn(use.outcome === 'rejected' || use.outcome === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
                       {text.outcome[use.outcome] ?? use.outcome}
                     </span>
                   </li>
@@ -236,14 +236,14 @@ export function GitCredentialsSection() {
   const hasPolicy = view.allowedHosts.length > 0 || Boolean(view.pushBranchPrefix) || (!view.isApprovalRequired && isCloudScope);
 
   return (
-    <div class="space-y-5">
+    <div className="space-y-5">
       {hasPolicy && (
-        <div class="space-y-1 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-xs">
-          <div class="flex items-center gap-1.5 font-medium text-foreground">
-            <ShieldCheck size={14} class="text-primary" />
+        <div className="space-y-1 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-1.5 font-medium text-foreground">
+            <ShieldCheck size={14} className="text-primary" />
             <span>{text.policyHeading}</span>
           </div>
-          <div class="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
             {view.allowedHosts.length > 0 && <span>{text.onlyHosts(view.allowedHosts.join(', '))}</span>}
             {view.pushBranchPrefix && <span>{text.pushPrefix(view.pushBranchPrefix)}</span>}
             {isCloudScope && !view.isApprovalRequired && <span>{text.approvalOffByAdmin}</span>}
@@ -251,11 +251,11 @@ export function GitCredentialsSection() {
         </div>
       )}
 
-      {!view.canAdd && view.reason && <div class="rounded-lg border border-warning/35 bg-warning/10 px-3.5 py-2.5 text-xs text-warning">{view.reason}</div>}
+      {!view.canAdd && view.reason && <div className="rounded-lg border border-warning/35 bg-warning/10 px-3.5 py-2.5 text-xs text-warning">{view.reason}</div>}
 
-      <section class="space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <h4 class="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.connectedAccounts}</h4>
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.connectedAccounts}</h4>
           {view.canAdd && (
             <Button size="sm" variant="outline" onClick={() => setModalState({ open: true, kind: 'github', isLocked: false, reconnect: null })}>
               <Plus size={13} />
@@ -265,9 +265,9 @@ export function GitCredentialsSection() {
         </div>
 
         {view.credentials.length === 0 ? (
-          <div class="rounded-xl border bg-card px-4 py-6 text-center text-xs text-muted-foreground">{text.none}</div>
+          <div className="rounded-xl border bg-card px-4 py-6 text-center text-xs text-muted-foreground">{text.none}</div>
         ) : (
-          <div class="grid gap-2.5">
+          <div className="grid gap-2.5">
             {view.credentials.map((credential) => (
               <CredentialCard
                 key={credential.id}
@@ -307,22 +307,22 @@ export function GitCredentialsSection() {
       </section>
 
       {view.canAdd && (
-        <section class="space-y-2">
-          <h4 class="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.connectAnother}</h4>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <section className="space-y-2">
+          <h4 className="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.connectAnother}</h4>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(['github', 'gitlab', 'password'] as const).map((provider) => (
               <button
                 key={provider}
                 type="button"
-                class="flex items-center gap-2.5 rounded-xl border bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/40"
+                className="flex items-center gap-2.5 rounded-xl border bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/40"
                 onClick={() => setModalState({ open: true, kind: provider, isLocked: true, reconnect: null })}
               >
-                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-foreground">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-foreground">
                   <GitProviderIcon kind={provider} size={15} />
                 </span>
-                <span class="min-w-0">
-                  <span class="block text-xs font-medium text-foreground">{text.kind[provider]}</span>
-                  <span class="block truncate text-xs text-muted-foreground">{text.providerBlurb[provider]}</span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-medium text-foreground">{text.kind[provider]}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{text.providerBlurb[provider]}</span>
                 </span>
               </button>
             ))}

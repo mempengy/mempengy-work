@@ -1,5 +1,5 @@
-import { FolderOpen, X } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { FolderOpen, X } from 'lucide-react';
+import { useState } from 'react';
 import { baseName, pickProjectFolder } from '@/state';
 import { Button } from './ui/button';
 import { Label } from './ui/label';
@@ -48,14 +48,14 @@ export interface FolderRowProps {
 
 export function FolderRow({ folder, isMain, isMissing, canChange, canRemove, onSetMain, onChange, onRemove }: FolderRowProps) {
   return (
-    <li class="flex items-center gap-2 py-1 pl-3 pr-1.5 text-[13px]">
-      <FolderOpen size={14} class="shrink-0 text-muted-foreground" />
-      <div class="min-w-0 flex-1" title={folder}>
-        <div class="flex items-center gap-2">
-          <span class="truncate font-medium">{baseName(folder)}</span>
-          {isMain && <span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">{copy.dialogs.project.main}</span>}
+    <li className="flex items-center gap-2 py-1 pl-3 pr-1.5 text-[13px]">
+      <FolderOpen size={14} className="shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1" title={folder}>
+        <div className="flex items-center gap-2">
+          <span className="truncate font-medium">{baseName(folder)}</span>
+          {isMain && <span className="rounded-full border px-1.5 text-[10px] text-muted-foreground">{copy.dialogs.project.main}</span>}
         </div>
-        <div class={cn('truncate text-xs', isMissing ? 'text-warning' : 'text-muted-foreground')}>
+        <div className={cn('truncate text-xs', isMissing ? 'text-warning' : 'text-muted-foreground')}>
           {isMissing ? copy.dialogs.project.missingFolder(folder) : folder}
         </div>
       </div>
@@ -99,12 +99,12 @@ export function FolderField({ isCode, folders, missing, error, onFolders, onPick
 
   return (
     <div>
-      <Label class="mb-1.5">{isCode ? copy.dialogs.project.folders : copy.dialogs.project.foldersOptional}</Label>
+      <Label className="mb-1.5">{isCode ? copy.dialogs.project.folders : copy.dialogs.project.foldersOptional}</Label>
       {folders.length === 0 && (
-        <p class="mb-2 text-[13px] text-muted-foreground">{isCode ? copy.dialogs.project.chooseFolder : copy.dialogs.project.noFolder}</p>
+        <p className="mb-2 text-[13px] text-muted-foreground">{isCode ? copy.dialogs.project.chooseFolder : copy.dialogs.project.noFolder}</p>
       )}
       {folders.length > 0 && (
-        <ul class="mb-2 divide-y rounded-md border bg-muted/40">
+        <ul className="mb-2 divide-y rounded-md border bg-muted/40">
           {folders.map((folder, i) => (
             <FolderRow
               key={folder}
@@ -124,11 +124,11 @@ export function FolderField({ isCode, folders, missing, error, onFolders, onPick
         {copy.dialogs.project.addFolder}
       </Button>
       {error && (
-        <p class="mt-1.5 text-xs text-warning" role="alert">
+        <p className="mt-1.5 text-xs text-warning" role="alert">
           {error}
         </p>
       )}
-      {folders.length > 1 && <p class="mt-1.5 text-xs text-muted-foreground">{copy.dialogs.project.mainNote(personaName())}</p>}
+      {folders.length > 1 && <p className="mt-1.5 text-xs text-muted-foreground">{copy.dialogs.project.mainNote(personaName())}</p>}
     </div>
   );
 }
@@ -136,15 +136,15 @@ export function FolderField({ isCode, folders, missing, error, onFolders, onPick
 export function AllowedCommands({ allowed, onAllowed }: { allowed: string[]; onAllowed: (allowed: string[]) => void }) {
   return (
     <div>
-      <Label class="mb-1.5">{copy.dialogs.project.allowedCommands}</Label>
-      <div class="flex flex-wrap gap-1.5">
+      <Label className="mb-1.5">{copy.dialogs.project.allowedCommands}</Label>
+      <div className="flex flex-wrap gap-1.5">
         {allowed.map((command) => (
-          <span key={command} class="inline-flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pl-2 pr-1 font-mono text-xs">
+          <span key={command} className="inline-flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pl-2 pr-1 font-mono text-xs">
             {command}
             <button
               type="button"
               aria-label={copy.dialogs.project.stopAllowing(command)}
-              class="rounded p-0.5 text-muted-foreground hover:text-foreground"
+              className="rounded p-0.5 text-muted-foreground hover:text-foreground"
               onClick={() => onAllowed(allowed.filter((other) => other !== command))}
             >
               <X size={11} />
@@ -152,7 +152,7 @@ export function AllowedCommands({ allowed, onAllowed }: { allowed: string[]; onA
           </span>
         ))}
       </div>
-      <p class="mt-1.5 text-xs text-muted-foreground">{copy.dialogs.project.allowedNote}</p>
+      <p className="mt-1.5 text-xs text-muted-foreground">{copy.dialogs.project.allowedNote}</p>
     </div>
   );
 }

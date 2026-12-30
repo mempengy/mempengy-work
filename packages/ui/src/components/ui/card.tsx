@@ -1,5 +1,5 @@
 import { Slot } from '@radix-ui/react-slot';
-import type { ComponentChildren, ComponentType } from 'preact';
+import type { ReactNode, ComponentType } from 'react';
 import { cn } from '@/lib/utils';
 
 export const cardClass = (interactive?: boolean) =>
@@ -7,22 +7,22 @@ export const cardClass = (interactive?: boolean) =>
 
 /** A bordered surface. Use `asChild` to make a button or link look like a card; `interactive` adds hover feedback. */
 export function Card({
-  class: cls,
+  className: cls,
   asChild,
   interactive,
   children,
   ...props
 }: {
-  class?: string;
+  className?: string;
   asChild?: boolean;
   interactive?: boolean;
-  children?: ComponentChildren;
+  children?: ReactNode;
   [k: string]: unknown;
 }) {
   const Comp = (asChild ? Slot : 'div') as ComponentType<Record<string, unknown>>;
 
   return (
-    <Comp {...props} class={cn(cardClass(interactive), cls)}>
+    <Comp {...props} className={cn(cardClass(interactive), cls)}>
       {children}
     </Comp>
   );

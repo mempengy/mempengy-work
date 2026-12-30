@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from 'class-variance-authority';
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 const avatarVariants = cva('inline-grid shrink-0 place-items-center rounded-full font-semibold', {
@@ -16,7 +16,7 @@ export function Avatar({
   children,
   size,
   tone,
-  class: cls
-}: { name?: string; children?: ComponentChildren; class?: string } & VariantProps<typeof avatarVariants>) {
-  return <span class={cn(avatarVariants({ size, tone }), cls)}>{children ?? name?.[0]?.toUpperCase() ?? '?'}</span>;
+  className: cls
+}: { name?: string; children?: ReactNode; className?: string } & VariantProps<typeof avatarVariants>) {
+  return <span className={cn(avatarVariants({ size, tone }), cls)}>{children ?? name?.[0]?.toUpperCase() ?? '?'}</span>;
 }

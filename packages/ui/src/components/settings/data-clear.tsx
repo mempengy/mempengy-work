@@ -1,5 +1,5 @@
 import { bytes } from './bytes';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import type { DataUsage } from '@mempengy/shared/ipc';
 import { api } from '@/api';
 import { Button } from '../ui/button';
@@ -17,19 +17,19 @@ export const CONFIRM_WORD = 'clear';
 /** What clearing deletes, beside what it leaves. */
 export function ClearSummary({ usage }: { usage: DataUsage | null }) {
   return (
-    <div class="grid grid-cols-2 gap-2.5 text-xs leading-relaxed">
-      <div class="rounded-lg bg-danger/10 px-3 py-2.5">
-        <div class="mb-1 font-medium text-danger">{copy.settings.data.clear.deleted}</div>
-        <ul class="list-disc pl-4">
+    <div className="grid grid-cols-2 gap-2.5 text-xs leading-relaxed">
+      <div className="rounded-lg bg-danger/10 px-3 py-2.5">
+        <div className="mb-1 font-medium text-danger">{copy.settings.data.clear.deleted}</div>
+        <ul className="list-disc pl-4">
           <li>{copy.settings.data.clear.chats(usage ? copy.settings.data.chatCount(usage.chats) : copy.settings.data.clear.everyChat)}</li>
           <li>{copy.settings.data.clear.usageStats}</li>
           <li>{copy.settings.data.clear.artifacts}</li>
           <li>{copy.settings.data.clear.files(personaName(), usage ? ` (${bytes(usage.workspaces)})` : '')}</li>
         </ul>
       </div>
-      <div class="rounded-lg bg-muted/60 px-3 py-2.5">
-        <div class="mb-1 font-medium">{copy.settings.data.clear.stays}</div>
-        <ul class="list-disc pl-4">
+      <div className="rounded-lg bg-muted/60 px-3 py-2.5">
+        <div className="mb-1 font-medium">{copy.settings.data.clear.stays}</div>
+        <ul className="list-disc pl-4">
           <li>{copy.settings.data.clear.settings}</li>
           <li>{copy.settings.data.clear.featureSettings}</li>
           <li>{copy.settings.data.clear.folders}</li>
@@ -53,19 +53,19 @@ export function ConfirmWord({
 }) {
   return (
     <>
-      <label class="mt-4 block text-xs font-medium" for="clear-confirm">
+      <label className="mt-4 block text-xs font-medium" htmlFor="clear-confirm">
         {copy.settings.data.clear.type}
-        <span class="font-mono">{confirmWord}</span>
+        <span className="font-mono">{confirmWord}</span>
         {copy.settings.data.clear.toConfirm}
       </label>
       <Input
         id="clear-confirm"
-        class="mt-1 h-8 text-xs"
+        className="mt-1 h-8 text-xs"
         placeholder={confirmWord}
-        autocomplete="off"
-        spellcheck={false}
+        autoComplete="off"
+        spellCheck={false}
         value={word}
-        onInput={(e) => onWord((e.target as HTMLInputElement).value)}
+        onChange={(e) => onWord((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
       />
     </>
@@ -114,10 +114,10 @@ export function ClearDialog({
   return (
     <Modal open={open} onOpenChange={onOpenChange} title={copy.settings.data.clear.title} description={copy.settings.data.clear.warning(personaName())}>
       <ClearSummary usage={usage} />
-      <p class="mt-3 text-xs text-muted-foreground">
+      <p className="mt-3 text-xs text-muted-foreground">
         {copy.settings.data.clear.copyFirst}{' '}
         <button
-          class="text-primary underline-offset-2 hover:underline"
+          className="text-primary underline-offset-2 hover:underline"
           onClick={() => {
             onOpenChange(false);
 
@@ -135,12 +135,12 @@ export function ClearDialog({
         }}
         onSubmit={() => void submit()}
       />
-      {error && <Alert class="mt-2">{error}</Alert>}
-      <div class="mt-4 flex justify-end gap-2">
+      {error && <Alert className="mt-2">{error}</Alert>}
+      <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={() => onOpenChange(false)}>
           {copy.common.cancel}
         </Button>
-        <Button variant="danger" class="border-transparent bg-danger text-on-color hover:bg-danger hover:opacity-90" onClick={() => void submit()}>
+        <Button variant="danger" className="border-transparent bg-danger text-on-color hover:bg-danger hover:opacity-90" onClick={() => void submit()}>
           {busy ? copy.settings.data.clear.clearing : copy.settings.data.clear.action}
         </Button>
       </div>
@@ -153,12 +153,12 @@ export const ROW = 'flex items-center gap-3 rounded-lg border bg-card px-3.5 py-
 export function ClearSection({ isBusy, onOpen }: { isBusy: boolean; onOpen: () => void }) {
   return (
     <section>
-      <h4 class="text-[13px] font-medium">{copy.settings.data.clear.section}</h4>
-      <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.clear.sectionDetail}</p>
-      <div class={`mt-3 ${ROW} border-danger/30`}>
-        <div class="min-w-0 flex-1">
-          <div class="text-[13px] font-medium">{copy.settings.data.clear.action}</div>
-          <div class="text-xs text-muted-foreground">{isBusy ? copy.settings.data.clear.unavailable : copy.settings.data.clear.explain(personaName())}</div>
+      <h4 className="text-[13px] font-medium">{copy.settings.data.clear.section}</h4>
+      <p className="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.clear.sectionDetail}</p>
+      <div className={`mt-3 ${ROW} border-danger/30`}>
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-medium">{copy.settings.data.clear.action}</div>
+          <div className="text-xs text-muted-foreground">{isBusy ? copy.settings.data.clear.unavailable : copy.settings.data.clear.explain(personaName())}</div>
         </div>
         <Button variant="danger" disabled={isBusy} onClick={onOpen}>
           {copy.settings.data.clear.open}

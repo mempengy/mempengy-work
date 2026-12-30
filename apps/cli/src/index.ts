@@ -65,6 +65,7 @@ async function main(): Promise<void> {
       abortController.abort();
     }
   };
+
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
 

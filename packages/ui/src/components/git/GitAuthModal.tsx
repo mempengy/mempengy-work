@@ -1,6 +1,6 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
-import { ArrowRight, ChevronRight, Copy, ExternalLink, Loader2, X } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { ArrowRight, ChevronRight, Copy, ExternalLink, Loader2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { GitCredentialInfo, GitOAuthFlowStart } from '@mempengy/shared/ipc/settings';
 import { errorMessage } from '@mempengy/shared/errors';
 import { apiAtPlace } from '@/api';
@@ -60,14 +60,14 @@ function tokenCreationUrl(kind: GitProviderKind, host: string): string | null {
 
 function DeviceCodeCells({ code }: { code: string }) {
   return (
-    <div class="flex items-center justify-center gap-1.5 font-mono text-lg font-bold tracking-wider text-foreground">
+    <div className="flex items-center justify-center gap-1.5 font-mono text-lg font-bold tracking-wider text-foreground">
       {[...code].map((char, index) =>
         char === '-' ? (
-          <span key={`${index}-dash`} class="px-0.5 text-muted-foreground">
+          <span key={`${index}-dash`} className="px-0.5 text-muted-foreground">
             –
           </span>
         ) : (
-          <span key={`${index}-${char}`} class="grid h-10 w-8 place-items-center rounded-lg border bg-card shadow-card">
+          <span key={`${index}-${char}`} className="grid h-10 w-8 place-items-center rounded-lg border bg-card shadow-card">
             {char}
           </span>
         )
@@ -273,27 +273,27 @@ export function GitAuthModal({
         }
       }}
     >
-      <DialogFrame class="w-[400px] max-w-[92vw] overflow-hidden">
-        <div class="flex items-start gap-3 px-5 pb-3.5 pt-4">
-          <div class="grid size-9 shrink-0 place-items-center rounded-lg border bg-secondary text-foreground">
+      <DialogFrame className="w-[400px] max-w-[92vw] overflow-hidden">
+        <div className="flex items-start gap-3 px-5 pb-3.5 pt-4">
+          <div className="grid size-9 shrink-0 place-items-center rounded-lg border bg-secondary text-foreground">
             <GitProviderIcon kind={kind} size={17} />
           </div>
-          <div class="min-w-0 flex-1 pt-0.5">
-            <RadixDialog.Title class="text-[14px] font-semibold leading-tight tracking-tight text-foreground">
+          <div className="min-w-0 flex-1 pt-0.5">
+            <RadixDialog.Title className="text-[14px] font-semibold leading-tight tracking-tight text-foreground">
               {text.modalTitle(kind, isReconnect, isLocked)}
             </RadixDialog.Title>
-            <RadixDialog.Description class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{text.modalDescription}</RadixDialog.Description>
+            <RadixDialog.Description className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{text.modalDescription}</RadixDialog.Description>
           </div>
           <RadixDialog.Close asChild>
-            <Button type="button" variant="ghost" size="icon" class="-mr-1 -mt-0.5 size-7 shrink-0" aria-label={copy.common.close}>
+            <Button type="button" variant="ghost" size="icon" className="-mr-1 -mt-0.5 size-7 shrink-0" aria-label={copy.common.close}>
               <X size={15} />
             </Button>
           </RadixDialog.Close>
         </div>
 
-        <div class="space-y-3.5 px-5 pb-4 text-xs">
+        <div className="space-y-3.5 px-5 pb-4 text-xs">
           {!isLocked && !flow && (
-            <div class="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {(['github', 'gitlab', 'password'] as const).map((option) => {
                 const isActive = kind === option;
 
@@ -301,7 +301,7 @@ export function GitAuthModal({
                   <button
                     key={option}
                     type="button"
-                    class={cn(
+                    className={cn(
                       'flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition-colors',
                       isActive
                         ? 'border border-primary bg-primary/[0.07] text-foreground'
@@ -310,7 +310,7 @@ export function GitAuthModal({
                     onClick={() => selectKind(option)}
                   >
                     <GitProviderIcon kind={option} size={14} />
-                    <span class="truncate">{text.kind[option]}</span>
+                    <span className="truncate">{text.kind[option]}</span>
                   </button>
                 );
               })}
@@ -318,12 +318,12 @@ export function GitAuthModal({
           )}
 
           {!flow && kind !== 'password' && (
-            <div class="grid grid-cols-2 gap-1 rounded-lg bg-secondary p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-secondary p-1">
               {(['oauth', 'pat'] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
-                  class={cn(
+                  className={cn(
                     'rounded-md py-1.5 text-xs font-medium transition-colors',
                     method === tab ? 'bg-card text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground'
                   )}
@@ -342,11 +342,11 @@ export function GitAuthModal({
           )}
 
           {!flow && (kind !== 'github' || isReconnect) && (
-            <div class="space-y-1.5">
-              <div class="flex items-baseline justify-between gap-2">
+            <div className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2">
                 <Label>{text.host}</Label>
                 {isSelfHostedGitLab && isOAuth && (
-                  <button type="button" class="text-xs font-medium text-primary hover:underline" onClick={() => setUseCustomApp((prev) => !prev)}>
+                  <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => setUseCustomApp((prev) => !prev)}>
                     {useCustomApp ? text.useAutomaticOAuth : text.useCustomOAuthApp}
                   </button>
                 )}
@@ -355,34 +355,34 @@ export function GitAuthModal({
                 value={host}
                 disabled={isReconnect}
                 placeholder={kind === 'gitlab' ? text.gitlabHostPlaceholder : text.hostPlaceholder}
-                class="h-9 text-xs"
-                onInput={(e) => setHost((e.target as HTMLInputElement).value)}
+                className="h-9 text-xs"
+                onChange={(e) => setHost((e.target as HTMLInputElement).value)}
               />
             </div>
           )}
 
           {!flow && isOAuth && (
-            <div class="space-y-3">
-              <p class="leading-relaxed text-muted-foreground">{kind === 'gitlab' ? text.oauthIntro.gitlab : text.oauthIntro.github}</p>
+            <div className="space-y-3">
+              <p className="leading-relaxed text-muted-foreground">{kind === 'gitlab' ? text.oauthIntro.gitlab : text.oauthIntro.github}</p>
 
               {isSelfHostedGitLab && useCustomApp && (
-                <div class="space-y-3 rounded-lg border bg-background/60 p-3">
-                  <div class="space-y-1.5">
+                <div className="space-y-3 rounded-lg border bg-background/60 p-3">
+                  <div className="space-y-1.5">
                     <Label>{text.clientIdLabel}</Label>
                     <Input
                       value={clientId}
                       placeholder={text.clientIdPlaceholder}
-                      class="h-9 text-xs"
-                      onInput={(e) => setClientId((e.target as HTMLInputElement).value)}
+                      className="h-9 text-xs"
+                      onChange={(e) => setClientId((e.target as HTMLInputElement).value)}
                     />
-                    <p class="text-xs text-muted-foreground">{text.clientIdHint}</p>
+                    <p className="text-xs text-muted-foreground">{text.clientIdHint}</p>
                   </div>
-                  <div class="space-y-1.5">
-                    <div class="text-xs text-muted-foreground">{text.redirectUriLabel}</div>
-                    <div class="flex items-center gap-2 rounded-lg border bg-card px-2.5 py-1.5">
-                      <code class="min-w-0 flex-1 truncate font-mono text-xs">{gitlabRedirectUri}</code>
+                  <div className="space-y-1.5">
+                    <div className="text-xs text-muted-foreground">{text.redirectUriLabel}</div>
+                    <div className="flex items-center gap-2 rounded-lg border bg-card px-2.5 py-1.5">
+                      <code className="min-w-0 flex-1 truncate font-mono text-xs">{gitlabRedirectUri}</code>
                       <Button type="button" variant="outline" size="xs" onClick={() => copyText(gitlabRedirectUri, 'url')}>
-                        {copiedTarget === 'url' ? <AnimatedCheck size={12} class="text-success" /> : <Copy size={12} />}
+                        {copiedTarget === 'url' ? <AnimatedCheck size={12} className="text-success" /> : <Copy size={12} />}
                         {copiedTarget === 'url' ? text.copied : text.copyUrl}
                       </Button>
                     </div>
@@ -393,23 +393,28 @@ export function GitAuthModal({
           )}
 
           {!flow && !isOAuth && (
-            <div class="space-y-3.5">
-              {patReason && <div class="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{patReason}</div>}
+            <div className="space-y-3.5">
+              {patReason && <div className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{patReason}</div>}
               {kind === 'password' && (
-                <div class="space-y-1.5">
+                <div className="space-y-1.5">
                   <Label>{text.username}</Label>
-                  <Input value={username} placeholder={text.username} class="h-9 text-xs" onInput={(e) => setUsername((e.target as HTMLInputElement).value)} />
+                  <Input
+                    value={username}
+                    placeholder={text.username}
+                    className="h-9 text-xs"
+                    onChange={(e) => setUsername((e.target as HTMLInputElement).value)}
+                  />
                 </div>
               )}
-              <div class="space-y-1.5">
-                <div class="flex items-baseline justify-between gap-2">
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
                   <Label>{text.secret[kind]}</Label>
                   {createLink && (
                     <a
                       href={createLink}
                       target="_blank"
                       rel="noreferrer"
-                      class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                     >
                       {text.createTokenLink}
                       <ExternalLink size={11} />
@@ -418,44 +423,49 @@ export function GitAuthModal({
                 </div>
                 <Input
                   type="password"
-                  autocomplete="off"
+                  autoComplete="off"
                   value={secret}
                   placeholder={text.secretPlaceholder[kind]}
-                  class="h-9 text-xs"
-                  onInput={(e) => setSecret((e.target as HTMLInputElement).value)}
+                  className="h-9 text-xs"
+                  onChange={(e) => setSecret((e.target as HTMLInputElement).value)}
                 />
-                <p class="text-xs text-muted-foreground">{text.tokenHint[kind]}</p>
+                <p className="text-xs text-muted-foreground">{text.tokenHint[kind]}</p>
               </div>
-              <div class="space-y-1.5">
+              <div className="space-y-1.5">
                 <Label>{text.label}</Label>
-                <Input value={label} placeholder={text.labelPlaceholder} class="h-9 text-xs" onInput={(e) => setLabel((e.target as HTMLInputElement).value)} />
+                <Input
+                  value={label}
+                  placeholder={text.labelPlaceholder}
+                  className="h-9 text-xs"
+                  onChange={(e) => setLabel((e.target as HTMLInputElement).value)}
+                />
               </div>
             </div>
           )}
 
           {!flow && (
-            <div class="pt-0.5">
+            <div className="pt-0.5">
               <button
                 type="button"
-                class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                 onClick={() => setScopeOpen((prev) => !prev)}
               >
-                <ChevronRight size={13} class={cn('transition-transform duration-150', isScopeOpen && 'rotate-90')} />
+                <ChevronRight size={13} className={cn('transition-transform duration-150', isScopeOpen && 'rotate-90')} />
                 <span>{text.scopeDisclosure}</span>
               </button>
               <Collapse open={isScopeOpen}>
-                <div class="space-y-3 pt-3">
-                  <div class="space-y-1.5">
-                    <Label class="text-muted-foreground">{text.path}</Label>
+                <div className="space-y-3 pt-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-muted-foreground">{text.path}</Label>
                     <Input
                       value={pathPrefix}
                       placeholder={text.pathPlaceholder}
-                      class="h-9 text-xs"
-                      onInput={(e) => setPathPrefix((e.target as HTMLInputElement).value)}
+                      className="h-9 text-xs"
+                      onChange={(e) => setPathPrefix((e.target as HTMLInputElement).value)}
                     />
                   </div>
                   {isApprovalRequired && (
-                    <label class="flex cursor-pointer items-center gap-2.5 text-xs text-muted-foreground">
+                    <label className="flex cursor-pointer items-center gap-2.5 text-xs text-muted-foreground">
                       <input type="checkbox" checked={!isAutoApproved} onChange={(e) => setAutoApproved(!(e.target as HTMLInputElement).checked)} />
                       <span>{text.askFirst}</span>
                     </label>
@@ -466,14 +476,14 @@ export function GitAuthModal({
           )}
 
           {flow && (
-            <div class="space-y-4 rounded-xl border border-primary/30 bg-primary/[0.04] px-5 py-6 text-center">
+            <div className="space-y-4 rounded-xl border border-primary/30 bg-primary/[0.04] px-5 py-6 text-center">
               {flow.userCode && (
-                <div class="space-y-3.5">
-                  <div class="text-xs font-medium text-foreground">{text.enterCode}</div>
+                <div className="space-y-3.5">
+                  <div className="text-xs font-medium text-foreground">{text.enterCode}</div>
                   <DeviceCodeCells code={flow.userCode} />
-                  <div class="flex justify-center gap-2">
+                  <div className="flex justify-center gap-2">
                     <Button type="button" variant="outline" size="sm" onClick={() => copyText(flow.userCode!, 'code')}>
-                      {copiedTarget === 'code' ? <AnimatedCheck size={12} class="text-success" /> : <Copy size={12} />}
+                      {copiedTarget === 'code' ? <AnimatedCheck size={12} className="text-success" /> : <Copy size={12} />}
                       {copiedTarget === 'code' ? text.copied : text.copyCode}
                     </Button>
                     {flow.verificationUri && (
@@ -487,23 +497,23 @@ export function GitAuthModal({
                   </div>
                 </div>
               )}
-              <div class="flex items-center justify-center gap-2 pt-1 text-xs text-muted-foreground">
-                <Loader2 size={13} class="animate-spin" />
+              <div className="flex items-center justify-center gap-2 pt-1 text-xs text-muted-foreground">
+                <Loader2 size={13} className="animate-spin" />
                 <span>{text.waitingBrowser}</span>
               </div>
             </div>
           )}
 
-          {errorText && <div class="rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 text-xs text-danger">{errorText}</div>}
+          {errorText && <div className="rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 text-xs text-danger">{errorText}</div>}
         </div>
 
-        <div class="flex items-center justify-end gap-2 border-t bg-secondary/30 px-5 py-3">
+        <div className="flex items-center justify-end gap-2 border-t bg-secondary/30 px-5 py-3">
           <Button type="button" variant="ghost" size="sm" onClick={handleClose}>
             {copy.common.cancel}
           </Button>
           {!flow && (
             <Button type="button" size="sm" disabled={!canSubmit} onClick={() => void (isOAuth ? startOAuth() : submitToken())}>
-              {isBusy && <Loader2 size={13} class="animate-spin" />}
+              {isBusy && <Loader2 size={13} className="animate-spin" />}
               <span>{primaryLabel}</span>
               {isOAuth && !isBusy && <ArrowRight size={12} />}
             </Button>

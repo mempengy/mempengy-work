@@ -1,4 +1,4 @@
-import { MessageSquarePlus, Quote } from 'lucide-preact';
+import { MessageSquarePlus, Quote } from 'lucide-react';
 import { createSideChat, statusOf } from '@/agent';
 import { docsOf } from '@/docs';
 import { addQuote } from '@/quotes';
@@ -37,29 +37,29 @@ export function SelectionActions({ id, doc, quote, onComment, onDone }: Props) {
   };
 
   return (
-    <div class={'flex items-center justify-center whitespace-nowrap'}>
+    <div className={'flex items-center justify-center whitespace-nowrap'}>
       <button
-        class="flex items-center gap-1.5 h-7 rounded-md px-2 transition-colors hover:bg-accent"
+        className="flex items-center gap-1.5 h-7 rounded-md px-2 transition-colors hover:bg-accent"
         onMouseDown={(e) => e.preventDefault()}
         onClick={onComment}
       >
         <MessageSquarePlus size={13} />
         {copy.editor.comments.commentInline}
       </button>
-      <span class="mx-1 h-4 w-px bg-border" />
+      <span className="mx-1 h-4 w-px bg-border" />
       <button
-        class="flex items-center gap-1.5 h-7 rounded-md px-2 transition-colors hover:bg-accent"
+        className="flex items-center gap-1.5 h-7 rounded-md px-2 transition-colors hover:bg-accent"
         onMouseDown={(e) => e.preventDefault()}
         onClick={addToChat}
       >
         <Quote size={13} />
         {copy.editor.comments.quote}
       </button>
-      <span class="mx-1 h-4 w-px bg-border" />
+      <span className="mx-1 h-4 w-px bg-border" />
       <button
         disabled={parentBusy}
         title={parentBusy ? copy.editor.comments.waitFirst : copy.editor.comments.sideTitle}
-        class="flex items-center gap-1.5 h-7 rounded-md px-2 transition-colors hover:bg-accent disabled:opacity-40"
+        className="flex items-center gap-1.5 h-7 rounded-md px-2 transition-colors hover:bg-accent disabled:opacity-40"
         onMouseDown={(e) => e.preventDefault()}
         onClick={openSideChat}
       >

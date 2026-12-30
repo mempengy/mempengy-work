@@ -1,5 +1,5 @@
-import { Download } from 'lucide-preact';
-import type { ComponentChildren } from 'preact';
+import { Download } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { copy } from '@mempengy/themes/active';
 import { Button } from '../ui/button';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
@@ -10,7 +10,7 @@ export interface DownloadChoice {
 }
 
 /** One button for taking an artifact out: it opens a menu of the formats it can be saved as. */
-export function DownloadMenu({ choices }: { choices: DownloadChoice[] }): ComponentChildren {
+export function DownloadMenu({ choices }: { choices: DownloadChoice[] }): ReactNode {
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -18,7 +18,7 @@ export function DownloadMenu({ choices }: { choices: DownloadChoice[] }): Compon
           <Download size={14} />
         </Button>
       </MenuTrigger>
-      <MenuContent align="end" class="min-w-44">
+      <MenuContent align="end" className="min-w-44">
         {choices.map((choice) => (
           <MenuItem key={choice.label} onSelect={choice.onSelect}>
             {choice.label}

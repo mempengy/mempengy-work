@@ -2,7 +2,7 @@
  * What each kind of artifact looks like in the window: its icon and what it is called. A feature that adds a kind says so in its
  * `artifactTypes`; the document's look is the fallback.
  */
-import { FileText } from 'lucide-preact';
+import { FileText } from 'lucide-react';
 import { isArtifactKind, type ArtifactKind } from '@mempengy/shared/artifact-kinds';
 import type { FileFormat } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';

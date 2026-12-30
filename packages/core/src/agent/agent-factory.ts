@@ -201,6 +201,7 @@ function groupCatalogTools(blueprint: AgentBlueprint, mode: ThreadMode, tuning: 
   }
 
   const groupTool = toolGroupTools(groups)[0] as unknown as StructuredTool;
+
   return tools.map((tool) => (tool.name === 'use_tools' ? groupTool : tool));
 }
 

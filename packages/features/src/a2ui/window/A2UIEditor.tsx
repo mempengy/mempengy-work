@@ -1,6 +1,6 @@
 import { api, ArtifactMeta, cn, SaveNotice, useArtifactSession, usePaneThreadId, VersionHistory } from '@mempengy/feature-api/renderer';
-import { useEffect, useState } from 'preact/hooks';
-import { Code2, Eye } from 'lucide-preact';
+import { useEffect, useState } from 'react';
+import { Code2, Eye } from 'lucide-react';
 
 import { A2UISurfaceView } from './A2UISurfaceView';
 import { type ArtifactVersion, copy } from '@mempengy/shared/feature-api/shared';
@@ -16,13 +16,13 @@ const MODES = [
 
 function ModeToggle({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void }) {
   return (
-    <div class="flex items-center gap-1">
+    <div className="flex items-center gap-1">
       {MODES.map(({ id, icon: Icon, label }) => (
         <button
           key={id}
           type="button"
           onClick={() => onMode(id)}
-          class={cn(
+          className={cn(
             'inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
             mode === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
           )}
@@ -62,28 +62,28 @@ export function A2UIEditor({ docId }: { docId: number }) {
   };
 
   return (
-    <div class="relative flex h-full flex-col">
-      <div class="flex h-9 shrink-0 items-center justify-between border-b bg-muted/30 px-3">
+    <div className="relative flex h-full flex-col">
+      <div className="flex h-9 shrink-0 items-center justify-between border-b bg-muted/30 px-3">
         <ModeToggle mode={mode} onMode={setMode} />
-        <div class="flex min-w-0 flex-1 justify-end">
-          {saving ? <span class="text-[11px] text-muted-foreground">{copy.common.saving}</span> : <ArtifactMeta docId={docId} align="end" />}
+        <div className="flex min-w-0 flex-1 justify-end">
+          {saving ? <span className="text-[11px] text-muted-foreground">{copy.common.saving}</span> : <ArtifactMeta docId={docId} align="end" />}
         </div>
       </div>
 
       <SaveNotice session={session} />
-      <div class="scroll-y min-h-0 flex-1">
-        {!artifact && <div class="py-10 text-center text-xs text-muted-foreground">{copy.common.loading}</div>}
+      <div className="scroll-y min-h-0 flex-1">
+        {!artifact && <div className="py-10 text-center text-xs text-muted-foreground">{copy.common.loading}</div>}
         {artifact && mode === 'preview' && (
-          <div class="mx-auto max-w-4xl p-5">
+          <div className="mx-auto max-w-4xl p-5">
             <A2UISurfaceView code={draft} className="overflow-auto" />
           </div>
         )}
         {artifact && mode === 'json' && (
           <textarea
             value={draft}
-            spellcheck={false}
-            onInput={(e) => session?.edit((e.target as HTMLTextAreaElement).value)}
-            class="h-full min-h-[300px] w-full resize-none bg-background p-4 font-mono text-xs outline-none"
+            spellCheck={false}
+            onChange={(e) => session?.edit((e.target as HTMLTextAreaElement).value)}
+            className="h-full min-h-[300px] w-full resize-none bg-background p-4 font-mono text-xs outline-none"
           />
         )}
       </div>

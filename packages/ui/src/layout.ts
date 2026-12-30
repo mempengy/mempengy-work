@@ -1,4 +1,4 @@
-import { computed, effect, signal, untracked } from '@preact/signals';
+import { computed, effect, signal, untracked } from '@preact/signals-react';
 import { windowStore } from '@/lib/store';
 import { renderSurface } from './surface';
 import { focusedPaneId, keepPerPane, newChatStarted, openPanes, paneFor, topLeftPaneId } from './state/pane-workspace';
@@ -14,6 +14,7 @@ export const PANE = { min: 320, max: 1400, def: 640 };
 export const CHAT_MIN = 400;
 const WEB_SIDEBAR_MIN = 232;
 const HAS_TRAFFIC_LIGHTS = typeof window !== 'undefined' && window.pengy?.platform === 'darwin';
+
 /** Left inset clearing the macOS traffic lights in the hiddenInset titlebar (12px on Web / non-macOS). */
 export const TRAFFIC_LIGHT_W = HAS_TRAFFIC_LIGHTS ? 84 : 12;
 /** Minimum sidebar width: web reserves extra room for the top-left brand alongside the nav controls. */

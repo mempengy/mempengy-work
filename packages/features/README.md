@@ -136,7 +136,7 @@ export const copy = {
 
 ```tsx
 // packages/features/src/dice/DiceTab.tsx
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { contribClient, onContribEvent, type BodyProps, type ContribTab } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/dice/copy';
 import { diceContract } from '@mempengy/shared/features/dice/shared';
@@ -164,7 +164,7 @@ export default function DiceTab({ threadId }: BodyProps<ContribTab>) {
 
 ```ts
 // packages/features/src/dice/renderer.ts
-import { Dices } from 'lucide-preact';
+import { Dices } from 'lucide-react';
 import type { RendererFeature } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/dice/copy';
 import { dice } from '@mempengy/shared/features/dice/shared';
@@ -400,7 +400,7 @@ so check what the window sends. Never build a file path from an id before `conte
 
 ## Window
 
-Defined in `packages/ui/src/contrib-host/types.ts`. The window uses Preact and signals. Everything is optional.
+Defined in `packages/ui/src/contrib-host/types.ts`. The window uses React and signals. Everything is optional.
 
 ### Tabs
 

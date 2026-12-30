@@ -1,6 +1,6 @@
 import { usePaneThreadId } from '@/pane-context';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import { useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { ActorMark } from './ActorMark';
 import { ProfilePopover, profileForActor } from './ProfilePopover';
 import { claimsOn, agentLook, releaseClaim } from './looks';
@@ -154,25 +154,25 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
       {boxes.map((box) => (
         <div
           key={box.key}
-          class="enter-soft pointer-events-none absolute -left-1 right-0 z-10 rounded-r-md border-l-[3px] transition-[top,height] duration-300 ease-[var(--ease)]"
+          className="enter-soft pointer-events-none absolute -left-1 right-0 z-10 rounded-r-md border-l-[3px] transition-[top,height] duration-300 ease-[var(--ease)]"
           style={{ top: box.top, height: box.height, borderColor: box.color, background: `${box.color}0f`, boxShadow: `0 0 18px ${box.color}22` }}
         >
           <span
-            class="absolute left-0 -top-3 flex items-center gap-1 rounded-full px-1.5 text-[10px] font-medium leading-4 text-on-color"
+            className="absolute left-0 -top-3 flex items-center gap-1 rounded-full px-1.5 text-[10px] font-medium leading-4 text-on-color"
             style={{ background: box.color }}
           >
-            <ProfilePopover profile={profileForActor(box.actor as never, threadId)} class="pointer-events-auto inline-flex items-center gap-1">
+            <ProfilePopover profile={profileForActor(box.actor as never, threadId)} className="pointer-events-auto inline-flex items-center gap-1">
               <ActorMark actor={box.actor as never} size={12} />
               {copy.claims.editingBy(box.who)}
             </ProfilePopover>
-            <button type="button" class="pointer-events-auto ml-0.5 rounded-full px-1 hover:bg-on-color/20" onClick={() => releaseClaim(box.claim)}>
+            <button type="button" className="pointer-events-auto ml-0.5 rounded-full px-1 hover:bg-on-color/20" onClick={() => releaseClaim(box.claim)}>
               {copy.claims.release}
             </button>
           </span>
         </div>
       ))}
       {done.map((box, i) => (
-        <div key={`${box.key}:${i}`} class="flash pointer-events-none absolute -left-1 right-0 rounded-r-md" style={{ top: box.top, height: box.height }} />
+        <div key={`${box.key}:${i}`} className="flash pointer-events-none absolute -left-1 right-0 rounded-r-md" style={{ top: box.top, height: box.height }} />
       ))}
     </>
   );

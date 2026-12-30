@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import type { HuddleTeam } from '@mempengy/shared/features/huddle/common/types';
 import type { Hat } from '@mempengy/shared/features/huddle/common/hats';
 import { applyItem, mentionItems, mentionQuery } from '@mempengy/shared/features/huddle/common/mentions';

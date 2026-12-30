@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { cn } from '@mempengy/feature-api/renderer';
 import type { Point } from '@mempengy/shared/features/office/common/slide-pin';
 
@@ -22,7 +22,10 @@ export function PinPuck({ label, name, at, isSelected, onPick, onMove }: PuckPro
   const [dragged, setDragged] = useState<Point | null>(null);
   const press = useRef<{ x: number; y: number; slide: DOMRect } | null>(null);
   const shown = dragged ?? at;
-  const spotOf = (e: PointerEvent, slide: DOMRect) => ({ x: clamp((e.clientX - slide.left) / slide.width), y: clamp((e.clientY - slide.top) / slide.height) });
+  const spotOf = (e: ReactPointerEvent, slide: DOMRect) => ({
+    x: clamp((e.clientX - slide.left) / slide.width),
+    y: clamp((e.clientY - slide.top) / slide.height)
+  });
 
   return (
     <button
@@ -30,7 +33,7 @@ export function PinPuck({ label, name, at, isSelected, onPick, onMove }: PuckPro
       data-pin-puck
       aria-label={name}
       title={name}
-      class={cn(
+      className={cn(
         'pointer-events-auto absolute flex size-7 -translate-y-full cursor-pointer touch-none items-center justify-center rounded-full rounded-bl-[2px] border-2 border-card bg-primary text-xs font-semibold text-primary-foreground shadow-popover',
         isSelected && 'ring-2 ring-primary/60'
       )}

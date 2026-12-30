@@ -20,19 +20,19 @@ export function MemberAvatar({
   if (avatar && size >= 14) {
     return (
       <span
-        class="relative inline-flex shrink-0 self-start rounded-full"
+        className="relative inline-flex shrink-0 self-start rounded-full"
         style={{ width: `${size}px`, height: `${size}px` }}
         aria-label={working ? copy.agents.avatarWorking(initials) : initials}
       >
         <Avatar color={color} look={avatar} size={size} />
-        {working && <span class="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />}
+        {working && <span className="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />}
       </span>
     );
   }
 
   return (
     <span
-      class="relative inline-flex shrink-0 items-center justify-center self-start rounded-full font-semibold"
+      className="relative inline-flex shrink-0 items-center justify-center self-start rounded-full font-semibold"
       style={{
         width: `${size}px`,
         height: `${size}px`,
@@ -45,7 +45,7 @@ export function MemberAvatar({
       aria-label={working ? copy.agents.avatarWorking(initials) : initials}
     >
       {initials}
-      {working && <span class="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />}
+      {working && <span className="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />}
     </span>
   );
 }

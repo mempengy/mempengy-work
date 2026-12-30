@@ -1,4 +1,4 @@
-import { Files, GitCompareArrows, MoreHorizontal, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact';
+import { Files, GitCompareArrows, MoreHorizontal, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-react';
 
 import { chatSlots, isTabOffered } from '@/chat-slots';
 import { runningBackground } from '@/background';
@@ -16,7 +16,7 @@ function JobsItem({ id }: { id: string }) {
   return (
     <MenuItem onSelect={() => openTab(id, { kind: 'jobs' })}>
       <ListTodo size={13} />
-      <span class="flex-1">{copy.pane.tabs.jobs}</span>
+      <span className="flex-1">{copy.pane.tabs.jobs}</span>
       {runningBackground(id) > 0 && (
         <Badge variant="solid" shape="count">
           {runningBackground(id)}
@@ -41,7 +41,7 @@ function PaneTabItem({ id }: { id: string }) {
   return (
     <MenuItem onSelect={() => openTab(id, tab)}>
       <Icon size={13} />
-      <span class="flex-1">{labelOf(tab, id)}</span>
+      <span className="flex-1">{labelOf(tab, id)}</span>
     </MenuItem>
   );
 }
@@ -59,8 +59,8 @@ function RecentlyClosed({ id }: { id: string }) {
       <MenuLabel>{copy.pane.tabs.recent}</MenuLabel>
       {closed.slice(0, 5).map((tab) => (
         <MenuItem key={keyOf(tab)} onSelect={() => openTab(id, tab)}>
-          <Undo2 size={13} class="shrink-0 text-muted-foreground" />
-          <span class="min-w-0 flex-1 truncate">{labelOf(tab, id)}</span>
+          <Undo2 size={13} className="shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">{labelOf(tab, id)}</span>
         </MenuItem>
       ))}
     </>
@@ -75,30 +75,30 @@ export function OpenMenu({ id, activeTab }: { id: string; activeTab?: Tab }) {
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
       <MenuTrigger asChild>
-        <Button variant="ghost" size="icon" class="no-drag shrink-0" title={copy.pane.tabs.open}>
+        <Button variant="ghost" size="icon" className="no-drag shrink-0" title={copy.pane.tabs.open}>
           <MoreHorizontal size={14} />
         </Button>
       </MenuTrigger>
-      <MenuContent align="end" class="w-72" onExited={release}>
+      <MenuContent align="end" className="w-72" onExited={release}>
         <MenuLabel>{copy.pane.tabs.openGroup}</MenuLabel>
         <MenuItem onSelect={() => openTab(id, { kind: 'artifacts' })}>
-          <LayoutGrid size={13} class="shrink-0 text-muted-foreground" />
-          <span class="flex-1">{copy.pane.tabs.artifacts}</span>
+          <LayoutGrid size={13} className="shrink-0 text-muted-foreground" />
+          <span className="flex-1">{copy.pane.tabs.artifacts}</span>
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'files' })}>
           <Files size={13} />
-          <span class="flex-1">{copy.pane.tabs.files}</span>
+          <span className="flex-1">{copy.pane.tabs.files}</span>
         </MenuItem>
         {thread?.mode === 'code' && (
           <MenuItem onSelect={() => openTab(id, { kind: 'changes' })}>
             <GitCompareArrows size={13} />
-            <span class="flex-1">{copy.pane.tabs.changes}</span>
+            <span className="flex-1">{copy.pane.tabs.changes}</span>
           </MenuItem>
         )}
         <JobsItem id={id} />
         <MenuItem onSelect={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={13} />
-          <span class="flex-1">{copy.pane.tabs.sideChats}</span>
+          <span className="flex-1">{copy.pane.tabs.sideChats}</span>
         </MenuItem>
         <PaneTabItem id={id} />
         {menuTabs().map(({ kind, create }) => {
@@ -107,7 +107,7 @@ export function OpenMenu({ id, activeTab }: { id: string; activeTab?: Tab }) {
           return (
             <MenuItem key={kind} onSelect={() => openTab(id, create?.(id) ?? { kind })}>
               <Icon size={13} />
-              <span class="flex-1">{labelOf({ kind }, id)}</span>
+              <span className="flex-1">{labelOf({ kind }, id)}</span>
             </MenuItem>
           );
         })}

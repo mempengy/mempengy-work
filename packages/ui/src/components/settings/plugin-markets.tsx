@@ -1,5 +1,5 @@
-import { RotateCw, Store } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { RotateCw, Store } from 'lucide-react';
+import { useState } from 'react';
 import { ago } from '@/state';
 import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
@@ -24,16 +24,16 @@ interface AddFormProps {
 
 function AddForm({ input, onInput, plugins, onAdd }: AddFormProps) {
   return (
-    <div class="flex gap-2">
+    <div className="flex gap-2">
       <Input
         placeholder={copy.settings.plugins.market.example}
-        spellcheck={false}
+        spellCheck={false}
         aria-label={copy.settings.plugins.market.label}
         value={input}
-        onInput={(e) => onInput((e.target as HTMLInputElement).value)}
+        onChange={(e) => onInput((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => e.key === 'Enter' && input.trim() && onAdd()}
       />
-      <Button class="h-9" disabled={!input.trim() || plugins.busy !== null} onClick={onAdd}>
+      <Button className="h-9" disabled={!input.trim() || plugins.busy !== null} onClick={onAdd}>
         {plugins.busy === 'add' ? copy.common.adding : copy.common.add}
       </Button>
     </div>
@@ -60,14 +60,14 @@ export function MarketplaceDialog({ open, onOpenChange, plugins, onAdd }: Market
 
   return (
     <Modal open={open} onOpenChange={onOpenChange} title={copy.settings.plugins.market.title} description={copy.settings.plugins.market.manage}>
-      <div class="grid gap-3">
+      <div className="grid gap-3">
         {err && <Alert>{err}</Alert>}
-        <div class="grid gap-2">
+        <div className="grid gap-2">
           {plugins.state!.marketplaces.map((marketplace) => (
-            <div key={marketplace.name} class="flex items-center gap-3 rounded-lg border bg-card p-3">
-              <div class="min-w-0 flex-1">
-                <div class="truncate text-[13px] font-medium">{marketplace.name}</div>
-                <div class="truncate text-xs text-muted-foreground">
+            <div key={marketplace.name} className="flex items-center gap-3 rounded-lg border bg-card p-3">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-medium">{marketplace.name}</div>
+                <div className="truncate text-xs text-muted-foreground">
                   {copy.settings.plugins.market.row(marketplace.source, marketplace.pluginCount, ago(marketplace.updatedAt))}
                 </div>
               </div>
@@ -79,7 +79,7 @@ export function MarketplaceDialog({ open, onOpenChange, plugins, onAdd }: Market
                 title={copy.settings.plugins.market.checkNew}
                 onClick={() => void call('refresh', api.plugins.refreshMarketplace(marketplace.name))}
               >
-                <RotateCw size={14} class={cn(busy === 'refresh' && 'animate-spin')} />
+                <RotateCw size={14} className={cn(busy === 'refresh' && 'animate-spin')} />
               </Button>
               <ConfirmRemove
                 label={copy.settings.plugins.market.remove(marketplace.name)}
@@ -89,8 +89,8 @@ export function MarketplaceDialog({ open, onOpenChange, plugins, onAdd }: Market
             </div>
           ))}
         </div>
-        <div class="grid gap-2 border-t pt-3">
-          <div class="text-xs font-medium">{copy.settings.plugins.market.add}</div>
+        <div className="grid gap-2 border-t pt-3">
+          <div className="text-xs font-medium">{copy.settings.plugins.market.add}</div>
           <AddForm input={input} onInput={setInput} plugins={plugins} onAdd={() => void add()} />
         </div>
       </div>
@@ -111,13 +111,13 @@ export function NoMarketplaces({
   onAddOwn: () => void;
 }) {
   return (
-    <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
-      <Store size={22} class="text-muted-foreground" />
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
+      <Store size={22} className="text-muted-foreground" />
       <div>
-        <div class="text-[13px] font-medium">{copy.settings.plugins.market.empty}</div>
-        <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">{copy.settings.plugins.market.emptyDetail}</div>
+        <div className="text-[13px] font-medium">{copy.settings.plugins.market.empty}</div>
+        <div className="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">{copy.settings.plugins.market.emptyDetail}</div>
       </div>
-      <div class="flex flex-wrap items-center justify-center gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <Button disabled={isBusy} onClick={onAddOfficial}>
           {isAdding ? copy.settings.plugins.market.fetching : copy.settings.plugins.market.addAnthropic}
         </Button>

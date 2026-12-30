@@ -14,6 +14,7 @@ import {
   type VerificationCheckRow,
   type VerificationState
 } from './verification';
+
 export { requestIdForMessages as verificationRequestId } from './verification';
 
 const META_KEY = 'verificationEvents';
@@ -52,12 +53,14 @@ export async function verificationForCurrentFiles(messages: readonly unknown[], 
     if (!rootState.checks.size && rootState.reviewedRevision === undefined) {
       continue;
     }
+
     try {
       current.set(root, (await snapshots?.track(root)) ?? null);
     } catch {
       current.set(root, null);
     }
   }
+
   return revalidateVerification(state, current);
 }
 
@@ -107,6 +110,7 @@ function appendEvents<Result>(result: Result, events: VerificationEvent[], callI
       [META_KEY]: [...existing, ...bounded].slice(-MAX_EVENTS)
     };
   }
+
   return result;
 }
 
@@ -125,10 +129,12 @@ function relativeTarget(root: string, workspace: string, given: string, added: b
   if (added) {
     return given.replace(/^[/\\]+/, '');
   }
+
   const absolute = resolve(workspace, given);
   if (absolute === workspace || absolute.startsWith(`${workspace}${sep}`)) {
     return relative(workspace, absolute);
   }
+
   return given.replace(/^[/\\]+/, '');
 }
 
@@ -136,14 +142,17 @@ function rowsOf(value: unknown): VerificationCheckRow[] {
   if (!Array.isArray(value)) {
     return [];
   }
+
   return value.slice(0, MAX_ROWS).flatMap((candidate) => {
     if (!candidate || typeof candidate !== 'object') {
       return [];
     }
+
     const row = candidate as Partial<VerificationCheckRow>;
     if (typeof row.id !== 'string' || typeof row.name !== 'string' || !['passed', 'failed', 'skipped', 'incomplete'].includes(String(row.status))) {
       return [];
     }
+
     return [
       {
         id: row.id.slice(0, MAX_TEXT),
@@ -162,10 +171,12 @@ function reportOf(message: ToolMessage): CheckReport | undefined {
   if (!report || typeof report !== 'object') {
     return undefined;
   }
+
   const value = report as Partial<CheckReport>;
   if (typeof value.root !== 'string' || (value.scope !== 'all' && value.scope !== 'subset')) {
     return undefined;
   }
+
   return {
     root: value.root,
     scope: value.scope,
@@ -176,6 +187,7 @@ function reportOf(message: ToolMessage): CheckReport | undefined {
 
 function artifactOf(message: ToolMessage): Record<string, unknown> {
   const artifact = (message as ToolMessage & { artifact?: unknown }).artifact;
+
   return artifact && typeof artifact === 'object' ? (artifact as Record<string, unknown>) : {};
 }
 
@@ -184,10 +196,12 @@ function shellOutcomeOf(message: ToolMessage): ShellOutcomeRecord | undefined {
   if (!value || typeof value !== 'object') {
     return undefined;
   }
+
   const outcome = value as Partial<ShellOutcomeRecord>;
   if (typeof outcome.executed !== 'boolean' || typeof outcome.truncated !== 'boolean' || typeof outcome.cancelled !== 'boolean') {
     return undefined;
   }
+
   return {
     exitCode: typeof outcome.exitCode === 'number' ? outcome.exitCode : null,
     truncated: outcome.truncated,
@@ -201,10 +215,12 @@ function jobStateOf(value: unknown): JobStateRecord | undefined {
   if (!value || typeof value !== 'object') {
     return undefined;
   }
+
   const job = value as Partial<JobStateRecord>;
   if (typeof job.id !== 'string' || typeof job.status !== 'string' || typeof job.startedAt !== 'number') {
     return undefined;
   }
+
   return {
     id: job.id.slice(0, MAX_TEXT),
     status: job.status,
@@ -224,6 +240,7 @@ function jobStatesOf(message: ToolMessage): JobStateRecord[] {
   if (single) {
     return [single];
   }
+
   return Array.isArray(artifact.jobStatuses)
     ? artifact.jobStatuses
         .map(jobStateOf)
@@ -236,6 +253,7 @@ function evidenceOf(value: unknown): StoredJobEvidence | undefined {
   if (!value || typeof value !== 'object') {
     return undefined;
   }
+
   const evidence = value as Partial<StoredJobEvidence>;
   if (
     evidence.version !== 1 ||
@@ -248,6 +266,7 @@ function evidenceOf(value: unknown): StoredJobEvidence | undefined {
   ) {
     return undefined;
   }
+
   return {
     version: 1,
     kind: evidence.kind,
@@ -262,6 +281,7 @@ function evidenceOf(value: unknown): StoredJobEvidence | undefined {
 
 function evidencesOf(message: RequestMessage): StoredJobEvidence[] {
   const value = message.additional_kwargs?.jobEvidence;
+
   return (Array.isArray(value) ? value : value ? [value] : []).map(evidenceOf).filter((entry): entry is StoredJobEvidence => !!entry);
 }
 
@@ -307,20 +327,24 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             if (!currentPass) {
               continue;
             }
+
             let revision: string | null = null;
             try {
               revision = (await snapshots?.track(root.root)) ?? null;
             } catch {
               revision = null;
             }
+
             if (revision === root.revision) {
               events.push(eventForRoot(request, requestId, events.length, { kind: 'reviewed', root: root.root, revision, passed: true }));
             }
           }
+
           if (events.length) {
             appendEvents(result, events, request.toolCall.id);
           }
         }
+
         return result;
       }
 
@@ -334,6 +358,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             before.set(root, null);
           }
         }
+
         const result = await handler(rawRequest);
         const messages = toolMessagesOf(result);
         const selected = request.toolCall.id ? messages.filter((message) => message.tool_call_id === request.toolCall.id) : messages;
@@ -354,13 +379,16 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             } catch {
               end = null;
             }
+
             if (start === null || end === null) {
               events.push(eventForRoot(request, requestId, events.length, { kind: 'uncertain', root, reason: 'snapshot unavailable around shell command' }));
               continue;
             }
+
             if (start === end) {
               continue;
             }
+
             try {
               const diff = await snapshots!.diff(root, start, end);
               const paths = diff.files.map((file) => file.path).slice(0, MAX_PATHS);
@@ -378,6 +406,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             }
           }
         }
+
         return events.length ? appendEvents(result, events, request.toolCall.id) : result;
       }
 
@@ -388,6 +417,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
         } catch {
           startingRevision = null;
         }
+
         const result = await handler(rawRequest);
         const messages = toolMessagesOf(result);
         const selected = request.toolCall.id ? messages.filter((message) => message.tool_call_id === request.toolCall.id) : messages;
@@ -404,6 +434,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             startingRevision
           });
         }
+
         return result;
       }
 
@@ -432,6 +463,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             });
           }
         }
+
         for (const job of statuses) {
           const start = starts.find((entry) => entry.jobId === job.id);
           if (!start) {
@@ -451,6 +483,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             });
             continue;
           }
+
           const terminal = job.status !== 'running';
           let currentRevision: string | null = null;
           if (terminal) {
@@ -459,6 +492,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             } catch {
               currentRevision = null;
             }
+
             if (!start.startingRevision || !currentRevision) {
               events.push(
                 eventForRoot(request, requestId, events.length, { kind: 'uncertain', root: start.root, reason: 'snapshot unavailable around background job' })
@@ -489,6 +523,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
               }
             }
           }
+
           attachJobEvidence(result, request.toolCall.id, {
             ...start,
             kind: 'observed',
@@ -501,6 +536,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             currentRevision
           });
         }
+
         return events.length ? appendEvents(result, events, request.toolCall.id) : result;
       }
 
@@ -513,6 +549,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
         } catch {
           before = null;
         }
+
         const result = await handler(rawRequest);
         const messages = toolMessagesOf(result);
         if (!messages.some((message) => message.status !== 'error')) {
@@ -525,6 +562,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
         } catch {
           after = null;
         }
+
         if (!before || !after) {
           return appendEvents(
             result,
@@ -532,6 +570,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
             request.toolCall.id
           );
         }
+
         if (before === after) {
           return appendEvents(
             result,
@@ -552,6 +591,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
               request.toolCall.id
             );
           }
+
           return appendEvents(
             result,
             [eventForRoot(request, requestId, 0, { kind: 'changed', root: at.root, paths: [path], revision: after })],
@@ -569,6 +609,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
       if (request.toolCall.name !== 'run_checks') {
         return handler(rawRequest);
       }
+
       const target = typeof request.toolCall.args?.folder === 'string' ? request.toolCall.args.folder : config.workspace;
       const targetRoot = rootFor(config.workspace, foldersOf({ configurable: config }), target).root;
       let before: string | null = null;
@@ -577,6 +618,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
       } catch {
         before = null;
       }
+
       const result = await handler(rawRequest);
       const messages = toolMessagesOf(result);
       const events: VerificationEvent[] = [];
@@ -585,6 +627,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
         if (!report) {
           continue;
         }
+
         const root = rootFor(config.workspace, foldersOf({ configurable: config }), report.root || targetRoot).root;
         let after: string | null = null;
         try {
@@ -592,6 +635,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
         } catch {
           after = null;
         }
+
         const stable = root === targetRoot && before !== null && after !== null && before === after;
         const ordinal = events.length;
         events.push(
@@ -614,6 +658,7 @@ export function verificationMiddleware(snapshots?: VerificationSnapshots) {
           );
         }
       }
+
       return events.length ? appendEvents(result, events, request.toolCall.id) : result;
     }
   });

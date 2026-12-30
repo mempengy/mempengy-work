@@ -1,5 +1,5 @@
-import { ChevronDown } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { base, toolInput } from './tool-words';
 import { isShellTool } from '@/tool-kinds';
@@ -82,30 +82,30 @@ export function RequestPreview({ name, args }: { name: string; args: Record<stri
   const showToggle = expanded || overflows;
 
   return (
-    <div class="mt-2">
+    <div className="mt-2">
       {(summary || chips.length > 0) && (
-        <div class="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {summary && <span>{summary}</span>}
           {chips.map((chip) => (
-            <span key={chip} class="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+            <span key={chip} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
               {chip}
             </span>
           ))}
         </div>
       )}
-      <div class="relative overflow-hidden rounded-md border border-border/70 bg-muted/50">
-        <pre ref={preRef} class={cn('select-text overflow-auto whitespace-pre-wrap px-3 py-2 font-mono text-xs', !expanded && 'max-h-48')}>
+      <div className="relative overflow-hidden rounded-md border border-border/70 bg-muted/50">
+        <pre ref={preRef} className={cn('select-text overflow-auto whitespace-pre-wrap px-3 py-2 font-mono text-xs', !expanded && 'max-h-48')}>
           {input}
         </pre>
-        {!expanded && overflows && <div class="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-muted/95 to-transparent" />}
+        {!expanded && overflows && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-muted/95 to-transparent" />}
       </div>
       {showToggle && (
         <button
           type="button"
-          class="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
           onClick={() => setExpanded((isExpanded) => !isExpanded)}
         >
-          <ChevronDown size={12} class={cn('transition-transform', expanded && 'rotate-180')} />
+          <ChevronDown size={12} className={cn('transition-transform', expanded && 'rotate-180')} />
           {expanded ? copy.chat.approval.showLess : copy.chat.approval.showAll(lines)}
         </button>
       )}

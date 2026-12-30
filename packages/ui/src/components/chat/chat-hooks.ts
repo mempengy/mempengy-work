@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { clearQuotes, splitQuotes } from '@/quotes';
 import { forkThread, loadedStateOf, rewindTo, stopRun } from '@/agent';
 import { composerFocusTick, settings } from '@/state';

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'react';
 import { type McpServerInfo } from '@mempengy/shared/ipc';
 import { api, invokeAtPlace } from '@/api';
 import { errText } from './shared';

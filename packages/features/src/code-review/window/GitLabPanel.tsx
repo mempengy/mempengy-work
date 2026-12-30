@@ -1,5 +1,5 @@
-import { GitBranch, Plus, Settings2 } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { GitBranch, Plus, Settings2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Button } from '@mempengy/ui/components/ui/button';
 import type { CodeReviewConfigView, GitLabServerView, RemoteRepoItem } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
@@ -63,7 +63,7 @@ function GitLabList({
     <>
       <FilterBar filter={filter} onFilter={onFilter} onRefresh={onRefresh} searchQuery={searchQuery} onSearchQuery={onSearchQuery}>
         <ComboPicker
-          class="w-56"
+          className="w-56"
           icon={<GitBranch size={14} />}
           value={project}
           selectedLabel={project || copy.home.allProjects}
@@ -74,11 +74,11 @@ function GitLabList({
         />
       </FilterBar>
       <PullList items={pulls} isLoading={isLoading} emptyText={copy.remote.emptyMrs} showSource={false} searchQuery={searchQuery} onOpen={openItem} />
-      <div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
         <span>{copy.home.connectedAs(account)}</span>
         <button
           type="button"
-          class="rounded-full border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
+          className="rounded-full border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
           onClick={onManageAccount}
         >
           {copy.home.manageAccount}
@@ -102,11 +102,11 @@ function GitLabServerBar({
   onManageServers: () => void;
 }) {
   const pickerFooter = (
-    <div class="border-t p-1">
+    <div className="border-t p-1">
       <button
         type="button"
         onClick={onManageServers}
-        class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         <Settings2 size={12} />
         {copy.remote.manageServers}
@@ -115,9 +115,9 @@ function GitLabServerBar({
   );
 
   return (
-    <div class="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <ComboPicker
-        class="w-52"
+        className="w-52"
         value={server?.id ?? ''}
         selectedLabel={server?.label ?? copy.sources.gitlab}
         groups={serverGroups(servers)}
@@ -126,7 +126,7 @@ function GitLabServerBar({
         onSelect={onServer}
         footer={pickerFooter}
       />
-      <span class="flex-1" />
+      <span className="flex-1" />
       <Button variant="ghost" size="sm" onClick={onManageServers}>
         <Settings2 size={13} />
         {copy.remote.manageServers}
@@ -171,7 +171,7 @@ export function GitLabPanel({ config, onAuth }: { config: CodeReviewConfigView |
   );
 
   return (
-    <div class="space-y-3">
+    <div className="space-y-3">
       <GitLabServerBar
         servers={servers}
         server={server}

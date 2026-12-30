@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'react';
 import { api } from '@/api';
 import { createSynced } from './synced';
 import { onDocSaved } from '../editor-state';

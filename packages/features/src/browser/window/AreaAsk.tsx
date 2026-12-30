@@ -1,6 +1,5 @@
-import { ArrowUp } from 'lucide-preact';
-import type { RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { ArrowUp } from 'lucide-react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { DEFAULT_PERSONA, copy } from '@mempengy/shared/feature-api/shared';
 import { copy as browserCopy } from '@mempengy/shared/features/browser/copy';
 import { submitMessage, ipcErrorMessage, cn, useIsPaneFocused, notice, settings, placeOf, invokeAtPlace } from '@mempengy/feature-api/renderer';
@@ -61,14 +60,14 @@ function useAreaBox(slotElement: RefObject<HTMLDivElement | null>, isSending: bo
   }
 
   const slot = () => ({ width: slotElement.current!.clientWidth, height: slotElement.current!.clientHeight });
-  const at = (e: PointerEvent) => {
+  const at = (e: ReactPointerEvent) => {
     const rect = slotElement.current!.getBoundingClientRect();
 
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
   const handlers = {
-    onPointerDown: (e: PointerEvent) => {
+    onPointerDown: (e: ReactPointerEvent) => {
       if (e.button !== 0 || isSending) {
         return;
       }
@@ -78,8 +77,8 @@ function useAreaBox(slotElement: RefObject<HTMLDivElement | null>, isSending: bo
       start.current = at(e);
       setIsDrawing(true);
     },
-    onPointerMove: (e: PointerEvent) => start.current && setBox(boxBetween(start.current, at(e), slot())),
-    onPointerUp: (e: PointerEvent) => {
+    onPointerMove: (e: ReactPointerEvent) => start.current && setBox(boxBetween(start.current, at(e), slot())),
+    onPointerUp: (e: ReactPointerEvent) => {
       if (!start.current) {
         return;
       }
@@ -135,20 +134,20 @@ function Shade({ box, hadBox, presence }: { box: Box | null; hadBox: boolean; pr
 
   return (
     <div
-      class={cn('pointer-events-none absolute inset-0', isOpen ? 'animate-[fade-in_0.24s_ease-out_0.06s_both]' : 'animate-[fade-out_0.18s_ease-in_both]')}
+      className={cn('pointer-events-none absolute inset-0', isOpen ? 'animate-[fade-in_0.24s_ease-out_0.06s_both]' : 'animate-[fade-out_0.18s_ease-in_both]')}
       onAnimationEnd={presence.onAnimationEnd}
     >
       {/* The dim goes from 20% to 40% and back. Each layer starts at the other's level, so there is no jump or flash. */}
-      {!box && <div class={cn('absolute inset-0 bg-scrim/20', hadBox && 'animate-[dim-back_0.35s_ease-out_both]')} />}
+      {!box && <div className={cn('absolute inset-0 bg-scrim/20', hadBox && 'animate-[dim-back_0.35s_ease-out_both]')} />}
       {/* The huge shadow dims everything around the box. */}
       {box && (
         <div
-          class="absolute animate-[dim-box_0.35s_ease-out_both] border-2 border-primary shadow-[0_0_0_9999px_color-mix(in_srgb,var(--scrim)_40%,transparent)]"
+          className="absolute animate-[dim-box_0.35s_ease-out_both] border-2 border-primary shadow-[0_0_0_9999px_color-mix(in_srgb,var(--scrim)_40%,transparent)]"
           style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
         />
       )}
       <div
-        class={cn(
+        className={cn(
           'relative mx-auto mt-3 w-fit rounded-full bg-foreground px-3 py-1 text-xs text-background shadow-md',
           isOpen && !box ? 'animate-[hint-in_0.28s_var(--ease)_0.1s_both]' : 'animate-[hint-out_0.15s_ease-in_both]'
         )}
@@ -174,24 +173,24 @@ function QuestionCard({ card, position, input, question, onQuestion, isSending, 
 
   return (
     <div
-      class="popover-motion absolute flex cursor-auto flex-col gap-1.5 rounded-lg border bg-card p-2 shadow-lg"
+      className="popover-motion absolute flex cursor-auto flex-col gap-1.5 rounded-lg border bg-card p-2 shadow-lg"
       data-state={card.state}
       data-side={position.side}
       onAnimationEnd={card.onAnimationEnd}
       style={{ left: position.x, top: position.y, width: POPUP.width }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div class="px-1 text-[13px] font-semibold">{browserCopy.area.ask(persona)}</div>
+      <div className="px-1 text-[13px] font-semibold">{browserCopy.area.ask(persona)}</div>
       <textarea
         ref={input}
         rows={3}
         value={question}
         placeholder={browserCopy.area.example}
         aria-label={browserCopy.area.ask(persona)}
-        class="w-full resize-none bg-transparent px-1 text-[13px] outline-none"
-        onInput={(e) => onQuestion((e.target as HTMLTextAreaElement).value)}
+        className="w-full resize-none bg-transparent px-1 text-[13px] outline-none"
+        onChange={(e) => onQuestion((e.target as HTMLTextAreaElement).value)}
         onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.shiftKey || e.isComposing) {
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) {
             return;
           }
 
@@ -199,7 +198,7 @@ function QuestionCard({ card, position, input, question, onQuestion, isSending, 
           onSubmit();
         }}
       />
-      <div class="flex justify-end">
+      <div className="flex justify-end">
         <Button size="icon" aria-label={copy.common.send} title={copy.common.send} disabled={!question.trim() || isSending} onClick={onSubmit}>
           <ArrowUp size={14} />
         </Button>
@@ -260,8 +259,12 @@ export function AreaAsk({ shot, threadId, tabId, presence, onClose }: AreaAskPro
   }
 
   return (
-    <div ref={ref} class={cn('absolute inset-0 z-20 cursor-crosshair touch-none select-none overflow-hidden', !open && 'pointer-events-none')} {...handlers}>
-      <img src={shot.image.src} alt="" draggable={false} class="pointer-events-none absolute inset-0 size-full" />
+    <div
+      ref={ref}
+      className={cn('absolute inset-0 z-20 cursor-crosshair touch-none select-none overflow-hidden', !open && 'pointer-events-none')}
+      {...handlers}
+    >
+      <img src={shot.image.src} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full" />
       {/* Only the shading, hint and popup move. The picture stays solid until the live page, which it matches, is back over it. */}
       {/* The fades start a moment late: the native view is only hidden a frame or two after this mounts, and would cover them. */}
       <Shade box={box} hadBox={hadBox} presence={presence} />

@@ -1,6 +1,6 @@
 # @mempengy/ui
 
-The Preact window.
+The React window.
 
 See ARCHITECTURE.md, "Repository layout", for what this package may import.
 

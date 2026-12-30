@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronUp, FoldVertical, Loader2, Plus, UnfoldVertical } from 'lucide-preact';
-import { Fragment, type ComponentChildren } from 'preact';
+import { ChevronDown, ChevronUp, FoldVertical, Loader2, Plus, UnfoldVertical } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
 import { cn } from '@mempengy/feature-api/renderer';
 import type { DiffLayout, DiffLine, DiffSide, PrivateNote, ReviewSource } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
@@ -54,7 +54,7 @@ function CodeWithSearch({
     const haystack = search.isCaseSensitive ? text : text.toLowerCase();
     if (haystack.includes(needle)) {
       const activeMatch = search.matches[search.activeIndex];
-      const nodes: ComponentChildren[] = [];
+      const nodes: ReactNode[] = [];
       let cursor = 0;
       let occurrence = 0;
       while (cursor <= text.length) {
@@ -71,7 +71,7 @@ function CodeWithSearch({
         const matchId = `${filePath}:${side}:${lineNumber}:${occurrence}`;
         const isActive = activeMatch?.id === matchId;
         nodes.push(
-          <mark key={matchId} data-search-match={matchId} data-active={isActive ? 'true' : undefined} class="cr-search-hit">
+          <mark key={matchId} data-search-match={matchId} data-active={isActive ? 'true' : undefined} className="cr-search-hit">
             {text.slice(foundAt, foundAt + needle.length)}
           </mark>
         );
@@ -115,7 +115,7 @@ function LineCode({
     <>
       <Code text={segments.prefix} language={language} />
       <span
-        class={cn('rounded-[3px] px-[1px] ring-1 ring-inset', entry.kind === 'add' ? 'ring-success/20' : 'ring-danger/20')}
+        className={cn('rounded-[3px] px-[1px] ring-1 ring-inset', entry.kind === 'add' ? 'ring-success/20' : 'ring-danger/20')}
         style={{ background: entry.kind === 'add' ? 'var(--diff-add-word)' : 'var(--diff-del-word)' }}
       >
         <Code text={segments.changed} language={language} />
@@ -133,24 +133,24 @@ function AddCommentButton({ side, line, isOpen, onAdd }: { side: DiffSide; line:
       aria-label={isOpen ? copy.diff.closeLineComment : copy.diff.addLineComment}
       aria-pressed={isOpen}
       onClick={() => onAdd(side, line)}
-      class={cn(
+      className={cn(
         'absolute left-1 top-[3px] z-10 grid size-[18px] place-items-center rounded-[5px] bg-primary text-primary-foreground shadow-card transition-[opacity,transform,background-color] duration-150 ease-[var(--ease-spring)] hover:scale-105 focus-visible:scale-100 focus-visible:opacity-100',
         isOpen ? 'scale-100 opacity-100' : 'scale-90 opacity-0 group-hover:scale-100 group-hover:opacity-100'
       )}
     >
-      <Plus size={11} class={cn('transition-transform duration-150 ease-[var(--ease-spring)]', isOpen && 'rotate-45')} />
+      <Plus size={11} className={cn('transition-transform duration-150 ease-[var(--ease-spring)]', isOpen && 'rotate-45')} />
     </button>
   );
 }
 
-function ExpandButton({ label, title, onClick, children }: { label: string; title: string; onClick: () => void; children: ComponentChildren }) {
+function ExpandButton({ label, title, onClick, children }: { label: string; title: string; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       title={title}
       aria-label={title}
       onClick={onClick}
-      class="inline-flex h-5 items-center gap-1 rounded border border-border/70 bg-background/70 px-1.5 font-medium text-foreground/75 transition-[background-color,border-color,color] duration-150 hover:border-foreground/20 hover:bg-accent hover:text-foreground"
+      className="inline-flex h-5 items-center gap-1 rounded border border-border/70 bg-background/70 px-1.5 font-medium text-foreground/75 transition-[background-color,border-color,color] duration-150 hover:border-foreground/20 hover:bg-accent hover:text-foreground"
     >
       {children}
       {label}
@@ -171,7 +171,7 @@ function ExpandControls({
   onExpand: (direction: ExpandDirection) => void;
 }) {
   if (status === 'loading') {
-    return <Loader2 size={12} class="animate-spin" />;
+    return <Loader2 size={12} className="animate-spin" />;
   }
 
   if (remaining <= EXPAND_STEP * 2) {
@@ -220,16 +220,16 @@ function HunkSeparator({
   const isOpenable = remaining > 0 && context.expandStatus !== 'unavailable';
 
   return (
-    <div class="flex h-7 items-center gap-1.5 border-y bg-muted/50 px-2 font-sans text-xs text-muted-foreground">
+    <div className="flex h-7 items-center gap-1.5 border-y bg-muted/50 px-2 font-sans text-xs text-muted-foreground">
       {openedCount > 0 && (
         <ExpandButton label={copy.diff.hideLines(openedCount)} title={copy.diff.hideLinesTitle} onClick={onCollapse}>
           <FoldVertical size={11} />
         </ExpandButton>
       )}
       {isOpenable && <ExpandControls remaining={remaining} isFirst={isFirst} status={context.expandStatus} onExpand={onExpand} />}
-      {!isOpenable && remaining > 0 && hiddenLines > 0 && <span class="px-1 font-medium">{copy.diff.unchangedLines(remaining)}</span>}
-      <span class="px-1 font-mono text-muted-foreground/70">{`@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount}`}</span>
-      {section && <span class="truncate font-mono text-muted-foreground/60">{section}</span>}
+      {!isOpenable && remaining > 0 && hiddenLines > 0 && <span className="px-1 font-medium">{copy.diff.unchangedLines(remaining)}</span>}
+      <span className="px-1 font-mono text-muted-foreground/70">{`@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount}`}</span>
+      {section && <span className="truncate font-mono text-muted-foreground/60">{section}</span>}
     </div>
   );
 }
@@ -299,18 +299,18 @@ function UnifiedLine({
   return (
     <>
       <div
-        class={cn('group flex items-stretch transition-colors duration-100', !isAdd && !isDel && 'hover:bg-foreground/[0.025]', isOpened && 'cr-wash-in')}
+        className={cn('group flex items-stretch transition-colors duration-100', !isAdd && !isDel && 'hover:bg-foreground/[0.025]', isOpened && 'cr-wash-in')}
         style={lineBackgroundStyle(isAdd, isDel)}
       >
-        <div class={gutter} style={gutterStyle}>
+        <div className={gutter} style={gutterStyle}>
           {entry.oldLine ?? ''}
         </div>
-        <div class={actionGutter} style={gutterStyle}>
+        <div className={actionGutter} style={gutterStyle}>
           {anchor && <AddCommentButton side={anchor.side} line={anchor.line} isOpen={isCommenting} onAdd={context.onAddComment} />}
           {entry.newLine ?? ''}
         </div>
-        <div class="flex-1 whitespace-pre px-3">
-          <span class="select-none text-muted-foreground/60">{`${linePrefix(entry.kind)} `}</span>
+        <div className="flex-1 whitespace-pre px-3">
+          <span className="select-none text-muted-foreground/60">{`${linePrefix(entry.kind)} `}</span>
           <LineCode entry={entry} segments={segments} language={context.language} filePath={context.filePath} side={entry.kind === 'del' ? 'old' : 'new'} />
         </div>
       </div>
@@ -333,7 +333,7 @@ function SplitCell({
   context: DiffBodyContext;
 }) {
   if (!entry) {
-    return <div class={cn('diff-empty-cell col-span-2', hasDivider && 'border-l')} />;
+    return <div className={cn('diff-empty-cell col-span-2', hasDivider && 'border-l')} />;
   }
 
   const lineNumber = tone === 'old' ? entry.oldLine : entry.newLine;
@@ -345,7 +345,7 @@ function SplitCell({
   return (
     <>
       <div
-        class={cn(
+        className={cn(
           'relative select-none pr-2 text-right tabular-nums text-muted-foreground/70',
           hasDivider && 'border-l',
           isAdd && 'text-success/85',
@@ -364,7 +364,7 @@ function SplitCell({
         {lineNumber ?? ''}
       </div>
       <div
-        class={cn('min-w-0 whitespace-pre-wrap break-words px-2 transition-colors duration-100', !isAdd && !isDel && 'group-hover:bg-foreground/[0.025]')}
+        className={cn('min-w-0 whitespace-pre-wrap break-words px-2 transition-colors duration-100', !isAdd && !isDel && 'group-hover:bg-foreground/[0.025]')}
         style={lineBackgroundStyle(isAdd, isDel)}
       >
         <LineCode entry={entry} segments={segments} language={context.language} filePath={context.filePath} side={tone} />
@@ -386,7 +386,7 @@ function SplitRowView({
 }) {
   return (
     <>
-      <div class={cn('group grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)]', isOpened && 'cr-wash-in')}>
+      <div className={cn('group grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)]', isOpened && 'cr-wash-in')}>
         <SplitCell entry={row.left} tone="old" segments={row.left ? segmentsByLine.get(row.left) : undefined} hasDivider={false} context={context} />
         <SplitCell entry={row.right} tone="new" segments={row.right ? segmentsByLine.get(row.right) : undefined} hasDivider context={context} />
       </div>

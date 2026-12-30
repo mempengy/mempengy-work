@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'react';
 import { onFlushEditors } from '../editor-state';
 import { queueSave } from './save-document';
 import type { DocContent } from './use-doc-content';

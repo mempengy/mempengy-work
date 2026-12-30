@@ -1,10 +1,10 @@
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 import { renderColumn, renderRow, renderGrid, renderCard, renderHeading, renderText, renderBadge, renderDivider, renderSpacer, renderTabs } from './layout';
 import { renderButton, renderTextField, renderTextArea, renderSelect, renderCheckbox, renderSwitch } from './controls';
 import { renderStat, renderProgress, renderAlert, renderList, renderTable, renderAvatar, renderImage } from './data';
 import type { NodeContext } from './context';
 
-const NODE_RENDERERS: Record<string, (context: NodeContext) => ComponentChildren> = {
+const NODE_RENDERERS: Record<string, (context: NodeContext) => ReactNode> = {
   Column: renderColumn,
   Row: renderRow,
   Grid: renderGrid,
@@ -31,7 +31,7 @@ const NODE_RENDERERS: Record<string, (context: NodeContext) => ComponentChildren
 };
 
 /** Draws one node, or nothing for a type the surface does not know. */
-export function renderByType(context: NodeContext): ComponentChildren {
+export function renderByType(context: NodeContext): ReactNode {
   const type = context.component.type;
 
   return Object.hasOwn(NODE_RENDERERS, type) ? NODE_RENDERERS[type](context) : null;

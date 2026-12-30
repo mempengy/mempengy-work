@@ -1,5 +1,5 @@
-import { MessageSquareReply, MessageSquareShare, Lock } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { MessageSquareReply, MessageSquareShare, Lock } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { cn, ipcErrorMessage, notice, personaName } from '@mempengy/feature-api/renderer';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -66,11 +66,11 @@ function FindingReplyBox({
 
   return (
     <div
-      class={cn('grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)]', isOpen && 'border-t')}
+      className={cn('grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)]', isOpen && 'border-t')}
       style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', opacity: isOpen ? 1 : 0 }}
       aria-hidden={!isOpen}
     >
-      <div class="min-h-0 overflow-hidden">
+      <div className="min-h-0 overflow-hidden">
         {mounted && (
           <ReviewComposer
             isFlat
@@ -98,7 +98,7 @@ function FindingReplyBox({
 
 function FindingBody({ text }: { text: string }) {
   return (
-    <div class="px-3 pb-1 pl-11 pt-1.5">
+    <div className="px-3 pb-1 pl-11 pt-1.5">
       <CollapsibleMarkdown text={text} collapsedHeight={120} />
     </div>
   );
@@ -106,13 +106,13 @@ function FindingBody({ text }: { text: string }) {
 
 function FindingHeader({ note, isBug }: { note: PrivateNote; isBug: boolean }) {
   return (
-    <div class="flex items-center gap-2 px-3 pt-2.5 text-xs">
+    <div className="flex items-center gap-2 px-3 pt-2.5 text-xs">
       <PengyMarkAvatar size="sm" />
-      <span class="min-w-0 truncate text-[13.5px] font-semibold">{note.shortTitle ?? copy.thread.aiReviewNote}</span>
+      <span className="min-w-0 truncate text-[13.5px] font-semibold">{note.shortTitle ?? copy.thread.aiReviewNote}</span>
       {note.severity && <Badge variant={isBug ? 'danger' : 'warning'}>{isBug ? copy.thread.bug : copy.thread.idea}</Badge>}
-      <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{copy.diff.findingLines(note.line)}</span>
-      <span class="flex-1" />
-      <span class="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{copy.diff.findingLines(note.line)}</span>
+      <span className="flex-1" />
+      <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
         <Lock size={11} />
         {copy.thread.onlyYouSee}
       </span>
@@ -177,20 +177,20 @@ export function StandaloneNoteCard({
   return (
     <div
       id={`note-${note.id}`}
-      class="grid scroll-mt-16 transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)]"
+      className="grid scroll-mt-16 transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)]"
       style={{ gridTemplateRows: isVisible ? '1fr' : '0fr', opacity: isVisible ? 1 : 0 }}
     >
-      <div class="min-h-0 overflow-hidden">
-        <div class="border-y bg-background px-4 py-3 font-sans">
+      <div className="min-h-0 overflow-hidden">
+        <div className="border-y bg-background px-4 py-3 font-sans">
           <div
             data-cr-card
-            class={cn('max-w-4xl overflow-hidden rounded-r-xl border border-l-[3px] bg-card shadow-card', isBug ? 'border-l-danger' : 'border-l-warning')}
+            className={cn('max-w-4xl overflow-hidden rounded-r-xl border border-l-[3px] bg-card shadow-card', isBug ? 'border-l-danger' : 'border-l-warning')}
           >
             <FindingHeader note={note} isBug={isBug} />
 
             <FindingBody text={note.body} />
 
-            <div class="flex flex-wrap items-center gap-2 px-3 pb-2.5 pl-11 pt-1.5">
+            <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 pl-11 pt-1.5">
               {!hasReplies && (
                 <Button variant="outline" size="sm" onClick={() => setIsReplying(true)} disabled={isReplying}>
                   <MessageSquareReply size={12} />
@@ -208,7 +208,7 @@ export function StandaloneNoteCard({
                     {copy.thread.editAndPost(remoteName)}
                   </Button>
                 ))}
-              <span class="flex-1" />
+              <span className="flex-1" />
               <ConfirmPopover title={copy.thread.dismissConfirm} confirmLabel={copy.thread.dismiss} onConfirm={dismiss}>
                 <Button variant="ghost" size="sm">
                   {copy.thread.dismiss}

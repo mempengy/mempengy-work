@@ -1,5 +1,5 @@
-import { Ellipsis, Pencil, Plus, RefreshCw, LogOut, Trash2 } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { Ellipsis, Pencil, Plus, RefreshCw, LogOut, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { api, cn, ipcErrorMessage, notice } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { Card } from '@mempengy/ui/components/ui/card';
@@ -58,12 +58,12 @@ function ServerRow({ server, onAuth, onRemoved }: { server: GitLabServerView; on
   const subtitle = isConnected ? `${server.baseUrl} · ${copy.home.connectedAs(server.auth.account ?? '')}` : `${server.baseUrl} · ${copy.remote.notConnected}`;
 
   return (
-    <div class="px-3.5 py-3">
-      <div class="flex items-center gap-3">
-        <span class={cn('size-2 shrink-0 rounded-full', isConnected ? 'bg-success' : 'bg-muted-foreground/35')} aria-hidden="true" />
-        <div class="min-w-0 flex-1">
-          <div class="truncate text-[13.5px] font-medium text-foreground">{server.label}</div>
-          <div class="truncate text-xs text-muted-foreground">{subtitle}</div>
+    <div className="px-3.5 py-3">
+      <div className="flex items-center gap-3">
+        <span className={cn('size-2 shrink-0 rounded-full', isConnected ? 'bg-success' : 'bg-muted-foreground/35')} aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13.5px] font-medium text-foreground">{server.label}</div>
+          <div className="truncate text-xs text-muted-foreground">{subtitle}</div>
         </div>
         {!isConnected && (
           <Button variant="outline" size="sm" onClick={() => onAuth({ kind: 'gitlab', serverId: server.id })}>
@@ -72,11 +72,11 @@ function ServerRow({ server, onAuth, onRemoved }: { server: GitLabServerView; on
         )}
         <Menu>
           <MenuTrigger asChild>
-            <Button variant="ghost" size="icon" class="size-7 shrink-0" aria-label={copy.thread.moreActions} disabled={isBusy}>
+            <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label={copy.thread.moreActions} disabled={isBusy}>
               <Ellipsis size={14} />
             </Button>
           </MenuTrigger>
-          <MenuContent align="end" class="min-w-44">
+          <MenuContent align="end" className="min-w-44">
             {!isDefault && (
               <MenuItem onSelect={() => onAuth({ kind: 'gitlab', serverId: server.id })}>
                 <Pencil size={13} />
@@ -96,7 +96,7 @@ function ServerRow({ server, onAuth, onRemoved }: { server: GitLabServerView; on
             {!isDefault && (
               <>
                 <MenuSeparator />
-                <MenuItem onSelect={() => setIsConfirmingRemove(true)} class="text-danger">
+                <MenuItem onSelect={() => setIsConfirmingRemove(true)} className="text-danger">
                   <Trash2 size={13} />
                   {copy.remote.removeServer}
                 </MenuItem>
@@ -107,9 +107,9 @@ function ServerRow({ server, onAuth, onRemoved }: { server: GitLabServerView; on
       </div>
 
       <Collapse open={isConfirmingRemove}>
-        <div class="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.06] px-3 py-2 text-xs">
-          <span class="truncate font-medium text-danger">{copy.remote.removeServerConfirm(server.label)}</span>
-          <div class="flex shrink-0 items-center gap-1.5">
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.06] px-3 py-2 text-xs">
+          <span className="truncate font-medium text-danger">{copy.remote.removeServerConfirm(server.label)}</span>
+          <div className="flex shrink-0 items-center gap-1.5">
             <Button variant="ghost" size="xs" onClick={() => setIsConfirmingRemove(false)}>
               {copy.remote.cancel}
             </Button>
@@ -148,19 +148,19 @@ export function GitLabServersDialog({
       onOpenChange={(next) => !next && onClose()}
       title={copy.remote.manageServersTitle}
       description={copy.remote.manageServersBody}
-      class="w-[480px]"
+      className="w-[480px]"
       footer={
         <>
           <Button variant="outline" size="sm" onClick={() => openAuth({ kind: 'gitlab', isAddingServer: true })}>
             <Plus size={12} />
             {copy.remote.addServer}
           </Button>
-          <span class="flex-1" />
+          <span className="flex-1" />
           <Button onClick={onClose}>{copy.remote.done}</Button>
         </>
       }
     >
-      <Card class="divide-y overflow-clip">
+      <Card className="divide-y overflow-clip">
         {servers.map((server) => (
           <ServerRow key={server.id} server={server} onAuth={openAuth} onRemoved={onRemoved} />
         ))}

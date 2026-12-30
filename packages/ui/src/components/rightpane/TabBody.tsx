@@ -1,5 +1,5 @@
-import type { ComponentType } from 'preact';
-import { Suspense, lazy } from 'preact/compat';
+import type { ComponentType } from 'react';
+import { Suspense, lazy } from 'react';
 import { artifactKinds, type ArtifactKind } from '@mempengy/shared/artifact-kinds';
 import type { ArtifactTab, ContribTab, CoreTab, Tab } from '@/tabs';
 import { isContribTab, keyOf } from '@/tabs';
@@ -18,7 +18,7 @@ const lazyBody = <Props extends object>(load: () => Promise<{ default: Component
   const Body = lazy(load);
 
   return (props: Props) => (
-    <Suspense fallback={<div class="h-full" />}>
+    <Suspense fallback={<div className="h-full" />}>
       <Body {...props} />
     </Suspense>
   );

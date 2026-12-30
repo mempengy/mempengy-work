@@ -179,7 +179,7 @@ describe('HTTP + WebSocket transport server', () => {
       assert.deepEqual(await pendingOAuth.result, { code: 'auth-code-99', iss: 'https://idp.example' });
 
       // WebSocket event stream
-      const wsUrl = running.url.replace(/^http:/, 'ws:') + `/api/events?token=${token}&clientId=ws-1`;
+      const wsUrl = `${running.url.replace(/^http:/, 'ws:')}/api/events?token=${token}&clientId=ws-1`;
       const received = await new Promise<EventFrame>((resolveEvent, rejectEvent) => {
         const ws = new WebSocket(wsUrl);
         ws.on('open', () => {

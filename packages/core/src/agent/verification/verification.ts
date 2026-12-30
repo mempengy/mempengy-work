@@ -81,15 +81,19 @@ export function verificationNote(state: VerificationState): string {
       if (!selected.length) {
         return;
       }
+
       const first = selected[0];
       parts.push(`${label} ${first.name} at ${first.location ?? location}${selected.length > 1 ? ` +${selected.length - 1}` : ''} [${root.root}]`);
     };
+
     if (failed.length) {
       formatRows('Failed:', failed);
     }
+
     if (skipped.length) {
       formatRows('Skipped:', skipped);
     }
+
     if (stale) {
       parts.push(`Stale checks [${root.root}]; changed ${location}.`);
     } else if (missing) {
@@ -100,7 +104,9 @@ export function verificationNote(state: VerificationState): string {
       parts.push(`Verification uncertain [${root.root}]; inspect ${location}.`);
     }
   }
+
   const note = parts.length ? `Verification needs attention: ${parts.join('; ')}.` : '';
+
   return note.length < 600 ? note : `${note.slice(0, 596)}…`;
 }
 
@@ -124,12 +130,16 @@ export function requestIdForMessages(messages: readonly unknown[]): string | und
     if (messageKind(message) !== 'human' || isCompactionNote(message) || message.additional_kwargs?.steered === true) {
       continue;
     }
+
     if (typeof message.id === 'string' && message.id) {
       return message.id.slice(0, TEXT_LIMIT);
     }
+
     const source = typeof message.content === 'string' ? message.content : JSON.stringify(message.content ?? '');
+
     return createHash('sha256').update(`${index}\0${source}`).digest('hex').slice(0, 32);
   }
+
   return undefined;
 }
 
@@ -137,6 +147,7 @@ function checkRow(value: unknown): VerificationCheckRow | undefined {
   if (!value || typeof value !== 'object') {
     return undefined;
   }
+
   const row = value as Partial<VerificationCheckRow>;
   if (
     typeof row.id !== 'string' ||
@@ -146,6 +157,7 @@ function checkRow(value: unknown): VerificationCheckRow | undefined {
   ) {
     return undefined;
   }
+
   return {
     id: row.id.slice(0, TEXT_LIMIT),
     name: row.name.slice(0, TEXT_LIMIT),
@@ -160,6 +172,7 @@ function eventOf(value: unknown): VerificationEvent | undefined {
   if (!value || typeof value !== 'object') {
     return undefined;
   }
+
   const event = value as Record<string, unknown>;
   if (
     event.version !== 1 ||
@@ -173,6 +186,7 @@ function eventOf(value: unknown): VerificationEvent | undefined {
   ) {
     return undefined;
   }
+
   const base = {
     version: 1 as const,
     requestId: event.requestId.slice(0, TEXT_LIMIT),
@@ -185,8 +199,10 @@ function eventOf(value: unknown): VerificationEvent | undefined {
       .filter((path): path is string => typeof path === 'string')
       .slice(0, 40)
       .map((path) => path.slice(0, TEXT_LIMIT));
+
     return { ...base, kind: 'changed', root: event.root.slice(0, TEXT_LIMIT), revision: event.revision.slice(0, TEXT_LIMIT), paths };
   }
+
   if (event.kind === 'uncertain') {
     return {
       ...base,
@@ -195,6 +211,7 @@ function eventOf(value: unknown): VerificationEvent | undefined {
       ...(typeof event.reason === 'string' ? { reason: event.reason.slice(0, TEXT_LIMIT) } : {})
     };
   }
+
   if (
     event.kind === 'checked' &&
     typeof event.root === 'string' &&
@@ -219,9 +236,11 @@ function eventOf(value: unknown): VerificationEvent | undefined {
         .filter((row): row is VerificationCheckRow => !!row)
     };
   }
+
   if (event.kind === 'reviewed' && typeof event.root === 'string' && typeof event.revision === 'string' && typeof event.passed === 'boolean') {
     return { ...base, kind: 'reviewed', root: event.root.slice(0, TEXT_LIMIT), revision: event.revision.slice(0, TEXT_LIMIT), passed: event.passed };
   }
+
   return undefined;
 }
 
@@ -229,9 +248,11 @@ function eligibleTool(toolName: string, kind: VerificationEvent['kind']): boolea
   if (kind === 'checked') {
     return toolName === 'run_checks' || toolName === 'task';
   }
+
   if (kind === 'reviewed') {
     return toolName === 'task';
   }
+
   return ['write_file', 'edit_file', 'multi_edit', 'bash', 'bash_start', 'bash_status', 'bash_output', 'bash_kill', 'task'].includes(toolName);
 }
 
@@ -248,10 +269,12 @@ export function verificationFor(messages: readonly unknown[]): VerificationState
     if (!AIMessage.isInstance(message)) {
       continue;
     }
+
     const ids = (message.tool_calls ?? []).map((call) => call.id).filter((id): id is string => !!id);
     for (const id of ids) {
       knownCalls.add(id);
     }
+
     if (ids.length > 1) {
       const batchId = [...ids].sort().join('\0');
       for (const id of ids) {
@@ -266,15 +289,18 @@ export function verificationFor(messages: readonly unknown[]): VerificationState
     if (!ToolMessage.isInstance(candidate) || candidate.status === 'error' || !candidate.name || !knownCalls.has(candidate.tool_call_id)) {
       continue;
     }
+
     const stored = candidate.additional_kwargs?.verificationEvents;
     if (!Array.isArray(stored)) {
       continue;
     }
+
     for (const raw of stored.slice(-EVENT_LIMIT)) {
       const event = eventOf(raw);
       if (!event || event.requestId !== requestId || !eligibleTool(candidate.name, event.kind)) {
         continue;
       }
+
       events.push(event);
       const batch = callBatches.get(candidate.tool_call_id);
       if (batch) {
@@ -328,6 +354,7 @@ export function revalidateVerification(state: VerificationState, currentRevision
       if (restored.checks.size) {
         restored.historicalChecks.push({ revision: restored.checkRevision ?? null, rows: [...restored.checks.values()].map((row) => ({ ...row })) });
       }
+
       restored.checks.clear();
       restored.checkRevision = undefined;
       restored.reviewedRevision = undefined;
@@ -335,8 +362,10 @@ export function revalidateVerification(state: VerificationState, currentRevision
       restored.uncertainty = 'saved evidence does not match the current disk revision';
       uncertain = true;
     }
+
     roots.set(root, restored);
   }
+
   return { requestId: state.requestId, roots, uncertain };
 }
 
@@ -346,6 +375,7 @@ function rootState(roots: Map<string, VerificationRootState>, root: string): Ver
     state = { root, paths: [], uncertain: false, checks: new Map(), historicalChecks: [], unmatched: [] };
     roots.set(root, state);
   }
+
   return state;
 }
 
@@ -362,6 +392,7 @@ export function foldVerification(events: readonly VerificationEvent[]): Verifica
     if (event.version !== 1 || !event.requestId) {
       continue;
     }
+
     if (requestId !== event.requestId) {
       requestId = event.requestId;
       roots.clear();
@@ -370,10 +401,12 @@ export function foldVerification(events: readonly VerificationEvent[]): Verifica
       repeatedRepairWarning = undefined;
       uncertain = false;
     }
+
     const key = eventKey(event);
     if (seen.has(key)) {
       continue;
     }
+
     seen.add(key);
 
     if (event.kind === 'uncertain') {
@@ -388,6 +421,7 @@ export function foldVerification(events: readonly VerificationEvent[]): Verifica
           state.uncertainty = event.reason;
         }
       }
+
       continue;
     }
 
@@ -398,11 +432,13 @@ export function foldVerification(events: readonly VerificationEvent[]): Verifica
           previousFailure.repairs++;
         }
       }
+
       state.revision = event.revision;
       state.paths = [...new Set([...state.paths, ...event.paths])];
       if (state.checks.size) {
         state.historicalChecks.push({ revision: state.checkRevision ?? null, rows: [...state.checks.values()].map((row) => ({ ...row })) });
       }
+
       state.checks.clear();
       state.checkRevision = undefined;
       state.checkScope = undefined;
@@ -421,6 +457,7 @@ export function foldVerification(events: readonly VerificationEvent[]): Verifica
         state.uncertain = true;
         continue;
       }
+
       state.checkRevision = event.revision;
       state.checkScope = event.scope;
       state.unmatched = [...event.unmatched];
@@ -429,6 +466,7 @@ export function foldVerification(events: readonly VerificationEvent[]): Verifica
         if (!previous || row.status !== 'passed') {
           state.checks.set(row.id, { ...row });
         }
+
         const failureKey = `${event.root}\0${row.id}`;
         if (row.status === 'passed') {
           previousFailures.delete(failureKey);
@@ -440,6 +478,7 @@ export function foldVerification(events: readonly VerificationEvent[]): Verifica
             repeatedRepairWarning = undefined;
             continue;
           }
+
           const identity = JSON.stringify([event.root, row.id, row.diagnosticCode ?? '', stableLocation]);
           const previousFailure = previousFailures.get(failureKey);
           if (previousFailure?.identity === identity && previousFailure.repairs >= 2) {
@@ -447,12 +486,15 @@ export function foldVerification(events: readonly VerificationEvent[]): Verifica
           } else if (previousFailure?.identity !== identity) {
             repeatedRepairWarning = undefined;
           }
+
           previousFailures.set(failureKey, { identity, repairs: previousFailure?.identity === identity ? previousFailure.repairs : 0 });
         }
       }
+
       if (!matches || event.unmatched.length > 0 || event.rows.length === 0) {
         state.uncertain = true;
       }
+
       continue;
     }
 
@@ -473,6 +515,8 @@ function stableFailureLocation(row: VerificationCheckRow): string | undefined {
   if (location) {
     return location.replace(/:\d+(?::\d+)?(?=$|\s|\))/g, '');
   }
+
   const name = row.name.trim();
+
   return name || undefined;
 }

@@ -1,5 +1,5 @@
-import { ChevronDown, ListChecks, Loader2, Circle, CircleDot } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { ChevronDown, ListChecks, Loader2, Circle, CircleDot } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { Block } from '@mempengy/shared/transcript';
 import { cn } from '@/lib/utils';
 import { AnimatedCheck, Collapse } from '../ui/motion';
@@ -17,14 +17,14 @@ function barClass(isHalted: boolean, isAllDone: boolean): string {
 
 function todoIcon(status: string, isLive: boolean, shouldAnimate: boolean) {
   if (status === 'completed') {
-    return <AnimatedCheck animate={shouldAnimate} class="text-success" />;
+    return <AnimatedCheck animate={shouldAnimate} className="text-success" />;
   }
 
   if (status !== 'in_progress') {
-    return <Circle size={14} class="text-muted-foreground/50" />;
+    return <Circle size={14} className="text-muted-foreground/50" />;
   }
 
-  return isLive ? <Loader2 size={14} class="animate-spin text-primary" /> : <CircleDot size={14} class="text-muted-foreground" />;
+  return isLive ? <Loader2 size={14} className="animate-spin text-primary" /> : <CircleDot size={14} className="text-muted-foreground" />;
 }
 
 function todoTextClass(status: string, isLive: boolean): string {
@@ -67,16 +67,16 @@ export function PlanCard({ b, live, stopped, isCompact = false }: PlanCardProps)
   const canAnimate = useCanAnimate(b.id);
 
   return (
-    <div class={cn(useEnter(b.id), 'rounded-lg border bg-card p-3.5 shadow-card')}>
-      <button type="button" onClick={() => setOpen((isOpen) => !isOpen)} class="flex w-full items-center gap-2 text-left">
-        <ListChecks size={14} class={cn('shrink-0', allDone ? 'text-success' : 'text-primary')} />
-        <span class="shrink-0 font-medium">{copy.chat.plan.title}</span>
-        <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{copy.chat.plan.progress(done, b.todos.length)}</span>
-        {current && <span class="min-w-0 truncate text-xs text-muted-foreground">{current}</span>}
+    <div className={cn(useEnter(b.id), 'rounded-lg border bg-card p-3.5 shadow-card')}>
+      <button type="button" onClick={() => setOpen((isOpen) => !isOpen)} className="flex w-full items-center gap-2 text-left">
+        <ListChecks size={14} className={cn('shrink-0', allDone ? 'text-success' : 'text-primary')} />
+        <span className="shrink-0 font-medium">{copy.chat.plan.title}</span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{copy.chat.plan.progress(done, b.todos.length)}</span>
+        {current && <span className="min-w-0 truncate text-xs text-muted-foreground">{current}</span>}
         {stopped && halted && <Badge shape="pill">{copy.chat.plan.stopped}</Badge>}
-        <div class="relative ml-auto h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-muted">
+        <div className="relative ml-auto h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-muted">
           <div
-            class={cn(
+            className={cn(
               'relative h-full overflow-hidden rounded-full transition-[width,background-color] duration-700 ease-[var(--ease)]',
               barClass(halted, allDone)
             )}
@@ -84,20 +84,20 @@ export function PlanCard({ b, live, stopped, isCompact = false }: PlanCardProps)
           >
             {live && done < b.todos.length && (
               <div
-                class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-highlight/40 to-transparent"
+                className="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-highlight/40 to-transparent"
                 style={{ animation: 'sweep 1.6s linear infinite' }}
               />
             )}
           </div>
         </div>
-        <ChevronDown size={13} class={cn('shrink-0 text-muted-foreground transition-transform duration-200 ease-[var(--ease)]', !open && '-rotate-90')} />
+        <ChevronDown size={13} className={cn('shrink-0 text-muted-foreground transition-transform duration-200 ease-[var(--ease)]', !open && '-rotate-90')} />
       </button>
       <Collapse open={open}>
-        <ul class="space-y-1.5 pt-2.5">
+        <ul className="space-y-1.5 pt-2.5">
           {b.todos.map((todo, i) => (
-            <li key={i} class="flex items-center gap-2">
-              <span class="grid size-[14px] place-items-center">{todoIcon(todo.status, live, live && canAnimate)}</span>
-              <span class={cn('strike transition-colors', todoTextClass(todo.status, live))} data-done={todo.status === 'completed'}>
+            <li key={i} className="flex items-center gap-2">
+              <span className="grid size-[14px] place-items-center">{todoIcon(todo.status, live, live && canAnimate)}</span>
+              <span className={cn('strike transition-colors', todoTextClass(todo.status, live))} data-done={todo.status === 'completed'}>
                 {todo.content}
               </span>
             </li>

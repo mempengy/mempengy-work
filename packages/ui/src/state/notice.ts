@@ -1,5 +1,5 @@
 /** The message shown when something the user asked for fails. */
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import { ipcErrorMessage } from '@/lib/errors';
 
 /** A plain sentence, or a short heading with a line that says what to do about it. */

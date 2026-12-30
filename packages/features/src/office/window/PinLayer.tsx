@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'react';
 import { usePinState } from './pin-state';
 import { type Comment } from '@mempengy/shared/feature-api/shared';
 import { copy as officeCopy } from '@mempengy/shared/features/office/copy';
@@ -79,21 +79,21 @@ export function PinLayer({ threadId, docId, root }: { threadId: string; docId: n
   };
 
   return (
-    <div class="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
       {isPlacing && (
-        <div class="absolute inset-x-0 top-3 flex justify-center">
-          <span class="rounded-full bg-foreground px-3.5 py-1.5 text-xs text-background">{officeCopy.slides.placeHint}</span>
+        <div className="absolute inset-x-0 top-3 flex justify-center">
+          <span className="rounded-full bg-foreground px-3.5 py-1.5 text-xs text-background">{officeCopy.slides.placeHint}</span>
         </div>
       )}
       <div
-        class={isPlacing ? 'pointer-events-auto absolute cursor-crosshair' : 'absolute'}
+        className={isPlacing ? 'pointer-events-auto absolute cursor-crosshair' : 'absolute'}
         style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
         onClick={async (e) => {
           if (!isPlacingPin.peek() || e.target !== e.currentTarget) {
             return;
           }
 
-          const at = { x: e.offsetX / box.width, y: e.offsetY / box.height };
+          const at = { x: e.nativeEvent.offsetX / box.width, y: e.nativeEvent.offsetY / box.height };
           isPlacingPin.value = false;
           selectComment(null);
           // The stored file has to hold what is on screen before the pin is read from it.

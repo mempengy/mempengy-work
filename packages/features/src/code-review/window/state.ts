@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import { contribClient, currentPlace, ipcErrorMessage, notice, onContribEvent, onGitCredentialEvent } from '@mempengy/feature-api/renderer';
 import type {
   CodeReviewConfigView,

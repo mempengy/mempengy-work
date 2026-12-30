@@ -1,5 +1,5 @@
-import { ArrowUp, ListPlus, Paperclip, Square } from 'lucide-preact';
-import { useRef } from 'preact/hooks';
+import { ArrowUp, ListPlus, Paperclip, Square } from 'lucide-react';
+import { useRef } from 'react';
 import { settings } from '@/state';
 import { addFiles, pendingOf } from '@/attachments';
 import { retryPendingSubmission, stopRun } from '@/agent';
@@ -52,7 +52,7 @@ function isPreparing(phase: string | undefined) {
 
 function RetrySession({ isVisible, onSubmit }: { isVisible: boolean; onSubmit: () => void }) {
   return isVisible ? (
-    <div role="status" class="enter flex items-center gap-2 text-xs text-muted-foreground">
+    <div role="status" className="enter flex items-center gap-2 text-xs text-muted-foreground">
       {copy.chat.status.sessionFailed}
       <Button variant="outline" size="xs" onClick={onSubmit}>
         {copy.chat.status.retrySession}
@@ -77,12 +77,12 @@ function ActionButtons({
   onSubmit: () => void;
 }) {
   return (
-    <div class="ml-auto flex shrink-0 items-center gap-1.5">
+    <div className="ml-auto flex shrink-0 items-center gap-1.5">
       <ProviderUsageMeter />
       {isBusy && hasContent && (
         <Button
           size="icon"
-          class="size-8 rounded-full"
+          className="size-8 rounded-full"
           disabled={needsModel}
           onClick={onSubmit}
           aria-label={copy.chat.composer.queue}
@@ -92,13 +92,13 @@ function ActionButtons({
         </Button>
       )}
       {stop ? (
-        <Button size="icon" variant="outline" class="pop size-8 rounded-full" onClick={stop.run} aria-label={stop.label} title={stop.title}>
+        <Button size="icon" variant="outline" className="pop size-8 rounded-full" onClick={stop.run} aria-label={stop.label} title={stop.title}>
           <Square size={11} fill="currentColor" />
         </Button>
       ) : (
         <Button
           size="icon"
-          class={cn(
+          className={cn(
             'size-8 rounded-full transition-[background-color,color,transform] duration-200 ease-[var(--ease)]',
             hasContent && !needsFolder && !needsModel ? 'scale-100' : 'scale-95'
           )}
@@ -135,7 +135,7 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelP
   const stop = stopButtonOf(threadId, isBusy || isPreparing(phase), hasContent);
 
   return (
-    <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
+    <div className="mt-3 flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
       <input
         ref={picker}
         type="file"
@@ -148,12 +148,12 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelP
         }}
       />
       <Tip label={copy.chat.composer.attachTitle}>
-        <Button variant="ghost" size="icon" class="shrink-0" aria-label={copy.chat.composer.attach} onClick={() => picker.current?.click()}>
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label={copy.chat.composer.attach} onClick={() => picker.current?.click()}>
           <Paperclip size={14} />
         </Button>
       </Tip>
       {!settings.value && (
-        <span role="status" class="text-xs text-muted-foreground">
+        <span role="status" className="text-xs text-muted-foreground">
           {copy.common.starting}
         </span>
       )}

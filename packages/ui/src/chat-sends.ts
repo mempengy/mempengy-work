@@ -2,7 +2,7 @@
  * Says when the user sends something to a chat, so that whatever shows that chat can react. The functions that send announce it,
  * and not the buttons and boxes that call them: a new place to send from then needs nothing of its own.
  */
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'react';
 
 type SendListener = (threadId: string) => void;
 

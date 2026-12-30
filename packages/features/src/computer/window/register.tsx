@@ -1,5 +1,5 @@
 /** Computer use's way into the window: the banner, the access card, the live window card, the last view of a window, and the words on its calls. */
-import { Monitor } from 'lucide-preact';
+import { Monitor } from 'lucide-react';
 import { fillChatSlots, type WorkedView } from '@mempengy/feature-api/renderer';
 import { computerSession } from './state';
 

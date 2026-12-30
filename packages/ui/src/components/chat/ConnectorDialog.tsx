@@ -1,4 +1,4 @@
-import { Check, CircleAlert } from 'lucide-preact';
+import { Check, CircleAlert } from 'lucide-react';
 import { invokeAtPlace } from '@/api';
 import { usePaneThreadId } from '@/pane-context';
 import { placeOf } from '../../state/library';
@@ -13,7 +13,7 @@ import { copy } from '@mempengy/themes/active';
 function StatusLine({ server, isWaiting }: { server: McpServerInfo; isWaiting: boolean }) {
   const words = copy.settings.connectors.status;
   if (isWaiting) {
-    return <span class="animate-pulse">{words.waiting}</span>;
+    return <span className="animate-pulse">{words.waiting}</span>;
   }
 
   if (server.ok) {
@@ -27,7 +27,7 @@ function StatusLine({ server, isWaiting }: { server: McpServerInfo; isWaiting: b
 
   return (
     <>
-      <CircleAlert size={14} class="text-warning" />
+      <CircleAlert size={14} className="text-warning" />
       {needsSignIn(server) ? words.needsSignIn : words.failed}
     </>
   );
@@ -73,18 +73,18 @@ export function ConnectorDialog({ name, onClose, onBack }: { name: string; onClo
 
   return (
     <Modal open onOpenChange={(isOpen) => !isOpen && onClose()} onBack={onBack} title={name}>
-      <div class="grid gap-3 text-[13px]">
+      <div className="grid gap-3 text-[13px]">
         {connectors.err && <Alert>{connectors.err}</Alert>}
         {server && (
           <>
-            <div class="flex min-h-8 flex-wrap items-center gap-2 text-muted-foreground">
-              <span class="mr-auto flex items-center gap-1.5">
+            <div className="flex min-h-8 flex-wrap items-center gap-2 text-muted-foreground">
+              <span className="mr-auto flex items-center gap-1.5">
                 <StatusLine server={server} isWaiting={connectors.signing === name} />
               </span>
               <AuthActions server={server} connectors={connectors} />
             </div>
-            {server.error && <p class="break-words text-xs text-danger">{server.error}</p>}
-            {server.plugin && <p class="text-muted-foreground">{copy.chat.connectorDialog.fromPlugin(server.plugin)}</p>}
+            {server.error && <p className="break-words text-xs text-danger">{server.error}</p>}
+            {server.plugin && <p className="text-muted-foreground">{copy.chat.connectorDialog.fromPlugin(server.plugin)}</p>}
           </>
         )}
       </div>

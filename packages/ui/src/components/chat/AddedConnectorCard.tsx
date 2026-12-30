@@ -1,4 +1,4 @@
-import { Check, CircleAlert, ExternalLink } from 'lucide-preact';
+import { Check, CircleAlert, ExternalLink } from 'lucide-react';
 import { invokeAtPlace } from '@/api';
 import { usePaneThreadId } from '@/pane-context';
 import { placeOf } from '../../state/library';
@@ -48,12 +48,12 @@ function ConnectorState({ name }: { name: string }) {
   const { title, detail } = describe(server, isWaiting);
 
   return (
-    <div class="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3.5 py-2.5 text-[13px]">
-      {server.ok ? <Check size={14} class="shrink-0 text-success" /> : <CircleAlert size={14} class="shrink-0 text-warning" />}
-      <div class="mr-auto min-w-0">
-        <p class="font-medium">{title}</p>
-        <p class="text-xs text-muted-foreground">{detail}</p>
-        {err && <p class="break-words text-xs text-danger">{err}</p>}
+    <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3.5 py-2.5 text-[13px]">
+      {server.ok ? <Check size={14} className="shrink-0 text-success" /> : <CircleAlert size={14} className="shrink-0 text-warning" />}
+      <div className="mr-auto min-w-0">
+        <p className="font-medium">{title}</p>
+        <p className="text-xs text-muted-foreground">{detail}</p>
+        {err && <p className="break-words text-xs text-danger">{err}</p>}
       </div>
       {isWaiting && (
         <Button size="sm" variant="outline" onClick={() => void invokeAtPlace(place, 'mcp:cancelsignin', name)}>

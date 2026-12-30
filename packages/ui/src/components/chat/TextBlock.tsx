@@ -1,5 +1,5 @@
-import { Fragment } from 'preact';
-import { GitFork, MessageSquarePlus } from 'lucide-preact';
+import { Fragment } from 'react';
+import { GitFork, MessageSquarePlus } from 'lucide-react';
 import type { Block } from '@mempengy/shared/transcript';
 import { Markdown } from '../Markdown';
 import { Tip } from '../ui/tooltip';
@@ -39,18 +39,18 @@ export function TextBlock({
 
   return (
     <div
-      class={useEnter(b.id)}
+      className={useEnter(b.id)}
       data-reply={b.id}
       data-side-chat-index={sideChatIndex}
       data-side-chat-label={sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`}
     >
-      <div class={actions && !b.streaming ? 'group/resp' : undefined}>
+      <div className={actions && !b.streaming ? 'group/resp' : undefined}>
         <Frame block={b} isContinued={isContinued}>
           {replyQuote && <ReplyQuote quote={replyQuote} />}
           <Markdown text={b.text} streaming={b.streaming} />
         </Frame>
         {actions && !actions.busy && !b.streaming && (
-          <div class="mt-1 flex translate-y-0.5 items-center gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-[var(--ease)] group-hover/resp:translate-y-0 group-hover/resp:opacity-100 focus-within:translate-y-0 focus-within:opacity-100">
+          <div className="mt-1 flex translate-y-0.5 items-center gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-[var(--ease)] group-hover/resp:translate-y-0 group-hover/resp:opacity-100 focus-within:translate-y-0 focus-within:opacity-100">
             <MsgTime at={actions.at} />
             <CopyButton text={actions.text} />
             {actions.onFork && (

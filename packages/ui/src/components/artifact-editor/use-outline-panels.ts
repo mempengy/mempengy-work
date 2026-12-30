@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect } from 'react';
 import { useDismiss } from '../ui/use-dismiss';
 import type { DocLayout } from './use-doc-layout';
 import { usePaneView } from '@/components/pane-view';

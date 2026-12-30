@@ -1,5 +1,5 @@
-import { useMemo } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import { useMemo } from 'react';
+import type { RefObject } from 'react';
 import type { Comment } from '@mempengy/shared/ipc';
 import { contextOf, rangesFor, type QuoteContext } from './ranges';
 import { useCommentsStore } from '@/components/pane-view';

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
-import { ArrowUpRight, Workflow } from 'lucide-preact';
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, Workflow } from 'lucide-react';
 
 import { api, cn, openTab, setPane, useDocs, usePaneThreadId } from '@mempengy/feature-api/renderer';
 import { parseFlow, type FlowData } from '@mempengy/shared/features/flow/common/flow';
@@ -71,11 +71,11 @@ function FlowPreview({ flow }: { flow: FlowData | null }) {
   }
 
   return (
-    <div class="flex flex-wrap items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-2">
+    <div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-2">
       {previewNodes.map((node, i) => (
-        <div key={node.id} class="flex items-center gap-1.5">
+        <div key={node.id} className="flex items-center gap-1.5">
           <span
-            class={cn(
+            className={cn(
               'max-w-[140px] truncate rounded-md border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground',
               node.type === 'input' && 'border-primary/50 bg-primary/5',
               node.type === 'output' && 'border-success/50 bg-success/5',
@@ -84,10 +84,10 @@ function FlowPreview({ flow }: { flow: FlowData | null }) {
           >
             {node.label}
           </span>
-          {i < previewNodes.length - 1 && <span class="text-[11px] text-muted-foreground">→</span>}
+          {i < previewNodes.length - 1 && <span className="text-[11px] text-muted-foreground">→</span>}
         </div>
       ))}
-      {extraCount > 0 && <span class="text-[11px] text-muted-foreground">{flowCopy.card.more(extraCount)}</span>}
+      {extraCount > 0 && <span className="text-[11px] text-muted-foreground">{flowCopy.card.more(extraCount)}</span>}
     </div>
   );
 }
@@ -115,17 +115,17 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
           setPane(tid, true);
         }
       }}
-      class={cn(cardClass(!missing), 'my-2 flex w-full flex-col gap-2.5 p-3.5 text-left', missing && 'cursor-default opacity-65', className)}
+      className={cn(cardClass(!missing), 'my-2 flex w-full flex-col gap-2.5 p-3.5 text-left', missing && 'cursor-default opacity-65', className)}
     >
-      <div class="flex items-center gap-3">
-        <div class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+      <div className="flex items-center gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
           <Workflow size={18} />
         </div>
-        <div class="min-w-0 flex-1">
-          <div class="truncate text-sm font-medium text-foreground">{title}</div>
-          <div class="text-[11px] text-muted-foreground">{flowStatusLine(missing, flowId, flowData)}</div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium text-foreground">{title}</div>
+          <div className="text-[11px] text-muted-foreground">{flowStatusLine(missing, flowId, flowData)}</div>
         </div>
-        {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}
+        {!missing && <ArrowUpRight size={15} className="shrink-0 text-muted-foreground" />}
       </div>
       <FlowPreview flow={flowData} />
     </button>

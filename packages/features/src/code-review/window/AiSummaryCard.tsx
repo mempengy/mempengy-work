@@ -1,5 +1,5 @@
-import { ChevronDown } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { ChevronDown } from 'lucide-react';
+import { useState } from 'react';
 import { cn, personaName } from '@mempengy/feature-api/renderer';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -20,25 +20,25 @@ export function AiSummaryCard({ run, findings, onSelectFinding }: { run: ReviewR
   const bugCount = findings.filter((note) => note.severity === 'bug').length;
 
   return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen} class="overflow-clip rounded-xl border bg-card shadow-card">
-      <div class="flex items-center gap-2 px-3 py-2.5">
+    <Collapsible open={isOpen} onOpenChange={setIsOpen} className="overflow-clip rounded-xl border bg-card shadow-card">
+      <div className="flex items-center gap-2 px-3 py-2.5">
         <PengyMarkAvatar size="sm" />
-        <span class="text-[13.5px] font-semibold">{copy.diff.aiSummary(personaName())}</span>
+        <span className="text-[13.5px] font-semibold">{copy.diff.aiSummary(personaName())}</span>
         {run.status === 'cancelled' && <Badge variant="muted">{copy.diff.runStopped}</Badge>}
         {run.status === 'error' && <Badge variant="danger">{copy.diff.runFailed}</Badge>}
         {findings.length > 0 && <Badge variant={bugCount > 0 ? 'danger' : 'warning'}>{copy.diff.findingCount(bugCount, findings.length - bugCount)}</Badge>}
-        <span class="flex-1" />
+        <span className="flex-1" />
         <Badge variant="muted" shape="pill">
           {copy.diff.privateToYou}
         </Badge>
         <CollapsibleTrigger asChild>
           <Button variant="ghost" size="icon" aria-label={isOpen ? copy.diff.collapse : copy.diff.expand}>
-            <ChevronDown size={14} class={cn('transition-transform duration-200 ease-[var(--ease)]', !isOpen && '-rotate-90')} />
+            <ChevronDown size={14} className={cn('transition-transform duration-200 ease-[var(--ease)]', !isOpen && '-rotate-90')} />
           </Button>
         </CollapsibleTrigger>
       </div>
       <CollapsibleContent>
-        <div class="px-3 pb-3 pl-10">
+        <div className="px-3 pb-3 pl-10">
           <CollapsibleMarkdown text={run.summary || copy.progress.noIssues(personaName())} collapsedHeight={160} />
         </div>
         {findings.map((note) => (
@@ -46,11 +46,11 @@ export function AiSummaryCard({ run, findings, onSelectFinding }: { run: ReviewR
             key={note.id}
             type="button"
             onClick={() => onSelectFinding(note)}
-            class="flex w-full items-center gap-2 border-t px-3 py-2 pl-10 text-left text-[13px] transition-colors hover:bg-accent/50"
+            className="flex w-full items-center gap-2 border-t px-3 py-2 pl-10 text-left text-[13px] transition-colors hover:bg-accent/50"
           >
             <Badge variant={note.severity === 'bug' ? 'danger' : 'warning'}>{note.severity === 'bug' ? copy.thread.bug : copy.thread.idea}</Badge>
-            <span class="min-w-0 flex-1 truncate font-medium">{note.shortTitle ?? note.body}</span>
-            <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{`${note.filePath.split('/').pop()}:${note.line}`}</span>
+            <span className="min-w-0 flex-1 truncate font-medium">{note.shortTitle ?? note.body}</span>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{`${note.filePath.split('/').pop()}:${note.line}`}</span>
           </button>
         ))}
       </CollapsibleContent>

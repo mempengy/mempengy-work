@@ -1,4 +1,4 @@
-import { Globe } from 'lucide-preact';
+import { Globe } from 'lucide-react';
 import type { RendererFeature } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/web/copy';
 import { web } from '@mempengy/shared/features/web/shared';

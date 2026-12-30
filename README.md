@@ -135,11 +135,11 @@ npm run dev
 | `npm run build` | Build main, preload and renderer into `out/` |
 | `npm run bench` | Measure streaming, opening a chat and memory (see [`tools/bench/`](tools/bench/README.md)) |
 
-The app is built with Electron, Vite, Preact, Tailwind CSS, LangGraph and [Deep Agents](https://github.com/langchain-ai/deepagentsjs).
+The app is built with Electron, Vite, React, Tailwind CSS, LangGraph and [Deep Agents](https://github.com/langchain-ai/deepagentsjs).
 
 ```
 packages/core/src/        Engine: agent, tools, sandbox, storage, container control & runtime
-packages/ui/src/          The window components and state (Preact)
+packages/ui/src/          The window components and state (React)
 packages/shared/src/      Pure types, logic, IPC contracts and feature manifests
 packages/themes/src/      Branding, colors and interface text
 packages/feature-api/src/ The facade features import from core and ui
@@ -229,7 +229,7 @@ Mempengy Work is built on these open source projects. Thank you to their authors
 | [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | MCP servers | Apache-2.0 |
 | [Mermaid](https://github.com/mermaid-js/mermaid) and [React Flow](https://github.com/xyflow/xyflow) | Diagrams | MIT |
 | [shadcn/ui](https://github.com/shadcn-ui/ui) and [Lucide](https://github.com/lucide-icons/lucide) | Interface components and icons | MIT, ISC |
-| [Electron](https://github.com/electron/electron) and [Preact](https://github.com/preactjs/preact) | Desktop app and interface | MIT |
+| [Electron](https://github.com/electron/electron) and [React](https://react.dev) | Desktop app and interface | MIT |
 
 The full list of dependencies is in [package.json](package.json).
 

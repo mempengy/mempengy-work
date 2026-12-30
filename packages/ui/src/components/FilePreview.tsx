@@ -1,7 +1,7 @@
 import { placeOf } from '../state/library';
-import { Download, ExternalLink, FileText, FolderOpen } from 'lucide-preact';
-import type { RefObject } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Download, ExternalLink, FileText, FolderOpen } from 'lucide-react';
+import type { RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { filesTick } from '@/agent';
 
 import { Button } from './ui/button';
@@ -155,12 +155,12 @@ interface FileHeaderProps {
 
 function FileHeader({ path, file, busy, isWeb, onOpen, onReveal, onDownload }: FileHeaderProps) {
   return (
-    <div class="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs">
-      <FileText size={14} class="shrink-0 text-muted-foreground" />
-      <span class="min-w-0 flex-1 truncate font-medium" title={path}>
+    <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs">
+      <FileText size={14} className="shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate font-medium" title={path}>
         {file?.name ?? path}
       </span>
-      {file && <span class="shrink-0 text-muted-foreground">{busy || size(file.size)}</span>}
+      {file && <span className="shrink-0 text-muted-foreground">{busy || size(file.size)}</span>}
       {isWeb ? (
         <Button size="sm" variant="ghost" onClick={onDownload} title={copy.editor.file.downloadCopyNote}>
           <Download size={13} />
@@ -199,17 +199,17 @@ export function FilePreview({ path }: { path: string }) {
   const openInApp = () => (isWeb ? download() : run(api.files.open(path, id)));
 
   return (
-    <div class="flex h-full flex-col">
+    <div className="flex h-full flex-col">
       <FileHeader path={path} file={file} busy={busy} isWeb={isWeb} onOpen={openInApp} onReveal={() => run(api.files.reveal(path, id))} onDownload={download} />
-      <div ref={box} class={fileKind.kind === 'pdf' ? 'relative min-h-0 flex-1 bg-muted/40' : 'scroll-y min-h-0 flex-1 bg-muted/40'}>
+      <div ref={box} className={fileKind.kind === 'pdf' ? 'relative min-h-0 flex-1 bg-muted/40' : 'scroll-y min-h-0 flex-1 bg-muted/40'}>
         {err && (
-          <Alert icon={false} class="m-3">
+          <Alert icon={false} className="m-3">
             {err}
           </Alert>
         )}
-        {!file && !err && <div class="py-10 text-center text-xs text-muted-foreground">{copy.common.loading}</div>}
+        {!file && !err && <div className="py-10 text-center text-xs text-muted-foreground">{copy.common.loading}</div>}
         {file && !err && <FileBody file={file} fileKind={fileKind} blobUrl={blobUrl} onOpen={openInApp} />}
-        {isOffice && <div ref={host} class="file-preview mx-auto flex flex-col items-center gap-3 p-4" />}
+        {isOffice && <div ref={host} className="file-preview mx-auto flex flex-col items-center gap-3 p-4" />}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { COMPUTER_MODES, type ComputerMode, type ComputerPermission, type ComputerStatus } from '@mempengy/shared/features/computer/common/rules';
 import { Dot, personaName } from '@mempengy/feature-api/renderer';
 import { computerClient } from './state';
@@ -27,15 +27,15 @@ export function ComputerUseSettings() {
   const supported = status?.supported !== false;
 
   return (
-    <div class="space-y-6">
+    <div className="space-y-6">
       <section>
-        <div class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
-          <div class="min-w-0 flex-1">
-            <div class="text-[13px] font-medium">{computerCopy.settings.enable}</div>
-            <div class="text-xs text-muted-foreground">{supported ? computerCopy.settings.detail(personaName()) : computerCopy.settings.macOnly}</div>
+        <div className="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium">{computerCopy.settings.enable}</div>
+            <div className="text-xs text-muted-foreground">{supported ? computerCopy.settings.detail(personaName()) : computerCopy.settings.macOnly}</div>
           </div>
           <Select
-            class="w-40"
+            className="w-40"
             aria-label={computerCopy.settings.enable}
             value={mode}
             onChange={(e) => void computerClient.setMode((e.currentTarget as HTMLSelectElement).value as ComputerMode).then(setMode)}
@@ -51,15 +51,15 @@ export function ComputerUseSettings() {
       </section>
       {supported && (
         <section>
-          <h4 class="text-[13px] font-medium">{computerCopy.settings.permissions}</h4>
-          <p class="mt-0.5 text-xs text-muted-foreground">{computerCopy.settings.permissionsHint}</p>
-          <div class="mt-3 divide-y rounded-lg border bg-card">
+          <h4 className="text-[13px] font-medium">{computerCopy.settings.permissions}</h4>
+          <p className="mt-0.5 text-xs text-muted-foreground">{computerCopy.settings.permissionsHint}</p>
+          <div className="mt-3 divide-y rounded-lg border bg-card">
             {PERMISSIONS.map((permission) => (
-              <div key={permission.id} class="flex items-center gap-3 px-3.5 py-3">
+              <div key={permission.id} className="flex items-center gap-3 px-3.5 py-3">
                 <Dot on={!!status?.[permission.id]} />
-                <div class="min-w-0 flex-1">
-                  <div class="text-[13px] font-medium">{permission.label}</div>
-                  <div class="text-xs text-muted-foreground">{status?.[permission.id] ? computerCopy.settings.allowed : permission.why}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-medium">{permission.label}</div>
+                  <div className="text-xs text-muted-foreground">{status?.[permission.id] ? computerCopy.settings.allowed : permission.why}</div>
                 </div>
                 {!status?.[permission.id] && (
                   <Button size="sm" variant="outline" onClick={() => void computerClient.openPermission(permission.id).then(setStatus)}>
@@ -72,8 +72,8 @@ export function ComputerUseSettings() {
         </section>
       )}
       <section>
-        <h4 class="text-[13px] font-medium">{computerCopy.settings.rules}</h4>
-        <ul class="mt-1.5 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+        <h4 className="text-[13px] font-medium">{computerCopy.settings.rules}</h4>
+        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
           <li>{computerCopy.settings.ruleAsk}</li>
           <li>{computerCopy.settings.ruleHighRisk}</li>
           <li>{computerCopy.settings.ruleStop}</li>

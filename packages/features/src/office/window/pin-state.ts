@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import { usePaneFeature } from '@mempengy/feature-api/renderer';
 import type { Point } from '@mempengy/shared/features/office/common/slide-pin';
 

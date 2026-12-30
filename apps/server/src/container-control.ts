@@ -260,6 +260,7 @@ async function openPlane(
       }
     }
   }
+
   const oauthCallbackHub = new OAuthCallbackHub();
   const providersFile = argValue('--providers') ?? process.env.PENGY_PROVIDERS_FILE;
   const managedProviders = providersFile ? await loadManagedModels(providersFile) : [];

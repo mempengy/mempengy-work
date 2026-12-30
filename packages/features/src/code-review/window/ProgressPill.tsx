@@ -20,14 +20,14 @@ export function ProgressPill({ sessionId }: { sessionId: string }) {
         : copy.diff.reviewingProgress(Math.min(progress.analyzedFiles + 1, progress.totalFiles), progress.totalFiles);
 
   return (
-    <div class="cr-chip-in flex h-7 shrink-0 items-center gap-2 rounded-md border bg-secondary pl-2 pr-1 text-xs">
+    <div className="cr-chip-in flex h-7 shrink-0 items-center gap-2 rounded-md border bg-secondary pl-2 pr-1 text-xs">
       <Waiting size={15} />
-      <span class="tabular-nums">{label}</span>
-      <div class="h-1 w-16 overflow-hidden rounded-full bg-border">
-        <div class="h-full rounded-full bg-primary transition-[width] duration-300 ease-[var(--ease)]" style={{ width: `${percent}%` }} />
+      <span className="tabular-nums">{label}</span>
+      <div className="h-1 w-16 overflow-hidden rounded-full bg-border">
+        <div className="h-full rounded-full bg-primary transition-[width] duration-300 ease-[var(--ease)]" style={{ width: `${percent}%` }} />
       </div>
       {progress.findingIds.length > 0 && (
-        <Badge key={progress.findingIds.length} variant="danger" shape="count" class="cr-chip-in">
+        <Badge key={progress.findingIds.length} variant="danger" shape="count" className="cr-chip-in">
           {progress.findingIds.length}
         </Badge>
       )}

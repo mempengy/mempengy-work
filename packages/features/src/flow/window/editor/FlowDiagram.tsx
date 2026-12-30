@@ -1,5 +1,5 @@
 import { Background, Controls, MiniMap, ReactFlow, type Edge } from '@xyflow/react';
-import { Plus } from 'lucide-preact';
+import { Plus } from 'lucide-react';
 import type { FlowNodeKind } from '@mempengy/shared/features/flow/common/flow';
 import { cn } from '@mempengy/feature-api/renderer';
 import { copy as flowCopy } from '@mempengy/shared/features/flow/copy';
@@ -18,7 +18,7 @@ const MINIMAP_STYLE = { width: 120, height: 80 };
 function NodePalette({ isDisabled, onAdd }: { isDisabled: boolean; onAdd: (kind: FlowNodeKind) => void }) {
   return (
     <div
-      class="absolute left-3 top-3 z-10 flex flex-col gap-0.5 rounded-lg border bg-popover/95 p-1 shadow-sm"
+      className="absolute left-3 top-3 z-10 flex flex-col gap-0.5 rounded-lg border bg-popover/95 p-1 shadow-sm"
       role="toolbar"
       aria-label={flowCopy.editor.addNode}
     >
@@ -39,7 +39,7 @@ function NodePalette({ isDisabled, onAdd }: { isDisabled: boolean; onAdd: (kind:
                   event.dataTransfer.effectAllowed = 'copy';
                 }
               }}
-              class="flex cursor-grab items-center gap-1.5 rounded-md px-2 py-1 text-[11px] transition-colors hover:bg-accent active:cursor-grabbing disabled:opacity-50"
+              className="flex cursor-grab items-center gap-1.5 rounded-md px-2 py-1 text-[11px] transition-colors hover:bg-accent active:cursor-grabbing disabled:opacity-50"
             >
               {meta ? <meta.Icon size={11} aria-hidden="true" /> : <Plus size={11} aria-hidden="true" />}
               {item.label}

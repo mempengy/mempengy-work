@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import { useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 /** The passage the bar is about. The range is kept so the bar can follow it as the document scrolls. */
 export interface Picked {

@@ -1,4 +1,4 @@
-import { MessageSquare } from 'lucide-preact';
+import { MessageSquare } from 'lucide-react';
 import { copy } from '@mempengy/shared/feature-api/shared';
 import { copy as officeCopy } from '@mempengy/shared/features/office/copy';
 import { OpenCommentCount, useCommentsStore, DownloadMenu } from '@mempengy/feature-api/renderer';
@@ -13,12 +13,12 @@ export function OfficeActions({ threadId, docId, format }: { threadId: string | 
   }
 
   return (
-    <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+    <div className="no-drag ml-auto flex shrink-0 items-center gap-0.5">
       <DownloadMenu choices={[{ label: officeCopy.downloadExcel, onSelect: () => void downloadSheet(threadId, docId) }]} />
       <Button
         variant="ghost"
         size="icon"
-        class="relative"
+        className="relative"
         title={copy.pane.comments}
         aria-label={copy.pane.comments}
         onClick={() => (commentsOpen.value = !commentsOpen.value)}

@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, KeyRound, Loader2 } from 'lucide-preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { ChevronLeft, ChevronRight, KeyRound, Loader2 } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useSettingsScope } from '../state/settings-scope';
 import { places } from '../state/library';
@@ -21,11 +21,11 @@ function IdleRow({ onOpen }: { onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] outline-none transition-colors hover:bg-accent"
+      className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] outline-none transition-colors hover:bg-accent"
     >
-      <KeyRound size={13} class="shrink-0 text-muted-foreground" />
-      <span class="min-w-0 flex-1 truncate">{copy.model.useDesktopKey}</span>
-      <ChevronRight size={13} class="shrink-0 text-muted-foreground" />
+      <KeyRound size={13} className="shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">{copy.model.useDesktopKey}</span>
+      <ChevronRight size={13} className="shrink-0 text-muted-foreground" />
     </button>
   );
 }
@@ -42,17 +42,17 @@ function ProviderListView({
   onPick: (provider: LocalProviderOption) => void;
 }) {
   return (
-    <div class="space-y-0.5 py-0.5">
-      <div class="flex items-center gap-1 px-1 pb-1">
+    <div className="space-y-0.5 py-0.5">
+      <div className="flex items-center gap-1 px-1 pb-1">
         <button
           type="button"
           onClick={onBack}
           aria-label={copy.common.back}
-          class="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <ChevronLeft size={14} />
         </button>
-        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.model.chooseDesktopKey}</span>
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.model.chooseDesktopKey}</span>
       </div>
       {providers.map((provider) => {
         const isShared = sharedIds.has(`desktop-${provider.id}`);
@@ -63,16 +63,16 @@ function ProviderListView({
             type="button"
             disabled={isShared}
             onClick={() => onPick(provider)}
-            class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] outline-none transition-colors hover:bg-accent disabled:opacity-70"
+            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] outline-none transition-colors hover:bg-accent disabled:opacity-70"
           >
-            <span class="min-w-0 flex-1 truncate">{provider.label}</span>
+            <span className="min-w-0 flex-1 truncate">{provider.label}</span>
             {isShared ? (
-              <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-success">
-                <span class="size-1.5 rounded-full bg-success" />
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-success">
+                <span className="size-1.5 rounded-full bg-success" />
                 {copy.model.desktopKeySharedLabel}
               </span>
             ) : (
-              <ChevronRight size={13} class="shrink-0 text-muted-foreground" />
+              <ChevronRight size={13} className="shrink-0 text-muted-foreground" />
             )}
           </button>
         );
@@ -97,19 +97,19 @@ function ConfirmShareView({
   onConfirm: () => void;
 }) {
   return (
-    <div class="space-y-2.5 px-2 py-2 text-xs">
-      <p class="leading-relaxed text-muted-foreground">
+    <div className="space-y-2.5 px-2 py-2 text-xs">
+      <p className="leading-relaxed text-muted-foreground">
         {copy.model.desktopKeyShareConfirm(provider.label, hostName)}
-        {isHttp && <span class="mt-1 block text-warning">{copy.model.httpKeySharing}</span>}
+        {isHttp && <span className="mt-1 block text-warning">{copy.model.httpKeySharing}</span>}
       </p>
-      <div class="flex items-center justify-end gap-1.5">
+      <div className="flex items-center justify-end gap-1.5">
         <Button size="sm" variant="ghost" disabled={isSharing} onClick={onCancel}>
           {copy.common.cancel}
         </Button>
         <Button size="sm" disabled={isSharing} onClick={onConfirm}>
           {isSharing ? (
             <>
-              <Loader2 size={12} class="animate-spin" />
+              <Loader2 size={12} className="animate-spin" />
               {copy.model.desktopKeySharing}
             </>
           ) : (
@@ -228,11 +228,11 @@ export function DesktopKeyShare({ onClose: _onClose }: { onClose: () => void }) 
 
   return (
     <div
-      class="overflow-hidden transition-[height] duration-200 ease-out"
+      className="overflow-hidden transition-[height] duration-200 ease-out"
       style={containerHeight !== undefined ? { height: `${containerHeight}px` } : undefined}
     >
       <div ref={innerRef}>
-        <div key={view} class={motionClass}>
+        <div key={view} className={motionClass}>
           {content}
         </div>
       </div>

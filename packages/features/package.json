@@ -14,15 +14,15 @@
     "@mempengy/feature-api": "*",
     "@mempengy/shared": "*",
     "@mempengy/ui": "*",
-    "@preact/signals": "^2.12.0",
+    "@preact/signals-react": "^3.13.0",
     "@trycua/cua-driver": "0.82.1",
     "@xyflow/react": "^13.1.0",
     "electron": "^45.8.2",
     "highlight.js": "^11.13.0",
     "kysely": "^0.29.10",
     "langchain": "^1.6.13",
-    "lucide-preact": "^1.94.0",
-    "preact": "^11.3.0",
+    "lucide-react": "^1.97.0",
+    "react": "^19.3.1",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useState } from 'react';
 import type { CatalogPlugin, InstalledPlugin } from '@mempengy/shared/ipc';
 import { useSettingsScope } from '../../state/settings-scope';
 import { Alert } from '../ui/alert';
@@ -33,7 +33,7 @@ export function Plugins({ tab, description, onTabChange }: PluginsProps) {
   };
 
   if (!state) {
-    return <div class="py-6 text-center text-xs text-muted-foreground">{err || copy.common.loading}</div>;
+    return <div className="py-6 text-center text-xs text-muted-foreground">{err || copy.common.loading}</div>;
   }
 
   if (detail) {
@@ -51,12 +51,12 @@ export function Plugins({ tab, description, onTabChange }: PluginsProps) {
   }
 
   const errBox = !isManaging && err && <Alert>{err}</Alert>;
-  const intro = description && <p class="text-[13px] text-muted-foreground">{description}</p>;
+  const intro = description && <p className="text-[13px] text-muted-foreground">{description}</p>;
   const dialog = <MarketplaceDialog open={isManaging} onOpenChange={setIsManaging} plugins={plugins} onAdd={addMarketplace} />;
 
   if (tab === 'discover' && !state.marketplaces.length) {
     return (
-      <div class="grid gap-4">
+      <div className="grid gap-4">
         {intro}
         <NoMarketplaces
           isBusy={busy !== null}
@@ -66,13 +66,13 @@ export function Plugins({ tab, description, onTabChange }: PluginsProps) {
         />
         {errBox}
         {dialog}
-        {state.installed.length > 0 && <p class="text-xs text-muted-foreground">{copy.settings.plugins.orphaned(state.installed.length)}</p>}
+        {state.installed.length > 0 && <p className="text-xs text-muted-foreground">{copy.settings.plugins.orphaned(state.installed.length)}</p>}
       </div>
     );
   }
 
   return (
-    <div class="grid gap-3.5">
+    <div className="grid gap-3.5">
       {intro}
       {dialog}
       {errBox}

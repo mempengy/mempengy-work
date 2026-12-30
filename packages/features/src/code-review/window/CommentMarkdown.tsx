@@ -1,4 +1,4 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo } from 'react';
 import { Markdown, personaName } from '@mempengy/feature-api/renderer';
 
 /** A comment or finding as Markdown, with a mention of the agent drawn bold and in the app's colour. */
@@ -7,7 +7,7 @@ export function CommentMarkdown({ text, isStreaming = false }: { text: string; i
   const mentions = useMemo(() => ({ [persona.toLowerCase()]: 'var(--primary)' }), [persona]);
 
   return (
-    <div class="select-text text-[13.5px] leading-relaxed [&_.md]:text-[13.5px]">
+    <div className="select-text text-[13.5px] leading-relaxed [&_.md]:text-[13.5px]">
       <Markdown text={text} streaming={isStreaming} mentions={mentions} />
     </div>
   );

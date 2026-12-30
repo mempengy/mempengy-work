@@ -1,4 +1,4 @@
-import { NotebookPen } from 'lucide-preact';
+import { NotebookPen } from 'lucide-react';
 import { type RendererFeature } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/scratchpad/copy';
 import { ScratchpadActions } from './ScratchpadActions';

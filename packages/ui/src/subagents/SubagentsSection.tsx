@@ -1,4 +1,4 @@
-import { Loader2, Square, TriangleAlert, Check } from 'lucide-preact';
+import { Loader2, Square, TriangleAlert, Check } from 'lucide-react';
 
 import { TaskGroup, TaskListRow } from '@/components/rightpane/task-list-parts';
 import { cn } from '@/lib/utils';
@@ -10,18 +10,18 @@ const kind = (type: unknown) => (typeof type === 'string' && type && type !== 'g
 
 function DelegationIcon({ state }: { state: Delegation['state'] }) {
   if (state === 'running') {
-    return <Loader2 size={12} class="shrink-0 animate-spin text-primary" />;
+    return <Loader2 size={12} className="shrink-0 animate-spin text-primary" />;
   }
 
   if (state === 'waiting') {
-    return <span class="ring-attn size-2 shrink-0 rounded-full bg-warning" />;
+    return <span className="ring-attn size-2 shrink-0 rounded-full bg-warning" />;
   }
 
   if (state === 'stopped') {
-    return <Square size={11} class="shrink-0 text-muted-foreground" />;
+    return <Square size={11} className="shrink-0 text-muted-foreground" />;
   }
 
-  return state === 'error' ? <TriangleAlert size={12} class="shrink-0 text-destructive" /> : <Check size={12} class="shrink-0 text-success" />;
+  return state === 'error' ? <TriangleAlert size={12} className="shrink-0 text-destructive" /> : <Check size={12} className="shrink-0 text-success" />;
 }
 
 function statusTone(delegation: Delegation): string {
@@ -70,7 +70,7 @@ export function SubagentsSection({ selectedId, onSelect }: { selectedId: string 
             icon={<DelegationIcon state={delegation.state} />}
             name={task || kind(delegation.args.subagent_type)}
             title={`${kind(delegation.args.subagent_type)} · ${statusLabel(delegation)}`}
-            detail={delegation.state === 'waiting' && <span class={cn('shrink-0 text-xs', statusTone(delegation))}>{statusLabel(delegation)}</span>}
+            detail={delegation.state === 'waiting' && <span className={cn('shrink-0 text-xs', statusTone(delegation))}>{statusLabel(delegation)}</span>}
             isSelected={selectedId === delegation.callId}
             onSelect={() => onSelect(delegation.callId)}
           />

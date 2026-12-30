@@ -1,5 +1,5 @@
-import { ChevronUp, Cloud, LogOut, Plus, RefreshCw } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { ChevronUp, Cloud, LogOut, Plus, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { cloudCondition, places } from '../../state/library';
 import { ConnectCloudDialog } from './PlacePicker';
 import type { Place } from '@mempengy/shared/places';
@@ -45,31 +45,31 @@ export function ConnectedClouds() {
         <MenuTrigger asChild>
           <button
             type="button"
-            class="mb-2 flex w-full items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent"
+            className="mb-2 flex w-full items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent"
           >
-            <Cloud size={14} class="shrink-0 text-primary" />
-            <span class="min-w-0 flex-1 truncate">{words.connectedCount(hosts.length)}</span>
-            {hasOffline && <span class="size-2 shrink-0 rounded-full bg-danger" title={words.offline} />}
-            {!hasOffline && hasExpired && <span class="size-2 shrink-0 rounded-full bg-warning" title={words.signInRequired} />}
-            <ChevronUp size={13} class="shrink-0 text-muted-foreground" />
+            <Cloud size={14} className="shrink-0 text-primary" />
+            <span className="min-w-0 flex-1 truncate">{words.connectedCount(hosts.length)}</span>
+            {hasOffline && <span className="size-2 shrink-0 rounded-full bg-danger" title={words.offline} />}
+            {!hasOffline && hasExpired && <span className="size-2 shrink-0 rounded-full bg-warning" title={words.signInRequired} />}
+            <ChevronUp size={13} className="shrink-0 text-muted-foreground" />
           </button>
         </MenuTrigger>
-        <MenuContent side="top" align="start" class="w-64">
+        <MenuContent side="top" align="start" className="w-64">
           <MenuLabel>{words.connectedClouds}</MenuLabel>
-          <div class="space-y-0.5">
+          <div className="space-y-0.5">
             {hosts.map((place) => {
               const condition = cloudCondition(place.id);
               const isExpired = condition === 'sign-in-required';
 
               return (
-                <div key={place.id} class="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent/70">
-                  <span class={cn('size-2 shrink-0 rounded-full', DOT_CLASS[condition])} />
-                  <div class="min-w-0 flex-1">
-                    <div class="truncate font-medium text-foreground">{place.name}</div>
-                    <div class={cn('truncate text-[11px]', TEXT_CLASS[condition])}>{CONDITION_LABEL[condition]}</div>
+                <div key={place.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent/70">
+                  <span className={cn('size-2 shrink-0 rounded-full', DOT_CLASS[condition])} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium text-foreground">{place.name}</div>
+                    <div className={cn('truncate text-[11px]', TEXT_CLASS[condition])}>{CONDITION_LABEL[condition]}</div>
                   </div>
                   {isExpired ? (
-                    <Button size="xs" class="shrink-0 px-2 py-1 font-medium" onClick={() => void reconnectCloud(place)}>
+                    <Button size="xs" className="shrink-0 px-2 py-1 font-medium" onClick={() => void reconnectCloud(place)}>
                       <RefreshCw size={11} />
                       {words.reconnect}
                     </Button>
@@ -77,7 +77,7 @@ export function ConnectedClouds() {
                     <Button
                       size="xs"
                       variant="ghost"
-                      class="shrink-0 px-1.5 py-1 text-danger hover:bg-danger/10 hover:text-danger"
+                      className="shrink-0 px-1.5 py-1 text-danger hover:bg-danger/10 hover:text-danger"
                       onClick={() => void remove(place)}
                     >
                       <LogOut size={11} />
@@ -90,7 +90,7 @@ export function ConnectedClouds() {
           </div>
           <MenuSeparator />
           <MenuItem onSelect={() => setConnecting(true)}>
-            <Plus size={14} class="text-primary" />
+            <Plus size={14} className="text-primary" />
             {words.connectAnotherCloud}
           </MenuItem>
         </MenuContent>

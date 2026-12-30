@@ -1,7 +1,7 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import type { Place } from '@mempengy/shared/places';
 import type { AccountIdentity } from '@mempengy/shared/account-identity';
-import { ExternalLink, LogOut, Moon, Settings, Sun, UserRound } from 'lucide-preact';
+import { ExternalLink, LogOut, Moon, Settings, Sun, UserRound } from 'lucide-react';
 import { sidebarOpen } from '@/layout';
 import { currentPlace } from '@/api';
 import { cloudCondition, places } from '../../state/library';
@@ -70,26 +70,29 @@ function CloudFooter({
   const subtitle = accountSubtitle(account) ?? (displayName ? hostName : status);
 
   return (
-    <div class="relative border-t p-2.5">
+    <div className="relative border-t p-2.5">
       {isBrandPeeking.value && sidebarOpen.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
       <Menu>
         <MenuTrigger asChild>
-          <button type="button" class="flex w-full items-center gap-2 rounded-md p-1.5 text-left transition-colors hover:bg-accent data-[state=open]:bg-accent">
-            <div aria-hidden="true" class="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded-md p-1.5 text-left transition-colors hover:bg-accent data-[state=open]:bg-accent"
+          >
+            <div aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
               {initials ?? <UserRound size={16} />}
             </div>
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-xs font-medium">{displayName || hostName}</div>
-              <div class="truncate text-[11px] text-muted-foreground">{subtitle}</div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-medium">{displayName || hostName}</div>
+              <div className="truncate text-[11px] text-muted-foreground">{subtitle}</div>
             </div>
-            <span class={`size-2 shrink-0 rounded-full ${STATUS_COLORS[condition]}`} role="img" aria-label={status} />
+            <span className={`size-2 shrink-0 rounded-full ${STATUS_COLORS[condition]}`} role="img" aria-label={status} />
           </button>
         </MenuTrigger>
-        <MenuContent side="top" align="start" class="w-56">
-          <div class="px-2.5 py-1.5 text-xs">
-            <div class="truncate font-medium">{hostName}</div>
-            <div class="flex items-center gap-1.5 text-muted-foreground">
-              <span class={`inline-block size-1.5 rounded-full ${STATUS_COLORS[condition]}`} />
+        <MenuContent side="top" align="start" className="w-56">
+          <div className="px-2.5 py-1.5 text-xs">
+            <div className="truncate font-medium">{hostName}</div>
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <span className={`inline-block size-1.5 rounded-full ${STATUS_COLORS[condition]}`} />
               <span>{status}</span>
             </div>
           </div>
@@ -118,7 +121,7 @@ function CloudFooter({
           {isWeb && (
             <>
               <MenuSeparator />
-              <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void signOutWebSession()}>
+              <MenuItem className="text-danger data-[highlighted]:text-danger" onSelect={() => void signOutWebSession()}>
                 <LogOut size={14} />
                 {copy.sidebar.footer.signOut}
               </MenuItem>
@@ -132,14 +135,14 @@ function CloudFooter({
 
 function LocalFooter({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
   return (
-    <div class="relative border-t p-3">
-      <div class="flex items-center gap-2">
+    <div className="relative border-t p-3">
+      <div className="flex items-center gap-2">
         {isBrandPeeking.value && <Peek onDone={() => (isBrandPeeking.value = false)} />}
-        <div class="group/mark flex min-w-0 flex-1 select-none items-center gap-2" onDblClick={() => (isBrandPeeking.value = true)}>
-          <div class="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-foreground">
+        <div className="group/mark flex min-w-0 flex-1 select-none items-center gap-2" onDoubleClick={() => (isBrandPeeking.value = true)}>
+          <div className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-foreground">
             <Mark size={20} blink={false} />
           </div>
-          <span class="min-w-0 flex-1 truncate font-brand text-[15px] font-medium">{theme.brand.shortName}</span>
+          <span className="min-w-0 flex-1 truncate font-brand text-[15px] font-medium">{theme.brand.shortName}</span>
         </div>
         <Tip label={dark ? copy.sidebar.footer.light : copy.sidebar.footer.dark}>
           <Button variant="ghost" size="icon" onClick={onToggleTheme}>

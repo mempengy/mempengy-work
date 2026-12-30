@@ -1,4 +1,4 @@
-import { computed, effect, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals-react';
 import type { Comment } from '@mempengy/shared/ipc';
 import { api } from '@/api';
 import { layoutOf } from '@/tabs';

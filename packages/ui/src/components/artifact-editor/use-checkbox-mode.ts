@@ -1,5 +1,5 @@
-import { useEffect } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import { useEffect } from 'react';
+import type { RefObject } from 'react';
 
 /** The editor sets a checkbox's state only as it draws it, so those already drawn are told of read-only or claim-locked state here. */
 export function useCheckboxMode(body: RefObject<HTMLElement | null>, isReadOnly: boolean, lockedBlockIds?: ReadonlySet<string>) {

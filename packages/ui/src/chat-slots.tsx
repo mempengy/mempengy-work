@@ -2,8 +2,8 @@
  * Where a feature that works inside a chat joins the window. The chat, the composer, the editors and the settings ask here and do not
  * know the feature; the feature fills the slots once, before the first render (see `huddle/register.ts`). An empty slot adds nothing.
  */
-import type { ComponentChildren, ComponentType } from 'preact';
-import type { LucideIcon } from 'lucide-preact';
+import type { ReactNode, ComponentType } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import type { Actor } from '@mempengy/shared/actor';
 import type { AgentEvent, ThreadMode, ToolCall } from '@mempengy/shared/events';
 import type { ThreadRow } from '@mempengy/shared/ipc';
@@ -94,9 +94,9 @@ export interface TranscriptSlot {
   /** A first guess at the height of a row of the feature's, before it is measured. */
   rowHeight?: (block: Extract<Block, { kind: 'feature' }>) => number | undefined;
   /** Draws a row that is the feature's; undefined leaves it to the transcript. */
-  drawRow: (block: Block, marks: RowMarks, keepsLines: boolean) => ComponentChildren | undefined;
+  drawRow: (block: Block, marks: RowMarks, keepsLines: boolean) => ReactNode | undefined;
   /** Goes round the words of the chat's own agent. */
-  TextFrame: ComponentType<{ block: Extract<Block, { kind: 'text' }>; isContinued: boolean; children: ComponentChildren }>;
+  TextFrame: ComponentType<{ block: Extract<Block, { kind: 'text' }>; isContinued: boolean; children: ReactNode }>;
   /** The words of a user message. */
   UserText: ComponentType<{ text: string }>;
 }

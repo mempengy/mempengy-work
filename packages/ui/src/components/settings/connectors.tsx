@@ -1,5 +1,5 @@
-import { ChevronDown, Plug, Plus, RefreshCw, X } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { ChevronDown, Plug, Plus, RefreshCw, X } from 'lucide-react';
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
@@ -94,30 +94,30 @@ function PairRows({ form, placeholder }: { form: ConnectorForm; placeholder: str
   const setRow = (i: number, patch: Partial<{ name: string; value: string }>) => setRows(rows.map((row, j) => (j === i ? { ...row, ...patch } : row)));
 
   return (
-    <div class="grid gap-1.5">
+    <div className="grid gap-1.5">
       {rows.map((row, i) => (
-        <div key={i} class="flex gap-2">
+        <div key={i} className="flex gap-2">
           <Input
-            class="w-44 font-mono text-xs"
+            className="w-44 font-mono text-xs"
             placeholder={placeholder}
-            spellcheck={false}
+            spellCheck={false}
             aria-label={copy.settings.connectors.rows.name}
             value={row.name}
-            onInput={(e) => setRow(i, { name: (e.target as HTMLInputElement).value })}
+            onChange={(e) => setRow(i, { name: (e.target as HTMLInputElement).value })}
           />
           <Input
-            class="font-mono text-xs"
+            className="font-mono text-xs"
             type="password"
-            autocomplete="off"
+            autoComplete="off"
             placeholder={copy.settings.connectors.rows.valuePlaceholder}
             aria-label={copy.settings.connectors.rows.value}
             value={row.value}
-            onInput={(e) => setRow(i, { value: (e.target as HTMLInputElement).value })}
+            onChange={(e) => setRow(i, { value: (e.target as HTMLInputElement).value })}
           />
           <Button
             size="icon"
             variant="ghost"
-            class="h-9 w-9"
+            className="h-9 w-9"
             aria-label={copy.settings.connectors.rows.remove}
             onClick={() => setRows(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{ name: '', value: '' }])}
           >
@@ -126,7 +126,7 @@ function PairRows({ form, placeholder }: { form: ConnectorForm; placeholder: str
         </div>
       ))}
       <button
-        class="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         onClick={() => setRows([...rows, { name: '', value: '' }])}
       >
         <Plus size={12} />
@@ -138,55 +138,55 @@ function PairRows({ form, placeholder }: { form: ConnectorForm; placeholder: str
 
 function ClientCredentialsFields({ form }: { form: ConnectorForm }) {
   return (
-    <div class="grid gap-2">
-      <div class="grid grid-cols-2 gap-2">
+    <div className="grid gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Field text={copy.settings.connectors.form.clientId}>
-          <Input autocomplete="off" spellcheck={false} value={form.cid} onInput={(e) => form.setCid((e.target as HTMLInputElement).value)} />
+          <Input autoComplete="off" spellCheck={false} value={form.cid} onChange={(e) => form.setCid((e.target as HTMLInputElement).value)} />
         </Field>
         <Field text={copy.settings.connectors.form.clientSecret}>
-          <Input type="password" autocomplete="off" value={form.secret} onInput={(e) => form.setSecret((e.target as HTMLInputElement).value)} />
+          <Input type="password" autoComplete="off" value={form.secret} onChange={(e) => form.setSecret((e.target as HTMLInputElement).value)} />
         </Field>
       </div>
-      <div class="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Field text={copy.settings.connectors.form.scope} hint={copy.common.optional}>
-          <Input spellcheck={false} value={form.scope} onInput={(e) => form.setScope((e.target as HTMLInputElement).value)} />
+          <Input spellCheck={false} value={form.scope} onChange={(e) => form.setScope((e.target as HTMLInputElement).value)} />
         </Field>
         <Field text={copy.settings.connectors.form.authServer} hint={copy.common.recommended}>
           <Input
-            spellcheck={false}
+            spellCheck={false}
             placeholder="https://auth.example.com"
             value={form.issuer}
-            onInput={(e) => form.setIssuer((e.target as HTMLInputElement).value)}
+            onChange={(e) => form.setIssuer((e.target as HTMLInputElement).value)}
           />
         </Field>
       </div>
-      <p class="text-xs text-muted-foreground">{copy.settings.connectors.form.authServerHint}</p>
+      <p className="text-xs text-muted-foreground">{copy.settings.connectors.form.authServerHint}</p>
     </div>
   );
 }
 
 function OAuthClientFields({ form }: { form: ConnectorForm }) {
   return (
-    <details class="group text-xs">
-      <summary class="flex w-fit cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-foreground">
-        <ChevronDown size={12} class="-rotate-90 transition-transform group-open:rotate-0" />
+    <details className="group text-xs">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-foreground">
+        <ChevronDown size={12} className="-rotate-90 transition-transform group-open:rotate-0" />
         {copy.settings.connectors.form.ownClient}
       </summary>
-      <div class="mt-2 grid gap-2">
-        <p class="text-muted-foreground">
+      <div className="mt-2 grid gap-2">
+        <p className="text-muted-foreground">
           {copy.settings.connectors.form.ownClientHint}
-          <code class="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.
+          <code className="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.
         </p>
-        <div class="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Field text={copy.settings.connectors.form.clientId}>
-            <Input autocomplete="off" spellcheck={false} value={form.cid} onInput={(e) => form.setCid((e.target as HTMLInputElement).value)} />
+            <Input autoComplete="off" spellCheck={false} value={form.cid} onChange={(e) => form.setCid((e.target as HTMLInputElement).value)} />
           </Field>
           <Field text={copy.settings.connectors.form.clientSecret} hint={copy.settings.connectors.form.ifAny}>
-            <Input type="password" autocomplete="off" value={form.secret} onInput={(e) => form.setSecret((e.target as HTMLInputElement).value)} />
+            <Input type="password" autoComplete="off" value={form.secret} onChange={(e) => form.setSecret((e.target as HTMLInputElement).value)} />
           </Field>
         </div>
         <Field text={copy.settings.connectors.form.scope} hint={copy.common.optional}>
-          <Input spellcheck={false} value={form.scope} onInput={(e) => form.setScope((e.target as HTMLInputElement).value)} />
+          <Input spellCheck={false} value={form.scope} onChange={(e) => form.setScope((e.target as HTMLInputElement).value)} />
         </Field>
       </div>
     </details>
@@ -197,16 +197,16 @@ function AuthFields({ form }: { form: ConnectorForm }) {
   const { mode } = form;
 
   return (
-    <div class="enter-soft grid gap-2.5">
-      <div class="grid gap-1.5">
-        <div class="text-xs font-medium">{copy.settings.connectors.form.auth}</div>
-        <div role="radiogroup" aria-label={copy.settings.connectors.form.auth} class="flex flex-wrap gap-1.5">
+    <div className="enter-soft grid gap-2.5">
+      <div className="grid gap-1.5">
+        <div className="text-xs font-medium">{copy.settings.connectors.form.auth}</div>
+        <div role="radiogroup" aria-label={copy.settings.connectors.form.auth} className="flex flex-wrap gap-1.5">
           {AUTH_MODES.map((option) => (
             <button
               key={option.id}
               role="radio"
               aria-checked={mode === option.id}
-              class={cn(
+              className={cn(
                 'h-7 rounded-md border px-2.5 text-xs transition-colors',
                 mode === option.id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent'
               )}
@@ -216,17 +216,17 @@ function AuthFields({ form }: { form: ConnectorForm }) {
             </button>
           ))}
         </div>
-        <p class="text-xs text-muted-foreground">{AUTH_MODES.find((option) => option.id === mode)?.hint}</p>
+        <p className="text-xs text-muted-foreground">{AUTH_MODES.find((option) => option.id === mode)?.hint}</p>
       </div>
       {mode === 'bearer' && (
         <Field text={copy.settings.connectors.auth.token}>
           <Input
-            class="font-mono text-xs"
+            className="font-mono text-xs"
             type="password"
-            autocomplete="off"
+            autoComplete="off"
             placeholder="ghp_…"
             value={form.token}
-            onInput={(e) => form.setToken((e.target as HTMLInputElement).value)}
+            onChange={(e) => form.setToken((e.target as HTMLInputElement).value)}
           />
         </Field>
       )}
@@ -249,22 +249,22 @@ function AddConnectorForm({ form, isBusy, onCancel, onAdd }: AddConnectorFormPro
   const addLabel = mode === 'oauth' && isUrl ? copy.settings.connectors.form.addAndSignIn : copy.settings.connectors.form.addConnector;
 
   return (
-    <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr]">
+    <div className="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr]">
         <Field text={copy.settings.connectors.form.name}>
           <Input
             placeholder={copy.settings.connectors.form.nameExample}
-            spellcheck={false}
+            spellCheck={false}
             value={form.name}
-            onInput={(e) => form.setName((e.target as HTMLInputElement).value)}
+            onChange={(e) => form.setName((e.target as HTMLInputElement).value)}
           />
         </Field>
         <Field text={copy.settings.connectors.form.target}>
           <Input
             placeholder={copy.settings.connectors.form.targetExample}
-            spellcheck={false}
+            spellCheck={false}
             value={form.target}
-            onInput={(e) => form.setTarget((e.target as HTMLInputElement).value)}
+            onChange={(e) => form.setTarget((e.target as HTMLInputElement).value)}
           />
         </Field>
       </div>
@@ -273,10 +273,10 @@ function AddConnectorForm({ form, isBusy, onCancel, onAdd }: AddConnectorFormPro
         <AuthFields form={form} />
       ) : (
         target.trim() && (
-          <div class="grid gap-1.5">
-            <div class="text-xs font-medium">
+          <div className="grid gap-1.5">
+            <div className="text-xs font-medium">
               {copy.settings.connectors.form.env}
-              <span class="font-normal text-muted-foreground">{copy.settings.connectors.form.envHint}</span>
+              <span className="font-normal text-muted-foreground">{copy.settings.connectors.form.envHint}</span>
             </div>
             <PairRows form={form} placeholder={ENV_NAME_EXAMPLE} />
           </div>
@@ -284,11 +284,11 @@ function AddConnectorForm({ form, isBusy, onCancel, onAdd }: AddConnectorFormPro
       )}
 
       {((isUrl && mode !== 'none') || (!isUrl && target.trim())) && (
-        <p class="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {copy.settings.connectors.form.secretsNote(mode === 'oauth' && isUrl ? 'Sign-in tokens are encrypted with the macOS Keychain. ' : '')}
         </p>
       )}
-      <div class="flex items-center justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>
           {copy.common.cancel}
         </Button>
@@ -304,11 +304,11 @@ function NoConnectors({ onAdd }: { onAdd: () => void }) {
   const { personaName } = useSettingsScope();
 
   return (
-    <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
-      <Plug size={22} class="text-muted-foreground" />
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
+      <Plug size={22} className="text-muted-foreground" />
       <div>
-        <div class="text-[13px] font-medium">{copy.settings.connectors.empty}</div>
-        <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">{copy.settings.connectors.emptyDetail(personaName())}</div>
+        <div className="text-[13px] font-medium">{copy.settings.connectors.empty}</div>
+        <div className="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">{copy.settings.connectors.emptyDetail(personaName())}</div>
       </div>
       <Button size="sm" variant="outline" onClick={onAdd}>
         <Plus size={13} />
@@ -347,8 +347,8 @@ export function Connectors() {
   };
 
   return (
-    <div class="grid gap-2">
-      {list === null && busy && <div class="py-6 text-center text-xs text-muted-foreground">{copy.settings.connectors.connectingAll}</div>}
+    <div className="grid gap-2">
+      {list === null && busy && <div className="py-6 text-center text-xs text-muted-foreground">{copy.settings.connectors.connectingAll}</div>}
       {list?.length === 0 && !adding && <NoConnectors onAdd={() => setAdding(true)} />}
       {list?.map((server) => (
         <ConnectorCard
@@ -367,13 +367,13 @@ export function Connectors() {
       {adding && <AddConnectorForm form={form} isBusy={busy} onCancel={cancel} onAdd={add} />}
       {err && <Alert>{err}</Alert>}
       {!!list?.length && !adding && (
-        <div class="mt-1 flex items-center gap-2">
+        <div className="mt-1 flex items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
             <Plus size={13} />
             {copy.settings.connectors.add}
           </Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(api.mcp.reload())}>
-            <RefreshCw size={13} class={cn(busy && 'animate-spin')} />
+            <RefreshCw size={13} className={cn(busy && 'animate-spin')} />
             {copy.settings.connectors.reconnectAll}
           </Button>
         </div>

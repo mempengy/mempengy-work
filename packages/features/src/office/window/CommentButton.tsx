@@ -1,5 +1,5 @@
-import { MessageSquarePlus } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { MessageSquarePlus } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@mempengy/ui/components/ui/popover';
 import { Tip } from '@mempengy/ui/components/ui/tooltip';
@@ -65,13 +65,13 @@ export function CommentButton({ comment, label, current }: { comment: NonNullabl
             size="icon"
             aria-label={label}
             onMouseDown={(e) => e.preventDefault()}
-            class={cn('size-9', has && 'bg-accent text-foreground')}
+            className={cn('size-9', has && 'bg-accent text-foreground')}
           >
             <MessageSquarePlus size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-80 p-2" align="end" side="top">
+      <PopoverContent className="w-80 p-2" align="end" side="top">
         <CommentDraft quote={quote} text={text} onText={setText} onCancel={() => setOpen(false)} onAdd={() => void submit()} />
       </PopoverContent>
     </Popover>

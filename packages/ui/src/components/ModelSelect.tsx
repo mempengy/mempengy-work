@@ -2,10 +2,10 @@ import { useSettingsScope, type SettingsScope } from '../state/settings-scope';
 import { places } from '../state/library';
 import { canLendKeyTo } from '../state/key-sharing';
 import { DesktopKeyShare } from './DesktopKeyShare';
-import { Check, ChevronDown, ChevronRight } from 'lucide-preact';
+import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import type { HelperRole } from '@mempengy/shared/ipc';
-import { useMemo, useState } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
+import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { filterModels, OrchestratorRows, pickRoleModel, RoleHeader, SameAsDesignItem, useOrchestratorView, type OrchestratorView } from './orchestrator-picker';
 import { providerLabel, type settings, settingsOpen, settingsTab } from '@/state';
 import { Button } from './ui/button';
@@ -52,8 +52,8 @@ function ModelOption({ model, title, current, activeVariants, isPlain, isExpande
   if (isPlain || !model.variants?.length) {
     return (
       <CommandItem value={search} onSelect={() => onPickPlain(key)}>
-        <div class="min-w-0 flex-1 truncate text-xs">{title}</div>
-        {selected && <Check size={13} class="text-primary" />}
+        <div className="min-w-0 flex-1 truncate text-xs">{title}</div>
+        {selected && <Check size={13} className="text-primary" />}
       </CommandItem>
     );
   }
@@ -66,19 +66,19 @@ function ModelOption({ model, title, current, activeVariants, isPlain, isExpande
   return (
     <div>
       <CommandItem value={search} onSelect={() => onToggle(isExpanded ? null : key)} aria-expanded={isExpanded}>
-        <span class="min-w-0 flex-1 truncate text-xs">
+        <span className="min-w-0 flex-1 truncate text-xs">
           {title}
-          <span class="text-muted-foreground"> {activeVariant || copy.model.default}</span>
+          <span className="text-muted-foreground"> {activeVariant || copy.model.default}</span>
         </span>
-        {selected && <Check size={13} class="text-primary" />}
-        <ChevronRight size={12} class={`shrink-0 text-muted-foreground transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+        {selected && <Check size={13} className="text-primary" />}
+        <ChevronRight size={12} className={`shrink-0 text-muted-foreground transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
       </CommandItem>
       {isExpanded && (
-        <div class="ml-3 border-l border-border/70 py-0.5 pl-2">
+        <div className="ml-3 border-l border-border/70 py-0.5 pl-2">
           {['', ...model.variants].map((variant) => (
-            <CommandItem key={variant || 'default'} value={`${search} ${variant || copy.model.default}`} class="text-[12px]" onSelect={() => pick(variant)}>
-              <span class="flex-1">{variant || copy.model.default}</span>
-              {activeVariant === variant && <Check size={13} class="text-primary" />}
+            <CommandItem key={variant || 'default'} value={`${search} ${variant || copy.model.default}`} className="text-[12px]" onSelect={() => pick(variant)}>
+              <span className="flex-1">{variant || copy.model.default}</span>
+              {activeVariant === variant && <Check size={13} className="text-primary" />}
             </CommandItem>
           ))}
         </div>
@@ -113,16 +113,16 @@ function triggerButton(
 ) {
   if (variant === 'toolbar') {
     return (
-      <Button type="button" variant="ghost" size="sm" class="min-w-0 max-w-52 shrink @max-md:max-w-28">
-        <span class="truncate">{label(active)}</span> <ChevronDown size={12} />
+      <Button type="button" variant="ghost" size="sm" className="min-w-0 max-w-52 shrink @max-md:max-w-28">
+        <span className="truncate">{label(active)}</span> <ChevronDown size={12} />
       </Button>
     );
   }
 
   return (
-    <Button type="button" variant="outline" class="w-full justify-between font-normal">
-      <span class="min-w-0 truncate text-xs">{active ? `${providerLabel(active.provider)} · ${label(active)}` : label(undefined)}</span>
-      <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+    <Button type="button" variant="outline" className="w-full justify-between font-normal">
+      <span className="min-w-0 truncate text-xs">{active ? `${providerLabel(active.provider)} · ${label(active)}` : label(undefined)}</span>
+      <ChevronDown size={13} className="shrink-0 text-muted-foreground" />
     </Button>
   );
 }
@@ -186,9 +186,9 @@ interface ModelListProps extends Pick<ModelOptionProps, 'current' | 'isPlain' | 
   /** Given when the pick can go back to the chat's own model. */
   onUseChat?: () => void;
   /** Shown above the models. */
-  header?: ComponentChildren;
+  header?: ReactNode;
   /** Takes the place of the last entries. */
-  footer?: ComponentChildren;
+  footer?: ReactNode;
 }
 
 function groupLabel(appSettings: AppSettings, provider: string) {
@@ -206,7 +206,7 @@ function ModelList(props: ModelListProps) {
 
   return (
     <CommandList>
-      {appSettings.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.model.none}</div>}
+      {appSettings.models.length === 0 && <div className="px-2 py-2 text-xs text-muted-foreground">{copy.model.none}</div>}
       {appSettings.models.length > 0 && <CommandEmpty>{copy.model.noMatch}</CommandEmpty>}
       {header}
       {grouped.map(({ provider, items }) => (
@@ -261,7 +261,7 @@ function PickerPanel({ settings: appSettings, view, canOrchestrate, current, isP
 
   const { placeId } = useSettingsScope();
   const isCloudByok = canLendKeyTo(places.value, placeId);
-  let footer: ComponentChildren = undefined;
+  let footer: ReactNode = undefined;
   if (role) {
     footer = role === 'design' ? <></> : <SameAsDesignItem view={view} role={role} />;
   } else if (isCloudByok) {
@@ -348,7 +348,7 @@ export function ModelSelect({
       }}
     >
       <PopoverTrigger asChild>{triggerButton(providerLabel, variant, active, label)}</PopoverTrigger>
-      <PopoverContent align={variant === 'field' ? 'end' : 'start'} class={variant === 'field' ? 'min-w-72 w-(--radix-popover-trigger-width)' : 'w-80'}>
+      <PopoverContent align={variant === 'field' ? 'end' : 'start'} className={variant === 'field' ? 'min-w-72 w-(--radix-popover-trigger-width)' : 'w-80'}>
         <PickerPanel
           settings={currentSettings}
           view={view}

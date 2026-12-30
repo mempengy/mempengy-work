@@ -1,5 +1,5 @@
-import { Check, Copy } from 'lucide-preact';
-import { useMemo, useState } from 'preact/hooks';
+import { Check, Copy } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { ToolViewProps } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { cn } from '@mempengy/feature-api/renderer';
@@ -27,19 +27,19 @@ export default function MeetingCard({ output }: ToolViewProps) {
   };
 
   return (
-    <section class="rounded-xl border bg-card p-4">
-      <div class="flex items-baseline justify-between gap-3">
-        <h3 class="text-[13px] font-medium">{copy.title}</h3>
-        <span class="text-xs text-muted-foreground">{day}</span>
+    <section className="rounded-xl border bg-card p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-[13px] font-medium">{copy.title}</h3>
+        <span className="text-xs text-muted-foreground">{day}</span>
       </div>
-      <div class="mt-3 flex flex-col gap-2">
+      <div className="mt-3 flex flex-col gap-2">
         {places.map((place, row) => (
-          <div key={place.name} class="flex items-center gap-3">
-            <div class="w-28 shrink-0">
-              <div class="truncate text-[13px]">{place.name}</div>
-              <div class="text-xs tabular-nums text-muted-foreground">{copy.time(place.times[hour])}</div>
+          <div key={place.name} className="flex items-center gap-3">
+            <div className="w-28 shrink-0">
+              <div className="truncate text-[13px]">{place.name}</div>
+              <div className="text-xs tabular-nums text-muted-foreground">{copy.time(place.times[hour])}</div>
             </div>
-            <div class="grid flex-1 grid-cols-[repeat(24,minmax(0,1fr))] gap-px">
+            <div className="grid flex-1 grid-cols-[repeat(24,minmax(0,1fr))] gap-px">
               {place.times.map((local, column) => (
                 <button
                   key={column}
@@ -52,16 +52,16 @@ export default function MeetingCard({ output }: ToolViewProps) {
 
                     return setCopied(false);
                   }}
-                  class={cn('h-7 rounded-[3px] transition-colors', hourColor(shared.includes(column), local), column === hour && 'ring-2 ring-foreground')}
+                  className={cn('h-7 rounded-[3px] transition-colors', hourColor(shared.includes(column), local), column === hour && 'ring-2 ring-foreground')}
                 />
               ))}
             </div>
           </div>
         ))}
       </div>
-      <div class="mt-3 flex items-center justify-between gap-3 border-t pt-3">
-        <div class="min-w-0 text-[13px] tabular-nums">
-          {!shared.length && <div class="text-muted-foreground">{copy.none}</div>}
+      <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3">
+        <div className="min-w-0 text-[13px] tabular-nums">
+          {!shared.length && <div className="text-muted-foreground">{copy.none}</div>}
           {slots.join(' · ')}
         </div>
         <Button variant="ghost" size="sm" onClick={() => void copyTime()}>

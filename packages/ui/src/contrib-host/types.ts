@@ -1,7 +1,7 @@
 /** What a `contrib/<feature>/renderer.ts` can add to the window. */
-import type { ComponentType } from 'preact';
+import type { ComponentType } from 'react';
 import type { AgentEvent, Decision, ThreadMode } from '@mempengy/shared/events';
-import type { LucideIcon } from 'lucide-preact';
+import type { LucideIcon } from 'lucide-react';
 import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def';
 import type { ContribTab } from '@/tabs';
 import type { Contract, FeatureManifest } from '@mempengy/shared/contrib';

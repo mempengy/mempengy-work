@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronUp, Search, X } from 'lucide-preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { cn } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { useAnimatedPresence } from '@mempengy/ui/components/ui/motion';
@@ -8,7 +8,7 @@ import type { DiffFile } from '@mempengy/shared/features/code-review/common/type
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import { closeDiffSearch, diffSearch, setDiffSearchQuery, stepDiffSearch, toggleDiffSearchCase } from './diffSearch';
 
-function handleKeyDown(e: KeyboardEvent): void {
+function handleKeyDown(e: ReactKeyboardEvent): void {
   if (e.key === 'Escape') {
     e.preventDefault();
     e.stopPropagation();
@@ -53,28 +53,28 @@ export function DiffFindBar({ files }: { files: readonly DiffFile[] }) {
       onAnimationEnd={presence.onAnimationEnd}
       role="search"
       aria-label={copy.diff.findInDiff}
-      class="popover-motion absolute right-4 top-3 z-30 flex w-[360px] max-w-[calc(100%-32px)] origin-top-right items-center gap-1 rounded-lg border border-border/80 bg-popover/95 p-1.5 shadow-popover backdrop-blur-md"
+      className="popover-motion absolute right-4 top-3 z-30 flex w-[360px] max-w-[calc(100%-32px)] origin-top-right items-center gap-1 rounded-lg border border-border/80 bg-popover/95 p-1.5 shadow-popover backdrop-blur-md"
     >
       <div
-        class={cn(
+        className={cn(
           'flex h-8 min-w-0 flex-1 items-center gap-1 rounded-md border bg-card pl-2 pr-1 transition-all duration-150',
           'focus-within:border-foreground/30 focus-within:ring-2 focus-within:ring-primary/15',
           hasNoMatches && 'border-danger/45 focus-within:border-danger/60 focus-within:ring-danger/15'
         )}
       >
-        <Search size={13} class="shrink-0 text-muted-foreground/70" />
+        <Search size={13} className="shrink-0 text-muted-foreground/70" />
         <input
           ref={inputRef}
           type="text"
           value={state.query}
           placeholder={copy.diff.findPlaceholder}
           aria-label={copy.diff.findPlaceholder}
-          class="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-foreground caret-primary outline-none placeholder:text-muted-foreground/60"
-          onInput={(e) => setDiffSearchQuery(files, (e.currentTarget as HTMLInputElement).value)}
+          className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-foreground caret-primary outline-none placeholder:text-muted-foreground/60"
+          onChange={(e) => setDiffSearchQuery(files, (e.currentTarget as HTMLInputElement).value)}
           onKeyDown={handleKeyDown}
         />
         {countLabel && (
-          <span class={cn('shrink-0 select-none px-1 text-[11px] font-medium tabular-nums', hasNoMatches ? 'text-danger' : 'text-muted-foreground')}>
+          <span className={cn('shrink-0 select-none px-1 text-[11px] font-medium tabular-nums', hasNoMatches ? 'text-danger' : 'text-muted-foreground')}>
             {countLabel}
           </span>
         )}
@@ -84,7 +84,7 @@ export function DiffFindBar({ files }: { files: readonly DiffFile[] }) {
             aria-label={copy.diff.findMatchCase}
             aria-pressed={state.isCaseSensitive}
             onClick={() => toggleDiffSearchCase(files)}
-            class={cn(
+            className={cn(
               'inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded px-1 text-[11px] font-medium tracking-tight transition-all duration-150',
               state.isCaseSensitive ? 'bg-primary/12 text-primary ring-1 ring-primary/25' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
@@ -93,20 +93,27 @@ export function DiffFindBar({ files }: { files: readonly DiffFile[] }) {
           </button>
         </Tip>
       </div>
-      <div class="flex shrink-0 items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         <Tip label={copy.diff.findPrevious} side="bottom">
-          <Button variant="ghost" size="icon" class="size-7" disabled={matchCount === 0} aria-label={copy.diff.findPrevious} onClick={() => stepDiffSearch(-1)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            disabled={matchCount === 0}
+            aria-label={copy.diff.findPrevious}
+            onClick={() => stepDiffSearch(-1)}
+          >
             <ChevronUp size={14} />
           </Button>
         </Tip>
         <Tip label={copy.diff.findNext} side="bottom">
-          <Button variant="ghost" size="icon" class="size-7" disabled={matchCount === 0} aria-label={copy.diff.findNext} onClick={() => stepDiffSearch(1)}>
+          <Button variant="ghost" size="icon" className="size-7" disabled={matchCount === 0} aria-label={copy.diff.findNext} onClick={() => stepDiffSearch(1)}>
             <ChevronDown size={14} />
           </Button>
         </Tip>
-        <span class="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+        <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
         <Tip label={copy.diff.findClose} side="bottom">
-          <Button variant="ghost" size="icon" class="size-7" aria-label={copy.diff.findClose} onClick={closeDiffSearch}>
+          <Button variant="ghost" size="icon" className="size-7" aria-label={copy.diff.findClose} onClick={closeDiffSearch}>
             <X size={14} />
           </Button>
         </Tip>

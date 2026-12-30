@@ -1,5 +1,5 @@
 /** The app's settings, as the main process last sent them. */
-import { effect, signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals-react';
 import type { IpcInvoke, PublicSettings } from '@mempengy/shared/ipc';
 import { DEFAULT_PERSONA } from '@mempengy/shared/ipc';
 import { api, currentPlace } from '../api';

@@ -1,6 +1,6 @@
-import { Check, Copy, ExternalLink, Globe, KeyRound, Loader2 } from 'lucide-preact';
-import type { RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { Check, Copy, ExternalLink, Globe, KeyRound, Loader2 } from 'lucide-react';
+import type { RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ProviderAuthMethod, ProviderAuthState, ProviderMeta } from '@mempengy/shared/ipc';
 import { useProviders } from '../../state/providers';
 import { Alert } from '../ui/alert';
@@ -26,10 +26,10 @@ const methodTabLabel = (kind: Kind) => {
 
 const methodTabIcon = (kind: Kind) => {
   if (isBrowserAuth(kind)) {
-    return <Globe size={13} class="shrink-0" />;
+    return <Globe size={13} className="shrink-0" />;
   }
 
-  return kind === 'apiKey' ? <KeyRound size={13} class="shrink-0" /> : null;
+  return kind === 'apiKey' ? <KeyRound size={13} className="shrink-0" /> : null;
 };
 
 /** The one-time code to type at the provider, with a way to copy it and open the page. */
@@ -49,26 +49,26 @@ function DeviceCode({ providerId, code, uri }: { providerId: string; code: strin
 
   return (
     <>
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
-        <div class="grid gap-0.5">
-          <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{copy.settings.providers.code}</span>
-          <code class="font-mono text-base font-semibold leading-none tracking-[0.18em]">{code}</code>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
+        <div className="grid gap-0.5">
+          <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{copy.settings.providers.code}</span>
+          <code className="font-mono text-base font-semibold leading-none tracking-[0.18em]">{code}</code>
         </div>
-        <div class="flex items-center gap-1.5">
-          <Button type="button" size="sm" variant="outline" class="h-8 px-2.5 text-xs" onClick={() => void copyCode()}>
-            {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
+        <div className="flex items-center gap-1.5">
+          <Button type="button" size="sm" variant="outline" className="h-8 px-2.5 text-xs" onClick={() => void copyCode()}>
+            {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
             {copied ? copy.common.copied : copy.common.copy}
           </Button>
-          <Button type="button" size="sm" class="h-8 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId, uri)}>
+          <Button type="button" size="sm" className="h-8 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId, uri)}>
             <ExternalLink size={12} />
             {copy.settings.providers.openBrowser}
           </Button>
         </div>
       </div>
-      <p class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <span class="truncate">
+      <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className="truncate">
           {copy.settings.providers.orVisit}
-          <span class="font-mono text-foreground/80">{uri}</span>
+          <span className="font-mono text-foreground/80">{uri}</span>
           {copy.settings.providers.enterCode}
         </span>
       </p>
@@ -81,17 +81,17 @@ function PendingSignIn({ providerId, state }: { providerId: string; state: Extra
   const { cancelDeviceAuth, openProviderAuthUrl } = useProviders();
 
   return (
-    <div class="enter-soft grid gap-3 rounded-lg border bg-muted/30 p-3">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 text-xs font-medium text-foreground">
-          <Loader2 size={13} class="animate-spin text-primary" />
+    <div className="enter-soft grid gap-3 rounded-lg border bg-muted/30 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+          <Loader2 size={13} className="animate-spin text-primary" />
           <span>{copy.settings.providers.waiting}</span>
         </div>
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
           onClick={() => void cancelDeviceAuth(providerId)}
         >
           {copy.common.cancel}
@@ -100,13 +100,13 @@ function PendingSignIn({ providerId, state }: { providerId: string; state: Extra
       {state.userCode ? (
         <DeviceCode providerId={providerId} code={state.userCode} uri={state.verificationUri} />
       ) : (
-        <div class="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
-          <span class="text-xs text-muted-foreground">{copy.settings.providers.completeTab}</span>
+        <div className="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
+          <span className="text-xs text-muted-foreground">{copy.settings.providers.completeTab}</span>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            class="h-8 shrink-0 px-2.5 text-xs"
+            className="h-8 shrink-0 px-2.5 text-xs"
             onClick={() => void openProviderAuthUrl(providerId, state.verificationUri)}
           >
             <ExternalLink size={12} />
@@ -132,22 +132,22 @@ export function DeviceCodePanel({ providerId, providerLabel, state, onStart, sta
   }
 
   return (
-    <div class="enter-soft grid gap-2.5">
+    <div className="enter-soft grid gap-2.5">
       {state?.status === 'error' && <Alert>{state.message}</Alert>}
-      <div class="flex items-center justify-between gap-3 rounded-lg border bg-muted/25 px-3 py-2.5">
-        <div class="flex min-w-0 items-center gap-2.5">
-          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground">
+      <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/25 px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground">
             <Globe size={15} />
           </div>
-          <div class="min-w-0">
-            <div class="truncate text-xs font-medium text-foreground">{copy.settings.providers.signInTo(providerLabel)}</div>
-            <div class="truncate text-[11px] text-muted-foreground">{copy.settings.providers.approve}</div>
+          <div className="min-w-0">
+            <div className="truncate text-xs font-medium text-foreground">{copy.settings.providers.signInTo(providerLabel)}</div>
+            <div className="truncate text-[11px] text-muted-foreground">{copy.settings.providers.approve}</div>
           </div>
         </div>
-        <Button type="button" size="sm" class="h-8 shrink-0 px-3 text-xs" disabled={starting} onClick={onStart}>
+        <Button type="button" size="sm" className="h-8 shrink-0 px-3 text-xs" disabled={starting} onClick={onStart}>
           {starting ? (
             <>
-              <Loader2 size={12} class="animate-spin" />
+              <Loader2 size={12} className="animate-spin" />
               {copy.common.starting}
             </>
           ) : (
@@ -175,17 +175,17 @@ interface KeyFieldProps {
 
 function KeyField({ provider, hint, inputRef, secret, onSecret, isBusy, onSubmit, onCancel }: KeyFieldProps) {
   return (
-    <div class="enter-soft flex items-center gap-2 rounded-lg border bg-muted/25 p-2.5">
+    <div className="enter-soft flex items-center gap-2 rounded-lg border bg-muted/25 p-2.5">
       <Input
         ref={inputRef}
-        class="h-8 bg-background text-xs"
+        className="h-8 bg-background text-xs"
         type="password"
-        autocomplete="off"
-        spellcheck={false}
+        autoComplete="off"
+        spellCheck={false}
         placeholder={hint ? copy.settings.providers.keyHint(hint) : copy.settings.providers.method.key}
         aria-label={copy.settings.providers.keyFor(provider.label)}
         value={secret}
-        onInput={(e) => onSecret((e.target as HTMLInputElement).value)}
+        onChange={(e) => onSecret((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
@@ -195,10 +195,10 @@ function KeyField({ provider, hint, inputRef, secret, onSecret, isBusy, onSubmit
           }
         }}
       />
-      <Button type="button" size="sm" class="h-8 shrink-0 px-3 text-xs" disabled={!secret.trim() || isBusy} onClick={onSubmit}>
+      <Button type="button" size="sm" className="h-8 shrink-0 px-3 text-xs" disabled={!secret.trim() || isBusy} onClick={onSubmit}>
         {isBusy ? (
           <>
-            <Loader2 size={12} class="animate-spin" />
+            <Loader2 size={12} className="animate-spin" />
             {copy.common.checking}
           </>
         ) : (
@@ -319,17 +319,17 @@ export function ProviderAuthPicker({ provider, onConnected, onCancel, autoFocusK
   }
 
   return (
-    <Tabs value={selectedKind} onValueChange={(value: string) => setSelectedKind(value as Kind)} class="grid gap-2.5">
-      <TabsList class="grid h-9 w-full p-1" style={{ gridTemplateColumns: `repeat(${provider.auth.length}, minmax(0, 1fr))` }}>
+    <Tabs value={selectedKind} onValueChange={(value: string) => setSelectedKind(value as Kind)} className="grid gap-2.5">
+      <TabsList className="grid h-9 w-full p-1" style={{ gridTemplateColumns: `repeat(${provider.auth.length}, minmax(0, 1fr))` }}>
         {provider.auth.map((method) => (
-          <TabsTrigger key={method.kind} value={method.kind} class="h-7 gap-1.5 text-xs" disabled={pending && !isBrowserAuth(method.kind)}>
+          <TabsTrigger key={method.kind} value={method.kind} className="h-7 gap-1.5 text-xs" disabled={pending && !isBrowserAuth(method.kind)}>
             {methodTabIcon(method.kind)}
             {methodTabLabel(method.kind)}
           </TabsTrigger>
         ))}
       </TabsList>
       {provider.auth.map((method) => (
-        <TabsContent key={method.kind} value={method.kind} class="mt-0">
+        <TabsContent key={method.kind} value={method.kind} className="mt-0">
           {renderMethod(method)}
         </TabsContent>
       ))}

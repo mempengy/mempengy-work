@@ -1,4 +1,4 @@
-import { MessageSquare } from 'lucide-preact';
+import { MessageSquare } from 'lucide-react';
 import type { TabInfoSlice } from '@/components/rightpane/tab-def';
 import { copy } from '@mempengy/themes/active';
 

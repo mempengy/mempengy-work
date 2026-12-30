@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import type { ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { goToCell } from './cell-ref';
 import { PinLayer } from './PinLayer';
 import { pinLabel, slideOf } from './pin-labels';
@@ -42,7 +42,7 @@ interface PaneStageProps {
   docId: number;
   format: 'pptx' | 'xlsx';
   /** The editors: the one on screen, and one loading behind it. */
-  children: ComponentChildren;
+  children: ReactNode;
 }
 
 /** An office editor with what is laid over and beside it: its comments, and on a presentation their pucks. */
@@ -55,8 +55,8 @@ export function PaneStage({ threadId, docId, format, children }: PaneStageProps)
   useRoomBeside(root, isDeck);
 
   return (
-    <div ref={root} class="relative flex min-h-0 flex-1">
-      <div ref={editor} class="relative min-w-0 flex-1">
+    <div ref={root} className="relative flex min-h-0 flex-1">
+      <div ref={editor} className="relative min-w-0 flex-1">
         {children}
         {isDeck && <SlideListStyle />}
         {isDeck && threadId && <PinLayer threadId={threadId} docId={docId} root={editor} />}

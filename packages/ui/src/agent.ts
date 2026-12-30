@@ -2,7 +2,7 @@ import { placeOf } from './state/library';
 import { openPanes } from './state/pane-workspace';
 import type { SideChatSource, SubmitResult } from '@mempengy/shared/ipc';
 import type { Attachment } from '@mempengy/shared/attachments';
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import type { AgentEvent, AskAnswer, Decision } from '@mempengy/shared/events';
 import { foldItem, type ChatDelta } from '@mempengy/shared/session';
 import { activeId, notice, refreshThreads, selectThread } from './state';

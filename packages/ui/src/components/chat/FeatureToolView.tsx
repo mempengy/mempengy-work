@@ -1,11 +1,10 @@
-import { Component, type ComponentChildren, type ComponentType } from 'preact';
-import { Suspense, lazy } from 'preact/compat';
+import { Component, type ReactNode, type ComponentType, Suspense, lazy } from 'react';
 import { featureToolView } from '@/contrib-host/registry';
 import type { ToolViewProps } from '@/contrib-host/types';
 import type { Block } from '@mempengy/shared/transcript';
 
 /** Draws nothing once its content has thrown: the call's own row is still there. */
-class Guard extends Component<{ tool: string; children: ComponentChildren }, { failed: boolean }> {
+class Guard extends Component<{ tool: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError = () => ({ failed: true });
@@ -56,7 +55,7 @@ export function FeatureToolView({ b, threadId }: { b: Extract<Block, { kind: 'to
   return (
     <Guard tool={b.name}>
       <Suspense fallback={null}>
-        <div class="mt-1.5">
+        <div className="mt-1.5">
           <View args={b.args} output={b.output} threadId={threadId} />
         </div>
       </Suspense>

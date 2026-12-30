@@ -1,4 +1,4 @@
-import { PanelRight, X } from 'lucide-preact';
+import { PanelRight, X } from 'lucide-react';
 import { forkThread } from '@/agent';
 import { headerCollapsedPl } from '@/layout';
 import { usePaneContext } from '@/pane-context';
@@ -61,7 +61,7 @@ function HeaderMeters({ id, st, onCompact }: { id: string | null; st: TState; on
   const isBusy = st.status === 'running' || st.status === 'approval';
 
   return (
-    <div class="ml-auto flex items-center gap-0.5">
+    <div className="ml-auto flex items-center gap-0.5">
       {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={onCompact} disabled={isBusy} threadId={id ?? undefined} />}
       {id && st.blocks.length > 0 && <ForkButton disabled={isBusy} onFork={() => forkThread(id)} />}
     </div>
@@ -79,7 +79,7 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView
 
   return (
     <header
-      class={cn(
+      className={cn(
         '@container flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]',
         canDragWindow && 'drag',
         isNewChatView ? 'border-transparent' : 'border-border'
@@ -94,11 +94,11 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, isNewChatView
       <HeaderMeters id={id} st={st} onCompact={onCompact} />
       {codeThreadId && <EnvironmentMenu key={`e-${codeThreadId}`} threadId={codeThreadId} isRunning={running || st.status === 'approval'} />}
       {pane && (
-        <div class="no-drag flex shrink-0 items-center gap-0.5">
+        <div className="no-drag flex shrink-0 items-center gap-0.5">
           {id !== null && (
             <Tip label={copy.app.panelTitle}>
               <Button variant="ghost" size="icon" aria-label={copy.app.panel} onClick={() => pane.setRightPaneOpen(!pane.rightPaneOpen)}>
-                <PanelRight size={15} class={cn('transition-colors', paneOpen && 'text-primary')} />
+                <PanelRight size={15} className={cn('transition-colors', paneOpen && 'text-primary')} />
               </Button>
             </Tip>
           )}

@@ -14,8 +14,8 @@ import {
   Type,
   Undo2,
   WrapText
-} from 'lucide-preact';
-import type { ComponentChildren } from 'preact';
+} from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Floating } from './Floating';
 import { CommentButton } from './CommentButton';
 import { cellQuote, currentCell } from './cell-ref';
@@ -52,7 +52,7 @@ const Swatch = ({ color, label, selected, onClick }: { color: string; label: str
     aria-label={label}
     onMouseDown={keepFocus}
     onClick={onClick}
-    class={cn('size-6 cursor-pointer rounded-md border border-scrim/15 p-0', selected && 'ring-2 ring-ring ring-offset-1')}
+    className={cn('size-6 cursor-pointer rounded-md border border-scrim/15 p-0', selected && 'ring-2 ring-ring ring-offset-1')}
     style={{ background: color }}
   />
 );
@@ -66,7 +66,7 @@ function ColorPicker({
 }: {
   id: 'textColor' | 'fillColor';
   label: string;
-  icon: ComponentChildren;
+  icon: ReactNode;
   colors: string[];
   fallback: string;
 }) {
@@ -77,21 +77,21 @@ function ColorPicker({
     <Popover>
       <Tip label={label}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!command.state.enabled} onMouseDown={keepFocus} aria-label={label} class="size-9">
-            <span class="flex flex-col items-center gap-px">
+          <Button variant="ghost" size="icon" disabled={!command.state.enabled} onMouseDown={keepFocus} aria-label={label} className="size-9">
+            <span className="flex flex-col items-center gap-px">
               {icon}
-              <span class="h-0.5 w-4 rounded" style={{ background: cur || fallback }} />
+              <span className="h-0.5 w-4 rounded" style={{ background: cur || fallback }} />
             </span>
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-auto p-2" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
+      <PopoverContent className="w-auto p-2" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
           {colors.map((col) => (
             <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void runCommand(command.execute({ color: col }))} />
           ))}
         </div>
-        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
           {officeCopy.editor.custom}
           <input type="color" value={cur || fallback} onChange={(e) => void runCommand(command.execute({ color: (e.target as HTMLInputElement).value }))} />
         </label>
@@ -113,15 +113,15 @@ function FontSize() {
             disabled={!size.state.enabled}
             onMouseDown={keepFocus}
             aria-label={officeCopy.editor.fontSize}
-            class="h-9 gap-0.5 px-1.5 tabular-nums text-foreground"
+            className="h-9 gap-0.5 px-1.5 tabular-nums text-foreground"
           >
             {size.state.value ?? '–'}
-            <ChevronDown size={13} class="text-muted-foreground" />
+            <ChevronDown size={13} className="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-20 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="grid max-h-60 gap-0.5 overflow-auto">
+      <PopoverContent className="w-20 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="grid max-h-60 gap-0.5 overflow-auto">
           {SIZES.map((fontSize) => (
             <Button
               key={fontSize}
@@ -129,7 +129,7 @@ function FontSize() {
               size="sm"
               onMouseDown={keepFocus}
               onClick={() => void runCommand(size.execute({ points: fontSize }))}
-              class={cn('justify-start', size.state.value === fontSize && 'bg-accent text-foreground')}
+              className={cn('justify-start', size.state.value === fontSize && 'bg-accent text-foreground')}
             >
               {fontSize}
             </Button>
@@ -153,13 +153,20 @@ function Align() {
     <Popover>
       <Tip label={officeCopy.editor.alignment}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!command.state.enabled} onMouseDown={keepFocus} aria-label={officeCopy.editor.alignment} class="size-9">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!command.state.enabled}
+            onMouseDown={keepFocus}
+            aria-label={officeCopy.editor.alignment}
+            className="size-9"
+          >
             <Current size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="flex gap-0.5">
+      <PopoverContent className="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="flex gap-0.5">
           {items.map(([value, label, Icon]) => (
             <IconButton key={value} label={label} active={command.state.value === value} onClick={() => void runCommand(command.execute({ value }))}>
               <Icon size={18} />
@@ -201,15 +208,15 @@ function Format() {
             disabled={!command.state.enabled}
             onMouseDown={keepFocus}
             aria-label={officeCopy.sheet.numberFormat}
-            class="h-9 gap-1 px-2 text-foreground"
+            className="h-9 gap-1 px-2 text-foreground"
           >
-            <span class="tabular-nums">123</span>
-            <ChevronDown size={13} class="text-muted-foreground" />
+            <span className="tabular-nums">123</span>
+            <ChevronDown size={13} className="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-40 p-1" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="grid gap-0.5">
+      <PopoverContent className="w-40 p-1" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="grid gap-0.5">
           {FORMATS.map(([value, label]) => (
             <Button
               key={value}
@@ -217,7 +224,7 @@ function Format() {
               size="sm"
               onMouseDown={keepFocus}
               onClick={() => void runCommand(command.execute({ value }))}
-              class={cn('justify-start', kind === value && 'bg-accent text-foreground')}
+              className={cn('justify-start', kind === value && 'bg-accent text-foreground')}
             >
               {label}
             </Button>
@@ -251,14 +258,14 @@ function Borders() {
             disabled={!command.state.enabled}
             onMouseDown={keepFocus}
             aria-label={officeCopy.sheet.borders.title}
-            class="size-9"
+            className="size-9"
           >
             <Grid2x2 size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-36 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="grid gap-0.5">
+      <PopoverContent className="w-36 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="grid gap-0.5">
           {items.map(([value, label]) => (
             <Button
               key={value}
@@ -266,7 +273,7 @@ function Borders() {
               size="sm"
               onMouseDown={keepFocus}
               onClick={() => void runCommand(command.execute({ value }))}
-              class="justify-start"
+              className="justify-start"
             >
               {label}
             </Button>
@@ -296,14 +303,14 @@ function MergeCells() {
             disabled={!command.state.enabled}
             onMouseDown={keepFocus}
             aria-label={officeCopy.sheet.merge.title}
-            class="size-9"
+            className="size-9"
           >
             <Merge size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-48 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="grid gap-0.5">
+      <PopoverContent className="w-48 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="grid gap-0.5">
           {items.map(([value, label]) => (
             <Button
               key={value}
@@ -311,7 +318,7 @@ function MergeCells() {
               size="sm"
               onMouseDown={keepFocus}
               onClick={() => void runCommand(command.execute({ value }))}
-              class="justify-start"
+              className="justify-start"
             >
               {label}
             </Button>
@@ -322,7 +329,7 @@ function MergeCells() {
   );
 }
 
-const Sep = () => <Separator orientation="vertical" class="mx-1.5 h-6" />;
+const Sep = () => <Separator orientation="vertical" className="mx-1.5 h-6" />;
 
 /** Flat, borderless formula bar: the editor's own inputs, stripped of their boxes and stretched to the edge of the pane. */
 const FORMULA_CSS = `
@@ -336,9 +343,9 @@ const FORMULA_CSS = `
 /** The formula bar, docked on top: name box, fx and the input, running to the right edge of the pane. */
 export function XlsxFormulaBar() {
   return (
-    <div class="pengy-formula flex h-11 flex-none items-center border-b border-border bg-card px-2">
+    <div className="pengy-formula flex h-11 flex-none items-center border-b border-border bg-card px-2">
       <style>{FORMULA_CSS}</style>
-      <InputGroup class="w-full flex-1">
+      <InputGroup className="w-full flex-1">
         <EditorToolbar mode="commands">
           <EditorToolbar.FormulaBar />
         </EditorToolbar>
@@ -353,8 +360,8 @@ export function XlsxToolbar({ comment, artifactId }: { comment?: PaneProps['comm
 
   return (
     <Floating bottom={52} plain>
-      <div class="flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap px-1" role="toolbar" aria-label={officeCopy.sheet.label}>
-        {artifactId !== undefined && <ClaimNote artifactId={artifactId} class="ml-2 flex items-center gap-1" />}
+      <div className="flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap px-1" role="toolbar" aria-label={officeCopy.sheet.label}>
+        {artifactId !== undefined && <ClaimNote artifactId={artifactId} className="ml-2 flex items-center gap-1" />}
         <Cmd id="undo" label={copy.common.undo} icon={<Undo2 size={18} />} />
         <Cmd id="redo" label={copy.common.redo} icon={<Redo2 size={18} />} />
         <Sep />

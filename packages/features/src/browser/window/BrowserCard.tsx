@@ -1,7 +1,7 @@
-import type { RefObject } from 'preact';
+import type { RefObject } from 'react';
 import { usePaneId, isPaneShown, layoutOf, frameKey, lastFrames, PreviewCard, supportsNativeCapture, useLiveStream } from '@mempengy/feature-api/renderer';
-import { Globe } from 'lucide-preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { Globe } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { browserFrames, browserInfo, browserLabel, showBrowserTab, workingTabs, BROWSER_TAB } from './state';
 import { tabOf } from '@mempengy/shared/features/browser/common/tag';
 import { type Block } from '@mempengy/shared/feature-api/shared';
@@ -47,9 +47,9 @@ function NativePreviewMedia({ card, threadId, tabId, title, fallback }: PreviewM
 
   return (
     <>
-      <video ref={video} muted playsInline aria-label={browserCopy.chatCard.preview(title)} class="h-full w-full object-contain" />
-      {still && <img src={still} alt="" class="absolute inset-0 h-full w-full bg-muted object-contain" />}
-      {!still && !hasFrame && <Globe size={24} class="absolute text-muted-foreground" />}
+      <video ref={video} muted playsInline aria-label={browserCopy.chatCard.preview(title)} className="h-full w-full object-contain" />
+      {still && <img src={still} alt="" className="absolute inset-0 h-full w-full bg-muted object-contain" />}
+      {!still && !hasFrame && <Globe size={24} className="absolute text-muted-foreground" />}
     </>
   );
 }
@@ -69,9 +69,9 @@ function LivestreamPreviewMedia({ threadId, tabId, title, fallback }: Omit<Previ
   }, [threadId, tabId]);
 
   return frameUrl ? (
-    <img src={frameUrl} alt={browserCopy.chatCard.preview(title)} class="h-full w-full bg-muted object-contain transition-opacity duration-150" />
+    <img src={frameUrl} alt={browserCopy.chatCard.preview(title)} className="h-full w-full bg-muted object-contain transition-opacity duration-150" />
   ) : (
-    <Globe size={24} class="text-muted-foreground" />
+    <Globe size={24} className="text-muted-foreground" />
   );
 }
 
@@ -94,7 +94,7 @@ function LiveCard({ threadId, tabId, blocks }: { threadId: string; tabId: string
     <PreviewCard
       cardRef={card}
       picture={!isShownBeside && <BrowserPreviewMedia card={card} threadId={threadId} tabId={tabId} title={title} fallback={fallback} />}
-      icon={<Globe size={16} class="shrink-0" />}
+      icon={<Globe size={16} className="shrink-0" />}
       title={title}
       detail={browserInfo.value[tabId]?.controlled ? browserCopy.chatCard.takenOver : doing}
       open={{ label: browserCopy.chatCard.openTab, onClick: () => showBrowserTab(threadId, tabId) }}
@@ -119,8 +119,8 @@ export function LastTabCard({ threadId, tabId, image }: { threadId: string; tabI
 
   return (
     <PreviewCard
-      picture={still && <img src={still} alt={browserCopy.chatCard.preview(title)} class="h-full w-full object-contain" />}
-      icon={<Globe size={16} class="shrink-0" />}
+      picture={still && <img src={still} alt={browserCopy.chatCard.preview(title)} className="h-full w-full object-contain" />}
+      icon={<Globe size={16} className="shrink-0" />}
       title={title}
       detail={browserCopy.lastView}
       open={{ label: browserCopy.chatCard.openTab, onClick: () => showBrowserTab(threadId, tabId) }}

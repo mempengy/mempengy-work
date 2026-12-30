@@ -1,4 +1,4 @@
-import { Network } from 'lucide-preact';
+import { Network } from 'lucide-react';
 import { type RendererFeature } from '@mempengy/feature-api/renderer';
 import { CodeGraphSettings } from './CodeGraphSettings';
 import { copy } from '@mempengy/shared/features/codegraph/copy';

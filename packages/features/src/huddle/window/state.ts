@@ -1,4 +1,4 @@
-import { computed, signal } from '@preact/signals';
+import { computed, signal } from '@preact/signals-react';
 import type { HuddleInfo } from '@mempengy/shared/features/huddle/common/types';
 import { PRESET_HATS, type Hat } from '@mempengy/shared/features/huddle/common/hats';
 import { activeId } from '@mempengy/feature-api/renderer';

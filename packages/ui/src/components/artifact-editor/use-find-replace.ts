@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EditorView } from 'prosemirror-view';
 import { searchOpen, settingsOpen } from '@/state';
 import {
@@ -147,7 +147,7 @@ function useMatchEngine(editor: DocEditor, layout: DocLayout, criteria: SearchCr
 
   useEffect(() => {
     recompute(false);
-    // oxlint-disable-next-line react/exhaustive-deps -- docFindOpen.value is a Preact signal tracked as a dependency
+    // oxlint-disable-next-line react/exhaustive-deps -- docFindOpen.value is a signal tracked as a dependency
   }, [docFindOpen.value, has, query, isCaseSensitive, isWholeWord, docId, tick, docRevision, recompute]);
 
   useEffect(() => {

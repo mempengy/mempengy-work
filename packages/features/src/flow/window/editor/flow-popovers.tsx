@@ -1,5 +1,5 @@
-import { useRef } from 'preact/hooks';
-import { Trash2 } from 'lucide-preact';
+import { useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Trash2 } from 'lucide-react';
 import type { FlowNodeKind } from '@mempengy/shared/features/flow/common/flow';
 import { copy } from '@mempengy/shared/feature-api/shared';
 import { copy as flowCopy } from '@mempengy/shared/features/flow/copy';
@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@mempengy/ui/components
 import { Textarea } from '@mempengy/ui/components/ui/textarea';
 import type { EdgeDraft, FlowPanels } from './use-flow-panels';
 
-const submitOnEnter = (action: () => void) => (e: KeyboardEvent) => {
+const submitOnEnter = (action: () => void) => (e: ReactKeyboardEvent) => {
   if (e.key === 'Enter' && !e.shiftKey && !(e.target as HTMLElement).matches('textarea')) {
     e.preventDefault();
     action();
@@ -27,7 +27,7 @@ function AnchorTrigger({ anchor }: { anchor: { x: number; y: number } }) {
         type="button"
         aria-hidden="true"
         tabIndex={-1}
-        class="pointer-events-none absolute z-0 size-px opacity-0"
+        className="pointer-events-none absolute z-0 size-px opacity-0"
         style={{ left: anchor.x, top: anchor.y }}
       />
     </PopoverTrigger>
@@ -37,12 +37,12 @@ function AnchorTrigger({ anchor }: { anchor: { x: number; y: number } }) {
 /** The delete, cancel and save buttons at the foot of a popover. */
 function PopoverActions({ onDelete, onCancel, onSave }: { onDelete: () => void; onCancel: () => void; onSave: () => void }) {
   return (
-    <div class="flex justify-between gap-2 pt-2">
+    <div className="flex justify-between gap-2 pt-2">
       <Button variant="danger" onClick={onDelete}>
         <Trash2 size={13} />
         {copy.common.delete}
       </Button>
-      <div class="flex gap-2">
+      <div className="flex gap-2">
         <Button variant="ghost" onClick={onCancel}>
           {copy.common.cancel}
         </Button>
@@ -57,18 +57,18 @@ function NodeFields({ panels }: { panels: FlowPanels }) {
 
   return (
     <>
-      <label class="block space-y-1 text-xs font-medium">
+      <label className="block space-y-1 text-xs font-medium">
         {flowCopy.editor.label}
-        <Input autoFocus value={nodeDraft.label} onInput={(e) => setNodeDraft((draft) => ({ ...draft, label: e.currentTarget.value }))} />
+        <Input autoFocus value={nodeDraft.label} onChange={(e) => setNodeDraft((draft) => ({ ...draft, label: e.currentTarget.value }))} />
       </label>
-      <label class="block space-y-1 text-xs font-medium">
+      <label className="block space-y-1 text-xs font-medium">
         {flowCopy.editor.description}
-        <Textarea rows={3} value={nodeDraft.description} onInput={(e) => setNodeDraft((draft) => ({ ...draft, description: e.currentTarget.value }))} />
+        <Textarea rows={3} value={nodeDraft.description} onChange={(e) => setNodeDraft((draft) => ({ ...draft, description: e.currentTarget.value }))} />
       </label>
-      <label class="block space-y-1 text-xs font-medium">
+      <label className="block space-y-1 text-xs font-medium">
         {flowCopy.editor.type}
         <select
-          class="h-9 w-full rounded-md border bg-card px-3 text-[13px]"
+          className="h-9 w-full rounded-md border bg-card px-3 text-[13px]"
           value={nodeDraft.kind}
           onChange={(e) => setNodeDraft((draft) => ({ ...draft, kind: e.currentTarget.value as FlowNodeKind }))}
         >
@@ -86,11 +86,11 @@ export function NodePopover({ panels, onSave, onDelete }: { panels: FlowPanels; 
   return (
     <Popover open={panels.nodeOpen} onOpenChange={panels.setNodeOpen}>
       <AnchorTrigger anchor={panels.editorAnchor} />
-      <PopoverContent align="start" side="bottom" collisionPadding={12} class="w-80 p-4" onInteractOutside={panels.closeEditors}>
-        <div class="mb-3 text-sm font-semibold">{flowCopy.editor.editNode}</div>
-        <div class="space-y-3" onKeyDown={submitOnEnter(onSave)}>
+      <PopoverContent align="start" side="bottom" collisionPadding={12} className="w-80 p-4" onInteractOutside={panels.closeEditors}>
+        <div className="mb-3 text-sm font-semibold">{flowCopy.editor.editNode}</div>
+        <div className="space-y-3" onKeyDown={submitOnEnter(onSave)}>
           <NodeFields panels={panels} />
-          {panels.editorError && <p class="text-xs text-destructive">{panels.editorError}</p>}
+          {panels.editorError && <p className="text-xs text-destructive">{panels.editorError}</p>}
           <PopoverActions onDelete={onDelete} onCancel={() => panels.setNodeOpen(false)} onSave={onSave} />
         </div>
       </PopoverContent>
@@ -101,16 +101,16 @@ export function NodePopover({ panels, onSave, onDelete }: { panels: FlowPanels; 
 function EdgeFields({ draft, setEdgeDraft }: { draft: EdgeDraft; setEdgeDraft: FlowPanels['setEdgeDraft'] }) {
   return (
     <>
-      <label class="block space-y-1 text-xs font-medium">
+      <label className="block space-y-1 text-xs font-medium">
         {flowCopy.editor.label}
         <Input
           autoFocus
           value={draft.label}
           placeholder={flowCopy.editor.optionalHint}
-          onInput={(e) => setEdgeDraft((draft) => draft && { ...draft, label: e.currentTarget.value })}
+          onChange={(e) => setEdgeDraft((draft) => draft && { ...draft, label: e.currentTarget.value })}
         />
       </label>
-      <label class="flex items-center gap-2 text-xs">
+      <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={draft.animated} onChange={(e) => setEdgeDraft((draft) => draft && { ...draft, animated: e.currentTarget.checked })} />
         {flowCopy.editor.animate}
       </label>
@@ -131,10 +131,10 @@ export function EdgePopover({ panels, onSave, onDelete }: { panels: FlowPanels; 
   return (
     <Popover open={!!edgeDraft} onOpenChange={(open) => !open && setEdgeDraft(null)}>
       <AnchorTrigger anchor={panels.editorAnchor} />
-      <PopoverContent align="start" side="bottom" collisionPadding={12} class="w-72 p-4" onInteractOutside={panels.closeEditors}>
-        <div class="mb-3 text-sm font-semibold">{flowCopy.editor.editConnection}</div>
+      <PopoverContent align="start" side="bottom" collisionPadding={12} className="w-72 p-4" onInteractOutside={panels.closeEditors}>
+        <div className="mb-3 text-sm font-semibold">{flowCopy.editor.editConnection}</div>
         {shownEdgeDraft && (
-          <div class="space-y-3" onKeyDown={submitOnEnter(onSave)}>
+          <div className="space-y-3" onKeyDown={submitOnEnter(onSave)}>
             <EdgeFields draft={shownEdgeDraft} setEdgeDraft={setEdgeDraft} />
             <PopoverActions onDelete={onDelete} onCancel={() => setEdgeDraft(null)} onSave={onSave} />
           </div>

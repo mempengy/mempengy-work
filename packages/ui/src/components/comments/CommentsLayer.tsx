@@ -1,5 +1,5 @@
-import type { ComponentChildren, RefObject } from 'preact';
-import { useRef } from 'preact/hooks';
+import type { ReactNode, RefObject } from 'react';
+import { useRef } from 'react';
 import { CommentDraft } from './CommentDraft';
 import { CommentPreview } from './CommentPreview';
 import { FloatingCard, type Room } from './FloatingCard';
@@ -14,7 +14,7 @@ type Props = {
   doc: number | null;
   root: RefObject<HTMLElement | null>;
   wrap: RefObject<HTMLElement | null>;
-  format?: (hold: (held: boolean) => void, room: Room) => ComponentChildren;
+  format?: (hold: (held: boolean) => void, room: Room) => ReactNode;
 };
 
 /**
@@ -39,7 +39,7 @@ export function CommentsLayer(props: Props) {
         wrap={wrap}
         card={draft.bar}
         isPinned={draft.isHeld}
-        class="relative flex w-max flex-col p-1 text-xs font-medium"
+        className="relative flex w-max flex-col p-1 text-xs font-medium"
       >
         {({ passage: selected, room }) => (
           <>
@@ -49,7 +49,7 @@ export function CommentsLayer(props: Props) {
           </>
         )}
       </FloatingCard>
-      <FloatingCard passage={passage} wrap={wrap} card={draft.composer} isPinned class="w-80 p-2" onMouseDown={(e) => e.stopPropagation()}>
+      <FloatingCard passage={passage} wrap={wrap} card={draft.composer} isPinned className="w-80 p-2" onMouseDown={(e) => e.stopPropagation()}>
         {({ passage: commented }) => (
           <CommentDraft quote={commented.quote} text={shownText.current} onText={draft.setText} onCancel={draft.cancel} onAdd={() => void draft.add()} />
         )}

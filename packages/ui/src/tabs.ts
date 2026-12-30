@@ -1,4 +1,4 @@
-import { effect, signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals-react';
 import { isArtifactKind, type ArtifactKind } from '@mempengy/shared/artifact-kinds';
 import { isRecord } from '@mempengy/shared/guards';
 import { windowStore } from '@/lib/store';

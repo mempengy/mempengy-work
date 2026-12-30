@@ -31,9 +31,9 @@ import type { Actor } from '@mempengy/shared/feature-api/shared';
 import { hatList, huddleOf, loadHats, memberNamesOf } from '../state';
 import { knownNames } from '../known-experts';
 import type { HuddleStats } from '../rows';
-import type { Ref } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { ChevronDown } from 'lucide-preact';
+import type { Ref } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { huddleHeading } from '../title';
 import { EXPERT_TAB, FACILITATOR_TAB } from '../tab-kinds';
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
@@ -57,7 +57,9 @@ function mentionColors(threadId: string | null): Record<string, string> {
 /** Messages in the band are flat rows, not bubbles: the avatar, a name line in the speaker's colour, then plain text. Colour stays in the avatar and the name. */
 const ROW = '-mx-2 flex gap-3 rounded-xl px-2 py-1.5 transition-colors duration-150 hover:bg-muted/50';
 const BODY = 'text-[15px] leading-relaxed text-foreground';
-const Tag = ({ children }: { children: string }) => <span class="rounded-full border px-1.5 text-[11px] font-normal text-muted-foreground">{children}</span>;
+const Tag = ({ children }: { children: string }) => (
+  <span className="rounded-full border px-1.5 text-[11px] font-normal text-muted-foreground">{children}</span>
+);
 const ExpertTag = () => <Tag>{huddleCopy.expert}</Tag>;
 
 /** Opens a member's own thread beside the chat: its thinking, tool calls and edits, read as a trace. */
@@ -76,7 +78,7 @@ function TraceAvatar({ actor, look, working }: { actor: Actor; look: ReturnType<
   const profile = profileForActor(actor);
 
   return (
-    <ProfilePopover profile={profile} class="shrink-0 self-start rounded-full" ariaLabel={look.name}>
+    <ProfilePopover profile={profile} className="shrink-0 self-start rounded-full" ariaLabel={look.name}>
       <MemberAvatar initials={look.initials} color={look.color} size={32} avatar={look.avatar} working={working} />
     </ProfilePopover>
   );
@@ -90,13 +92,13 @@ export function HuddleRosterLine({ b }: { b: Extract<HuddleBlock, { kind: 'huddl
   const profile = profileForName(b.name);
 
   if (index < 0 || !profile) {
-    return <div class={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>{text}</div>;
+    return <div className={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>{text}</div>;
   }
 
   return (
-    <div class={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>
+    <div className={`py-1 text-center text-[13px] text-muted-foreground ${fade}`}>
       {text.slice(0, index)}
-      <ProfilePopover profile={profile} class="font-medium text-foreground">
+      <ProfilePopover profile={profile} className="font-medium text-foreground">
         {b.name}
       </ProfilePopover>
       {text.slice(index + b.name.length)}
@@ -145,18 +147,18 @@ export function HuddleMessage({
   });
 
   return (
-    <div class={`${ROW} ${continued ? '-mt-1' : ''} ${enter}`} data-huddle-message={b.messageId}>
-      {continued ? <span class="w-8 shrink-0" /> : <TraceAvatar actor={b.from} look={look} />}
-      <div class="min-w-0 flex-1">
+    <div className={`${ROW} ${continued ? '-mt-1' : ''} ${enter}`} data-huddle-message={b.messageId}>
+      {continued ? <span className="w-8 shrink-0" /> : <TraceAvatar actor={b.from} look={look} />}
+      <div className="min-w-0 flex-1">
         {!continued && (
-          <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: look.color }}>
+          <div className="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: look.color }}>
             <ProfilePopover profile={profileForActor(b.from)}>{b.name || look.name}</ProfilePopover>
             {!isFacilitator && <ExpertTag />}
           </div>
         )}
         {b.quote && <Quote quote={b.quote} />}
         {replyQuote && <ReplyQuote quote={replyQuote} />}
-        <div class={`${BODY} ${text}`}>
+        <div className={`${BODY} ${text}`}>
           <Markdown text={addressedText(b)} startAt={startAt} mentions={mentionColors(threadId)} />
         </div>
       </div>
@@ -180,7 +182,7 @@ export function ModeratorAvatar({ size = 32, working = false }: { size?: number;
   const name = personaName();
 
   return (
-    <ProfilePopover profile={profileForActor('persona')} class="flex shrink-0 self-start rounded-full" ariaLabel={name}>
+    <ProfilePopover profile={profileForActor('persona')} className="flex shrink-0 self-start rounded-full" ariaLabel={name}>
       <MemberAvatar {...personaLook()} size={size} working={working} />
     </ProfilePopover>
   );
@@ -195,7 +197,7 @@ export function ModeratorName() {
   const name = personaName();
 
   return (
-    <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: PERSONA_COLOR }}>
+    <div className="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: PERSONA_COLOR }}>
       <ProfilePopover profile={profileForActor('persona')}>{name}</ProfilePopover>
       <Tag>{huddleCopy.moderator}</Tag>
     </div>
@@ -221,7 +223,7 @@ type Marker = Extract<HuddleBlock, { kind: 'huddle_marker' }>;
 type LiveHuddle = HuddleInfo | null;
 
 /** A thin line that draws itself toward the words between two of them. */
-const Rule = ({ side, draw }: { side: string; draw: string }) => <span class={`h-px flex-1 ${side} bg-border ${draw}`} />;
+const Rule = ({ side, draw }: { side: string; draw: string }) => <span className={`h-px flex-1 ${side} bg-border ${draw}`} />;
 
 /** Where a huddle began: a card with the goal, who is in it and the budget. Where it ended: a quiet line with what it came to and a way to the moderator's trace. */
 export function HuddleMarker({ b, stats }: { b: Marker; stats?: HuddleStats }) {
@@ -240,14 +242,14 @@ function EndedMarker({ stats, draw, fade }: { stats?: HuddleStats; draw: string;
   const parts = [plural(stats?.experts ?? 0, 'expert'), plural(stats?.posts ?? 0, 'post'), stats?.ms ? duration(stats.ms) : ''].filter(Boolean);
 
   return (
-    <div class={`py-1 ${fade}`}>
-      <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
+    <div className={`py-1 ${fade}`}>
+      <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
         <Rule side="origin-right" draw={draw} />
         <span>{huddleCopy.messages.ended(parts.join(' · '))}</span>
         <Rule side="origin-left" draw={draw} />
       </div>
-      <div class="mt-1 text-center text-[13px]">
-        <button type="button" class="text-primary underline decoration-border underline-offset-4 hover:decoration-current" onClick={openModerator}>
+      <div className="mt-1 text-center text-[13px]">
+        <button type="button" className="text-primary underline decoration-border underline-offset-4 hover:decoration-current" onClick={openModerator}>
           {huddleCopy.messages.viewLog}
         </button>
       </div>
@@ -307,26 +309,26 @@ function StartedMarker({ b, live, draw, fade }: { b: Marker; live: LiveHuddle; d
   const { goalRef, namesRef, isCutOff } = useIsCutOff(isOpen, goal, names);
 
   return (
-    <div class={`space-y-3 py-1 ${fade}`}>
-      <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
+    <div className={`space-y-3 py-1 ${fade}`}>
+      <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
         <Rule side="origin-right" draw={draw} />
-        <span class="flex items-center gap-1.5">
-          <span class={`size-1.5 rounded-full ${running ? 'bg-presence' : 'bg-muted-foreground/40'}`} />
+        <span className="flex items-center gap-1.5">
+          <span className={`size-1.5 rounded-full ${running ? 'bg-presence' : 'bg-muted-foreground/40'}`} />
           {huddleCopy.messages.started(at && ` · ${at}`)}
         </span>
         <Rule side="origin-left" draw={draw} />
       </div>
-      <div class="overflow-hidden rounded-2xl border bg-card">
-        <div class="px-5 py-4">
+      <div className="overflow-hidden rounded-2xl border bg-card">
+        <div className="px-5 py-4">
           {title && (
-            <div role="heading" aria-level={3} class="font-serif text-[19px] font-normal leading-snug tracking-normal">
+            <div role="heading" aria-level={3} className="font-serif text-[19px] font-normal leading-snug tracking-normal">
               {title}
             </div>
           )}
           {long && (
             <p
               ref={goalRef}
-              class={cn('mt-1.5 select-text text-[13px] leading-relaxed text-muted-foreground', isOpen ? 'whitespace-pre-wrap' : 'line-clamp-2')}
+              className={cn('mt-1.5 select-text text-[13px] leading-relaxed text-muted-foreground', isOpen ? 'whitespace-pre-wrap' : 'line-clamp-2')}
             >
               {goal}
             </p>
@@ -343,11 +345,11 @@ function BriefToggle({ isOpen, onClick }: { isOpen: boolean; onClick: () => void
   return (
     <button
       type="button"
-      class="mt-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"
+      className="mt-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"
       aria-expanded={isOpen}
       onClick={onClick}
     >
-      <ChevronDown class={cn('size-3.5 transition-transform', isOpen && 'rotate-180')} />
+      <ChevronDown className={cn('size-3.5 transition-transform', isOpen && 'rotate-180')} />
       {isOpen ? huddleCopy.chatDialog.hideBrief : huddleCopy.chatDialog.showBrief}
     </button>
   );
@@ -359,27 +361,27 @@ function MarkerRoster({ live, names, namesRef, isOpen }: { live: HuddleInfo; nam
   const budget = live.budgetTokens;
 
   return (
-    <div class="flex items-center gap-3 border-t px-5 py-3 text-[13px] text-muted-foreground">
-      <span class="flex shrink-0">
-        <span class="rounded-full ring-2 ring-card">
-          <ProfilePopover profile={profileForActor('persona')} class="flex rounded-full">
+    <div className="flex items-center gap-3 border-t px-5 py-3 text-[13px] text-muted-foreground">
+      <span className="flex shrink-0">
+        <span className="rounded-full ring-2 ring-card">
+          <ProfilePopover profile={profileForActor('persona')} className="flex rounded-full">
             <MemberAvatar {...personaLook()} size={24} />
           </ProfilePopover>
         </span>
         {members.map((member) => (
-          <span key={member.threadId} class="-ml-1.5 rounded-full ring-2 ring-card">
-            <ProfilePopover profile={profileForName(member.name)} class="flex rounded-full">
+          <span key={member.threadId} className="-ml-1.5 rounded-full ring-2 ring-card">
+            <ProfilePopover profile={profileForName(member.name)} className="flex rounded-full">
               <MemberAvatar initials={member.initials} color={colorOf(member.color)} size={24} avatar={member.avatar} />
             </ProfilePopover>
           </span>
         ))}
       </span>
-      <span ref={namesRef} class={cn('min-w-0 flex-1', !isOpen && 'truncate')}>
+      <span ref={namesRef} className={cn('min-w-0 flex-1', !isOpen && 'truncate')}>
         {members.length > 0
           ? members.map((member, i) => (
               <span key={member.threadId}>
                 {i > 0 && ', '}
-                <ProfilePopover profile={profileForName(member.name)} class="hover:text-foreground">
+                <ProfilePopover profile={profileForName(member.name)} className="hover:text-foreground">
                   {member.name}
                 </ProfilePopover>
               </span>
@@ -387,7 +389,7 @@ function MarkerRoster({ live, names, namesRef, isOpen }: { live: HuddleInfo; nam
           : names}
       </span>
       {budget > 0 && (
-        <span class="shrink-0">
+        <span className="shrink-0">
           {huddleCopy.messages.budget(budget >= 1_000_000 ? `${+(budget / 1_000_000).toFixed(1)}M` : `${Math.round(budget / 1000)}k`)}
         </span>
       )}

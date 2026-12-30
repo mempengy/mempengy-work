@@ -1,4 +1,4 @@
-import { effect } from '@preact/signals';
+import { effect } from '@preact/signals-react';
 import { activeId } from '@mempengy/feature-api/renderer';
 import { focusByThread, hatList, hatsByThread, huddlesByThread, setFocus, setHuddle, setMemberNames, setReplying } from './state';
 import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';

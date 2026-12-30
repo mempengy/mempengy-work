@@ -1,6 +1,5 @@
-import { X } from 'lucide-preact';
-import { Fragment, type ComponentChildren, type RefObject } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { X } from 'lucide-react';
+import { Fragment, type ReactNode, type RefObject, useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import type { Comment } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
@@ -53,7 +52,7 @@ export interface ThreadGroups {
   labelOf: (thread: Comment) => string;
 }
 
-function GroupedThreads({ threads, groups, card }: { threads: Comment[]; groups: ThreadGroups; card: (thread: Comment) => ComponentChildren }) {
+function GroupedThreads({ threads, groups, card }: { threads: Comment[]; groups: ThreadGroups; card: (thread: Comment) => ReactNode }) {
   const sorted = [...threads].sort((first, second) => groups.orderOf(first) - groups.orderOf(second) || first.id - second.id);
 
   return (
@@ -61,7 +60,7 @@ function GroupedThreads({ threads, groups, card }: { threads: Comment[]; groups:
       {sorted.map((thread, i) => (
         <Fragment key={thread.id}>
           {(i === 0 || groups.orderOf(sorted[i - 1]) !== groups.orderOf(thread)) && (
-            <div class="px-0.5 text-[11px] font-medium text-muted-foreground">{groups.titleOf(groups.orderOf(thread))}</div>
+            <div className="px-0.5 text-[11px] font-medium text-muted-foreground">{groups.titleOf(groups.orderOf(thread))}</div>
           )}
           {card(thread)}
         </Fragment>
@@ -131,21 +130,21 @@ export function CommentsPanel({
       data-state={presence.state}
       onAnimationEnd={presence.onAnimationEnd}
       data-comments
-      class={cn(
+      className={cn(
         'flex flex-col border-l bg-popover',
         isBeside ? 'w-80 shrink-0' : 'side-panel absolute inset-y-0 right-0 z-[45] w-96 max-w-full shadow-popover'
       )}
     >
-      <div class="flex h-10 shrink-0 items-center justify-between border-b px-3">
-        <span class="text-xs font-medium">{copy.editor.comments.title}</span>
+      <div className="flex h-10 shrink-0 items-center justify-between border-b px-3">
+        <span className="text-xs font-medium">{copy.editor.comments.title}</span>
         <Button variant="ghost" size="icon" onClick={hideComments}>
           <X size={14} />
         </Button>
       </div>
       {/* The gap is each block's own, so that the folded group takes no room. */}
-      <div class="scroll-y min-h-0 flex-1 p-3">
-        <div class="space-y-3 empty:hidden">{groups ? <GroupedThreads threads={openThreads} groups={groups} card={card} /> : openThreads.map(card)}</div>
-        {openThreads.length === 0 && <div class="px-2 py-6 text-center text-xs text-muted-foreground">{empty}</div>}
+      <div className="scroll-y min-h-0 flex-1 p-3">
+        <div className="space-y-3 empty:hidden">{groups ? <GroupedThreads threads={openThreads} groups={groups} card={card} /> : openThreads.map(card)}</div>
+        {openThreads.length === 0 && <div className="px-2 py-6 text-center text-xs text-muted-foreground">{empty}</div>}
         <ResolvedThreads cards={resolvedThreads.map(card)} />
       </div>
     </div>

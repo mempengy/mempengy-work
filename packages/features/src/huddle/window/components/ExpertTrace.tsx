@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'preact/hooks';
-import { Square } from 'lucide-preact';
+import { useEffect, useRef } from 'react';
+import { Square } from 'lucide-react';
 import { huddleOf, memberNamesOf } from '../state';
 import {
   agentLook,
@@ -149,7 +149,7 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
     >
       {(ref) => (
         <>
-          {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">{huddleCopy.trace.empty(name)}</div>}
+          {blocks.length === 0 && !waiting && !idleWait && <div className="text-xs text-muted-foreground">{huddleCopy.trace.empty(name)}</div>}
           <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} keepsLines />
           {idleWait === 'idle' && <ThinkingRow icon={<Waiting />} label={huddleCopy.trace.waiting(name)} />}
           {idleWait === 'queued' && <ThinkingRow icon={<Queue />} label={huddleCopy.queue.waitingForTurn} />}
@@ -172,7 +172,7 @@ function LogFooter({ memberId, st, canStop, name }: { memberId: string | undefin
   return (
     <>
       {pendingAsk?.kind === 'ask' && !isPlanApproval(pendingAsk) && (
-        <div class="shrink-0 px-3">
+        <div className="shrink-0 px-3">
           <AskPanel b={pendingAsk} threadId={memberId} />
         </div>
       )}
@@ -191,8 +191,8 @@ function StopBar({ memberId, name }: { memberId: string; name: string }) {
   const stop = () => void (isFollowUp && threadId ? huddleClient.stopFollowUp(threadId, memberId) : stopThread(memberId));
 
   return (
-    <div class="flex shrink-0 items-center justify-between border-t px-4 py-2">
-      <span class="text-[11px] text-muted-foreground">{isFollowUp ? huddleCopy.trace.answering(name) : huddleCopy.trace.working(name)}</span>
+    <div className="flex shrink-0 items-center justify-between border-t px-4 py-2">
+      <span className="text-[11px] text-muted-foreground">{isFollowUp ? huddleCopy.trace.answering(name) : huddleCopy.trace.working(name)}</span>
       <Button size="sm" variant="outline" title={huddleCopy.trace.stopNamed(name)} onClick={stop}>
         <Square size={12} />
         {copy.common.stopInline}

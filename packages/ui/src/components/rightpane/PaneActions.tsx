@@ -28,7 +28,7 @@ export function PaneActions({ active, threadId }: { active: Tab | null; threadId
   }
 
   return (
-    <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+    <div className="no-drag ml-auto flex shrink-0 items-center gap-0.5">
       <FeatureActions tab={active} threadId={threadId} />
     </div>
   );

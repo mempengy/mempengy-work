@@ -21,8 +21,8 @@ import {
   Undo2,
   Redo2,
   MessageSquarePlus
-} from 'lucide-preact';
-import type { ComponentChildren } from 'preact';
+} from 'lucide-react';
+import type { ReactNode, SyntheticEvent } from 'react';
 import { usePptxCommand, type PptxCommandId } from '@betteroffice/pptx-react';
 import { runCommand } from './run-command';
 import type { PaneProps } from './types';
@@ -47,9 +47,9 @@ const TEXT_COLORS = ['#111111', '#6B6B6B', '#C0392B', '#E67E22', '#D4A017', '#2E
 const SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 60, 72];
 
 /** Keeps the editor's text selection: a click on a button must not move focus out of the slide. */
-const keepFocus = (e: Event) => e.preventDefault();
+const keepFocus = (e: SyntheticEvent) => e.preventDefault();
 
-type IconBtn = { label: string; onClick?: () => void; disabled?: boolean; active?: boolean; children: ComponentChildren };
+type IconBtn = { label: string; onClick?: () => void; disabled?: boolean; active?: boolean; children: ReactNode };
 
 function IconButton({ label, onClick, disabled, active, children }: IconBtn) {
   return (
@@ -62,7 +62,7 @@ function IconButton({ label, onClick, disabled, active, children }: IconBtn) {
         disabled={disabled}
         onMouseDown={keepFocus}
         onClick={onClick}
-        class={cn('size-9', active && 'bg-accent text-foreground')}
+        className={cn('size-9', active && 'bg-accent text-foreground')}
       >
         {children}
       </Button>
@@ -81,7 +81,7 @@ function Cmd<CommandId extends PptxCommandId>({
   id: CommandId;
   args?: Parameters<typeof usePptxCommand<CommandId>>[1];
   label: string;
-  icon: ComponentChildren;
+  icon: ReactNode;
   active?: (value: unknown) => boolean;
 }) {
   const command = usePptxCommand(id, args);
@@ -112,15 +112,15 @@ function FontSize() {
             disabled={!size.state.enabled}
             onMouseDown={keepFocus}
             aria-label={officeCopy.editor.fontSize}
-            class="h-9 gap-0.5 px-1.5 tabular-nums text-foreground"
+            className="h-9 gap-0.5 px-1.5 tabular-nums text-foreground"
           >
             {size.state.value ?? '–'}
-            <ChevronDown size={13} class="text-muted-foreground" />
+            <ChevronDown size={13} className="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-20 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="grid max-h-60 gap-0.5 overflow-auto">
+      <PopoverContent className="w-20 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="grid max-h-60 gap-0.5 overflow-auto">
           {SIZES.map((fontSize) => (
             <Button
               key={fontSize}
@@ -128,7 +128,7 @@ function FontSize() {
               size="sm"
               onMouseDown={keepFocus}
               onClick={() => void runCommand(size.execute({ points: fontSize }))}
-              class={cn('justify-start', size.state.value === fontSize && 'bg-accent text-foreground')}
+              className={cn('justify-start', size.state.value === fontSize && 'bg-accent text-foreground')}
             >
               {fontSize}
             </Button>
@@ -146,7 +146,7 @@ const Swatch = ({ color, label, selected, onClick }: { color: string | null; lab
     aria-label={label}
     onMouseDown={keepFocus}
     onClick={onClick}
-    class={cn('size-6 cursor-pointer rounded-md border border-scrim/15 p-0', selected && 'ring-2 ring-ring ring-offset-1')}
+    className={cn('size-6 cursor-pointer rounded-md border border-scrim/15 p-0', selected && 'ring-2 ring-ring ring-offset-1')}
     style={{ background: color ?? 'repeating-linear-gradient(45deg,#fff 0 4px,#e5e7eb 4px 8px)' }}
   />
 );
@@ -159,21 +159,28 @@ function TextColor() {
     <Popover>
       <Tip label={officeCopy.editor.textColor}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!command.state.enabled} onMouseDown={keepFocus} aria-label={officeCopy.editor.textColor} class="size-9">
-            <span class="flex flex-col items-center gap-px">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!command.state.enabled}
+            onMouseDown={keepFocus}
+            aria-label={officeCopy.editor.textColor}
+            className="size-9"
+          >
+            <span className="flex flex-col items-center gap-px">
               <Palette size={18} />
-              <span class="h-0.5 w-4 rounded" style={{ background: cur || 'currentColor' }} />
+              <span className="h-0.5 w-4 rounded" style={{ background: cur || 'currentColor' }} />
             </span>
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-auto p-2" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
+      <PopoverContent className="w-auto p-2" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
           {TEXT_COLORS.map((col) => (
             <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void runCommand(command.execute({ color: col }))} />
           ))}
         </div>
-        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
           {officeCopy.editor.custom}
           <input type="color" value={cur || '#111111'} onChange={(e) => void runCommand(command.execute({ color: (e.target as HTMLInputElement).value }))} />
         </label>
@@ -196,13 +203,20 @@ function Align() {
     <Popover>
       <Tip label={officeCopy.editor.alignment}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!command.state.enabled} onMouseDown={keepFocus} aria-label={officeCopy.editor.alignment} class="size-9">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!command.state.enabled}
+            onMouseDown={keepFocus}
+            aria-label={officeCopy.editor.alignment}
+            className="size-9"
+          >
             <Current size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="flex gap-0.5">
+      <PopoverContent className="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="flex gap-0.5">
           {items.map(([value, label, Icon]) => (
             <IconButton key={value} label={label} active={command.state.value === value} onClick={() => void runCommand(command.execute({ value }))}>
               <Icon size={18} />
@@ -233,15 +247,15 @@ function Insert() {
             size="sm"
             onMouseDown={keepFocus}
             aria-label={officeCopy.slides.insert}
-            class={cn('h-9 gap-0.5 px-1.5', armed && 'bg-accent text-foreground')}
+            className={cn('h-9 gap-0.5 px-1.5', armed && 'bg-accent text-foreground')}
           >
             <Shapes size={18} />
-            <ChevronDown size={13} class="text-muted-foreground" />
+            <ChevronDown size={13} className="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="flex gap-0.5">
+      <PopoverContent className="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="flex gap-0.5">
           {items.map(([value, label, Icon]) => (
             <IconButton
               key={value}
@@ -267,7 +281,7 @@ function AddSlide() {
   const layouts = (command.state.options ?? []).filter((option) => option.label !== 'DEFAULT');
 
   return (
-    <div class="flex items-center">
+    <div className="flex items-center">
       <IconButton label={officeCopy.slides.newSlide} disabled={!command.state.enabled} onClick={() => void runCommand(command.execute({}))}>
         <Plus size={18} />
       </IconButton>
@@ -280,14 +294,14 @@ function AddSlide() {
               disabled={!command.state.enabled}
               onMouseDown={keepFocus}
               aria-label={officeCopy.slides.newLayout}
-              class="h-9 w-6 px-0"
+              className="h-9 w-6 px-0"
             >
               <ChevronDown size={14} />
             </Button>
           </PopoverTrigger>
         </Tip>
-        <PopoverContent class="w-48" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-          <div class="grid max-h-72 gap-0.5 overflow-auto">
+        <PopoverContent className="w-48" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <div className="grid max-h-72 gap-0.5 overflow-auto">
             {layouts.map((option) => (
               <Button
                 key={option.label}
@@ -296,7 +310,7 @@ function AddSlide() {
                 disabled={!option.state.enabled}
                 onMouseDown={keepFocus}
                 onClick={() => void runCommand(command.execute(option.args))}
-                class={cn('justify-start', option.state.active === true && 'bg-accent text-foreground')}
+                className={cn('justify-start', option.state.active === true && 'bg-accent text-foreground')}
               >
                 {option.label}
               </Button>
@@ -313,19 +327,19 @@ function Background({ apply }: { apply: (rgb: string | null) => void }) {
     <Popover>
       <Tip label={officeCopy.slides.slideBackground}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" onMouseDown={keepFocus} aria-label={officeCopy.slides.slideBackground} class="size-9">
+          <Button variant="ghost" size="icon" onMouseDown={keepFocus} aria-label={officeCopy.slides.slideBackground} className="size-9">
             <PaintBucket size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-auto p-2" align="end" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="mb-1.5 text-xs text-muted-foreground">{officeCopy.slides.slideBackground}</div>
-        <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
+      <PopoverContent className="w-auto p-2" align="end" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="mb-1.5 text-xs text-muted-foreground">{officeCopy.slides.slideBackground}</div>
+        <div className="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
           {BACKGROUNDS.map((background) => (
             <Swatch key={background.name} color={background.rgb && `#${background.rgb}`} label={background.name} onClick={() => apply(background.rgb)} />
           ))}
         </div>
-        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
           {officeCopy.editor.custom}
           <input type="color" defaultValue="#f1efea" onChange={(e) => apply((e.target as HTMLInputElement).value.slice(1).toUpperCase())} />
         </label>
@@ -334,7 +348,7 @@ function Background({ apply }: { apply: (rgb: string | null) => void }) {
   );
 }
 
-const Sep = () => <Separator orientation="vertical" class="mx-1.5 h-6" />;
+const Sep = () => <Separator orientation="vertical" className="mx-1.5 h-6" />;
 
 /** The presentation toolbar, built from the app's own components. The editor still does the work: every button runs one of its commands and reads its state from it, so only the look is ours. */
 export function PptxToolbar({
@@ -349,8 +363,8 @@ export function PptxToolbar({
   const { isPlacingPin, togglePlacing } = usePinState();
 
   return (
-    <div class="flex items-center gap-0.5 whitespace-nowrap px-1 py-0" role="toolbar" aria-label={officeCopy.slides.presentation}>
-      {artifactId !== undefined && <ClaimNote artifactId={artifactId} class="ml-2 flex items-center gap-1" />}
+    <div className="flex items-center gap-0.5 whitespace-nowrap px-1 py-0" role="toolbar" aria-label={officeCopy.slides.presentation}>
+      {artifactId !== undefined && <ClaimNote artifactId={artifactId} className="ml-2 flex items-center gap-1" />}
       <Cmd id="undo" label={copy.common.undo} icon={<Undo2 size={18} />} />
       <Cmd id="redo" label={copy.common.redo} icon={<Redo2 size={18} />} />
       <Sep />

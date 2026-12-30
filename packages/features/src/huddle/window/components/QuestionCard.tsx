@@ -1,4 +1,4 @@
-import { useRef } from 'preact/hooks';
+import { useRef } from 'react';
 import type { HuddleQuestion } from '@mempengy/shared/features/huddle/common/types';
 import { AskPanel, ipcErrorMessage, notice, type PanelAnswer, profileForName, ProfilePopover, usePaneThreadId } from '@mempengy/feature-api/renderer';
 import { isHuddleLive } from '../members';
@@ -17,10 +17,10 @@ function Advice({ question }: { question: HuddleQuestion }) {
   const profile = profileForName(question.name);
 
   return (
-    <div class="mt-1.5 space-y-0.5 text-[13px] leading-snug text-muted-foreground">
+    <div className="mt-1.5 space-y-0.5 text-[13px] leading-snug text-muted-foreground">
       {question.recommendation && (
         <p>
-          <span class="font-medium text-foreground/80">
+          <span className="font-medium text-foreground/80">
             {index >= 0 && profile ? (
               <>
                 {label.slice(0, index)}
@@ -36,7 +36,7 @@ function Advice({ question }: { question: HuddleQuestion }) {
       )}
       {question.why && (
         <p>
-          <span class="font-medium text-foreground/80">{words.why}</span> {question.why}
+          <span className="font-medium text-foreground/80">{words.why}</span> {question.why}
         </p>
       )}
     </div>

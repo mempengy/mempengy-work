@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '@mempengy/shared/ipc';
 import { activeId } from '@/state';
 import { cn } from '@/lib/utils';
@@ -139,13 +139,13 @@ function VirtualTree({ rows, context }: { rows: Branch[]; context: TreeContext }
   }, [selected, selectedIndex, margin, virtual]);
 
   return (
-    <div ref={list} class="relative" style={{ height: virtual.getTotalSize() }}>
+    <div ref={list} className="relative" style={{ height: virtual.getTotalSize() }}>
       {virtual.getVirtualItems().map((item) => (
         <div
           key={rows[item.index].thread.id}
           data-index={item.index}
           ref={virtual.measureElement}
-          class="absolute inset-x-0 top-0"
+          className="absolute inset-x-0 top-0"
           style={{ transform: `translateY(${item.start - margin}px)` }}
         >
           {branchRow(rows[item.index], context)}
@@ -167,12 +167,12 @@ function ShowMoreRow({ moreCount, isExpanded, onMore, onLess }: ShowMoreRowProps
   const hasMore = moreCount !== null;
 
   return (
-    <div class="flex min-h-7 w-full items-center gap-1">
+    <div className="flex min-h-7 w-full items-center gap-1">
       {hasMore && (
         <button
           type="button"
           onClick={onMore}
-          class="flex min-h-7 flex-1 items-center rounded-md px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+          className="flex min-h-7 flex-1 items-center rounded-md px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
         >
           {copy.sidebar.list.showMore(moreCount)}
         </button>
@@ -181,7 +181,7 @@ function ShowMoreRow({ moreCount, isExpanded, onMore, onLess }: ShowMoreRowProps
         <button
           type="button"
           onClick={onLess}
-          class={cn(
+          className={cn(
             'flex min-h-7 items-center rounded-md px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground',
             !hasMore && 'flex-1'
           )}

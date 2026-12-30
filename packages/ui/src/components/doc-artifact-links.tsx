@@ -41,7 +41,7 @@ function Chip({ artifactId, kind, title }: { artifactId: number; kind: ArtifactK
       role="link"
       title={missing ? copy.editor.link.missing(artifactId) : copy.editor.link.open(name)}
       onClick={open}
-      class={cn('pengy-chip', missing && 'pengy-chip-missing')}
+      className={cn('pengy-chip', missing && 'pengy-chip-missing')}
     >
       <Icon size={13} />
       {name}
@@ -62,9 +62,9 @@ function Menu({ items, selectedIndex, onItemClick }: SuggestionMenuProps<Item>) 
   const docs = useDocs();
 
   return (
-    <div class="bn-suggestion-menu pengy-mentions" id="bn-suggestion-menu" role="listbox">
+    <div className="bn-suggestion-menu pengy-mentions" id="bn-suggestion-menu" role="listbox">
       {!items.length && (
-        <div class="px-2 py-1.5 text-[13px] text-muted-foreground">{docs.length > 1 ? copy.editor.link.noneFound : copy.editor.link.nothing}</div>
+        <div className="px-2 py-1.5 text-[13px] text-muted-foreground">{docs.length > 1 ? copy.editor.link.noneFound : copy.editor.link.nothing}</div>
       )}
       {items.map((item, i) => (
         <button
@@ -81,11 +81,11 @@ function Menu({ items, selectedIndex, onItemClick }: SuggestionMenuProps<Item>) 
           // Keeps the cursor in the text, where the link goes.
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onItemClick?.(item)}
-          class={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px]', i === selectedIndex && 'bg-accent')}
+          className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px]', i === selectedIndex && 'bg-accent')}
         >
-          <span class="shrink-0 text-muted-foreground">{item.icon}</span>
-          <span class="min-w-0 flex-1 truncate text-foreground">{item.title}</span>
-          <span class="shrink-0 text-xs text-muted-foreground">{item.subtext}</span>
+          <span className="shrink-0 text-muted-foreground">{item.icon}</span>
+          <span className="min-w-0 flex-1 truncate text-foreground">{item.title}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{item.subtext}</span>
         </button>
       ))}
     </div>

@@ -1,4 +1,4 @@
-import { Check, Plus, X } from 'lucide-preact';
+import { Check, Plus, X } from 'lucide-react';
 import { cn } from '@mempengy/feature-api/renderer';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@mempengy/ui/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@mempengy/ui/components/ui/popover';
@@ -10,16 +10,16 @@ export function SkillPicker({ skills, selectedIds, onToggle }: { skills: ReviewS
   const selected = skills.filter((skill) => selectedIds.includes(skill.id));
 
   return (
-    <div class="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       {selected.map((skill) => (
-        <span key={skill.id} class="cr-chip-in inline-flex h-7 items-center gap-1.5 rounded-full border bg-card pl-2.5 pr-1 text-xs">
-          <span class="max-w-40 truncate">{skill.name}</span>
-          <span class="tabular-nums text-muted-foreground">{`+${skill.estimatedTokens}t`}</span>
+        <span key={skill.id} className="cr-chip-in inline-flex h-7 items-center gap-1.5 rounded-full border bg-card pl-2.5 pr-1 text-xs">
+          <span className="max-w-40 truncate">{skill.name}</span>
+          <span className="tabular-nums text-muted-foreground">{`+${skill.estimatedTokens}t`}</span>
           <button
             type="button"
             aria-label={copy.confirmReview.removeSkill(skill.name)}
             onClick={() => onToggle(skill.id)}
-            class="grid size-5 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="grid size-5 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <X size={11} />
           </button>
@@ -30,13 +30,13 @@ export function SkillPicker({ skills, selectedIds, onToggle }: { skills: ReviewS
           <button
             type="button"
             disabled={skills.length === 0}
-            class="inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-xs text-muted-foreground transition-colors hover:border-solid hover:bg-accent hover:text-foreground disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-xs text-muted-foreground transition-colors hover:border-solid hover:bg-accent hover:text-foreground disabled:opacity-50"
           >
             <Plus size={12} />
             {copy.confirmReview.addSkill}
           </button>
         </PopoverTrigger>
-        <PopoverContent class="w-96">
+        <PopoverContent className="w-96">
           <Command>
             <CommandInput placeholder={copy.confirmReview.searchSkills(skills.length)} />
             <CommandList>
@@ -49,16 +49,16 @@ export function SkillPicker({ skills, selectedIds, onToggle }: { skills: ReviewS
                     key={skill.id}
                     value={`${skill.name} ${skill.description}`}
                     onSelect={() => onToggle(skill.id)}
-                    class={cn('items-start', isSelected && 'bg-accent/50')}
+                    className={cn('items-start', isSelected && 'bg-accent/50')}
                   >
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-1.5">
-                        <span class="truncate text-xs font-medium">{skill.name}</span>
-                        <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{`+${skill.estimatedTokens}t`}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-medium">{skill.name}</span>
+                        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{`+${skill.estimatedTokens}t`}</span>
                       </div>
-                      <div class="truncate text-[11px] text-muted-foreground">{skill.description}</div>
+                      <div className="truncate text-[11px] text-muted-foreground">{skill.description}</div>
                     </div>
-                    {isSelected && <Check size={13} class="mt-0.5 shrink-0 text-primary" />}
+                    {isSelected && <Check size={13} className="mt-0.5 shrink-0 text-primary" />}
                   </CommandItem>
                 );
               })}

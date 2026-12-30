@@ -6,6 +6,7 @@ import { destructiveCommand } from '@mempengy/shared/destructive';
 import { sensitivePath } from '@mempengy/shared/sensitive-paths';
 import { NetworkApprovals } from './network-approvals';
 import type { AgentExtension } from './extension';
+
 /** Effects of tools that are only there when a feature gives them: the approval list names only the ones the agent has. */
 const OPTIONAL_EFFECTS = ['ui-read', 'ui-act', 'ui-access', 'git-access', 'provision'];
 

@@ -1,5 +1,5 @@
-import type { RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { diffScrollRoot } from './state';
 
 const NEAR_MARGIN = '1800px 0px';

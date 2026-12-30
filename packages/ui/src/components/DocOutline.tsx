@@ -55,17 +55,17 @@ export function DocOutline({
             key={heading.id}
             title={activeLook ? `${heading.text} — ${copy.claims.editingBy(activeLook.name)}` : heading.text}
             aria-current={heading.id === current || undefined}
-            class={cn(
+            className={cn(
               'flex w-full items-center justify-between gap-2 rounded-md py-1 pr-2 text-left text-[13px] transition-colors hover:bg-accent',
               heading.id === current ? 'bg-accent text-foreground' : 'text-muted-foreground'
             )}
             style={{ paddingLeft: 8 + (heading.level - top) * 12 }}
             onClick={() => onPick(heading.id)}
           >
-            <span class="min-w-0 truncate">{heading.text}</span>
+            <span className="min-w-0 truncate">{heading.text}</span>
             {activeLook && (
               <span
-                class="size-2 shrink-0 rounded-full animate-pulse"
+                className="size-2 shrink-0 rounded-full animate-pulse"
                 style={{ background: activeLook.color }}
                 aria-label={copy.claims.editingBy(activeLook.name)}
               />

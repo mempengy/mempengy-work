@@ -1,4 +1,4 @@
-import { ArrowUp, Lock, MessageSquare, Sparkles, TriangleAlert } from 'lucide-preact';
+import { ArrowUp, Lock, MessageSquare, Sparkles, TriangleAlert } from 'lucide-react';
 import { cn, MentionField } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { Kbd } from '@mempengy/ui/components/ui/kbd';
@@ -40,12 +40,12 @@ function DestinationSwitcher({
   onChange: (mode: ComposerMode) => void;
 }) {
   return (
-    <div class="inline-flex rounded-md bg-secondary/80 p-0.5 text-[11.5px]" role="group" aria-label={copy.thread.destinationLabel}>
+    <div className="inline-flex rounded-md bg-secondary/80 p-0.5 text-[11.5px]" role="group" aria-label={copy.thread.destinationLabel}>
       <button
         type="button"
         aria-pressed={mode === 'public'}
         onClick={() => onChange('public')}
-        class={cn(
+        className={cn(
           'inline-flex h-6 items-center gap-1 rounded px-2 font-medium transition-[background-color,color,box-shadow] duration-150',
           mode === 'public' ? 'bg-background text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground'
         )}
@@ -57,7 +57,7 @@ function DestinationSwitcher({
         type="button"
         aria-pressed={mode === 'private'}
         onClick={() => onChange('private')}
-        class={cn(
+        className={cn(
           'inline-flex h-6 items-center gap-1 rounded px-2 font-medium transition-[background-color,color,box-shadow] duration-150',
           mode === 'private' ? 'bg-background text-primary shadow-card' : 'text-muted-foreground hover:text-foreground'
         )}
@@ -72,12 +72,12 @@ function DestinationSwitcher({
 function WillReplyHint({ isVisible, persona }: { isVisible: boolean; persona: string }) {
   return (
     <div
-      class={cn('grid transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease)]', isVisible ? 'pb-1.5' : 'pointer-events-none')}
+      className={cn('grid transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease)]', isVisible ? 'pb-1.5' : 'pointer-events-none')}
       style={{ gridTemplateRows: isVisible ? '1fr' : '0fr', opacity: isVisible ? 1 : 0 }}
       aria-hidden={!isVisible}
     >
-      <div class="min-h-0 overflow-hidden">
-        <div class="flex items-center gap-1.5 px-2.5 pt-0.5 text-[11px] font-medium text-primary">
+      <div className="min-h-0 overflow-hidden">
+        <div className="flex items-center gap-1.5 px-2.5 pt-0.5 text-[11px] font-medium text-primary">
           <Sparkles size={11} />
           {copy.thread.willReply(persona)}
         </div>
@@ -88,9 +88,9 @@ function WillReplyHint({ isVisible, persona }: { isVisible: boolean; persona: st
 
 function MentionWarning({ persona, remoteName, onMoveToPrivate }: { persona: string; remoteName: string; onMoveToPrivate: () => void }) {
   return (
-    <div class="mx-2.5 mb-2 flex items-center gap-2 rounded-md bg-warning/15 px-2.5 py-1.5 text-xs text-warning">
-      <TriangleAlert size={13} class="shrink-0" />
-      <span class="min-w-0 flex-1">{copy.thread.mentionHere(persona, remoteName)}</span>
+    <div className="mx-2.5 mb-2 flex items-center gap-2 rounded-md bg-warning/15 px-2.5 py-1.5 text-xs text-warning">
+      <TriangleAlert size={13} className="shrink-0" />
+      <span className="min-w-0 flex-1">{copy.thread.mentionHere(persona, remoteName)}</span>
       <Button variant="outline" size="xs" onClick={onMoveToPrivate}>
         {copy.thread.askPrivately}
       </Button>
@@ -114,8 +114,8 @@ function ComposerFooter({
   onCancel?: () => void;
 }) {
   return (
-    <div class={cn('flex items-center gap-1.5 px-2.5 py-2', !isFlat && 'border-t', isPrivate && 'border-primary/15')}>
-      <span class="flex-1" />
+    <div className={cn('flex items-center gap-1.5 px-2.5 py-2', !isFlat && 'border-t', isPrivate && 'border-primary/15')}>
+      <span className="flex-1" />
       {onCancel && (
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {copy.thread.cancel}
@@ -123,7 +123,7 @@ function ComposerFooter({
       )}
       <Button size="sm" disabled={!canSubmit} onClick={onSubmit}>
         {submitLabel}
-        {canSubmit && <Kbd class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>}
+        {canSubmit && <Kbd className="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>}
       </Button>
     </div>
   );
@@ -175,7 +175,7 @@ export function ReviewComposer({
 
   return (
     <div
-      class={cn(
+      className={cn(
         'transition-[background-color,border-color,box-shadow] duration-150',
         isFlat
           ? 'bg-muted/35 p-2.5'
@@ -183,21 +183,21 @@ export function ReviewComposer({
       )}
     >
       <div
-        class={cn(
+        className={cn(
           isFlat &&
             'overflow-hidden rounded-lg border bg-card transition-[border-color,box-shadow] duration-150 focus-within:border-foreground/25 focus-within:shadow-composer'
         )}
       >
         {isRemote && !isPrivateOnly && (
-          <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 pt-2">
             <DestinationSwitcher mode={mode} remoteName={remoteName} persona={persona} onChange={onModeChange} />
-            {isPrivate && <span class="text-[11px] font-medium text-primary">{copy.thread.onlyYouSee}</span>}
+            {isPrivate && <span className="text-[11px] font-medium text-primary">{copy.thread.onlyYouSee}</span>}
           </div>
         )}
 
         {isFlat ? (
-          <div class={cn('flex min-h-9', value.includes('\n') ? 'items-end' : 'items-center')}>
-            <div class="min-w-0 flex-1 [&_textarea]:m-0 [&_textarea]:py-[6px] [&_textarea]:leading-5">
+          <div className={cn('flex min-h-9', value.includes('\n') ? 'items-end' : 'items-center')}>
+            <div className="min-w-0 flex-1 [&_textarea]:m-0 [&_textarea]:py-[6px] [&_textarea]:leading-5">
               <MentionField
                 text={value}
                 onText={onValueChange}
@@ -211,9 +211,9 @@ export function ReviewComposer({
                 autoFocus={autoFocus}
               />
             </div>
-            <div class="flex shrink-0 items-center gap-1 px-1.5 py-1">
+            <div className="flex shrink-0 items-center gap-1 px-1.5 py-1">
               {onCancel && (
-                <Button variant="ghost" size="xs" class="h-6 px-2" onClick={onCancel}>
+                <Button variant="ghost" size="xs" className="h-6 px-2" onClick={onCancel}>
                   {copy.thread.cancel}
                 </Button>
               )}
@@ -223,7 +223,7 @@ export function ReviewComposer({
                 title={actionLabel}
                 disabled={!canSubmit}
                 onClick={onSubmit}
-                class={cn(
+                className={cn(
                   'grid size-6 shrink-0 place-items-center rounded-md transition-colors',
                   canSubmit ? 'bg-primary text-primary-foreground' : 'text-muted-foreground/50'
                 )}

@@ -1,5 +1,14 @@
-import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type WheelEvent as ReactWheelEvent
+} from 'react';
 import {
   appPage,
   notice,
@@ -79,7 +88,12 @@ function pageRect(rect: DOMRect, isSplit: boolean): DOMRect {
 }
 
 /** Maps a pointer event inside an `object-contain` livestream image to CDP viewport coordinates. */
-function framePoint(event: MouseEvent, image: HTMLImageElement, frameWidth: number, frameHeight: number): { x: number; y: number } | null {
+function framePoint(
+  event: { clientX: number; clientY: number },
+  image: HTMLImageElement,
+  frameWidth: number,
+  frameHeight: number
+): { x: number; y: number } | null {
   const rect = image.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0 || frameWidth <= 0 || frameHeight <= 0) {
     return null;
@@ -111,18 +125,18 @@ function mouseButtonOf(button: number): 'left' | 'middle' | 'right' {
 function LivestreamBanner({ isControlled }: { isControlled: boolean }) {
   return (
     <div
-      class={cn(
+      className={cn(
         'flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-xs text-muted-foreground transition-colors duration-200',
         isControlled ? 'bg-primary/5' : 'bg-muted/40'
       )}
     >
-      <div class="flex min-w-0 items-center gap-2">
-        <span class="relative flex size-2 shrink-0">
-          <span class={cn('absolute inline-flex size-full animate-ping rounded-full opacity-60', isControlled ? 'bg-primary' : 'bg-success')} />
-          <span class={cn('relative inline-flex size-2 rounded-full transition-colors duration-200', isControlled ? 'bg-primary' : 'bg-success')} />
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="relative flex size-2 shrink-0">
+          <span className={cn('absolute inline-flex size-full animate-ping rounded-full opacity-60', isControlled ? 'bg-primary' : 'bg-success')} />
+          <span className={cn('relative inline-flex size-2 rounded-full transition-colors duration-200', isControlled ? 'bg-primary' : 'bg-success')} />
         </span>
-        <span class="shrink-0 font-medium text-foreground">{isControlled ? browserCopy.pane.liveControl : browserCopy.pane.liveView}</span>
-        <span class="truncate">{isControlled ? browserCopy.pane.liveControlNote : browserCopy.pane.liveViewNote}</span>
+        <span className="shrink-0 font-medium text-foreground">{isControlled ? browserCopy.pane.liveControl : browserCopy.pane.liveView}</span>
+        <span className="truncate">{isControlled ? browserCopy.pane.liveControlNote : browserCopy.pane.liveViewNote}</span>
       </div>
     </div>
   );
@@ -169,7 +183,7 @@ function LivestreamSlot({ tabId, visible, title, isControlled }: { tabId: string
     }
   }, [isControlled, visible]);
 
-  const sendMouse = (type: 'mousePressed' | 'mouseReleased', event: MouseEvent) => {
+  const sendMouse = (type: 'mousePressed' | 'mouseReleased', event: ReactMouseEvent) => {
     if (!isControlled || !frame || !imageRef.current) {
       return;
     }
@@ -183,7 +197,7 @@ function LivestreamSlot({ tabId, visible, title, isControlled }: { tabId: string
     void browserApi.input(tabId, { kind: 'mouse', type, x: point.x, y: point.y, button: mouseButtonOf(event.button), clickCount: 1 });
   };
 
-  const sendWheel = (event: WheelEvent) => {
+  const sendWheel = (event: ReactWheelEvent) => {
     if (!isControlled || !frame || !imageRef.current) {
       return;
     }
@@ -197,7 +211,7 @@ function LivestreamSlot({ tabId, visible, title, isControlled }: { tabId: string
     void browserApi.input(tabId, { kind: 'wheel', x: point.x, y: point.y, deltaX: event.deltaX, deltaY: event.deltaY });
   };
 
-  const sendKey = (type: 'keyDown' | 'keyUp', event: KeyboardEvent) => {
+  const sendKey = (type: 'keyDown' | 'keyUp', event: ReactKeyboardEvent) => {
     if (!isControlled) {
       return;
     }
@@ -220,15 +234,21 @@ function LivestreamSlot({ tabId, visible, title, isControlled }: { tabId: string
       onWheel={sendWheel}
       onKeyDown={(event) => sendKey('keyDown', event)}
       onKeyUp={(event) => sendKey('keyUp', event)}
-      class={cn(
+      className={cn(
         'relative min-h-0 flex-1 overflow-hidden bg-background outline-none transition-shadow duration-200',
         isControlled ? 'cursor-auto focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/40' : 'cursor-default'
       )}
     >
       {frame ? (
-        <img ref={imageRef} src={frame.dataUrl} alt={title} draggable={false} class="size-full select-none object-contain transition-opacity duration-200" />
+        <img
+          ref={imageRef}
+          src={frame.dataUrl}
+          alt={title}
+          draggable={false}
+          className="size-full select-none object-contain transition-opacity duration-200"
+        />
       ) : (
-        <div class="grid h-full place-items-center text-xs text-muted-foreground">{browserCopy.newTab}</div>
+        <div className="grid h-full place-items-center text-xs text-muted-foreground">{browserCopy.newTab}</div>
       )}
     </div>
   );
@@ -287,21 +307,21 @@ function NativeBrowserSlot({ tabId, visible, isOpened, title }: { tabId: string;
   }, [visible, tabId, isOpened, isSplit]);
 
   return (
-    <div ref={ref} class="relative flex-1 overflow-hidden">
-      <div class="absolute overflow-hidden" style={{ left: insets.left, top: insets.top, right: insets.right, bottom: insets.bottom }}>
-        {preview && <img src={preview} class="absolute inset-0 size-full object-fill" />}
+    <div ref={ref} className="relative flex-1 overflow-hidden">
+      <div className="absolute overflow-hidden" style={{ left: insets.left, top: insets.top, right: insets.right, bottom: insets.bottom }}>
+        {preview && <img src={preview} className="absolute inset-0 size-full object-fill" />}
         {still && (
           <>
             {/* Kept at the size it was taken and cropped by the slot, so the page never looks stretched. */}
-            <img src={still.src} alt="" class="absolute left-0 top-0 max-w-none" style={{ width: still.width, height: still.height }} />
+            <img src={still.src} alt="" className="absolute left-0 top-0 max-w-none" style={{ width: still.width, height: still.height }} />
             <div
-              class={cn(
+              className={cn(
                 'absolute inset-0 flex flex-col items-center justify-center gap-2 bg-card/40 px-6 backdrop-blur-md transition-opacity duration-150 motion-reduce:transition-none',
                 still.blurred ? 'opacity-100' : 'opacity-0'
               )}
             >
-              <Globe size={20} class="text-muted-foreground" />
-              <span class="max-w-full truncate text-xs text-muted-foreground">{title}</span>
+              <Globe size={20} className="text-muted-foreground" />
+              <span className="max-w-full truncate text-xs text-muted-foreground">{title}</span>
             </div>
           </>
         )}
@@ -339,15 +359,15 @@ function AddressBar({ url, onGo }: { url: string; onGo: (address: string) => voi
   const [draft, setDraft] = useState<string | null>(null); // what the user is typing; null = show the page's address
 
   return (
-    <label class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2.5 text-xs transition-colors focus-within:border-foreground/25 focus-within:bg-card dark:focus-within:border-highlight/20">
-      <Lock size={11} class={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
+    <label className="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2.5 text-xs transition-colors focus-within:border-foreground/25 focus-within:bg-card dark:focus-within:border-highlight/20">
+      <Lock size={11} className={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
       <input
         value={draft ?? url}
         placeholder={browserCopy.pane.address}
-        spellcheck={false}
-        class="min-w-0 flex-1 bg-transparent outline-none"
+        spellCheck={false}
+        className="min-w-0 flex-1 bg-transparent outline-none"
         onFocus={(e) => (e.target as HTMLInputElement).select()}
-        onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+        onChange={(e) => setDraft((e.target as HTMLInputElement).value)}
         onBlur={() => setDraft(null)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -388,7 +408,7 @@ function AskAreaButton({ isSelecting, hasPage, onStart, onCancel }: { isSelectin
         aria-label={label}
         aria-pressed={isSelecting}
         aria-disabled={!canSee || !hasPage}
-        class="aria-disabled:opacity-50"
+        className="aria-disabled:opacity-50"
         onClick={handleClick}
       >
         <SquareDashedMousePointer size={14} />
@@ -458,7 +478,7 @@ function useAreaSelection(tabId: string, url: string, thread: string | null, isL
 /** In place of a page that another split pane on the same chat is showing: there is one page between them. */
 function ShownElsewhere({ onShowHere }: { onShowHere: () => void }) {
   return (
-    <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-[13px] text-muted-foreground">
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background text-[13px] text-muted-foreground">
       <span>{browserCopy.pane.shownElsewhere}</span>
       <Button variant="outline" size="sm" onClick={onShowHere}>
         {browserCopy.pane.showHere}
@@ -501,15 +521,15 @@ export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
   };
 
   return (
-    <div class="flex h-full flex-col">
-      <div class="flex items-center gap-1 border-b px-2 py-1.5">
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-1 border-b px-2 py-1.5">
         <NavButtons pageInfo={pageInfo} onNav={nav} />
         <AddressBar url={url} onGo={go} />
         <AskAreaButton isSelecting={!!shot} hasPage={!!url} onStart={() => void startSelect()} onCancel={endSelect} />
         <ControlButton tabId={tabId} pageInfo={pageInfo} />
       </div>
       {!supportsNativeCapture(thread) && <LivestreamBanner isControlled={Boolean(pageInfo?.controlled)} />}
-      <div class="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {window.pengy ? (
           <BrowserSlot
             tabId={tabId}

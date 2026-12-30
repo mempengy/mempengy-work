@@ -1,5 +1,5 @@
-import { Check } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Check } from 'lucide-react';
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { type ProjectInstructions } from '@mempengy/shared/ipc';
 import { projectById, sourceName } from '@/state';
 import { useSettingsScope } from '../../state/settings-scope';
@@ -10,7 +10,7 @@ import { Textarea } from '../ui/textarea';
 import { errText } from './shared';
 import { copy } from '@mempengy/themes/active';
 
-const submitKey = (save: () => void) => (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && (e.preventDefault(), save());
+const submitKey = (save: () => void) => (e: ReactKeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && (e.preventDefault(), save());
 
 interface SaveBarProps {
   isDirty: boolean;
@@ -23,10 +23,10 @@ interface SaveBarProps {
 
 function SaveBar({ isDirty, isSaved, isSaving, isBusy, onSave, onDiscard }: SaveBarProps) {
   return (
-    <div class="mt-2 flex h-7 items-center gap-2">
+    <div className="mt-2 flex h-7 items-center gap-2">
       {isSaved ? (
-        <span class="flex items-center gap-1 text-xs text-success">
-          <Check size={13} class="pop" />
+        <span className="flex items-center gap-1 text-xs text-success">
+          <Check size={13} className="pop" />
           {copy.common.saved}
         </span>
       ) : (
@@ -39,7 +39,7 @@ function SaveBar({ isDirty, isSaved, isSaving, isBusy, onSave, onDiscard }: Save
               {copy.common.discard}
             </Button>
           )}
-          {isDirty && <span class="text-xs text-muted-foreground">{copy.common.saveKeys}</span>}
+          {isDirty && <span className="text-xs text-muted-foreground">{copy.common.saveKeys}</span>}
         </>
       )}
     </div>
@@ -50,25 +50,25 @@ interface SectionProps {
   draft: string;
   onDraft: (draft: string) => void;
   onSave: () => void;
-  children: preact.ComponentChildren;
+  children: React.ReactNode;
 }
 
 function GlobalSection({ draft, onDraft, onSave, children }: SectionProps) {
   return (
     <section>
-      <div class="flex items-baseline justify-between">
-        <h4 class="text-[13px] font-medium">{copy.settings.instructions.global}</h4>
-        <span class={cn('text-xs tabular-nums', draft.length > 20_000 ? 'text-danger' : 'text-muted-foreground')}>
+      <div className="flex items-baseline justify-between">
+        <h4 className="text-[13px] font-medium">{copy.settings.instructions.global}</h4>
+        <span className={cn('text-xs tabular-nums', draft.length > 20_000 ? 'text-danger' : 'text-muted-foreground')}>
           {draft.length.toLocaleString()} / 20,000
         </span>
       </div>
-      <p class="mb-2 mt-0.5 text-xs text-muted-foreground">{copy.settings.instructions.globalDetail}</p>
+      <p className="mb-2 mt-0.5 text-xs text-muted-foreground">{copy.settings.instructions.globalDetail}</p>
       <Textarea
-        class="h-40"
+        className="h-40"
         aria-label={copy.settings.instructions.globalLabel}
         placeholder={copy.settings.instructions.globalExample}
         value={draft}
-        onInput={(e) => onDraft((e.target as HTMLTextAreaElement).value)}
+        onChange={(e) => onDraft((e.target as HTMLTextAreaElement).value)}
         onKeyDown={submitKey(onSave)}
       />
       {children}
@@ -81,26 +81,26 @@ type ProjectSectionProps = SectionProps & { folder: string | null | undefined; p
 function ProjectSection({ folder, proj, draft, onDraft, onSave, children }: ProjectSectionProps) {
   return (
     <section>
-      <div class="flex items-baseline justify-between">
-        <h4 class="text-[13px] font-medium">{copy.settings.instructions.forFolder(folder ?? copy.common.thisFolder)}</h4>
-        {proj && <span class="text-xs text-muted-foreground">{proj.exists ? 'AGENTS.md' : copy.settings.instructions.noFile}</span>}
+      <div className="flex items-baseline justify-between">
+        <h4 className="text-[13px] font-medium">{copy.settings.instructions.forFolder(folder ?? copy.common.thisFolder)}</h4>
+        {proj && <span className="text-xs text-muted-foreground">{proj.exists ? 'AGENTS.md' : copy.settings.instructions.noFile}</span>}
       </div>
       {proj === null && (
-        <div class="mt-2 rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">{copy.settings.instructions.linkFolder}</div>
+        <div className="mt-2 rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">{copy.settings.instructions.linkFolder}</div>
       )}
       {proj && (
         <>
-          <p class="mb-2 mt-0.5 text-xs text-muted-foreground">
+          <p className="mb-2 mt-0.5 text-xs text-muted-foreground">
             {copy.settings.instructions.rulesBefore}
-            <code class="rounded-sm bg-muted px-1">AGENTS.md</code>
+            <code className="rounded-sm bg-muted px-1">AGENTS.md</code>
             {copy.settings.instructions.rulesAfter}
           </p>
           <Textarea
-            class="h-36"
+            className="h-36"
             aria-label={copy.settings.instructions.folderLabel}
             placeholder={copy.settings.instructions.folderExample}
             value={draft}
-            onInput={(e) => onDraft((e.target as HTMLTextAreaElement).value)}
+            onChange={(e) => onDraft((e.target as HTMLTextAreaElement).value)}
             onKeyDown={submitKey(onSave)}
           />
           {children}
@@ -204,7 +204,7 @@ export function Instructions() {
   const pDirty = pdraft !== (proj?.content ?? '');
 
   return (
-    <div class="grid gap-7">
+    <div className="grid gap-7">
       {(err || loadError) && <Alert>{err || loadError}</Alert>}
       <GlobalSection draft={draft} onDraft={setDraft} onSave={saveGlobal}>
         <SaveBar
@@ -228,7 +228,7 @@ export function Instructions() {
           />
         )}
       </ProjectSection>
-      <p class="text-xs text-muted-foreground">{copy.settings.instructions.priority}</p>
+      <p className="text-xs text-muted-foreground">{copy.settings.instructions.priority}</p>
     </div>
   );
 }

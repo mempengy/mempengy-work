@@ -1,5 +1,5 @@
-import { GitBranch } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { GitBranch } from 'lucide-react';
+import { useState } from 'react';
 import type { CodeReviewConfigView } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import type { AuthDialogProps } from './AuthDialog';
@@ -32,7 +32,7 @@ export function GitHubPanel({ config, onAuth }: { config: CodeReviewConfigView |
   const groups = [{ items: [{ value: '', label: copy.home.allRepos }, ...repos.items.map((item) => ({ value: item.slug, label: item.label }))] }];
 
   return (
-    <div class="space-y-3">
+    <div className="space-y-3">
       <FilterBar
         filter={filter}
         onFilter={setFilter}
@@ -41,7 +41,7 @@ export function GitHubPanel({ config, onAuth }: { config: CodeReviewConfigView |
         onSearchQuery={setSearchQuery}
       >
         <ComboPicker
-          class="w-56"
+          className="w-56"
           icon={<GitBranch size={14} />}
           value={repo}
           selectedLabel={repo || copy.home.allRepos}
@@ -59,11 +59,11 @@ export function GitHubPanel({ config, onAuth }: { config: CodeReviewConfigView |
         searchQuery={searchQuery}
         onOpen={openItem}
       />
-      <div class="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
         <span>{copy.home.connectedAs(config?.githubAuth.account ?? '')}</span>
         <button
           type="button"
-          class="rounded-full border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
+          className="rounded-full border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
           onClick={() => onAuth({ kind: 'github' })}
         >
           {copy.home.manageAccount}

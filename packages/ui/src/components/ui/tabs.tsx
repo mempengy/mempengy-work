@@ -1,16 +1,16 @@
-import type { ComponentProps } from 'preact';
+import type { ComponentProps } from 'react';
 import * as RadixTabs from '@radix-ui/react-tabs';
 import { cn } from '@/lib/utils';
 
 export const Tabs = RadixTabs.Root;
 
-export function TabsList({ class: cls, className, ...props }: ComponentProps<typeof RadixTabs.List> & { class?: string }) {
+export function TabsList({ className: cls, className, ...props }: ComponentProps<typeof RadixTabs.List> & { className?: string }) {
   return (
     <RadixTabs.List {...props} className={cn('inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground', cls, className)} />
   );
 }
 
-export function TabsTrigger({ class: cls, className, ...props }: ComponentProps<typeof RadixTabs.Trigger> & { class?: string }) {
+export function TabsTrigger({ className: cls, className, ...props }: ComponentProps<typeof RadixTabs.Trigger> & { className?: string }) {
   return (
     <RadixTabs.Trigger
       {...props}
@@ -23,6 +23,6 @@ export function TabsTrigger({ class: cls, className, ...props }: ComponentProps<
   );
 }
 
-export function TabsContent({ class: cls, className, ...props }: ComponentProps<typeof RadixTabs.Content> & { class?: string }) {
+export function TabsContent({ className: cls, className, ...props }: ComponentProps<typeof RadixTabs.Content> & { className?: string }) {
   return <RadixTabs.Content {...props} className={cn('mt-2 focus-visible:outline-none', cls, className)} />;
 }

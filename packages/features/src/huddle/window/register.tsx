@@ -1,5 +1,5 @@
 /** The huddle's one way into the window: it fills the chat's slots. Its tabs are listed with the other tabs of the right pane. */
-import { Users } from 'lucide-preact';
+import { Users } from 'lucide-react';
 import { activeId, fillChatSlots, focusedNewChat } from '@mempengy/feature-api/renderer';
 import { loadFocus, loadHuddle } from './api';
 import { BudgetCard, isBudgetCardShown } from './components/BudgetCard';

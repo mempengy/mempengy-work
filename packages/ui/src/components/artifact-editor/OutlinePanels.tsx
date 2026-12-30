@@ -21,9 +21,9 @@ export function OutlinePanels({ outline, isRailShown, docId }: { outline: DocLay
         <div
           data-state={railPresence.state}
           onAnimationEnd={railPresence.onAnimationEnd}
-          class="side-panel-left scroll-y scroll-hover absolute bottom-0 left-0 top-0 w-64 px-3 py-8"
+          className="side-panel-left scroll-y scroll-hover absolute bottom-0 left-0 top-0 w-64 px-3 py-8"
         >
-          <div class="px-2 pb-1 text-xs font-medium text-muted-foreground">{copy.editor.doc.contents}</div>
+          <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">{copy.editor.doc.contents}</div>
           <DocOutline headings={headings} current={current} onPick={goTo} claims={claims} />
         </div>
       )}
@@ -33,7 +33,7 @@ export function OutlinePanels({ outline, isRailShown, docId }: { outline: DocLay
           data-state={outlinePresence.state}
           data-side="bottom"
           onAnimationEnd={outlinePresence.onAnimationEnd}
-          class="popover-motion absolute left-3 top-2 z-[46] max-h-[70%] w-64 origin-top-left overflow-auto rounded-lg border bg-popover p-1 shadow-popover"
+          className="popover-motion absolute left-3 top-2 z-[46] max-h-[70%] w-64 origin-top-left overflow-auto rounded-lg border bg-popover p-1 shadow-popover"
         >
           <DocOutline headings={headings} current={current} onPick={goTo} claims={claims} />
         </div>

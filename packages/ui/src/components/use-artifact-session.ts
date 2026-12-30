@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useMemo } from 'react';
 import type { Artifact } from '@mempengy/shared/ipc';
 import { api } from '@/api';
 import { markSeen } from '@/docs';

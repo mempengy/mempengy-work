@@ -1,5 +1,5 @@
 import { folderName } from './codeFolders';
-import { GitBranch, GitPullRequest, MessageSquare } from 'lucide-preact';
+import { GitBranch, GitPullRequest, MessageSquare } from 'lucide-react';
 import { cn, Waiting } from '@mempengy/feature-api/renderer';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { cardClass } from '@mempengy/ui/components/ui/card';
@@ -30,7 +30,7 @@ function RecentCard({ session }: { session: ReviewSessionSummary }) {
       type="button"
       disabled={target === null || activeKey !== null}
       onClick={() => target && void openReview(target)}
-      class={cn(
+      className={cn(
         cardClass(true),
         'flex flex-col gap-2 p-3 text-left disabled:cursor-default',
         isOpening && 'border-primary/40 bg-accent/30 opacity-100',
@@ -38,17 +38,17 @@ function RecentCard({ session }: { session: ReviewSessionSummary }) {
       )}
       aria-busy={isOpening}
     >
-      <div class="flex items-center gap-1.5">
-        {isOpening ? <Waiting size={14} /> : <Icon size={13} class="shrink-0 text-muted-foreground" />}
-        <span class="truncate text-[13px] font-semibold">{session.title}</span>
+      <div className="flex items-center gap-1.5">
+        {isOpening ? <Waiting size={14} /> : <Icon size={13} className="shrink-0 text-muted-foreground" />}
+        <span className="truncate text-[13px] font-semibold">{session.title}</span>
       </div>
-      <div class="truncate text-xs text-muted-foreground">{placeOf(session)}</div>
-      <div class="mt-auto flex items-center gap-1.5 pt-0.5 text-xs tabular-nums text-muted-foreground">
+      <div className="truncate text-xs text-muted-foreground">{placeOf(session)}</div>
+      <div className="mt-auto flex items-center gap-1.5 pt-0.5 text-xs tabular-nums text-muted-foreground">
         {session.viewedFiles.length > 0 && <span>{copy.home.viewedCount(session.viewedFiles.length)}</span>}
-        <span class="flex-1" />
+        <span className="flex-1" />
         {session.openCommentCount ? (
           <Badge variant="muted" shape="pill">
-            <MessageSquare size={11} class="mr-1" />
+            <MessageSquare size={11} className="mr-1" />
             {session.openCommentCount}
           </Badge>
         ) : null}
@@ -67,9 +67,9 @@ export function RecentReviews({ source, shouldHideLocal = false }: { source?: Re
   }
 
   return (
-    <section class="space-y-2">
-      <h2 class="text-[13px] font-semibold text-muted-foreground">{copy.home.recentTitle}</h2>
-      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+    <section className="space-y-2">
+      <h2 className="text-[13px] font-semibold text-muted-foreground">{copy.home.recentTitle}</h2>
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {visible.slice(0, 6).map((session) => (
           <RecentCard key={session.id} session={session} />
         ))}

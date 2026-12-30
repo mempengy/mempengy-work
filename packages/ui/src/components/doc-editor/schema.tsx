@@ -1,7 +1,7 @@
 /** The blocks a document can hold beyond the editor's own: diagrams and links to other artifacts. */
 import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core';
 import { createReactBlockSpec } from '@blocknote/react';
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import { CHIP } from '@mempengy/shared/doc-chips';
 import type { ArtifactKind } from '@mempengy/shared/artifact-kinds';
 import { ArtifactLinkCard } from '../ArtifactLinkCard';

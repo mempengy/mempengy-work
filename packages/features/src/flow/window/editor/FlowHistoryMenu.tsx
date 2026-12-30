@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { api, type ArtifactSession, artifactTick, usePaneThreadId } from '@mempengy/feature-api/renderer';
 
 import { type ArtifactVersion, copy } from '@mempengy/shared/feature-api/shared';
@@ -31,22 +31,22 @@ export function FlowHistoryMenu({ session, docId }: { session: ArtifactSession |
       data-state={historyPresence.state}
       data-side="bottom"
       onAnimationEnd={historyPresence.onAnimationEnd}
-      class="popover-motion absolute right-3 top-10 z-20 w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-lg"
+      className="popover-motion absolute right-3 top-10 z-20 w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-lg"
     >
-      <div class="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.common.history.earlier}</div>
-      {versions.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
-      <div class="max-h-64 overflow-auto">
+      <div className="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.common.history.earlier}</div>
+      {versions.length === 0 && <div className="px-2 py-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
+      <div className="max-h-64 overflow-auto">
         {versions.map((version) => (
           <button
             key={version.id}
-            class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
+            className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
             onClick={async () => {
               await session?.restore(version.id);
               flowHistoryOpen.value = false;
             }}
           >
             <span>{copy.common.versionN(version.version)}</span>
-            <span class="text-muted-foreground">{ago(version.at)}</span>
+            <span className="text-muted-foreground">{ago(version.at)}</span>
           </button>
         ))}
       </div>

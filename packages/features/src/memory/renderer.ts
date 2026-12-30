@@ -1,6 +1,6 @@
 import type { RendererFeature } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/memory/copy';
-import { Brain } from 'lucide-preact';
+import { Brain } from 'lucide-react';
 import { memory } from '@mempengy/shared/features/memory/shared';
 import { MemorySettings } from './window/MemorySettings';
 

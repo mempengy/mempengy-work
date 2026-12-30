@@ -1,5 +1,5 @@
 /** The new chats being written: their text, project and modes, before they exist. */
-import { effect, signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals-react';
 import type { ThreadMode } from '@mempengy/shared/events';
 import { store, windowStore } from '@/lib/store';
 import {

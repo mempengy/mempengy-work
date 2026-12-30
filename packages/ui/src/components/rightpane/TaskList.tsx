@@ -25,14 +25,14 @@ export function TaskList({ threadId, jobs, views, selection, onSelect }: TaskLis
       icon={<JobIcon status={job.status} />}
       name={job.name}
       title={`${job.command}\n${statusText(job)}`}
-      detail={job.status === 'running' && <span class="shrink-0 text-xs text-muted-foreground">{elapsed(job.startedAt, null)}</span>}
+      detail={job.status === 'running' && <span className="shrink-0 text-xs text-muted-foreground">{elapsed(job.startedAt, null)}</span>}
       isSelected={selection?.kind === 'job' && selection.id === job.id}
       onSelect={() => onSelect({ kind: 'job', id: job.id })}
     />
   );
 
   return (
-    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
       {running.length > 0 && <TaskGroup title={copy.pane.jobs.running}>{running.map(row)}</TaskGroup>}
       {views.renderSections(selection?.kind === 'agent' ? selection.id : null, (id) => onSelect({ kind: 'agent', id }))}
       {finished.length > 0 && (

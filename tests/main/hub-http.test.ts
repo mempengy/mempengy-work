@@ -306,6 +306,7 @@ roles:
         body: new URLSearchParams({ token: accessToken, _csrf: csrf, returnTo: hidden })
       });
     };
+
     const ok = await sendForm(desktop);
     assert.equal(ok.headers.get('location'), desktop);
     for (const hostile of ['//evil.example/x', 'https://evil.example', '/\\evil.example', '/ok\r\nset-cookie: x=1']) {

@@ -1,5 +1,5 @@
-import { Monitor } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Monitor } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { highRiskApps, type AccessScope, type ComputerPermission, type ComputerStatus } from '@mempengy/shared/features/computer/common/rules';
 import { type Decision } from '@mempengy/shared/feature-api/shared';
 import { type ApprovalSlotProps, decideThread, personaName, usePaneThreadId } from '@mempengy/feature-api/renderer';
@@ -27,8 +27,8 @@ function MissingPermissions() {
   return (
     <>
       {missing.map((permission) => (
-        <div key={permission} class="flex items-center gap-2 text-xs text-muted-foreground">
-          <span class="min-w-0 flex-1">{computerCopy.access.missing(computerCopy.settings[permission])}</span>
+        <div key={permission} className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1">{computerCopy.access.missing(computerCopy.settings[permission])}</span>
           <Button size="sm" variant="outline" onClick={() => void computerClient.openPermission(permission)}>
             {computerCopy.settings.openSystem}
           </Button>
@@ -58,26 +58,26 @@ export function ComputerAccessCard({ threadId, call }: ApprovalSlotProps) {
   const words = computerCopy.access;
 
   return (
-    <div class="relative space-y-2 overflow-hidden rounded-lg border border-warning/35 bg-card p-3.5 pl-4 shadow-card">
-      <div class="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-warning" />
-      <div class="flex items-center gap-2 font-medium">
+    <div className="relative space-y-2 overflow-hidden rounded-lg border border-warning/35 bg-card p-3.5 pl-4 shadow-card">
+      <div className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-warning" />
+      <div className="flex items-center gap-2 font-medium">
         <Monitor size={14} />
         <span>{words.title(personaName())}</span>
       </div>
       {reason && <p>“{reason}”</p>}
       {risky.length > 0 && (
-        <div class="space-y-0.5 text-xs">
-          <p class="break-all font-medium text-danger">{words.highRisk(risky.join(', '))}</p>
-          <p class="text-muted-foreground">{words.highRiskWarning}</p>
+        <div className="space-y-0.5 text-xs">
+          <p className="break-all font-medium text-danger">{words.highRisk(risky.join(', '))}</p>
+          <p className="text-muted-foreground">{words.highRiskWarning}</p>
         </div>
       )}
-      <div class="space-y-0.5 text-xs text-muted-foreground">
+      <div className="space-y-0.5 text-xs text-muted-foreground">
         {apps.length > 0 && <p>{words.apps(apps.join(', '))}</p>}
         <p>{words.scope}</p>
         <p>{words.images}</p>
       </div>
       <MissingPermissions />
-      <div class="flex flex-wrap gap-2 pt-1">
+      <div className="flex flex-wrap gap-2 pt-1">
         <Button size="sm" onClick={() => allow('turn')}>
           {words.once}
         </Button>
@@ -92,7 +92,7 @@ export function ComputerAccessCard({ threadId, call }: ApprovalSlotProps) {
         <Button
           size="sm"
           variant="outline"
-          class="hover:border-danger/40 hover:bg-danger/5 hover:text-danger"
+          className="hover:border-danger/40 hover:bg-danger/5 hover:text-danger"
           onClick={() => send({ type: 'reject', message: 'The user did not allow this. Do not try to reach the app another way.' })}
         >
           {words.deny}

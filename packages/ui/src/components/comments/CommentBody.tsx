@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { splitMentions } from '@mempengy/shared/comment-rules';
 import { copy } from '@mempengy/themes/active';
@@ -37,7 +37,7 @@ export function CommentBody({ body, names, isMarkdown }: { body: string; names: 
     <>
       <div
         ref={content}
-        class={cn(
+        className={cn(
           'select-text text-[13px]',
           !isExpanded && 'line-clamp-6',
           !isExpanded && isLong && '[mask-image:linear-gradient(to_bottom,black_65%,transparent)]',
@@ -55,11 +55,11 @@ export function CommentBody({ body, names, isMarkdown }: { body: string; names: 
             const profile = profileForName(piece.text.slice(1));
 
             return profile ? (
-              <ProfilePopover key={i} profile={profile} class="inline rounded-sm bg-primary/10 px-0.5 font-medium text-primary hover:underline">
+              <ProfilePopover key={i} profile={profile} className="inline rounded-sm bg-primary/10 px-0.5 font-medium text-primary hover:underline">
                 {piece.text}
               </ProfilePopover>
             ) : (
-              <span key={i} class="rounded-sm bg-primary/10 px-0.5 font-medium text-primary">
+              <span key={i} className="rounded-sm bg-primary/10 px-0.5 font-medium text-primary">
                 {piece.text}
               </span>
             );
@@ -69,7 +69,7 @@ export function CommentBody({ body, names, isMarkdown }: { body: string; names: 
       {(isLong || isExpanded) && (
         <button
           type="button"
-          class="mt-0.5 text-[12px] font-medium text-primary hover:underline"
+          className="mt-0.5 text-[12px] font-medium text-primary hover:underline"
           aria-expanded={isExpanded}
           onClick={(e) => {
             e.stopPropagation();

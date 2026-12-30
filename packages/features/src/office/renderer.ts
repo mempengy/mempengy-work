@@ -1,4 +1,4 @@
-import { FileSpreadsheet, Presentation } from 'lucide-preact';
+import { FileSpreadsheet, Presentation } from 'lucide-react';
 import { contribClient, onContribEvent, type RendererFeature } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/office/copy';
 import { office, officeContract } from '@mempengy/shared/features/office/shared';

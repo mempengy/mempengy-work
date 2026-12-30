@@ -1,5 +1,5 @@
-import { ArrowDown, Copy, Search, WrapText, X } from 'lucide-preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { ArrowDown, Copy, Search, WrapText, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/api';
 import { cn } from '@/lib/utils';
 import { isErrorLine, isWarningLine, toLines } from '@mempengy/shared/job-log';
@@ -81,15 +81,15 @@ function LogLine({ line, index, number, query, isCurrent, isWrapping }: LogLineP
   const at = query ? line.toLowerCase().indexOf(query) : -1;
 
   return (
-    <div data-line={index} class={cn('flex', !isWrapping && 'w-max min-w-full', lineClass(line), isCurrent && 'bg-primary/15')}>
-      <span class="w-10 shrink-0 select-none pr-3 text-right text-muted-foreground/70">{number}</span>
-      <span class={cn('min-w-0 flex-1 pr-3', isWrapping ? 'whitespace-pre-wrap break-words' : 'whitespace-pre')}>
+    <div data-line={index} className={cn('flex', !isWrapping && 'w-max min-w-full', lineClass(line), isCurrent && 'bg-primary/15')}>
+      <span className="w-10 shrink-0 select-none pr-3 text-right text-muted-foreground/70">{number}</span>
+      <span className={cn('min-w-0 flex-1 pr-3', isWrapping ? 'whitespace-pre-wrap break-words' : 'whitespace-pre')}>
         {at < 0 ? (
           line || ' '
         ) : (
           <>
             {line.slice(0, at)}
-            <mark class="bg-warning/40 text-foreground">{line.slice(at, at + query.length)}</mark>
+            <mark className="bg-warning/40 text-foreground">{line.slice(at, at + query.length)}</mark>
             {line.slice(at + query.length)}
           </>
         )}
@@ -183,14 +183,14 @@ function FindRow(props: LogToolbarProps) {
   useEffect(() => input.current?.focus(), []);
 
   return (
-    <div class="enter-soft flex h-7 items-center gap-2 text-xs text-muted-foreground">
+    <div className="enter-soft flex h-7 items-center gap-2 text-xs text-muted-foreground">
       <input
         ref={input}
-        class="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
         placeholder={copy.pane.jobs.find}
         aria-label={copy.pane.jobs.find}
         value={query}
-        onInput={(e) => props.onQuery(e.currentTarget.value)}
+        onChange={(e) => props.onQuery(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             props.onNextMatch(e.shiftKey ? -1 : 1);
@@ -202,7 +202,7 @@ function FindRow(props: LogToolbarProps) {
           }
         }}
       />
-      {query && <span class="shrink-0">{copy.pane.jobs.matches(props.matchCount)}</span>}
+      {query && <span className="shrink-0">{copy.pane.jobs.matches(props.matchCount)}</span>}
       <Button variant="ghost" size="icon-xs" aria-label={copy.pane.jobs.closeFind} onClick={props.onToggleSearch}>
         <X size={12} />
       </Button>
@@ -216,10 +216,10 @@ function LogToolbar(props: LogToolbarProps) {
   const [isExpanded, setExpanded] = useState(false);
 
   return (
-    <div class="shrink-0 py-0.5 pr-2 pl-3">
-      <div class="flex flex-wrap items-start gap-1">
+    <div className="shrink-0 py-0.5 pr-2 pl-3">
+      <div className="flex flex-wrap items-start gap-1">
         <button
-          class={cn(
+          className={cn(
             'min-w-40 flex-1 py-1 text-left font-mono text-[11px] leading-5',
             isExpanded ? 'max-h-40 overflow-auto whitespace-pre-wrap break-words' : 'truncate'
           )}
@@ -227,17 +227,17 @@ function LogToolbar(props: LogToolbarProps) {
           title={isExpanded ? copy.pane.jobs.lessCommand : copy.pane.jobs.fullCommand}
           onClick={() => setExpanded(!isExpanded)}
         >
-          <span class="text-muted-foreground">$ </span>
+          <span className="text-muted-foreground">$ </span>
           {command}
         </button>
-        <div class="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           {errorCount > 0 && (
-            <Button variant="ghost" size="xs" class="text-destructive" onClick={props.onNextError}>
+            <Button variant="ghost" size="xs" className="text-destructive" onClick={props.onNextError}>
               {copy.pane.jobs.errors(errorCount)}
             </Button>
           )}
           {warningCount > 0 && (
-            <Button variant="ghost" size="xs" class="text-warning" onClick={props.onNextWarning}>
+            <Button variant="ghost" size="xs" className="text-warning" onClick={props.onNextWarning}>
               {copy.pane.jobs.warnings(warningCount)}
             </Button>
           )}
@@ -254,7 +254,7 @@ function LogToolbar(props: LogToolbarProps) {
           <Button
             variant="ghost"
             size="icon-xs"
-            class={cn(isWrapping && 'text-foreground')}
+            className={cn(isWrapping && 'text-foreground')}
             title={copy.pane.jobs.wrap}
             aria-label={copy.pane.jobs.wrap}
             aria-pressed={isWrapping}
@@ -268,7 +268,7 @@ function LogToolbar(props: LogToolbarProps) {
         </div>
       </div>
       {isExpanded && (
-        <button class="pb-1 text-xs text-muted-foreground underline" onClick={() => void navigator.clipboard.writeText(command)}>
+        <button className="pb-1 text-xs text-muted-foreground underline" onClick={() => void navigator.clipboard.writeText(command)}>
           {copy.pane.jobs.copyCommand}
         </button>
       )}
@@ -281,7 +281,7 @@ function LogToolbar(props: LogToolbarProps) {
 function JumpButton({ isShown, unseenCount, onJump }: { isShown: boolean; unseenCount: number; onJump: () => void }) {
   return (
     <button
-      class={cn(
+      className={cn(
         'absolute right-3 bottom-3 flex h-7 min-w-7 items-center justify-center gap-1.5 bg-secondary px-2 text-xs shadow-card transition-[opacity,transform] duration-200 motion-reduce:transition-none',
         !isShown && 'pointer-events-none translate-y-2 opacity-0'
       )}
@@ -332,7 +332,7 @@ export function JobOutput({ id, command, running, startAtError }: JobOutputProps
   };
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <LogToolbar
         command={command}
         query={query}
@@ -352,19 +352,19 @@ export function JobOutput({ id, command, running, startAtError }: JobOutputProps
         onToggleWrap={() => setWrapping(!isWrapping)}
         onCopy={() => void navigator.clipboard.writeText(lines.join('\n'))}
       />
-      <div class="relative min-h-0 flex-1">
-        <div ref={box} class="relative h-full overflow-auto py-1 font-mono text-[11px] leading-[18px] select-text" onScroll={onScroll}>
+      <div className="relative min-h-0 flex-1">
+        <div ref={box} className="relative h-full overflow-auto py-1 font-mono text-[11px] leading-[18px] select-text" onScroll={onScroll}>
           {isCut && (
-            <div class="pb-1 pl-10 font-sans text-muted-foreground">
+            <div className="pb-1 pl-10 font-sans text-muted-foreground">
               {copy.pane.jobs.hidden}{' '}
               {limit < KEPT_CHARACTERS && (
-                <button class="underline" onClick={() => setLimit(KEPT_CHARACTERS)}>
+                <button className="underline" onClick={() => setLimit(KEPT_CHARACTERS)}>
                   {copy.pane.jobs.showMore}
                 </button>
               )}
             </div>
           )}
-          {lines.length === 0 && <div class="pl-3 text-muted-foreground">{running ? copy.pane.jobs.waiting : copy.pane.jobs.noOutput}</div>}
+          {lines.length === 0 && <div className="pl-3 text-muted-foreground">{running ? copy.pane.jobs.waiting : copy.pane.jobs.noOutput}</div>}
           {lines.map((line, index) => (
             <LogLine
               key={index}

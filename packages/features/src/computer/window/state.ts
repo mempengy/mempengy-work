@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import { computerContract } from '@mempengy/shared/features/computer/common/rules';
 import type { ComputerSessionState } from '@mempengy/shared/features/computer/common/rules';
 import { contribClient, onContribEvent, renderSurface } from '@mempengy/feature-api/renderer';

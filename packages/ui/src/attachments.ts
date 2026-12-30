@@ -1,4 +1,4 @@
-import { effect, signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals-react';
 import { classify, MAX_PER_MESSAGE, type Attachment } from '@mempengy/shared/attachments';
 import { notice } from './state';
 import { invokeAtPlace } from './api';

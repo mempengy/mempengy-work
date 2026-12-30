@@ -1,4 +1,4 @@
-import { GitPullRequest } from 'lucide-preact';
+import { GitPullRequest } from 'lucide-react';
 import type { RendererFeature } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import { codeReview } from '@mempengy/shared/features/code-review/shared';

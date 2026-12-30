@@ -1,4 +1,4 @@
-import { ScrollText, Users } from 'lucide-preact';
+import { ScrollText, Users } from 'lucide-react';
 import { type FeatureTab, personaName, stateOf } from '@mempengy/feature-api/renderer';
 import { EXPERT_TAB, EXPERTS_TAB, FACILITATOR_TAB } from './tab-kinds';
 import { findMemberById, findMemberName } from './members';

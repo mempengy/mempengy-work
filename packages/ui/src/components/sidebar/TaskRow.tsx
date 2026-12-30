@@ -1,5 +1,5 @@
-import { Check, CircleAlert, Download, Folder, GitFork, Layers, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { Check, CircleAlert, Download, Folder, GitFork, Layers, Loader2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '@mempengy/shared/ipc';
 import { api } from '@/api';
 import { renderSurface } from '@/surface';
@@ -23,30 +23,30 @@ const INDICATOR_CLASS =
 function rowIndicator(status: string | undefined, threadId: string, updatedAt: number) {
   if (status === 'running') {
     return (
-      <span class={INDICATOR_CLASS} title={copy.sidebar.row.working} aria-label={copy.sidebar.row.working}>
-        <Loader2 size={13} class="animate-spin text-primary" />
+      <span className={INDICATOR_CLASS} title={copy.sidebar.row.working} aria-label={copy.sidebar.row.working}>
+        <Loader2 size={13} className="animate-spin text-primary" />
       </span>
     );
   }
 
   if (status === 'approval') {
     return (
-      <span class={INDICATOR_CLASS} title={copy.sidebar.row.waiting} aria-label={copy.sidebar.row.waiting}>
-        <span class="size-2 animate-pulse rounded-full bg-warning" />
+      <span className={INDICATOR_CLASS} title={copy.sidebar.row.waiting} aria-label={copy.sidebar.row.waiting}>
+        <span className="size-2 animate-pulse rounded-full bg-warning" />
       </span>
     );
   }
 
   if (runningJobs(threadId) > 0) {
     return (
-      <span class={INDICATOR_CLASS} title={copy.sidebar.row.backgroundTask} aria-label={copy.sidebar.row.backgroundTask}>
-        <span class="size-2 animate-pulse rounded-full bg-primary/60" />
+      <span className={INDICATOR_CLASS} title={copy.sidebar.row.backgroundTask} aria-label={copy.sidebar.row.backgroundTask}>
+        <span className="size-2 animate-pulse rounded-full bg-primary/60" />
       </span>
     );
   }
 
   return (
-    <span class="absolute inset-0 flex items-center justify-end text-[11px] opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0">
+    <span className="absolute inset-0 flex items-center justify-end text-[11px] opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0">
       {ago(updatedAt)}
     </span>
   );
@@ -81,15 +81,15 @@ function RenameRow({ t, onDone }: { t: ThreadRow; onDone: () => void }) {
   };
 
   return (
-    <div class="flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 py-0.5" onClick={(e) => e.stopPropagation()}>
+    <div className="flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 py-0.5" onClick={(e) => e.stopPropagation()}>
       {t.parentId && (
-        <span class="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70">
+        <span className="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70">
           <GitFork size={11} />
         </span>
       )}
       <Input
         ref={renameRef}
-        class="h-7 px-2 text-[13px]"
+        className="h-7 px-2 text-[13px]"
         defaultValue={t.title}
         maxLength={120}
         aria-label={copy.sidebar.row.titleLabel}
@@ -126,14 +126,14 @@ function RowMenuItems({ t, projects, workspaces, wsIds, onRename }: RowMenuProps
       <MenuLabel>{copy.sidebar.row.moveToProject}</MenuLabel>
       {projects.map((project) => (
         <MenuItem key={project.id} disabled={t.projectId === project.id} onSelect={() => void moveThread(t.id, project.id)}>
-          <Folder size={12} class="text-muted-foreground" />
-          <span class="flex-1 truncate">{project.name}</span>
-          {t.projectId === project.id && <Check size={12} class="text-primary" />}
+          <Folder size={12} className="text-muted-foreground" />
+          <span className="flex-1 truncate">{project.name}</span>
+          {t.projectId === project.id && <Check size={12} className="text-primary" />}
         </MenuItem>
       ))}
       <MenuItem disabled={t.projectId === null} onSelect={() => void moveThread(t.id, null)}>
-        <span class="flex-1 truncate">{copy.sidebar.row.noProject}</span>
-        {t.projectId === null && <Check size={12} class="text-primary" />}
+        <span className="flex-1 truncate">{copy.sidebar.row.noProject}</span>
+        {t.projectId === null && <Check size={12} className="text-primary" />}
       </MenuItem>
       {workspaces.length > 1 && (
         <>
@@ -141,9 +141,9 @@ function RowMenuItems({ t, projects, workspaces, wsIds, onRename }: RowMenuProps
           <MenuLabel>{copy.sidebar.row.moveToWorkspace}</MenuLabel>
           {workspaces.map((workspace) => (
             <MenuItem key={workspace.id} disabled={effWsId === workspace.id} onSelect={() => void moveThreadWorkspace(t.id, workspace.id)}>
-              <Layers size={12} class="text-muted-foreground" />
-              <span class="flex-1 truncate">{workspace.name}</span>
-              {effWsId === workspace.id && <Check size={12} class="text-primary" />}
+              <Layers size={12} className="text-muted-foreground" />
+              <span className="flex-1 truncate">{workspace.name}</span>
+              {effWsId === workspace.id && <Check size={12} className="text-primary" />}
             </MenuItem>
           ))}
         </>
@@ -161,7 +161,7 @@ function RowMenuItems({ t, projects, workspaces, wsIds, onRename }: RowMenuProps
         <Download size={12} />
         {copy.sidebar.row.export}
       </MenuItem>
-      <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void removeThread(t.id)}>
+      <MenuItem className="text-danger data-[highlighted]:text-danger" onSelect={() => void removeThread(t.id)}>
         <Trash2 size={12} />
         {copy.sidebar.row.delete}
       </MenuItem>
@@ -183,13 +183,13 @@ function RowTitle({ t, depth, parentTitle }: { t: ThreadRow; depth: number; pare
   const isStale = isPlaceStale(placeOf(t.id));
 
   return (
-    <span key={t.title} class="enter-soft min-w-0 flex-1">
-      <span class="flex items-center gap-1 truncate text-[13px]">
-        {isStale && <CircleAlert size={12} class="shrink-0 text-muted-foreground" aria-label={copy.dialogs.workspace.hostUnavailable} />}
-        <span class="truncate">{t.title}</span>
+    <span key={t.title} className="enter-soft min-w-0 flex-1">
+      <span className="flex items-center gap-1 truncate text-[13px]">
+        {isStale && <CircleAlert size={12} className="shrink-0 text-muted-foreground" aria-label={copy.dialogs.workspace.hostUnavailable} />}
+        <span className="truncate">{t.title}</span>
       </span>
       {t.parentId && depth === 0 && (
-        <span class="block truncate text-[11px] text-muted-foreground/70">
+        <span className="block truncate text-[11px] text-muted-foreground/70">
           {parentTitle ? copy.sidebar.row.forkedFrom(parentTitle) : copy.sidebar.row.forked}
         </span>
       )}
@@ -200,14 +200,14 @@ function RowTitle({ t, depth, parentTitle }: { t: ThreadRow; depth: number; pare
 function OpenPaneBadge({ openCount, isActive }: { openCount: number; isActive: boolean }) {
   if (openCount > 1) {
     return (
-      <span class="shrink-0 rounded-full bg-primary/15 px-1.5 text-[10px] font-medium text-primary" title={copy.sidebar.row.openInPanes(openCount)}>
+      <span className="shrink-0 rounded-full bg-primary/15 px-1.5 text-[10px] font-medium text-primary" title={copy.sidebar.row.openInPanes(openCount)}>
         {openCount}×
       </span>
     );
   }
 
   if (!isActive && openCount === 1) {
-    return <span class="size-1.5 shrink-0 rounded-full bg-primary/70" title={copy.sidebar.row.openInAnotherPane} />;
+    return <span className="size-1.5 shrink-0 rounded-full bg-primary/70" title={copy.sidebar.row.openInAnotherPane} />;
   }
 
   return null;
@@ -223,7 +223,7 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
     return <RenameRow t={t} onDone={() => setRenaming(false)} />;
   }
 
-  const handleDragStart = (e: DragEvent) => {
+  const handleDragStart = (e: ReactDragEvent) => {
     if (!e.dataTransfer) {
       return;
     }
@@ -244,7 +244,7 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
     }
   };
 
-  const handleDragEnd = (e: DragEvent) => {
+  const handleDragEnd = (e: ReactDragEvent) => {
     isThreadDragging.value = false;
     if (renderSurface() === 'electron') {
       void api.windows.setDragActive(false);
@@ -274,7 +274,7 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
         void selectThread(t.id);
       }}
       title={copy.sidebar.row.dragTitle}
-      class={cn(
+      className={cn(
         'group relative flex min-h-8 w-full cursor-default items-center gap-2 rounded-md px-2.5 py-1 text-left transition-colors',
         active
           ? 'bg-card font-medium text-foreground shadow-card before:absolute before:inset-y-1.5 before:left-0 before:w-[2.5px] before:rounded-full before:bg-primary dark:bg-accent dark:shadow-none'
@@ -283,7 +283,7 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
     >
       {t.parentId && (
         <span
-          class="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70"
+          className="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70"
           title={parentTitle ? copy.sidebar.row.forkedFromTitle(parentTitle) : copy.sidebar.row.forkedTitle}
         >
           <GitFork size={11} />
@@ -291,10 +291,10 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
       )}
       <RowTitle t={t} depth={depth} parentTitle={parentTitle} />
       <OpenPaneBadge openCount={openCount} isActive={active} />
-      <div class="relative ml-auto h-5 w-10 shrink-0">
+      <div className="relative ml-auto h-5 w-10 shrink-0">
         {rowIndicator(st, t.id, t.updatedAt)}
         <div
-          class="invisible absolute inset-y-0 right-0 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 has-[[data-state=open]]:visible has-[[data-state=open]]:opacity-100"
+          className="invisible absolute inset-y-0 right-0 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 has-[[data-state=open]]:visible has-[[data-state=open]]:opacity-100"
           onClick={(e) => e.stopPropagation()}
         >
           <Menu>
@@ -303,7 +303,7 @@ export function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle
                 <MoreHorizontal size={12} />
               </Button>
             </MenuTrigger>
-            <MenuContent class="w-48">
+            <MenuContent className="w-48">
               <RowMenuItems t={t} projects={projects} workspaces={workspaces} wsIds={wsIds} onRename={() => setRenaming(true)} />
             </MenuContent>
           </Menu>

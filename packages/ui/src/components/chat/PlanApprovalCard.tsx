@@ -1,5 +1,5 @@
-import { ClipboardCheck } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { ClipboardCheck } from 'lucide-react';
+import { useState } from 'react';
 import { answerThreadQuestions } from '@/agent';
 import type { Block } from '@mempengy/shared/transcript';
 import { copy } from '@mempengy/themes/active';
@@ -36,25 +36,25 @@ export function PlanApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'a
   };
 
   return (
-    <div class="enter rounded-xl border bg-card p-3.5 shadow-card" role="group" aria-label={copy.chat.planApproval.title}>
-      <div class="flex items-center gap-2 font-medium">
-        <ClipboardCheck size={14} class="shrink-0 text-primary" />
+    <div className="enter rounded-xl border bg-card p-3.5 shadow-card" role="group" aria-label={copy.chat.planApproval.title}>
+      <div className="flex items-center gap-2 font-medium">
+        <ClipboardCheck size={14} className="shrink-0 text-primary" />
         {copy.chat.planApproval.title}
       </div>
-      <p class="mt-1.5 select-text text-[13px] text-muted-foreground">{question.question}</p>
+      <p className="mt-1.5 select-text text-[13px] text-muted-foreground">{question.question}</p>
       <input
         value={text}
-        onInput={(e) => type((e.target as HTMLInputElement).value)}
+        onChange={(e) => type((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.isComposing && words) {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && words) {
             answer(undefined);
           }
         }}
         aria-label={copy.chat.planApproval.change}
         placeholder={copy.chat.planApproval.change}
-        class="mt-3 block w-full rounded-lg border bg-muted/35 px-3 py-2 text-[13px] outline-none placeholder:text-muted-foreground/70 focus:border-primary/40 focus:bg-card"
+        className="mt-3 block w-full rounded-lg border bg-muted/35 px-3 py-2 text-[13px] outline-none placeholder:text-muted-foreground/70 focus:border-primary/40 focus:bg-card"
       />
-      <div class="mt-3 flex justify-end gap-1.5">
+      <div className="mt-3 flex justify-end gap-1.5">
         {words ? (
           <Button size="sm" onClick={() => answer(undefined)}>
             {copy.chat.planApproval.send}

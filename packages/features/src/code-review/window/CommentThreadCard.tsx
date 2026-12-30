@@ -1,5 +1,5 @@
-import { Check, ChevronDown, MessageSquare, RotateCcw } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Check, ChevronDown, MessageSquare, RotateCcw } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { ipcErrorMessage, notice, personaName } from '@mempengy/feature-api/renderer';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -30,16 +30,16 @@ import { ThreadCommentRow } from './ThreadCommentRow';
 /** The row a resolved thread folds into. */
 function ResolvedThreadRow({ thread, onShow }: { thread: CommentThread; onShow: () => void }) {
   return (
-    <div id={`thread-${thread.id}`} class="border-y bg-background px-4 py-1.5 font-sans">
+    <div id={`thread-${thread.id}`} className="border-y bg-background px-4 py-1.5 font-sans">
       <button
         type="button"
         data-cr-card
         onClick={onShow}
-        class="group flex w-full max-w-4xl items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+        className="group flex w-full max-w-4xl items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
       >
-        <Check size={13} class="shrink-0 text-success" />
-        <span class="tabular-nums">{copy.thread.resolvedSummary(thread.lineStart, thread.comments.length)}</span>
-        <span class="inline-flex items-center gap-0.5 font-medium text-foreground/70 group-hover:text-foreground">
+        <Check size={13} className="shrink-0 text-success" />
+        <span className="tabular-nums">{copy.thread.resolvedSummary(thread.lineStart, thread.comments.length)}</span>
+        <span className="inline-flex items-center gap-0.5 font-medium text-foreground/70 group-hover:text-foreground">
           {copy.thread.show}
           <ChevronDown size={12} />
         </span>
@@ -65,12 +65,12 @@ function ThreadHeader({
   onHide: () => void;
 }) {
   return (
-    <div class="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-[13px]">
-      <MessageSquare size={13} class="text-muted-foreground" />
-      <span class="font-medium">{isRemote ? copy.thread.onRemote(remoteName) : copy.thread.localComment}</span>
-      <span class="text-xs tabular-nums text-muted-foreground">{`${copy.thread.line(thread.lineStart)} · ${copy.thread.commentCount(thread.comments.length)}`}</span>
+    <div className="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-[13px]">
+      <MessageSquare size={13} className="text-muted-foreground" />
+      <span className="font-medium">{isRemote ? copy.thread.onRemote(remoteName) : copy.thread.localComment}</span>
+      <span className="text-xs tabular-nums text-muted-foreground">{`${copy.thread.line(thread.lineStart)} · ${copy.thread.commentCount(thread.comments.length)}`}</span>
       {thread.isResolved && <Badge variant="success">{copy.thread.resolved}</Badge>}
-      <span class="flex-1" />
+      <span className="flex-1" />
       {thread.isResolved ? (
         <>
           <Button variant="ghost" size="sm" onClick={() => onHide()}>
@@ -195,8 +195,8 @@ export function CommentThreadCard({
   };
 
   return (
-    <div id={`thread-${thread.id}`} class="scroll-mt-16 border-y bg-background px-4 py-3 font-sans">
-      <div data-cr-card class="max-w-4xl overflow-hidden rounded-xl border bg-card shadow-card">
+    <div id={`thread-${thread.id}`} className="scroll-mt-16 border-y bg-background px-4 py-3 font-sans">
+      <div data-cr-card className="max-w-4xl overflow-hidden rounded-xl border bg-card shadow-card">
         <ThreadHeader
           thread={thread}
           isRemote={isRemote}
@@ -206,7 +206,7 @@ export function CommentThreadCard({
           onHide={() => setIsResolvedShown(false)}
         />
 
-        <div class="divide-y">
+        <div className="divide-y">
           {thread.comments.map((comment) => (
             <ThreadCommentRow
               key={comment.id}
@@ -225,7 +225,7 @@ export function CommentThreadCard({
         )}
 
         {!thread.isResolved && (
-          <div class="border-t">
+          <div className="border-t">
             <ReviewComposer
               isFlat
               isRemote={isRemote}
@@ -311,12 +311,12 @@ export function PendingDraftCard({ sessionId, source, box }: { sessionId: string
 
   return (
     <div
-      class="grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)]"
+      className="grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)]"
       style={{ gridTemplateRows: isVisible ? '1fr' : '0fr', opacity: isVisible ? 1 : 0 }}
     >
-      <div class="min-h-0 overflow-hidden">
-        <div class="border-y bg-background px-4 py-3 font-sans">
-          <div class="max-w-4xl">
+      <div className="min-h-0 overflow-hidden">
+        <div className="border-y bg-background px-4 py-3 font-sans">
+          <div className="max-w-4xl">
             <ReviewComposer
               isRemote={isRemote}
               remoteName={remoteName}

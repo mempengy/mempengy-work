@@ -1,5 +1,5 @@
-import { Lock } from 'lucide-preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { Lock } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Mark, ModelSelect, openPlugins, pluginSection } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { Modal } from '@mempengy/ui/components/ui/dialog';
@@ -63,8 +63,8 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
 
   const footer = (
     <>
-      <Lock size={13} class="shrink-0 text-muted-foreground" />
-      <span class="flex-1 text-xs text-muted-foreground">
+      <Lock size={13} className="shrink-0 text-muted-foreground" />
+      <span className="flex-1 text-xs text-muted-foreground">
         {remoteName ? copy.confirmReview.reassuranceRemote(remoteName) : copy.confirmReview.reassuranceLocal}
       </span>
       <Button variant="outline" onClick={onClose}>
@@ -73,15 +73,15 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
       <Button onClick={handleConfirm}>
         <Mark size={14} blink={false} />
         {copy.confirmReview.startReview}
-        <Kbd class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
+        <Kbd className="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
       </Button>
     </>
   );
 
   return (
-    <Modal open={open} onOpenChange={(next) => !next && onClose()} title={copy.confirmReview.title} footer={footer} class="w-[520px]">
+    <Modal open={open} onOpenChange={(next) => !next && onClose()} title={copy.confirmReview.title} footer={footer} className="w-[520px]">
       <div
-        class="space-y-5 text-[13px]"
+        className="space-y-5 text-[13px]"
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
             e.preventDefault();
@@ -89,30 +89,30 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
           }
         }}
       >
-        <div class="flex flex-wrap items-center gap-1.5 rounded-lg border bg-muted/35 px-3 py-2 text-[13px] tabular-nums text-muted-foreground">
-          <span class="font-medium text-foreground">{review.session.title}</span>
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border bg-muted/35 px-3 py-2 text-[13px] tabular-nums text-muted-foreground">
+          <span className="font-medium text-foreground">{review.session.title}</span>
           <span>·</span>
           <span>{copy.confirmReview.filesCount(review.files.length)}</span>
           <span>·</span>
-          <span class="text-success">{`+${totals.additions}`}</span>
-          <span class="text-danger">{`−${totals.deletions}`}</span>
+          <span className="text-success">{`+${totals.additions}`}</span>
+          <span className="text-danger">{`−${totals.deletions}`}</span>
           <span>·</span>
           <span>{copy.confirmReview.estimate((totals.tokens / 1000).toFixed(1))}</span>
         </div>
 
-        <div class="space-y-1.5">
-          <div class="font-medium text-muted-foreground">{copy.confirmReview.model}</div>
+        <div className="space-y-1.5">
+          <div className="font-medium text-muted-foreground">{copy.confirmReview.model}</div>
           <ModelSelect variant="field" value={modelRef} onChange={setModelRef} emptyLabel={copy.confirmReview.useAppDefault} />
         </div>
 
-        <div class="space-y-1.5">
-          <div class="flex items-center">
-            <span class="flex-1 font-medium text-muted-foreground">
-              {copy.confirmReview.skills} <span class="font-normal">{copy.confirmReview.optional}</span>
+        <div className="space-y-1.5">
+          <div className="flex items-center">
+            <span className="flex-1 font-medium text-muted-foreground">
+              {copy.confirmReview.skills} <span className="font-normal">{copy.confirmReview.optional}</span>
             </span>
             <button
               type="button"
-              class="text-primary hover:underline"
+              className="text-primary hover:underline"
               onClick={() => {
                 onClose();
                 pluginSection.value = 'skills';
@@ -124,20 +124,20 @@ export function ReviewConfirmDialog({ open, review, onClose, onConfirm }: Review
           </div>
           <SkillPicker skills={skills} selectedIds={selectedIds} onToggle={toggleSkill} />
           <Collapse open={selectedIds.length === 0}>
-            <div class="pt-1 text-muted-foreground">{skills.length > 0 ? copy.confirmReview.noSkillsHint : copy.confirmReview.searchSkills(0)}</div>
+            <div className="pt-1 text-muted-foreground">{skills.length > 0 ? copy.confirmReview.noSkillsHint : copy.confirmReview.searchSkills(0)}</div>
           </Collapse>
         </div>
 
-        <div class="space-y-1.5">
-          <div class="font-medium text-muted-foreground">
-            {copy.confirmReview.extraNoteLabel} <span class="font-normal">{copy.confirmReview.optional}</span>
+        <div className="space-y-1.5">
+          <div className="font-medium text-muted-foreground">
+            {copy.confirmReview.extraNoteLabel} <span className="font-normal">{copy.confirmReview.optional}</span>
           </div>
           <Textarea
             rows={2}
             value={instructions}
-            onInput={(e) => setInstructions((e.target as HTMLTextAreaElement).value)}
+            onChange={(e) => setInstructions((e.target as HTMLTextAreaElement).value)}
             placeholder={copy.confirmReview.extraNotePlaceholder}
-            class="resize-none text-xs"
+            className="resize-none text-xs"
           />
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { Check, Menu as MenuIcon } from 'lucide-preact';
+import { Check, Menu as MenuIcon } from 'lucide-react';
 import { isContribTab, isUnread, keyOf, type Tab } from '@/tabs';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
@@ -26,13 +26,13 @@ export function TabListMenu({ threadId, tabs, activeKey, isBusy, onPick, activeT
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
       <MenuTrigger asChild>
-        <Button variant="ghost" size="icon" class="no-drag relative shrink-0" title={copy.pane.tabs.list}>
+        <Button variant="ghost" size="icon" className="no-drag relative shrink-0" title={copy.pane.tabs.list}>
           <MenuIcon size={14} />
           {/* An unread tab can be scrolled out of the strip, so its dot shows here too. */}
-          {hasUnread && <span class="absolute right-1 top-1 size-1.5 rounded-full bg-primary" />}
+          {hasUnread && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-primary" />}
         </Button>
       </MenuTrigger>
-      <MenuContent class="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto" onExited={release}>
+      <MenuContent className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto" onExited={release}>
         <MenuLabel>{copy.pane.tabs.list}</MenuLabel>
         {tabs.map((tab) => {
           const tabKey = keyOf(tab);
@@ -42,10 +42,10 @@ export function TabListMenu({ threadId, tabs, activeKey, isBusy, onPick, activeT
 
           return (
             <MenuItem key={tabKey} onSelect={() => onPick(tabKey)}>
-              <Icon size={13} class="shrink-0 text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate">{labelOf(tab, threadId)}</span>
-              {(isPulsing || isUnread(threadId, tabKey)) && <span class={cn('size-1.5 shrink-0 rounded-full bg-primary', isPulsing && 'animate-pulse')} />}
-              {isActive && <Check size={13} class="shrink-0" />}
+              <Icon size={13} className="shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">{labelOf(tab, threadId)}</span>
+              {(isPulsing || isUnread(threadId, tabKey)) && <span className={cn('size-1.5 shrink-0 rounded-full bg-primary', isPulsing && 'animate-pulse')} />}
+              {isActive && <Check size={13} className="shrink-0" />}
             </MenuItem>
           );
         })}

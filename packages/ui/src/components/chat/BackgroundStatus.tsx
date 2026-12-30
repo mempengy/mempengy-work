@@ -1,5 +1,5 @@
-import { Check, ChevronUp, Square, X } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Check, ChevronUp, Square, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { jobsOf, killJob, showJob, viewedJobs } from '@/jobs';
 import { elapsed } from '@/lib/format';
 import type { JobInfo } from '@mempengy/shared/ipc';
@@ -14,7 +14,7 @@ const NAME_CLASS = 'max-w-44 truncate @max-md:max-w-24';
 const DETAIL_CLASS = 'shrink-0 @max-md:sr-only';
 
 /** The one thing that moves here: slow and small, so it is not taken for the agent working. */
-const RunningDot = () => <span class="size-1.5 shrink-0 rounded-full bg-primary motion-safe:animate-pulse" aria-hidden="true" />;
+const RunningDot = () => <span className="size-1.5 shrink-0 rounded-full bg-primary motion-safe:animate-pulse" aria-hidden="true" />;
 
 /** Several running jobs: a count that opens a short list of them. */
 function RunningList({ jobs }: { jobs: JobInfo[] }) {
@@ -23,18 +23,18 @@ function RunningList({ jobs }: { jobs: JobInfo[] }) {
   return (
     <Popover open={isOpen} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button class={ITEM_CLASS} aria-label={copy.chat.background.several(jobs.length)}>
+        <button className={ITEM_CLASS} aria-label={copy.chat.background.several(jobs.length)}>
           <RunningDot />
-          <span class="@max-md:hidden">{copy.chat.background.several(jobs.length)}</span>
-          <span class="hidden @max-md:inline">{jobs.length}</span>
-          <ChevronUp size={12} class="shrink-0" />
+          <span className="@max-md:hidden">{copy.chat.background.several(jobs.length)}</span>
+          <span className="hidden @max-md:inline">{jobs.length}</span>
+          <ChevronUp size={12} className="shrink-0" />
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" class="w-64 p-1">
+      <PopoverContent side="top" align="end" className="w-64 p-1">
         {jobs.map((job) => (
-          <div key={job.id} class="flex h-7 items-center gap-2 px-2 text-xs hover:bg-accent">
+          <div key={job.id} className="flex h-7 items-center gap-2 px-2 text-xs hover:bg-accent">
             <button
-              class="flex min-w-0 flex-1 items-center gap-2 text-left"
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
               title={job.command}
               onClick={() => {
                 setOpen(false);
@@ -42,8 +42,8 @@ function RunningList({ jobs }: { jobs: JobInfo[] }) {
               }}
             >
               <RunningDot />
-              <span class="min-w-0 flex-1 truncate">{job.name}</span>
-              <span class="shrink-0 text-muted-foreground">{elapsed(job.startedAt, null)}</span>
+              <span className="min-w-0 flex-1 truncate">{job.name}</span>
+              <span className="shrink-0 text-muted-foreground">{elapsed(job.startedAt, null)}</span>
             </button>
             <Button variant="ghost" size="icon-xs" aria-label={copy.chat.background.stop(job.name)} onClick={() => void killJob(job.id)}>
               <Square size={9} fill="currentColor" />
@@ -63,30 +63,30 @@ function RunningItem({ jobs }: { jobs: JobInfo[] }) {
   const [job] = jobs;
 
   return (
-    <button class={ITEM_CLASS} title={copy.chat.background.view(job.name)} onClick={() => showJob(job)}>
+    <button className={ITEM_CLASS} title={copy.chat.background.view(job.name)} onClick={() => showJob(job)}>
       <RunningDot />
-      <span class={NAME_CLASS}>{job.name}</span>
-      <span class={`${DETAIL_CLASS} tabular-nums`}>{elapsed(job.startedAt, null)}</span>
+      <span className={NAME_CLASS}>{job.name}</span>
+      <span className={`${DETAIL_CLASS} tabular-nums`}>{elapsed(job.startedAt, null)}</span>
     </button>
   );
 }
 
 function FailedItem({ job }: { job: JobInfo }) {
   return (
-    <button class="flex min-w-0 items-center gap-1.5 text-left text-destructive hover:underline" title={job.errorLine} onClick={() => showJob(job)}>
-      <X size={12} class="shrink-0" />
-      <span class={NAME_CLASS}>{job.name}</span>
-      <span class={DETAIL_CLASS}>{copy.chat.background.failed}</span>
+    <button className="flex min-w-0 items-center gap-1.5 text-left text-destructive hover:underline" title={job.errorLine} onClick={() => showJob(job)}>
+      <X size={12} className="shrink-0" />
+      <span className={NAME_CLASS}>{job.name}</span>
+      <span className={DETAIL_CLASS}>{copy.chat.background.failed}</span>
     </button>
   );
 }
 
 function PassedItem({ job }: { job: JobInfo }) {
   return (
-    <button class={ITEM_CLASS} onClick={() => showJob(job)}>
-      <Check size={12} class="shrink-0 text-success" />
-      <span class={NAME_CLASS}>{job.name}</span>
-      <span class={DETAIL_CLASS}>{copy.chat.background.passed}</span>
+    <button className={ITEM_CLASS} onClick={() => showJob(job)}>
+      <Check size={12} className="shrink-0 text-success" />
+      <span className={NAME_CLASS}>{job.name}</span>
+      <span className={DETAIL_CLASS}>{copy.chat.background.passed}</span>
     </button>
   );
 }
@@ -111,7 +111,7 @@ export function BackgroundStatus({ threadId }: { threadId: string }) {
   }
 
   return (
-    <div class="enter-soft mb-1.5 ml-auto flex h-7 min-w-0 shrink-0 items-center gap-3 px-2 text-xs text-muted-foreground">
+    <div className="enter-soft mb-1.5 ml-auto flex h-7 min-w-0 shrink-0 items-center gap-3 px-2 text-xs text-muted-foreground">
       {failed && <FailedItem job={failed} />}
       {passed && <PassedItem job={passed} />}
       {running.length > 0 && <RunningItem jobs={running} />}

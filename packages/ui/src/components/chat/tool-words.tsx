@@ -1,4 +1,4 @@
-import { FileText, SquareTerminal, Users, Wrench } from 'lucide-preact';
+import { FileText, SquareTerminal, Users, Wrench } from 'lucide-react';
 import { isFileEdit, isShellTool } from '@/tool-kinds';
 import { featureToolWords } from '@/contrib-host/registry';
 import { chatSlots } from '../../chat-slots';

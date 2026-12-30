@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { api } from '@/api';
 import { allThreads, settings } from '@/state';
 import type { ThreadEnvironment } from '@mempengy/shared/ipc';

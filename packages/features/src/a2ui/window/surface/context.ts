@@ -1,19 +1,18 @@
-import type { ComponentChildren } from 'preact';
-import type { Dispatch, StateUpdater } from 'preact/hooks';
+import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import type { A2UIComponent } from '@mempengy/shared/features/a2ui/common/surface';
 
 /** What one node is drawn from: the component itself and the surface's live state. */
 export interface NodeContext {
   component: A2UIComponent;
   props: Record<string, unknown>;
-  children: ComponentChildren[];
+  children: ReactNode[];
   depth: number;
   surfaceData: Record<string, unknown>;
   tabState: Record<string, number>;
-  setTabState: Dispatch<StateUpdater<Record<string, number>>>;
+  setTabState: Dispatch<SetStateAction<Record<string, number>>>;
   updateValue: (path: string | null, nextVal: unknown) => void;
   trigger: (component: A2UIComponent) => void;
-  renderNode: (id: string, depth: number) => ComponentChildren;
+  renderNode: (id: string, depth: number) => ReactNode;
 }
 
 export const asStr = (value: unknown, fallback = ''): string => (value === null || value === undefined ? fallback : String(value));

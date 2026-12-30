@@ -25,7 +25,7 @@ import { enterPane, newThread, openCodeFolder, selectThread } from './navigation
 import { isChatGone } from './chats';
 import { guarded } from './notice';
 import { syncWorkspaceSelection } from './projects';
-import { batch } from '@preact/signals';
+import { batch } from '@preact/signals-react';
 import { settings, applySettings } from './settings';
 import { arePanesRestored, closePanesOf, getBootOptions, openPanes } from './pane-workspace';
 import { renderSurface } from '../surface';

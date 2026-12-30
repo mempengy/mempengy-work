@@ -169,6 +169,7 @@ export class S3BlobStore implements BlobStore {
         batch = [];
       }
     };
+
     for await (const object of this.objects()) {
       batch.push({ Key: object.Key });
       if (batch.length >= DELETE_BATCH) {
