@@ -6,6 +6,16 @@ import type { Place, PlaceLibrary } from '../places';
 import type { ContribChannel } from '../contrib';
 import type { Channel } from './index';
 
+/** A local loopback tunnel forwarding a port from a running job on a remote cloud. */
+export interface TunnelInfo {
+  placeId: string;
+  /** Scoped chat identifier (`pengy-place:<placeId>:<threadId>`). */
+  threadId: string;
+  remotePort: number;
+  localPort: number;
+  url: string;
+}
+
 /** The app itself: windows, the command line tool and the data it keeps. */
 export interface AppIpc {
   'places:localProviders': () => { id: string; label: string }[];
@@ -18,6 +28,12 @@ export interface AppIpc {
   /** Forwards a core or feature call to a cloud. Callers go through `invokeAtPlace` or `invokeFeature`, which type the arguments and result. */
   'places:invoke': (id: string, channel: Channel | ContribChannel, args: unknown[]) => unknown;
   'places:remove': (id: string) => void;
+  /** Opens (or returns an existing) loopback tunnel to a running job's port on a cloud, optionally opening it in the system browser. */
+  'tunnels:open': (threadId: string, remotePort: number, shouldOpenBrowser?: boolean) => TunnelInfo;
+  /** Closes an active loopback tunnel for a cloud job's port. */
+  'tunnels:close': (threadId: string, remotePort: number) => void;
+  /** Active loopback tunnels on this Desktop instance. */
+  'tunnels:list': () => TunnelInfo[];
   /** Execution surface (`electron` vs `web`), platform, and supported host capabilities. */
   'app:environment': () => AppEnvironment;
   /** The folder waiting to be opened, once; null when there is none. */

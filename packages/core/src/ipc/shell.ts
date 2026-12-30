@@ -26,6 +26,8 @@ export const shellHandlers = ({ projects, remote, settings }: Pick<Deps, 'projec
     return credential?.kind === 'oauth' ? { key: credential.accessToken, kind: 'oauth' } : undefined;
   });
 
+  remote?.setOnTunnelsChanged((tunnels) => broadcast('tunnels:changed', tunnels));
+
   return {
     'places:localProviders': () => {
       return settings
@@ -93,6 +95,22 @@ export const shellHandlers = ({ projects, remote, settings }: Pick<Deps, 'projec
       await remote?.remove(id);
       broadcast('places:changed', null);
     },
+    'tunnels:open': async (_e, threadId, remotePort, shouldOpenBrowser = false) => {
+      if (!remote) {
+        throw new Error('Port tunneling is only available in Desktop');
+      }
+
+      const tunnel = await remote.openTunnel(threadId, remotePort);
+      if (shouldOpenBrowser) {
+        void requireDesktop('Open tunneled app').shell.openExternal(tunnel.url);
+      }
+
+      return tunnel;
+    },
+    'tunnels:close': (_e, threadId, remotePort) => {
+      remote?.closeTunnel(threadId, remotePort);
+    },
+    'tunnels:list': () => remote?.listTunnels() ?? [],
     'app:takeOpenRequest': async () => {
       if (!electron) {
         return null;

@@ -1,10 +1,12 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import type { EventChannel, ThreadRow, WorkspaceTree } from '@mempengy/shared/ipc';
+import type { EventChannel, IpcEvents, ThreadRow, TunnelInfo, WorkspaceTree } from '@mempengy/shared/ipc';
 import type { HostDiscovery } from '@mempengy/shared/transport';
 import type { Place, PlaceLibrary } from '@mempengy/shared/places';
+import { decodePlaceId } from '@mempengy/shared/place-id';
 import { scopeThread, scopeWorkspaceTree } from '@mempengy/shared/place-library';
 import type { RemoteHosts } from './hosts';
 import { RemoteTransport } from './transport';
+import { PortTunnelManager } from './tunnels';
 import { routingOf } from '@mempengy/shared/place-rpc';
 import { discoverRemoteHost } from './pair';
 import { remoteArguments, remoteResult, scopeRemoteEvent } from './scoped-rpc';
@@ -25,6 +27,8 @@ const SETTINGS_CHANNELS: ReadonlySet<string> = new Set([
 export class RemoteManager {
   private readonly connections = new Map<string, RemoteTransport>();
   private readonly keyLender: KeyLender;
+  private readonly tunnels: PortTunnelManager;
+  private onTunnelsChanged: (tunnels: TunnelInfo[]) => void = () => undefined;
   private localKeys: (providerId: string) => LocalKey | undefined = () => undefined;
 
   constructor(
@@ -34,6 +38,44 @@ export class RemoteManager {
     private readonly onOpenExternal: (url: string) => void = () => undefined
   ) {
     this.keyLender = new KeyLender((providerId) => this.localKeys(providerId));
+    this.tunnels = new PortTunnelManager({
+      openSocket: (placeId, threadId, port) => this.ensureConnection(placeId).openTunnelSocket(threadId, port),
+      onChanged: (tunnels) => this.onTunnelsChanged(tunnels)
+    });
+  }
+
+  /** Receives updates whenever Desktop loopback tunnels are opened or closed. */
+  setOnTunnelsChanged(listener: (tunnels: TunnelInfo[]) => void): void {
+    this.onTunnelsChanged = listener;
+  }
+
+  listTunnels(): TunnelInfo[] {
+    return this.tunnels.list();
+  }
+
+  async openTunnel(scopedThreadId: string, remotePort: number): Promise<TunnelInfo> {
+    const parsed = decodePlaceId(scopedThreadId);
+    if (!parsed) {
+      throw new Error('Port tunneling is only needed for remote cloud chats.');
+    }
+
+    const host = this.hosts.list().find((candidate) => candidate.id === parsed.placeId);
+    if (!host) {
+      throw new Error('Unknown cloud');
+    }
+
+    if (!host.capabilities.includes('portTunnel')) {
+      throw new Error('This cloud does not support port tunneling.');
+    }
+
+    return this.tunnels.open(parsed.placeId, scopedThreadId, parsed.id, remotePort);
+  }
+
+  closeTunnel(scopedThreadId: string, remotePort: number): void {
+    const parsed = decodePlaceId(scopedThreadId);
+    if (parsed) {
+      this.tunnels.close(parsed.placeId, parsed.id, remotePort);
+    }
   }
 
   /** Where a lent key is read from when it has to be lent again. Set by the app, which owns the local settings. */
@@ -110,7 +152,13 @@ export class RemoteManager {
       connection = new RemoteTransport(
         host.url,
         () => this.hosts.credential(id),
-        (status) => this.onStatus(id, status),
+        (status) => {
+          if (status === 'sign-in-required') {
+            this.tunnels.closeForPlace(id);
+          }
+
+          this.onStatus(id, status);
+        },
         (event, payload) => {
           // A page for the user to open is a command, not something to tell the windows.
           if (event === 'app:openExternal') {
@@ -119,6 +167,13 @@ export class RemoteManager {
             }
 
             return;
+          }
+
+          if (event === 'jobs:event') {
+            const job = (payload as IpcEvents['jobs:event'])?.job;
+            if (job && job.status !== 'running' && job.port) {
+              this.tunnels.close(id, job.threadId, job.port);
+            }
           }
 
           this.onEvent(id, event, scopeRemoteEvent(id, event, payload));
@@ -236,6 +291,7 @@ export class RemoteManager {
   }
 
   async remove(id: string): Promise<void> {
+    this.tunnels.closeForPlace(id);
     const host = this.hosts.list().find((candidate) => candidate.id === id);
     const connection = this.connections.get(id) ?? (host ? new RemoteTransport(host.url, () => this.hosts.credential(id)) : undefined);
     await connection?.signOut().catch(() => undefined);
@@ -246,11 +302,13 @@ export class RemoteManager {
   }
 
   reconnect(id: string): void {
+    this.tunnels.closeForPlace(id);
     this.connections.get(id)?.close();
     this.connections.delete(id);
   }
 
   close(): void {
+    this.tunnels.closeAll();
     for (const connection of this.connections.values()) {
       connection.close();
     }

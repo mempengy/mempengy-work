@@ -23,6 +23,7 @@ export type {
   UsageUnit,
   UsageWindow
 } from '../provider';
+export type { TunnelInfo } from './app-channels';
 export * from './common';
 export * from './settings';
 export type { InstructionsTarget } from './settings-channels';

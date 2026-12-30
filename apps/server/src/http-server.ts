@@ -66,6 +66,8 @@ export interface HttpServerOptions {
     handle(request: IncomingMessage, response: ServerResponse): boolean;
     upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): boolean;
   };
+  /** Bridges an authenticated Desktop tunnel WebSocket to a port inside the user's live container. */
+  openTunnel?: (socket: WebSocket, target: { ownerId: string; threadId: string; port: number }) => Promise<void> | void;
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
   handleOAuthCallback?: (url: URL) => { status: number; html: string } | Promise<{ status: number; html: string }>;
   desktopKeys?: DesktopKeys;
@@ -850,7 +852,9 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     }
 
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
-    if (url.pathname !== '/api/events') {
+    const tunnelMatch = /^\/api\/tunnels\/([^/]+)\/(\d{1,5})$/.exec(url.pathname);
+    const isEventsPath = url.pathname === '/api/events';
+    if (!isEventsPath && !(tunnelMatch && options.openTunnel)) {
       socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
       socket.destroy();
 
@@ -873,6 +877,26 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Read once here so the socket's send callback, which must answer at once, only compares clocks.
     const { sessionId, session } = await resolveSocketSession(auth, request);
+    if (tunnelMatch && options.openTunnel) {
+      let threadId = '';
+      try {
+        threadId = decodeURIComponent(tunnelMatch[1]);
+      } catch {
+        socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+        socket.destroy();
+
+        return;
+      }
+
+      const port = Number(tunnelMatch[2]);
+      const ownerId = hub && session ? gate.userOf(session).id : 'local';
+      wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
+        void Promise.resolve(options.openTunnel?.(ws, { ownerId, threadId, port })).catch(() => ws.close(1011, 'Tunnel failed'));
+      });
+
+      return;
+    }
+
     wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
       if (sessionId && session) {
         const generation = session.generation;

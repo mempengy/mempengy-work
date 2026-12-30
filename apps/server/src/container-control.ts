@@ -163,9 +163,9 @@ function windowHandlers(plane: ContainerControlPlane, capabilities: HostCapabili
 function capabilitiesOf(features: typeof mainFeatures, isByokAllowed: boolean): HostCapability[] {
   const offered = features.flatMap((feature) => feature.manifest.hostCapabilities ?? []);
 
-  return [...new Set<HostCapability>(['livestreamBrowser', 'repositoryProjects', ...(isByokAllowed ? (['byok'] as const) : []), ...offered])].filter(
-    (capability) => capability !== 'nativeBrowser'
-  );
+  return [
+    ...new Set<HostCapability>(['livestreamBrowser', 'repositoryProjects', 'portTunnel', ...(isByokAllowed ? (['byok'] as const) : []), ...offered])
+  ].filter((capability) => capability !== 'nativeBrowser');
 }
 
 /** Where this server listens, keeps its files and is reached, from its arguments or variables. */
@@ -256,6 +256,7 @@ async function openPlane(
     oauthCallback: publicUrl ? { url: connectorCallbackUrl(publicUrl)!, hub: oauthCallbackHub } : undefined,
     builtinSkillsDir: join(process.cwd(), 'skills'),
     usernameOf: usernameForOwner,
+    peerUrl: process.env.PENGY_PEER_URL?.trim() || undefined,
     timing: { idleStopMs: idleStopMs(settings), ...(settings.readyTimeoutSec ? { readyTimeoutMs: settings.readyTimeoutSec * 1000 } : {}) }
   });
 
@@ -301,6 +302,7 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
       openDownload: containerDownloads(plane),
       handleOAuthCallback: (url) => plane.finishSignIn(url),
       containers: plane.routes,
+      openTunnel: (socket, target) => plane.tunnels.openFromClient(socket, target),
       isReady: () => isDatabaseReady(storage.appDb),
       roles: [...deployment.roles],
       state,

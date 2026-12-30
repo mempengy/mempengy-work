@@ -6,7 +6,16 @@ import type { AccountIdentity } from './account-identity';
  * What a host can do, as it advertises itself. The core's own; a feature adds the ones it needs to `FeatureHostCapabilities`.
  * `repositoryProjects`: a code project is a repository's address, because the host has no folders to choose from.
  */
-export const HOST_CAPABILITIES = ['byok', 'byokHttp', 'livestreamBrowser', 'nativeBrowser', 'localFolders', 'windowTearOut', 'repositoryProjects'] as const;
+export const HOST_CAPABILITIES = [
+  'byok',
+  'byokHttp',
+  'livestreamBrowser',
+  'nativeBrowser',
+  'localFolders',
+  'windowTearOut',
+  'repositoryProjects',
+  'portTunnel'
+] as const;
 
 /** Name a capability a feature declares in `hostCapabilities` here too, so the compiler knows it (see `FeatureArtifactKinds`). */
 export interface FeatureHostCapabilities {}

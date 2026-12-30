@@ -17,6 +17,7 @@ export const eventRouting: { [Name in EventChannel]: EventRouting<Name> } = {
   'places:changed': { relayFromCloud: false },
   'places:status': { relayFromCloud: false },
   'places:event': { relayFromCloud: false },
+  'tunnels:changed': { relayFromCloud: false },
   'app:openRequested': { relayFromCloud: false },
   'app:openExternal': { relayFromCloud: false },
   'rpc:answer': { relayFromCloud: false },

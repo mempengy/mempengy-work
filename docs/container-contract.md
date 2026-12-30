@@ -253,6 +253,15 @@ Project files are only in the container, so `GET /api/files/download` is answere
 
 The pages of features (`GET /frames/*`) show what is kept, not project files. The control plane serves them: a feature's `controlPages` serves them on `context.frames`.
 
+## Port tunnels
+
+Desktop clients can reach a dev server running inside a user's container over loopback (`127.0.0.1`) without opening any inbound port on the container:
+
+- Desktop opens one binary WebSocket per accepted local TCP connection to `GET /api/tunnels/<threadId>/<port>` with its Bearer token.
+- The control plane checks that the user has a live container (never cold-starts one), parks the client socket under a single-use random `tunnelId` (10 s timeout, per-user cap), and sends `{ type: 'tunnel', id, threadId, port, serverUrl? }` on the container's control socket (or via `Cluster` to the replica holding the container, passing this replica's `PENGY_PEER_URL`).
+- The container verifies `jobs.listeningPorts(threadId).has(port)`, connects to `127.0.0.1:<port>` (or `::1`), opens an outbound WebSocket to `<serverUrl>/api/container/tunnel/<id>` with its container credential, and pipes raw bytes bidirectionally.
+- The control plane verifies `(ownerId, containerId, epoch)` on `/api/container/tunnel/<id>` before bridging the two WebSockets.
+
 ## Stopping
 
 The control plane decides. It knows what people do in windows, and `status` tells it what runs. After 30 minutes (configurable) with no run, job, timer or action of the person it sends `stop`. The container finishes, saves and exits; calls that arrive meanwhile wait and get a new one. Its lease ends when it hangs up, or at the deadline. A window's call that is not answered within 10 minutes is cancelled.

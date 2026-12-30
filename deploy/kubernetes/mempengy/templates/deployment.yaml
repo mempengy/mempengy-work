@@ -65,6 +65,13 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            # Each pod's IP lets containers dial back to the replica holding a Desktop tunnel.
+            - name: PENGY_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: PENGY_PEER_URL
+              value: "http://$(PENGY_POD_IP):47800"
             {{- with include "mempengy.publicUrl" . }}
             - name: PENGY_PUBLIC_URL
               value: {{ . | quote }}

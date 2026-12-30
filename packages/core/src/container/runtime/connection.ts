@@ -20,6 +20,8 @@ export interface ConnectionHandlers {
   call(channel: string, senderId: string, args: unknown[], scope: CallScope): Promise<unknown>;
   notice(topic: Extract<ControlFrame, { type: 'notice' }>['topic'], payload: unknown): void;
   stop(reason: Extract<ControlFrame, { type: 'stop' }>['reason'], deadlineAt: number): void;
+  /** Opens a loopback tunnel leg to a job's listening port, when asked by the control plane. */
+  tunnel?: (directive: Extract<ControlFrame, { type: 'tunnel' }>) => void;
   /** Called after each welcome, before `ready` is said: copies are read (again) here. `isFirst` for the first time. */
   welcomed(isFirst: boolean): Promise<void>;
 }
@@ -158,6 +160,9 @@ export class ControlConnection {
         break;
       case 'stop':
         this.handlers.stop(frame.reason, frame.deadlineAt);
+        break;
+      case 'tunnel':
+        this.handlers.tunnel?.(frame);
         break;
     }
   }

@@ -71,7 +71,7 @@ The library (project and chat lists) of every cloud is read with `places:librari
 
 ## Capabilities
 
-A server advertises what it can do (`byok`, `byokHttp`, `livestreamBrowser`, `nativeBrowser`, `localFolders`, `windowTearOut`, plus those a feature declares with `hostCapabilities`). The interface shows only what the place supports. For example, `places:shareKey` needs `byok`, and a Desktop-only action such as opening a local folder stays `localOnly`. The server adds `byok` only when the administrator sets `PENGY_ALLOW_BYOK=true` and `byokHttp` only with `PENGY_ALLOW_BYOK_HTTP=true`. `app:environment` tells the window whether it runs as `electron` or `web`, which is how the same UI works in both.
+A server advertises what it can do (`byok`, `byokHttp`, `livestreamBrowser`, `nativeBrowser`, `localFolders`, `windowTearOut`, `portTunnel`, plus those a feature declares with `hostCapabilities`). The interface shows only what the place supports. For example, `places:shareKey` needs `byok`, `tunnels:open` needs `portTunnel` (a Desktop-only loopback TCP tunnel over `/api/tunnels/:threadId/:port` to a running job's port on the cloud), and a Desktop-only action such as opening a local folder stays `localOnly`. The server adds `byok` only when the administrator sets `PENGY_ALLOW_BYOK=true` and `byokHttp` only with `PENGY_ALLOW_BYOK_HTTP=true`. `app:environment` tells the window whether it runs as `electron` or `web`, which is how the same UI works in both.
 
 ## Sharing a model key (BYOK)
 

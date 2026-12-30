@@ -20,7 +20,9 @@ export const CONTAINER_PATHS = {
   /** `GET`: a packed skill or plugin, `<archives>/<hash>`. */
   archives: '/api/container/archives',
   /** `PUT`, `GET`, `DELETE`: saved work of a project, `<savedWork>/<projectId>/<part>`. */
-  savedWork: '/api/container/saved-work'
+  savedWork: '/api/container/saved-work',
+  /** WebSocket: raw TCP tunnel leg opened by the container for a waiting Desktop connection, `<tunnel>/<id>`. */
+  tunnel: '/api/container/tunnel'
 } as const;
 
 /** The chat a gateway or git request is made for. A guide for usage and lent keys, never a proof: the agent can name another. */
@@ -86,6 +88,8 @@ export type ControlFrame =
   | { type: 'received'; sequence: number }
   /** Finish what runs until the deadline, save the work, exit. */
   | { type: 'stop'; reason: 'idle' | 'upgrade' | 'shutdown' | 'replaced'; deadlineAt: number }
+  /** Open an outbound WebSocket to `<serverUrl><CONTAINER_PATHS.tunnel>/<id>` and pipe it to `127.0.0.1:<port>` if owned by `threadId`. */
+  | { type: 'tunnel'; id: string; threadId: string; port: number; serverUrl?: string }
   | { type: 'ping' };
 
 export type NoticeTopic = 'chat' | 'setup';

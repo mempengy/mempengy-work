@@ -243,6 +243,14 @@ export class RemoteTransport {
     }
   }
 
+  /** Opens a binary WebSocket tunnel leg to a listening port inside the user's cloud container. */
+  openTunnelSocket(threadId: string, port: number): WebSocket {
+    const endpoint = new URL(`/api/tunnels/${encodeURIComponent(threadId)}/${port}`, this.baseUrl);
+    endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
+
+    return new WebSocket(endpoint, { headers: this.authHeaders(), handshakeTimeout: 10000 });
+  }
+
   async signOut(): Promise<void> {
     await cloudFetch(`${this.baseUrl}/api/auth/logout`, {
       method: 'POST',

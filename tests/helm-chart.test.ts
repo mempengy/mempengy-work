@@ -77,6 +77,12 @@ for (const example of examples) {
 
     const deployment = manifests.find((manifest) => manifest.kind === 'Deployment');
     assert.ok(deployment, 'no server Deployment');
+    const containers = field<{
+      template: { spec: { containers: { env?: { name: string; value?: string; valueFrom?: { fieldRef?: { fieldPath: string } } }[] }[] } };
+    }>(deployment, 'spec').template.spec.containers;
+    const env = containers[0]?.env ?? [];
+    assert.equal(env.find((entry) => entry.name === 'PENGY_POD_IP')?.valueFrom?.fieldRef?.fieldPath, 'status.podIP');
+    assert.equal(env.find((entry) => entry.name === 'PENGY_PEER_URL')?.value, 'http://$(PENGY_POD_IP):47800');
 
     const config = hubConfigOf(manifests);
     if (config) {

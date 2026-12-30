@@ -24,6 +24,7 @@ import { filePartCall } from './downloads';
 import { openCommandEnvironment } from './environment';
 import { createLeaving } from './leaving';
 import { ControlSession, Refused } from './session';
+import { TunnelDialer, type TunnelDirective } from './tunnels';
 import type { ChatChange } from '../../data/types';
 
 export interface ContainerOptions {
@@ -153,6 +154,7 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
   let calls: Record<string, Call> = {};
   let onStop: (reason: StopReason, deadlineAt: number) => void = () => undefined;
   let onStatusChange: () => void = () => undefined;
+  let onTunnel: (directive: TunnelDirective) => void = () => undefined;
   const connection = new ControlConnection(session, workspaceRoot, {
     call: async (channel, senderId, args, { signal, lentModel }) => {
       const call = calls[channel];
@@ -166,6 +168,7 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
     },
     notice: (topic, payload) => void runAsOwner(session.ownerId, () => hearOf(topic, payload)),
     stop: (reason, deadlineAt) => onStop(reason, deadlineAt),
+    tunnel: (directive) => onTunnel(directive),
     welcomed: async (isFirst) => {
       // Whatever was said while there was no connection is read again.
       if (!isFirst) {
@@ -201,11 +204,14 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
   };
 
   calls = answerWindows(host, connection, () => onStatusChange());
+  const tunnels = new TunnelDialer({ session, listeningPorts: (threadId) => host.callDeps.jobs.listeningPorts(threadId) });
+  onTunnel = (directive) => void tunnels.open(directive).catch(() => undefined);
 
   return {
     host,
     connection,
     environment,
+    tunnels,
     onStop: (handler: typeof onStop) => (onStop = handler),
     onStatusChange: (handler: typeof onStatusChange) => (onStatusChange = handler)
   };
@@ -217,7 +223,7 @@ async function serve(session: ControlSession, options: ContainerOptions & { env:
   session.onReplaced(() => exit(EXIT.replaced));
   process.on('unhandledRejection', hearRejection);
 
-  const { host, connection, environment, onStop, onStatusChange } = await open(session, options);
+  const { host, connection, environment, tunnels, onStop, onStatusChange } = await open(session, options);
   const activity = watchActivity(host);
   const leave = createLeaving(host, activity, connection);
   let isLeaving = false;
@@ -252,6 +258,7 @@ async function serve(session: ControlSession, options: ContainerOptions & { env:
   process.off('SIGTERM', onSignal);
   process.off('SIGINT', onSignal);
   connection.close();
+  tunnels.close();
   activity.close();
   environment.close();
   await Promise.race([host.close(), sleep(CLOSE_MS)]);

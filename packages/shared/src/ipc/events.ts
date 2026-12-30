@@ -3,6 +3,7 @@ import type { RpcResponse } from '../transport';
 import type { CONTRIB_EVENT, ContribEvent } from '../contrib';
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { ChatDelta } from '../session';
+import type { TunnelInfo } from './app-channels';
 import type { JobEvent } from './chats';
 import type { DataProgress } from './data';
 import type { GitOAuthFlowEvent } from './settings';
@@ -12,6 +13,8 @@ export interface IpcEvents {
   'places:changed': { openPlaceId?: string } | null;
   'places:status': { placeId: string; status: 'connected' | 'disconnected' | 'sign-in-required' };
   'places:event': { placeId: string; channel: EventChannel; payload: unknown };
+  /** Active loopback tunnels changed on this Desktop instance. */
+  'tunnels:changed': TunnelInfo[];
   /** A folder is waiting: take it with `app:takeOpenRequest`. */
   'app:openRequested': null;
   /** Asks a web client to open an external HTTPS URL (such as an OAuth sign-in page) in a new browser tab. */

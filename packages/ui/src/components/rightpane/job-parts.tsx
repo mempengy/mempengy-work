@@ -1,9 +1,13 @@
-import { CircleCheck, CircleStop, CircleX, ExternalLink, Loader2, Square } from 'lucide-preact';
+import { useEffect, useState } from 'preact/hooks';
+import { Check, CircleCheck, CircleStop, CircleX, Copy, ExternalLink, Loader2, Square, Unlink } from 'lucide-preact';
 import { killJob } from '@/jobs';
 import { openTab } from '@/tabs';
 import { tabForAddress } from '@/contrib-host/registry';
 import { ago, elapsed } from '@/lib/format';
+import { places } from '@/state/library';
+import { closeTunnel, ensureTunnelsLoaded, openTunnel, tunnelFor } from '@/tunnels';
 import type { JobInfo } from '@mempengy/shared/ipc';
+import { placeOf } from '@mempengy/shared/place-id';
 import { Button } from '../ui/button';
 import { copy } from '@mempengy/themes/active';
 
@@ -13,6 +17,15 @@ function openPortTab(threadId: string, port: number | undefined) {
   if (tab) {
     openTab(threadId, tab);
   }
+}
+
+function canTunnelJob(threadId: string): boolean {
+  const placeId = placeOf(threadId);
+  if (!placeId || !window.pengy) {
+    return false;
+  }
+
+  return Boolean(places.value.find((host) => host.id === placeId)?.capabilities.includes('portTunnel'));
 }
 
 export function JobIcon({ status }: { status: JobInfo['status'] }) {
@@ -43,15 +56,69 @@ export function statusText(job: JobInfo): string {
   return job.status === 'killed' ? copy.pane.jobs.stopped(time, when) : copy.pane.jobs.failed(job.exitCode ?? '?', time, when);
 }
 
-/** What can be done to a running job: open the port it serves, and stop it. */
+/** What can be done to a running job: open the port it serves (via local tunnel on Desktop clouds), and stop it. */
 export function JobActions({ job }: { job: JobInfo }) {
+  const [hasCopied, setHasCopied] = useState(false);
+  const isTunnelable = Boolean(job.port && canTunnelJob(job.threadId));
+
+  useEffect(() => {
+    if (isTunnelable) {
+      ensureTunnelsLoaded();
+    }
+  }, [isTunnelable]);
+
   if (job.status !== 'running') {
     return null;
   }
 
+  const tunnel = isTunnelable && job.port ? tunnelFor(job.threadId, job.port) : undefined;
+  const copyTunnelUrl = () => {
+    if (!tunnel) {
+      return;
+    }
+
+    void navigator.clipboard?.writeText(tunnel.url);
+    setHasCopied(true);
+    setTimeout(() => setHasCopied(false), 1500);
+  };
+
   return (
     <>
-      {job.port && (
+      {job.port && isTunnelable && (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            title={tunnel ? copy.pane.jobs.openTunneledUrl(tunnel.url) : copy.pane.jobs.openTunnel(job.port)}
+            onClick={() => void openTunnel(job.threadId, job.port!, true)}
+          >
+            <ExternalLink size={13} /> :{tunnel ? tunnel.localPort : job.port}
+          </Button>
+          {tunnel && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                title={hasCopied ? copy.pane.jobs.copiedTunnelUrl : copy.pane.jobs.copyTunnelUrl(tunnel.url)}
+                aria-label={copy.pane.jobs.copyTunnelUrl(tunnel.url)}
+                onClick={copyTunnelUrl}
+              >
+                {hasCopied ? <Check size={12} /> : <Copy size={12} />}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                title={copy.pane.jobs.closeTunnel}
+                aria-label={copy.pane.jobs.closeTunnel}
+                onClick={() => closeTunnel(job.threadId, job.port!)}
+              >
+                <Unlink size={12} />
+              </Button>
+            </>
+          )}
+        </>
+      )}
+      {job.port && !isTunnelable && (
         <Button variant="ghost" size="sm" title={copy.pane.jobs.openPort(job.port)} onClick={() => openPortTab(job.threadId, job.port)}>
           <ExternalLink size={13} /> :{job.port}
         </Button>

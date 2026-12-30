@@ -10,6 +10,7 @@ import type { ContainerHub } from './hub';
 import type { ContainerIdentity, ContainerLeases } from './leases';
 import { ContainerRefusal } from './refusal';
 import type { SavedWorkStore } from './saved-work';
+import { isValidTunnelId, type TunnelBroker } from './tunnels';
 
 const MAX_JOIN_BYTES = 10_000;
 /** The largest request of a data operation: a skill's archive in base64, with room to spare. */
@@ -27,6 +28,7 @@ export interface ContainerRoutesParts {
   archives: UserArchives;
   savedWork: SavedWorkStore;
   hub: ContainerHub;
+  tunnels?: TunnelBroker;
 }
 
 async function readBody(incoming: IncomingMessage, limit: number): Promise<Buffer> {
@@ -71,15 +73,33 @@ export class ContainerRoutes {
     return true;
   }
 
-  /** Takes the upgrade if it is a container's event connection. */
+  /** Takes the upgrade if it is a container's event or tunnel connection. */
   upgrade(incoming: IncomingMessage, socket: Duplex, head: Buffer): boolean {
-    if ((incoming.url ?? '').split('?')[0] !== CONTAINER_PATHS.events) {
+    const path = (incoming.url ?? '').split('?')[0];
+    const isEvents = path === CONTAINER_PATHS.events;
+    const tunnelPrefix = `${CONTAINER_PATHS.tunnel}/`;
+    const isTunnel = path.startsWith(tunnelPrefix);
+    if (!isEvents && !isTunnel) {
       return false;
+    }
+
+    const tunnelId = isTunnel ? path.slice(tunnelPrefix.length) : '';
+    if (isTunnel && (!this.parts.tunnels || !isValidTunnelId(tunnelId))) {
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+
+      return true;
     }
 
     socket.on('error', () => socket.destroy());
     void this.parts.leases.identify(credentialOf(incoming)).then(
-      (identity) => this.sockets.handleUpgrade(incoming, socket, head, (webSocket) => this.parts.hub.attach(webSocket, identity)),
+      (identity) =>
+        this.sockets.handleUpgrade(incoming, socket, head, (webSocket) => {
+          if (isEvents) {
+            this.parts.hub.attach(webSocket, identity);
+          } else {
+            this.parts.tunnels?.attachFromContainer(webSocket, identity, tunnelId);
+          }
+        }),
       (error: unknown) => {
         const status = error instanceof ContainerRefusal ? error.status : 500;
         socket.end(`HTTP/1.1 ${status} Refused\r\nConnection: close\r\n\r\n`);

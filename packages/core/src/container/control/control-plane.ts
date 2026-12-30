@@ -39,6 +39,7 @@ import { Renewals } from './renewals';
 import { SavedWorkStore } from './saved-work';
 import { Submissions } from './submissions';
 import { TokenAccess } from './token-access';
+import { TunnelBroker } from './tunnels';
 import { createStoredSecrets } from './stored-secrets';
 import { readBuiltinSkills } from './skills';
 import { openControlSide, type ControlSideHost, type UserControlParts } from './user-control';
@@ -86,6 +87,8 @@ export interface ControlPlaneParts {
   builtinSkillsDir?: string;
   /** Human-readable identifier (username, email, or subject) exposed in a provisioned container's environment. */
   usernameOf?: ContainerHubParts['usernameOf'];
+  /** This replica's own reachable address for containers when another replica holds the user's container (multi-replica tunnels). */
+  peerUrl?: string;
 }
 
 /** The public hosts anyone may clone from, and those the user keeps a credential for, within what the server allows. */
@@ -325,6 +328,12 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   };
   const readers = readersOf(parts, core, own);
 
+  const tunnels = new TunnelBroker({
+    leases,
+    requestContainerTunnel: (ownerId, request) => hub.requestTunnel(ownerId, request),
+    peerUrl: parts.peerUrl
+  });
+
   const { gateway, git } = openOutwardAddresses(parts, { documents, stores, tokens, access, ownsChat });
   const routes = new ContainerRoutes({
     leases,
@@ -333,7 +342,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     git,
     archives,
     savedWork,
-    hub
+    hub,
+    tunnels
   });
 
   const windowSide = openWindowSide(parts, { documents, archives, hub, oauthStates });
@@ -346,6 +356,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   };
 
   const close = async () => {
+    tunnels.close();
     oauthStates.close();
     await windowSide.close();
     await readers.close();
@@ -354,6 +365,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   return {
     leases,
     hub,
+    tunnels,
     routes,
     documents,
     archives,

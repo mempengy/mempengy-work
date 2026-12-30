@@ -11,10 +11,13 @@ import type { WindowCall, ContainerHubParts } from './hub-parts';
 import { ContainerRefusal } from './refusal';
 import { lentModelOf, UndeliveredCall } from './pending-calls';
 
+import type { TunnelRequest } from './tunnels';
+
 const CALL = 'container:call';
 const CHECK = 'container:check';
 const CANCEL = 'container:cancel';
 const WAITING = 'container:waiting';
+const TUNNEL = 'container:tunnel';
 
 /** How often a server that passed calls on looks whether their containers are still where they were. */
 const HOLDER_CHECK_MS = 5000;
@@ -44,14 +47,23 @@ export interface ForwardedCallParts {
   call: (request: WindowCall) => Promise<unknown>;
   /** Whether the user's container is connected here and takes calls. */
   isReady: (ownerId: string) => boolean;
+  /** Sends a tunnel-open frame to a container connected to this server. */
+  openTunnel?: (ownerId: string, request: TunnelRequest) => boolean;
   callTokens?: CallTokens;
   waiting: WaitingCalls;
+}
+
+/** Asks the peer replica holding the user's container to send a tunnel-open frame. */
+export async function forwardTunnelRequest(cluster: Cluster, serverId: string, ownerId: string, request: TunnelRequest): Promise<boolean> {
+  const result = await cluster.call(serverId, TUNNEL, [request], ownerId);
+
+  return result === true;
 }
 
 const keyOf = (ownerId: string, id: unknown) => JSON.stringify([ownerId, id]);
 
 /** Takes the window calls other servers pass here, where the user's container is, and the cancelling of them. */
-export function serveForwardedCalls(cluster: Cluster, { call, isReady, callTokens, waiting }: ForwardedCallParts): void {
+export function serveForwardedCalls(cluster: Cluster, { call, isReady, openTunnel, callTokens, waiting }: ForwardedCallParts): void {
   const running = new Map<string, AbortController>();
   const tellWaiting = (serverId: string, ownerId: string, id: string) =>
     void cluster.call(serverId, WAITING, [id], ownerId).catch((error: unknown) => console.warn('[containers] Could not say that a call waits:', error));
@@ -60,6 +72,12 @@ export function serveForwardedCalls(cluster: Cluster, { call, isReady, callToken
     async (method, args, ownerId) => {
       if (method === CHECK) {
         return isReady(ownerId);
+      }
+
+      if (method === TUNNEL) {
+        const request = args[0] as TunnelRequest | undefined;
+
+        return !!(request && openTunnel?.(ownerId, request));
       }
 
       if (method === WAITING) {
@@ -104,7 +122,7 @@ export function serveForwardedCalls(cluster: Cluster, { call, isReady, callToken
         running.delete(keyOf(ownerId, id));
       }
     },
-    (method) => method === CALL || method === CANCEL || method === CHECK || method === WAITING
+    (method) => method === CALL || method === CANCEL || method === CHECK || method === WAITING || method === TUNNEL
   );
 }
 

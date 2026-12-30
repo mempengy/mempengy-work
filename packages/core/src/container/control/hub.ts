@@ -7,9 +7,10 @@ import { deliverCall } from './delivery';
 import type { ContainerIdentity } from './leases';
 import { ContainerRefusal } from './refusal';
 import type { ContainerHubParts, ContainerSocket, WindowCall } from './hub-parts';
-import { forwardToHolder, HolderWatcher, serveForwardedCalls, type Holder, type WaitingCalls } from './peers';
+import { forwardToHolder, forwardTunnelRequest, HolderWatcher, serveForwardedCalls, type Holder, type WaitingCalls } from './peers';
 import { awaitReconnect, answerCall, failCalls, loseCalls, queueCall, sendCall, sendFrame, UndeliveredCall, type CallTarget } from './pending-calls';
 import { waitForStop, type Stopping } from './stopping';
+import type { TunnelRequest } from './tunnels';
 
 const CLUSTER_NOTICE = 'container:notice';
 
@@ -63,6 +64,7 @@ export class ContainerHub {
       serveForwardedCalls(parts.cluster, {
         call: (request) => this.deliver(request),
         isReady: (ownerId) => !!this.held.get(ownerId)?.isReady,
+        openTunnel: (ownerId, request) => this.sendTunnelHere(ownerId, request),
         callTokens: parts.callTokens,
         waiting: this.waiting
       });
@@ -199,6 +201,42 @@ export class ContainerHub {
   /** Whether the user's container has its connection to this server. */
   isConnected(ownerId: string): boolean {
     return !!this.held.get(ownerId)?.socket;
+  }
+
+  /** Sends a tunnel-open frame to the user's live container, either directly or via the peer replica holding it. */
+  async requestTunnel(ownerId: string, request: TunnelRequest): Promise<boolean> {
+    if (this.sendTunnelHere(ownerId, request)) {
+      return true;
+    }
+
+    const { cluster, leases, server } = this.parts;
+    if (!cluster || !request.serverUrl) {
+      return false;
+    }
+
+    const lease = await leases.current(ownerId);
+    if (!lease || lease.state !== 'ready' || lease.serverId === server.serverId) {
+      return false;
+    }
+
+    return forwardTunnelRequest(cluster, lease.serverId, ownerId, request);
+  }
+
+  private sendTunnelHere(ownerId: string, request: TunnelRequest): boolean {
+    const container = this.held.get(ownerId);
+    if (!container?.isReady || !container.socket || container.stopping) {
+      return false;
+    }
+
+    sendFrame(container, {
+      type: 'tunnel',
+      id: request.id,
+      threadId: request.threadId,
+      port: request.port,
+      ...(request.serverUrl ? { serverUrl: request.serverUrl } : {})
+    });
+
+    return true;
   }
 
   /** Whether the user has a container ready to answer a `live` call. */
