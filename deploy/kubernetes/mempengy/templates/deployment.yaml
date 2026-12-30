@@ -6,9 +6,9 @@ metadata:
   labels: {{- include "mempengy.labels" . | nindent 4 }}
     app.kubernetes.io/component: hub
 spec:
-  replicas: {{ .Values.replicas }}
+  replicas: {{ .Values.hub.replicaCount }}
   strategy:
-    {{- if gt (int .Values.replicas) 1 }}
+    {{- if gt (int .Values.hub.replicaCount) 1 }}
     type: RollingUpdate
     {{- else }}
     # One server owns the data volume (and SQLite): the old pod stops before the new one starts.
@@ -19,47 +19,47 @@ spec:
   template:
     metadata:
       labels: {{- include "mempengy.hubSelector" . | nindent 8 }}
-        {{- with .Values.podLabels }}
+        {{- with .Values.hub.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
       annotations:
         # A change to the Hub config or the providers file restarts the pods.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
-        {{- with .Values.podAnnotations }}
+        {{- with .Values.hub.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ include "mempengy.serviceAccountName" . }}
       automountServiceAccountToken: {{ not (empty (include "mempengy.startsPods" .)) }}
-      {{- with .Values.imagePullSecrets }}
+      {{- with .Values.hub.image.pullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.priorityClassName }}
+      {{- with .Values.hub.priorityClassName }}
       priorityClassName: {{ . }}
       {{- end }}
-      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
-      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ .Values.hub.terminationGracePeriodSeconds }}
+      securityContext: {{- toYaml .Values.hub.podSecurityContext | nindent 8 }}
       containers:
         - name: hub
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.hub.image.repository }}:{{ .Values.hub.image.tag }}"
+          imagePullPolicy: {{ .Values.hub.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.hub.securityContext | nindent 12 }}
           # `args` replaces the image's CMD (the program as well as its flags), so the program is named here.
           command: [node, apps/server/dist/index.js]
           args:
             - --static-dir
             - apps/web/dist
-            {{- if .Values.hub.enabled }}
+            {{- if .Values.hub.config.enabled }}
             - --hub-config
             - /config/hub.yaml
             {{- end }}
           env:
-            {{- if .Values.agentInContainer.enabled }}
+            {{- if .Values.proxy.enabled }}
             - name: PENGY_OUTGOING_PROXY
               value: "http://{{ include "mempengy.fullname" . }}-proxy.{{ .Release.Namespace }}.svc:3128"
             {{- end }}
             - name: PENGY_PRESET
-              value: {{ .Values.preset | quote }}
+              value: {{ .Values.hub.preset | quote }}
             # Each pod has its own name for the run leases, though they share one data volume.
             - name: PENGY_NODE_ID
               valueFrom:
@@ -69,7 +69,7 @@ spec:
             - name: PENGY_PUBLIC_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- if .Values.acknowledgeSharedTrust }}
+            {{- if .Values.hub.acknowledgeSharedTrust }}
             - name: PENGY_ACKNOWLEDGE_SHARED_TRUST
               value: "true"
             {{- end }}
@@ -84,29 +84,29 @@ spec:
             - name: PENGY_BLOB_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- if .Values.modelProviders }}
+            {{- if (include "mempengy.hasModels" .) }}
             - name: PENGY_PROVIDERS_FILE
               value: /config/providers.yaml
             {{- end }}
-            {{- if .Values.allowByok }}
+            {{- if .Values.models.allowByok }}
             - name: PENGY_ALLOW_BYOK
               value: "true"
             {{- end }}
-            {{- if .Values.debugByok }}
+            {{- if .Values.models.debugByok }}
             - name: PENGY_DEBUG_BYOK
               value: "true"
             {{- end }}
-            {{- if .Values.allowByokHttp }}
+            {{- if .Values.models.allowByokHttp }}
             - name: PENGY_ALLOW_BYOK_HTTP
               value: "true"
             {{- end }}
-            {{- with .Values.extraEnv }}
+            {{- with .Values.hub.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           envFrom:
             - secretRef:
                 name: {{ include "mempengy.secretName" . }}
-            {{- with .Values.extraEnvFrom }}
+            {{- with .Values.hub.extraEnvFrom }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           ports:
@@ -123,15 +123,15 @@ spec:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 5
             failureThreshold: 60
-          {{- with .Values.resources }}
+          {{- with .Values.hub.resources }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
           volumeMounts:
             - { name: data, mountPath: /data }
-            {{- if or .Values.hub.enabled .Values.modelProviders }}
+            {{- if or .Values.hub.config.enabled (include "mempengy.hasModels" .) }}
             - { name: config, mountPath: /config, readOnly: true }
             {{- end }}
-            {{- with .Values.extraVolumeMounts }}
+            {{- with .Values.hub.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
@@ -142,23 +142,23 @@ spec:
           persistentVolumeClaim:
             claimName: {{ default (printf "%s-data" (include "mempengy.fullname" .)) .Values.persistence.existingClaim }}
           {{- end }}
-        {{- if or .Values.hub.enabled .Values.modelProviders }}
+        {{- if or .Values.hub.config.enabled (include "mempengy.hasModels" .) }}
         - name: config
           configMap:
             name: {{ include "mempengy.fullname" . }}-config
         {{- end }}
-        {{- with .Values.extraVolumes }}
+        {{- with .Values.hub.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.nodeSelector }}
+      {{- with .Values.hub.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.tolerations }}
+      {{- with .Values.hub.tolerations }}
       tolerations: {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.affinity }}
+      {{- with .Values.hub.affinity }}
       affinity: {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.topologySpreadConstraints }}
+      {{- with .Values.hub.topologySpreadConstraints }}
       topologySpreadConstraints: {{- toYaml . | nindent 8 }}
       {{- end }}

@@ -104,17 +104,61 @@ test('the Cognito example reads groups from the claim Cognito sends and keeps it
 });
 
 test('agent pods reach the proxy and hub, and the proxy has no access to server secrets', { skip }, () => {
-  const values = ['-f', join(chart, 'examples/topology-agent-in-container.yaml'), '--set', 'hub.compute.runtimeClassName=gvisor'];
+  const values = ['-f', join(chart, 'examples/topology-agent-in-container.yaml'), '--set', 'hub.config.compute.runtimeClassName=gvisor'];
   const { manifests, error } = render(values);
   assert.equal(error, '');
   assert.equal(parseHubConfig(hubConfigOf(manifests)!, '/config').compute.runtimeClassName, 'gvisor');
   const proxy = manifests.find((manifest) => manifest.kind === 'Deployment' && manifest.metadata.name.endsWith('-proxy'));
+  assert.equal(field<{ replicas: number }>(proxy, 'spec').replicas, 1);
   assert.match(JSON.stringify(proxy), /registry.npmjs.org,github.com/);
   assert.doesNotMatch(JSON.stringify(proxy), /secretRef|secretKeyRef|envFrom/);
   const policy = manifests.find((manifest) => manifest.kind === 'NetworkPolicy' && manifest.metadata.name.endsWith('-computers'));
   assert.match(JSON.stringify(policy), /3128/);
   assert.doesNotMatch(JSON.stringify(policy), /ipBlock/);
   assert.match(render([...values, '--set', 'networkPolicy.enabled=false']).error, /needs NetworkPolicy/);
+});
+
+test('the outgoing proxy replica count can be configured and must be positive', { skip }, () => {
+  const values = ['-f', join(chart, 'examples/topology-agent-in-container.yaml')];
+  const { manifests, error } = render([...values, '--set', 'proxy.replicaCount=3']);
+  assert.equal(error, '');
+  const proxy = manifests.find((manifest) => manifest.kind === 'Deployment' && manifest.metadata.name.endsWith('-proxy'));
+  assert.equal(field<{ replicas: number }>(proxy, 'spec').replicas, 3);
+  assert.match(render([...values, '--set', 'proxy.replicaCount=0']).error, /replicaCount/);
+});
+
+test('structured modules and workspace settings reach the hub and workspace configuration', { skip }, () => {
+  const values = [
+    '-f',
+    join(chart, 'examples/topology-agent-in-container.yaml'),
+    '--set',
+    'resourceNamePrefix=custom',
+    '--set',
+    'hub.config.compute.podNamePrefix=agent-',
+    '--set',
+    'workspace.image.tag=workspace-tag',
+    '--set',
+    'hub.config.authenticators.custom.module=/opt/modules/auth.mjs',
+    '--set',
+    'models.config.modelAuthorizers.custom.module=/opt/modules/authorizer.mjs',
+    '--set-json',
+    'hub.extraVolumes=[{"name":"modules","configMap":{"name":"custom-modules"}}]',
+    '--set-json',
+    'hub.extraVolumeMounts=[{"name":"modules","mountPath":"/opt/modules","readOnly":true}]'
+  ];
+  const { manifests, error } = render(values);
+  assert.equal(error, '');
+  const configMap = manifests.find((manifest) => manifest.kind === 'ConfigMap');
+  const files = field<Record<string, string>>(configMap, 'data');
+  const hub = parseHubConfig(files['hub.yaml'], '/config');
+  assert.equal(hub.compute.podNamePrefix, 'agent-');
+  assert.equal(hub.compute.image, 'ghcr.io/mempengy/mempengy-work-server:workspace-tag');
+  assert.equal(hub.authenticators.find((item) => item.id === 'custom')?.module, '/opt/modules/auth.mjs');
+  assert.equal(parse(files['providers.yaml']).modelAuthorizers.custom.module, '/opt/modules/authorizer.mjs');
+  const deployment = manifests.find((manifest) => manifest.kind === 'Deployment' && manifest.metadata.name === 'custom-hub');
+  assert.match(JSON.stringify(deployment), /custom-modules/);
+  assert.match(JSON.stringify(deployment), /\/opt\/modules/);
+  assert.match(render([...values, '--set', 'hub.config.compute.podNamePrefix=INVALID']).error, /podNamePrefix/);
 });
 
 test('the provisioner example fills in what the server needs to start a computer', { skip }, () => {
@@ -165,7 +209,7 @@ test('limiting who reaches the server still lets in computers and helm test, and
   assert.equal(canReachServer(manifests, 'pengy', { app: 'other' }), false);
   assert.equal(canReachServer(manifests, 'computers', computer), false);
 
-  const elsewhere = render([...provisioned, '--set', 'hub.compute.namespace=computers']).manifests;
+  const elsewhere = render([...provisioned, '--set', 'hub.config.compute.namespace=computers']).manifests;
   assert.ok(canReachServer(elsewhere, 'computers', computer));
   assert.equal(canReachServer(elsewhere, 'computers', { app: 'other' }), false);
 
@@ -186,9 +230,9 @@ test('pull policy defaults to Always, reaches the started pods, and can be chang
     '-f',
     join(chart, 'examples/topology-hub-provisioned.yaml'),
     '--set',
-    'computeImage.pullPolicy=Never',
+    'workspace.image.pullPolicy=Never',
     '--set',
-    'image.pullPolicy=IfNotPresent'
+    'hub.image.pullPolicy=IfNotPresent'
   ]).manifests;
   assert.equal(parse(hubConfigOf(local) ?? '').compute.imagePullPolicy, 'Never');
   assert.equal(
@@ -199,15 +243,15 @@ test('pull policy defaults to Always, reaches the started pods, and can be chang
     'IfNotPresent'
   );
 
-  assert.match(render(['--set', 'image.pullPolicy=Sometimes']).error, /pullPolicy/);
+  assert.match(render(['--set', 'hub.image.pullPolicy=Sometimes']).error, /pullPolicy/);
 });
 
-test('computers run the server’s image unless computeImage names another', { skip }, () => {
-  const values = ['-f', join(chart, 'examples/topology-hub-provisioned.yaml'), '--set', 'image.tag=1.2.3'];
+test('hub and workspace images can be configured independently', { skip }, () => {
+  const values = ['-f', join(chart, 'examples/topology-hub-provisioned.yaml'), '--set', 'hub.image.tag=1.2.3'];
   const computeImageOf = (extra: string[]) => parse(hubConfigOf(render([...values, ...extra]).manifests) ?? '').compute.image;
-  assert.equal(computeImageOf([]), 'ghcr.io/mempengy/mempengy-work-server:1.2.3');
-  assert.equal(computeImageOf(['--set', 'computeImage.repository=example.com/toolchains']), 'example.com/toolchains:1.2.3');
-  assert.equal(computeImageOf(['--set', 'computeImage.tag=java']), 'ghcr.io/mempengy/mempengy-work-server:java');
+  assert.equal(computeImageOf([]), 'ghcr.io/mempengy/mempengy-work-server:latest');
+  assert.equal(computeImageOf(['--set', 'workspace.image.repository=example.com/toolchains']), 'example.com/toolchains:latest');
+  assert.equal(computeImageOf(['--set', 'workspace.image.tag=java']), 'ghcr.io/mempengy/mempengy-work-server:java');
 });
 
 test('a joined computer is told its role and isolation, since the image says neither', { skip }, () => {
@@ -218,7 +262,7 @@ test('a joined computer is told its role and isolation, since the image says nei
   assert.match(statefulSet, /"image":"ghcr\.io\/mempengy\/mempengy-work-server:latest"/);
 });
 
-test('debugByok turns on the key-sharing log, and is off otherwise', { skip }, () => {
+test('models.debugByok turns on the key-sharing log, and is off otherwise', { skip }, () => {
   const environmentOf = (manifests: Manifest[]) =>
     JSON.stringify(
       field<unknown>(
@@ -227,7 +271,7 @@ test('debugByok turns on the key-sharing log, and is off otherwise', { skip }, (
       )
     );
   assert.doesNotMatch(environmentOf(render(['-f', join(chart, 'examples/auth-oidc.yaml')]).manifests), /PENGY_DEBUG_BYOK/);
-  assert.match(environmentOf(render(['-f', join(chart, 'examples/auth-oidc.yaml'), '--set', 'debugByok=true']).manifests), /PENGY_DEBUG_BYOK/);
+  assert.match(environmentOf(render(['-f', join(chart, 'examples/auth-oidc.yaml'), '--set', 'models.debugByok=true']).manifests), /PENGY_DEBUG_BYOK/);
 });
 
 test('without a provisioner there is no Role and the pod gets no cluster credentials', { skip }, () => {
@@ -271,36 +315,45 @@ test('several servers get a rolling update and a disruption budget; one server i
 });
 
 const REFUSED: [string, string[], RegExp][] = [
-  ['several servers without a database', ['--set', 'replicas=3'], /needs a Postgres database/],
-  ['several servers on a volume one pod can write', ['--set', 'replicas=3', '--set', 'database.secretName=db'], /ReadWriteMany/],
-  ['a Hub with no way to sign in', ['--set', 'hub.enabled=true'], /at least one authenticator/],
+  ['several servers without a database', ['--set', 'hub.replicaCount=3'], /needs a Postgres database/],
+  ['several servers on a volume one pod can write', ['--set', 'hub.replicaCount=3', '--set', 'database.secretName=db'], /ReadWriteMany/],
+  ['a Hub with no way to sign in', ['--set', 'hub.config.enabled=true'], /at least one authenticator/],
   [
     'a shared-trust Hub that did not accept the trust',
-    ['--set', 'preset=team', '--set', 'hub.enabled=true', '--set', 'hub.authenticators.a.module=x'],
+    ['--set', 'hub.preset=team', '--set', 'hub.config.enabled=true', '--set', 'hub.config.authenticators.a.module=x'],
     /acknowledgeSharedTrust/
   ],
   [
     'a provisioner on a preset that runs commands in the server',
     [
       '--set',
-      'preset=solo',
+      'hub.preset=solo',
       '--set',
-      'hub.enabled=true',
+      'hub.config.enabled=true',
       '--set',
-      'acknowledgeSharedTrust=true',
+      'hub.acknowledgeSharedTrust=true',
       '--set',
-      'hub.authenticators.a.module=x',
+      'hub.config.authenticators.a.module=x',
       '--set',
-      'hub.compute.provisioner=kubernetes'
+      'hub.config.compute.provisioner=kubernetes'
     ],
     /needs preset: kubernetes/
   ],
   [
     'SAML on several servers',
-    ['-f', join(chart, 'examples/auth-saml.yaml'), '--set', 'replicas=2', '--set', 'database.secretName=db', '--set', 'persistence.accessMode=ReadWriteMany'],
+    [
+      '-f',
+      join(chart, 'examples/auth-saml.yaml'),
+      '--set',
+      'hub.replicaCount=2',
+      '--set',
+      'database.secretName=db',
+      '--set',
+      'persistence.accessMode=ReadWriteMany'
+    ],
     /SAML authenticator keeps/
   ],
-  ['Hub settings without a Hub', ['--set', 'hub.storage.quota=1GB'], /only apply with hub.enabled/],
+  ['Hub settings without a Hub', ['--set', 'hub.config.storage.quota=1GB'], /only apply with hub.config.enabled/],
   ['no keys for the server', ['--set', 'secrets.create=false', '--set', 'secrets.existingSecret='], /secrets.existingSecret/]
 ];
 

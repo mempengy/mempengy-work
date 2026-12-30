@@ -1,38 +1,45 @@
-# Several ways in at once. The sign-in page lists them in this order. Each person's id is `<authenticator id>:<subject>`, so the same
-# human arriving by two routes is two users. Keep a token authenticator as a break-glass admin route if your identity provider is down.
-preset: kubernetes
-publicUrl: https://pengy.example.com
 secrets:
-  existingSecret: mempengy # OIDC_CLIENT_SECRET, GITHUB_CLIENT_SECRET, BREAKGLASS_TOKEN
+  existingSecret: mempengy
 hub:
-  enabled: true
-  authenticators:
-    sso:
-      module: '@mempengy/authenticator-oidc'
-      displayName: Company SSO
-      options:
-        issuer: https://login.example.com
-        clientId: pengy
-        clientSecret: { env: OIDC_CLIENT_SECRET }
-        groupsClaim: groups
-    github:
-      module: '@mempengy/authenticator-oauth2'
-      displayName: GitHub (contractors)
-      options:
-        authorizationUrl: https://github.com/login/oauth/authorize
-        tokenUrl: https://github.com/login/oauth/access_token
-        userInfoUrl: https://api.github.com/user
-        clientId: Iv1.0123456789abcdef
-        clientSecret: { env: GITHUB_CLIENT_SECRET }
-        scopes: [read:user]
-        subjectClaim: id
-        userInfoHeaders: { user-agent: mempengy }
-    breakglass:
-      module: '@mempengy/authenticator-token'
-      displayName: Emergency admin
-      options:
-        token: { env: BREAKGLASS_TOKEN }
-        subject: breakglass
-        groups: [pengy-admins]
-  roles:
-    admin: { groups: [pengy-admins] }
+  preset: kubernetes
+  publicUrl: https://pengy.example.com
+  config:
+    enabled: true
+    authenticators:
+      sso:
+        module: "@mempengy/authenticator-oidc"
+        displayName: Company SSO
+        options:
+          issuer: https://login.example.com
+          clientId: pengy
+          clientSecret:
+            env: OIDC_CLIENT_SECRET
+          groupsClaim: groups
+      github:
+        module: "@mempengy/authenticator-oauth2"
+        displayName: GitHub (contractors)
+        options:
+          authorizationUrl: https://github.com/login/oauth/authorize
+          tokenUrl: https://github.com/login/oauth/access_token
+          userInfoUrl: https://api.github.com/user
+          clientId: Iv1.0123456789abcdef
+          clientSecret:
+            env: GITHUB_CLIENT_SECRET
+          scopes:
+            - read:user
+          subjectClaim: id
+          userInfoHeaders:
+            user-agent: mempengy
+      breakglass:
+        module: "@mempengy/authenticator-token"
+        displayName: Emergency admin
+        options:
+          token:
+            env: BREAKGLASS_TOKEN
+          subject: breakglass
+          groups:
+            - pengy-admins
+    roles:
+      admin:
+        groups:
+          - pengy-admins

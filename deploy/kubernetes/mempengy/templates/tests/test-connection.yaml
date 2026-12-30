@@ -10,7 +10,7 @@ spec:
   restartPolicy: Never
   containers:
     - name: ready
-      image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+      image: "{{ .Values.hub.image.repository }}:{{ .Values.hub.image.tag }}"
       command: [node, -e]
       args:
         - "fetch('http://{{ include "mempengy.fullname" . }}-hub:{{ .Values.service.port }}/readyz').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"

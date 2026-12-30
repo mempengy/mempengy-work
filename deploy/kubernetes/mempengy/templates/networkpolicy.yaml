@@ -60,7 +60,7 @@ spec:
             matchLabels: {{- include "mempengy.hubSelector" . | nindent 14 }}
       ports:
         - { port: 47800, protocol: TCP }
-    {{- if .Values.agentInContainer.enabled }}
+    {{- if .Values.proxy.enabled }}
     - to:
         - namespaceSelector:
             matchLabels:
@@ -78,7 +78,7 @@ spec:
             except: {{- toYaml . | nindent 14 }}
             {{- end }}
     {{- end }}
-    {{- if not .Values.agentInContainer.enabled }}
+    {{- if not .Values.proxy.enabled }}
     {{- with .Values.networkPolicy.computers.extraEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

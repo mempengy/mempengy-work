@@ -2,70 +2,328 @@
   "$schema": "https://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
-    "preset": { "enum": ["solo", "team", "kubernetes"], "description": "solo and team run commands in the server's pod; kubernetes runs the server alone." },
-    "replicas": { "type": "integer", "minimum": 1 },
-    "acknowledgeSharedTrust": { "type": "boolean" },
-    "publicUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
-    "image": {
-      "type": "object",
-      "properties": {
-        "repository": { "type": "string", "minLength": 1 },
-        "tag": { "type": ["string", "number"] },
-        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
-      }
-    },
-    "computeImage": {
-      "type": "object",
-      "properties": {
-        "repository": { "type": "string" },
-        "tag": { "type": ["string", "number"] },
-        "pullPolicy": { "enum": ["", "Always", "IfNotPresent", "Never"] }
-      }
-    },
     "secrets": {
       "type": "object",
-      "properties": { "existingSecret": { "type": "string" }, "create": { "type": "boolean" }, "extra": { "type": "object" } }
+      "properties": {
+        "existingSecret": {
+          "type": "string"
+        },
+        "create": {
+          "type": "boolean"
+        },
+        "extra": {
+          "type": "object"
+        }
+      }
     },
-    "database": { "type": "object", "properties": { "secretName": { "type": "string" }, "secretKey": { "type": "string", "minLength": 1 } } },
-    "blob": { "type": "object", "properties": { "url": { "type": "string", "pattern": "^(s3://.+|https?://.+)?$" } } },
+    "database": {
+      "type": "object",
+      "properties": {
+        "secretName": {
+          "type": "string"
+        },
+        "secretKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "blob": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^(s3://.+|https?://.+)?$"
+        }
+      }
+    },
     "persistence": {
       "type": "object",
       "properties": {
-        "enabled": { "type": "boolean" },
-        "accessMode": { "enum": ["ReadWriteOnce", "ReadWriteMany", "ReadWriteOncePod"] },
-        "size": { "type": "string" }
+        "enabled": {
+          "type": "boolean"
+        },
+        "accessMode": {
+          "enum": [
+            "ReadWriteOnce",
+            "ReadWriteMany",
+            "ReadWriteOncePod"
+          ]
+        },
+        "size": {
+          "type": "string"
+        }
       }
     },
     "hub": {
       "type": "object",
       "properties": {
-        "enabled": { "type": "boolean" },
-        "rawConfig": { "type": "string" },
-        "authenticators": {
-          "type": "object",
-          "additionalProperties": { "type": "object", "required": ["module"], "properties": { "module": { "type": "string", "minLength": 1 } } }
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 1
         },
-        "locations": { "type": "array" },
-        "compute": {
+        "preset": {
+          "enum": [
+            "solo",
+            "team",
+            "kubernetes"
+          ],
+          "description": "solo and team run commands in the server's pod; kubernetes runs the server alone."
+        },
+        "publicUrl": {
+          "type": "string",
+          "pattern": "^(https?://.+)?$"
+        },
+        "acknowledgeSharedTrust": {
+          "type": "boolean"
+        },
+        "image": {
           "type": "object",
           "properties": {
-            "provisioner": {
-              "enum": ["none", "kubernetes"],
-              "description": "In a cluster: none (computers join) or kubernetes. docker and process need hub.rawConfig."
+            "repository": {
+              "type": "string",
+              "minLength": 1
             },
-            "agentMayProvision": { "enum": ["always", "ask", "never"] }
+            "tag": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "pullPolicy": {
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "pullSecrets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "config": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "rawConfig": {
+              "type": "string"
+            },
+            "authenticators": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "module"
+                ],
+                "properties": {
+                  "module": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "locations": {
+              "type": "array"
+            },
+            "compute": {
+              "type": "object",
+              "properties": {
+                "provisioner": {
+                  "enum": [
+                    "none",
+                    "kubernetes"
+                  ],
+                  "description": "In a cluster: none (computers join) or kubernetes. docker and process need hub.rawConfig."
+                },
+                "agentMayProvision": {
+                  "enum": [
+                    "always",
+                    "ask",
+                    "never"
+                  ]
+                },
+                "podNamePrefix": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 23,
+                  "pattern": "^[a-z0-9][a-z0-9-]*$"
+                }
+              }
+            }
+          }
+        },
+        "podDisruptionBudget": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
           }
         }
       }
     },
-    "joinedCompute": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "replicas": { "type": "integer", "minimum": 1 } } },
     "service": {
       "type": "object",
-      "properties": { "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] }, "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }
+      "properties": {
+        "type": {
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
     },
-    "ingress": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "host": { "type": "string" }, "tls": { "type": "array" } } },
-    "rbac": { "type": "object", "properties": { "create": { "type": "boolean" }, "provisioner": { "type": ["boolean", "null"] } } },
-    "networkPolicy": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
-    "podDisruptionBudget": { "type": "object", "properties": { "enabled": { "type": ["boolean", "null"] } } }
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "host": {
+          "type": "string"
+        },
+        "tls": {
+          "type": "array"
+        }
+      }
+    },
+    "rbac": {
+      "type": "object",
+      "properties": {
+        "create": {
+          "type": "boolean"
+        },
+        "provisioner": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "pullPolicy": {
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "pullSecrets": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "network": {
+          "type": "object",
+          "properties": {
+            "allowedHosts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "proxy": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "models": {
+      "type": "object",
+      "properties": {
+        "rawConfig": {
+          "type": "string"
+        },
+        "config": {
+          "type": "object",
+          "properties": {
+            "modelAuthorizers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "module"
+                ],
+                "properties": {
+                  "module": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "providers": {
+              "type": "array"
+            }
+          }
+        }
+      }
+    },
+    "resourceNamePrefix": {
+      "type": "string"
+    }
   }
 }

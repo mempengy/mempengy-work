@@ -1,4 +1,4 @@
-Mempengy {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" ({{ .Values.preset }} preset, {{ .Values.replicas }} replica{{ if gt (int .Values.replicas) 1 }}s{{ end }}).
+Mempengy {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" ({{ .Values.hub.preset }} preset, {{ .Values.hub.replicaCount }} replica{{ if gt (int .Values.hub.replicaCount) 1 }}s{{ end }}).
 
 {{- $url := include "mempengy.publicUrl" . }}
 {{ if $url }}Open {{ $url }}
@@ -7,8 +7,8 @@ Mempengy {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}" ({{ .Valu
 and open http://127.0.0.1:{{ .Values.service.port }}. Set publicUrl or ingress.host before anyone signs in through a redirect (OIDC, OAuth 2.0, SAML).
 {{- end }}
 
-{{ if .Values.hub.enabled -}}
-Sign-in: {{ keys .Values.hub.authenticators | sortAlpha | join ", " }}.
+{{ if .Values.hub.config.enabled -}}
+Sign-in: {{ keys .Values.hub.config.authenticators | sortAlpha | join ", " }}.
 {{- else -}}
 Sign in with the token in the Secret "{{ include "mempengy.secretName" . }}" (key PENGY_SERVER_TOKEN):
   kubectl -n {{ .Release.Namespace }} get secret {{ include "mempengy.secretName" . }} -o jsonpath='{.data.PENGY_SERVER_TOKEN}' | base64 -d

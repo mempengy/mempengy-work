@@ -16,6 +16,7 @@ test('the compute and git sections have safe defaults and refuse what they do no
   assert.equal(plain.compute.agentMayProvision, 'ask');
   assert.equal(plain.compute.maxRuntimesPerUser, 3);
   assert.equal(plain.compute.readyTimeoutSec, 60);
+  assert.equal(plain.compute.podNamePrefix, 'workspace-');
   assert.deepEqual(plain.git, { allowUserCredentials: true, allowedHosts: [], requireApproval: true });
 
   const set = parseHubConfig(
@@ -36,6 +37,11 @@ test('the compute and git sections have safe defaults and refuse what they do no
   assert.equal(plain.compute.imagePullPolicy, undefined);
   assert.equal(parseHubConfig(`${BASE}compute: { provisioner: kubernetes, imagePullPolicy: Never }\n`, '/tmp').compute.imagePullPolicy, 'Never');
   assert.throws(() => parseHubConfig(`${BASE}compute: { imagePullPolicy: Sometimes }\n`, '/tmp'), /imagePullPolicy/);
+  assert.equal(parseHubConfig(`${BASE}compute: { podNamePrefix: agent- }\n`, '/tmp').compute.podNamePrefix, 'agent-');
+  for (const prefix of ['', '-agent', 'Upper-', 'a'.repeat(24)]) {
+    assert.throws(() => parseHubConfig(`${BASE}compute: { podNamePrefix: '${prefix}' }\n`, '/tmp'), /podNamePrefix/);
+  }
+
   assert.throws(() => parseHubConfig(`${BASE}compute: { provisioner: nomad }\n`, '/tmp'), /compute\.provisioner/);
   assert.throws(() => parseHubConfig(`${BASE}compute: { agentMayProvision: sometimes }\n`, '/tmp'), /agentMayProvision/);
   assert.throws(() => parseHubConfig(`${BASE}compute: { maxRuntimesPerUser: 0 }\n`, '/tmp'), /maxRuntimesPerUser/);

@@ -146,6 +146,53 @@ describe('the Docker provisioner', () => {
 });
 
 describe('the Kubernetes provisioner', () => {
+  it('uses the configured pod name prefix for creation', async () => {
+    const api = await fakeApi(0, () => ({ status: 201, body: {} }));
+    const provisioner = new KubernetesProvisioner({
+      image: 'compute:1',
+      namespace: 'work',
+      baseUrl: `http://127.0.0.1:${api.port}`,
+      token: 't',
+      podNamePrefix: 'agent-'
+    });
+    await provisioner.start(request);
+    const created = api.calls.find((call) => call.method === 'POST')!.body as { metadata: { name: string } };
+    assert.equal(created.metadata.name, workspaceName(request.ownerId).replace(/^workspace-/, 'agent-'));
+    await api.close();
+  });
+
+  it('uses the configured prefix to release and sweep pods with uid preconditions', async () => {
+    const name = workspaceName(request.ownerId).replace(/^workspace-/, 'agent-');
+    let isPresent = true;
+    const api = await fakeApi(0, (call) => {
+      if (call.path.includes('?labelSelector=')) {
+        return { status: 200, body: { items: [{ metadata: { name, uid: 'terminal-uid' }, status: { phase: 'Failed' } }] } };
+      }
+
+      if (call.method === 'DELETE' && call.path.endsWith(name)) {
+        isPresent = false;
+      }
+
+      return call.method === 'GET' && call.path.endsWith(name) && isPresent
+        ? { status: 200, body: { metadata: { uid: 'current-uid', labels: { 'mempengy/container-id': 'trial' } } } }
+        : { status: 404 };
+    });
+    const provisioner = new KubernetesProvisioner({
+      image: 'compute:1',
+      namespace: 'work',
+      baseUrl: `http://127.0.0.1:${api.port}`,
+      token: 't',
+      podNamePrefix: 'agent-'
+    });
+    await provisioner.release('trial', request.ownerId);
+    await provisioner.sweep();
+    const deletions = api.calls.filter((call) => call.method === 'DELETE' && call.path.endsWith(name));
+    assert.deepEqual(
+      deletions.map((call) => (call.body as { preconditions: { uid: string } }).preconditions.uid),
+      ['current-uid', 'terminal-uid']
+    );
+    await api.close();
+  });
   it('creates a pod that never restarts, with no service account token, limits from the profile and the token in its environment', async () => {
     const api = await fakeApi(0, () => ({ status: 201, body: {} }));
     const provisioner = new KubernetesProvisioner({

@@ -1,16 +1,16 @@
-{{- if or .Values.hub.enabled .Values.modelProviders }}
+{{- if or .Values.hub.config.enabled (include "mempengy.hasModels" .) }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "mempengy.fullname" . }}-config
   labels: {{- include "mempengy.labels" . | nindent 4 }}
 data:
-  {{- if .Values.hub.enabled }}
+  {{- if .Values.hub.config.enabled }}
   hub.yaml: |
 {{ include "mempengy.hubConfig" . | indent 4 }}
   {{- end }}
-  {{- if .Values.modelProviders }}
+  {{- if (include "mempengy.hasModels" .) }}
   providers.yaml: |
-{{ .Values.modelProviders | indent 4 }}
+{{ include "mempengy.modelConfig" . | indent 4 }}
   {{- end }}
 {{- end }}

@@ -1,4 +1,4 @@
-{{- if .Values.agentInContainer.enabled }}
+{{- if .Values.proxy.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -14,6 +14,7 @@ kind: Deployment
 metadata:
   name: {{ include "mempengy.fullname" . }}-proxy
 spec:
+  replicas: {{ .Values.proxy.replicaCount }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "mempengy.fullname" . }}-proxy
@@ -24,20 +25,20 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      {{- with .Values.imagePullSecrets }}
+      {{- with .Values.hub.image.pullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
         - name: proxy
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: "{{ .Values.hub.image.repository }}:{{ .Values.hub.image.tag }}"
+          imagePullPolicy: {{ .Values.hub.image.pullPolicy }}
           command: [node, apps/server/dist/index.js, outgoing-proxy]
           securityContext:
             runAsNonRoot: true
             runAsUser: 1001
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
-          {{- with .Values.agentInContainer.allowedHosts }}
+          {{- with .Values.workspace.network.allowedHosts }}
           env:
             - name: PENGY_PROXY_HOSTS
               value: {{ join "," . | quote }}

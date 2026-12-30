@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
 import { parseLocations, type LocationConfig } from '@mempengy/core/provisioning/locations';
+import { DEFAULT_POD_NAME_PREFIX, isValidPodNamePrefix } from '@mempengy/core/provisioning/kubernetes-provisioner';
 import { parseBacking, type BackingConfig } from './backing';
 import { parseAttributeSpecs, type AttributeSpec } from './attributes';
 
@@ -52,6 +53,7 @@ export interface ComputeStartConfig {
   dockerUrl?: string;
   /** Kubernetes: the namespace (default: the server's own), and where pods may run. */
   namespace?: string;
+  podNamePrefix?: string;
   nodeSelector?: Record<string, string>;
   runtimeClassName?: string;
   imagePullSecrets?: string[];
@@ -265,6 +267,11 @@ function parseCompute(value: unknown): ComputeStartConfig {
     return raw as Record<string, string> | undefined;
   };
 
+  const podNamePrefix = text('podNamePrefix') ?? DEFAULT_POD_NAME_PREFIX;
+  if (!isValidPodNamePrefix(podNamePrefix)) {
+    throw new Error('Invalid compute.podNamePrefix: use 1 to 23 lowercase letters, digits or hyphens, starting with a letter or digit.');
+  }
+
   return {
     provisioner,
     agentMayProvision: policy,
@@ -277,6 +284,7 @@ function parseCompute(value: unknown): ComputeStartConfig {
     socketPath: text('socketPath'),
     dockerUrl: text('dockerUrl'),
     namespace: text('namespace'),
+    podNamePrefix,
     nodeSelector: labels('nodeSelector'),
     runtimeClassName: text('runtimeClassName'),
     imagePullSecrets: strings('imagePullSecrets'),

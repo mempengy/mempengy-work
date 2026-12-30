@@ -70,6 +70,7 @@ export function createProvisioner(
         image: settings.image,
         imagePullPolicy: settings.imagePullPolicy,
         namespace: settings.namespace,
+        podNamePrefix: settings.podNamePrefix,
         profiles: settings.profiles,
         nodeSelector: settings.nodeSelector,
         runtimeClassName: settings.runtimeClassName,

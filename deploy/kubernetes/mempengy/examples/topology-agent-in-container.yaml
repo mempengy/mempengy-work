@@ -1,24 +1,30 @@
-preset: kubernetes
-publicUrl: https://pengy.example.com
 secrets:
   existingSecret: mempengy
 database:
   secretName: mempengy
-hub:
-  enabled: true
-  authenticators:
-    token:
-      module: '@mempengy/authenticator-token'
-      options:
-        token: { env: TEAM_TOKEN }
-  compute:
-    provisioner: kubernetes
-    readyTimeoutSec: 120
-    # runtimeClassName: gvisor
-agentInContainer:
-  enabled: true
-  allowedHosts: [registry.npmjs.org, github.com]
 networkPolicy:
   enabled: true
   computers:
     internet: false
+hub:
+  preset: kubernetes
+  publicUrl: https://pengy.example.com
+  config:
+    enabled: true
+    authenticators:
+      token:
+        module: "@mempengy/authenticator-token"
+        options:
+          token:
+            env: TEAM_TOKEN
+    compute:
+      provisioner: kubernetes
+      readyTimeoutSec: 120
+      podNamePrefix: workspace-
+proxy:
+  enabled: true
+workspace:
+  network:
+    allowedHosts:
+      - registry.npmjs.org
+      - github.com

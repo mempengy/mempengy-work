@@ -14,6 +14,8 @@ export interface KubernetesProvisionerOptions {
   /** When the node pulls the image. Left out, Kubernetes decides: `Always` for the tag `latest`, `IfNotPresent` for any other. */
   imagePullPolicy?: ImagePullPolicy;
   namespace: string;
+  /** Prefix for stable per-owner pod names. */
+  podNamePrefix?: string;
   /** The API server, such as `https://kubernetes.default.svc`. */
   baseUrl: string;
   /** The service account's token and the cluster's certificate. */
@@ -91,8 +93,14 @@ const SERVICE_ACCOUNT = '/var/run/secrets/kubernetes.io/serviceaccount';
 const DELETE_TIMEOUT_MS = 30_000;
 const DELETE_POLL_MS = 250;
 
-function workspacePodName(ownerId: string): string {
-  return `workspace-${createHash('sha256').update(ownerId).digest('hex').slice(0, 40)}`;
+export const DEFAULT_POD_NAME_PREFIX = 'workspace-';
+
+export function isValidPodNamePrefix(prefix: string): boolean {
+  return prefix.length <= 23 && /^[a-z0-9][a-z0-9-]*$/.test(prefix);
+}
+
+function workspacePodName(ownerId: string, prefix: string): string {
+  return `${prefix}${createHash('sha256').update(ownerId).digest('hex').slice(0, 40)}`;
 }
 
 interface PodIdentity {
@@ -133,6 +141,10 @@ export class KubernetesProvisioner implements ComputeProvisioner {
   private readonly target: ApiTarget;
 
   constructor(private readonly options: KubernetesProvisionerOptions) {
+    if (!isValidPodNamePrefix(options.podNamePrefix ?? DEFAULT_POD_NAME_PREFIX)) {
+      throw new Error('Invalid compute.podNamePrefix: use 1 to 23 lowercase letters, digits or hyphens, starting with a letter or digit.');
+    }
+
     this.target = { baseUrl: options.baseUrl, token: options.token, ca: options.ca };
   }
 
@@ -181,7 +193,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
 
     const profile = this.options.profiles?.find((candidate) => candidate.id === request.profile);
     const digest = createHash('sha256').update(`${request.ownerId}\n${request.workspaceId}`).digest('hex');
-    const name = workspacePodName(request.ownerId);
+    const name = workspacePodName(request.ownerId, this.options.podNamePrefix ?? DEFAULT_POD_NAME_PREFIX);
     const plan = planStart(request, this.options);
     const storage = this.storageFor(request, plan.root);
     const environment = computeEnvironment({ ...request, role: 'agent', workspaceRoot: plan.root, home: plan.home, outgoingProxy: this.options.outgoingProxy });
@@ -282,7 +294,7 @@ export class KubernetesProvisioner implements ComputeProvisioner {
 
   async release(containerId: string, ownerId?: string): Promise<void> {
     if (ownerId) {
-      const name = workspacePodName(ownerId);
+      const name = workspacePodName(ownerId, this.options.podNamePrefix ?? DEFAULT_POD_NAME_PREFIX);
       const pod = await this.pod(name);
       if (pod?.metadata.uid && pod.metadata.labels?.['mempengy/container-id'] === containerId) {
         await this.deletePod(name, pod.metadata.uid);
@@ -328,7 +340,8 @@ export class KubernetesProvisioner implements ComputeProvisioner {
 
     const terminal = pods.items.filter(
       (pod) =>
-        /^(workspace-|pengy-agent-|pengy-compute-)/.test(pod.metadata.name) &&
+        (pod.metadata.name.startsWith(this.options.podNamePrefix ?? DEFAULT_POD_NAME_PREFIX) ||
+          /^(workspace-|pengy-agent-|pengy-compute-)/.test(pod.metadata.name)) &&
         !!pod.metadata.uid &&
         (pod.status?.phase === 'Succeeded' || pod.status?.phase === 'Failed')
     );

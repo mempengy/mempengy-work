@@ -1,187 +1,128 @@
-# Mempengy server for Kubernetes. Every key here has a default that gives a single-user server signed in with a token.
-# Ready-made values for each topology and each authenticator are in `examples/`; docs/helm-guide.md explains them.
-
-nameOverride: ''
-fullnameOverride: ''
-
-# --- What runs ---------------------------------------------------------------------------------------------------------------------
-
-# kubernetes  The control plane server. Each user's agent runs in its own pod (hub.compute.provisioner: kubernetes).
-preset: kubernetes
-
-# The one image for both the server and each user's agent pod.
-image:
-  repository: ghcr.io/mempengy/mempengy-work-server
-  tag: latest
-  # Always | IfNotPresent | Never. Always, so `latest` and a re-pushed tag are picked up; use IfNotPresent for a pinned tag you want cached, or
-  # Never for an image you built into the node (Rancher Desktop, kind).
-  pullPolicy: Always
-imagePullSecrets: []
-
-# Only for agent pods that need an image of their own (e.g. `image` with extra toolchains).
-computeImage:
-  repository: ''
-  tag: ''
-  pullPolicy: ''
-
-# More than one server needs `database`, ReadWriteMany `persistence`, and preset: kubernetes. SAML needs one.
-replicas: 1
-
-# The address people sign in at. Left empty it comes from `ingress.host`. OAuth connectors and every sign-in redirect need https.
-publicUrl: ''
-
-# --- Secrets -----------------------------------------------------------------------------------------------------------------------
-
-secrets:
-  # The name of a Secret you made. Every key in it becomes an environment variable of the server, so it also holds what a Hub config
-  # reads with `{ env: NAME }` (OIDC_CLIENT_SECRET and so on). Keys the server reads itself:
-  #   PENGY_SERVER_TOKEN   the single-user token, and the master token without a Hub
-  #   PENGY_SECRET_KEY     encrypts stored secrets (git credentials, session state)
-  #   PENGY_SESSION_KEY    seals a Hub's session state; the same on every replica
-  existingSecret: mempengy
-  # For a trial only: the chart makes the Secret itself, with random values kept across upgrades. A secret in values ends up in the
-  # release record, so use existingSecret for anything real.
-  create: false
-  serverToken: ''
-  secretKey: ''
-  sessionKey: ''
-  # More keys for the made Secret (name: value).
-  extra: {}
-
-# --- State -------------------------------------------------------------------------------------------------------------------------
-
-# A Postgres database, as the name of a Secret and the key that holds its URL (postgres://user:password@host:5432/name). Without it the
-# server keeps SQLite on the data volume. Use a role that is not a superuser and has no BYPASSRLS: row-level security keeps people apart.
-database:
-  secretName: ''
-  secretKey: PENGY_DATABASE_URL
-
-# Where uploads and artifacts go, for example s3://bucket/prefix?region=eu-west-1 (add `&endpoint=https://minio:9000&pathStyle=1` for
-# MinIO). Credentials come from the AWS SDK's usual sources: set them in the Secret (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY), or
-# annotate the service account for a cloud role. Left empty, blobs are files on the data volume.
-blob:
-  url: ''
-
-# The data folder (/data): settings, secrets, and with no database the SQLite file.
-persistence:
-  enabled: true
-  # Use a claim you made instead of letting the chart make one.
-  existingClaim: ''
-  # ReadWriteOnce for one replica; ReadWriteMany when `replicas` is more than 1.
-  accessMode: ReadWriteOnce
-  size: 5Gi
-  storageClass: ''
-  annotations: {}
-
-# --- Sign-in, computers and policy (the Hub config) --------------------------------------------------------------------------------
-
-# Everything under `hub` becomes the server's Hub configuration file, except the keys the chart fills in for you. With `enabled: false`
-# there is no sign-in layer: one person, signed in with PENGY_SERVER_TOKEN.
+# Mempengy Helm values. See docs/helm-guide.md and examples/ for complete setups.
+resourceNamePrefix: ""
+# Hub workload and application configuration.
 hub:
+  replicaCount: 1
+  preset: kubernetes
+  publicUrl: ""
+  acknowledgeSharedTrust: false
+  image:
+    repository: ghcr.io/mempengy/mempengy-work-server
+    tag: latest
+    pullPolicy: Always
+    pullSecrets: []
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    runAsGroup: 1001
+    fsGroup: 1001
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  priorityClassName: ""
+  podAnnotations: {}
+  podLabels: {}
+  terminationGracePeriodSeconds: 30
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  podDisruptionBudget:
+    # null follows the hub replica count.
+    enabled: null
+    minAvailable: 1
+  config:
+    enabled: false
+    # Replaces the generated Hub configuration.
+    rawConfig: ""
+    modulesDir: ""
+    modules: {}
+    authenticators: {}
+    roles: {}
+    storage: {}
+    git: {}
+    locations: []
+    compute:
+      # Prefix for stable per-owner Kubernetes pod names (1 to 23 characters).
+      podNamePrefix: workspace-
+# Provisioned workspace image and network restrictions.
+workspace:
+  image:
+    repository: ghcr.io/mempengy/mempengy-work-server
+    tag: latest
+    pullPolicy: Always
+    # Secret names in the workspace namespace.
+    pullSecrets: []
+  network:
+    # Empty allows public hosts; otherwise list exact hostnames.
+    allowedHosts: []
+# Shared outgoing proxy. Enabling it requires PostgreSQL, the Kubernetes provisioner and NetworkPolicy.
+proxy:
   enabled: false
-  # Replaces the whole generated file with your own YAML.
-  rawConfig: ''
-  # Where third-party modules are read from (see extraVolumes), and which modules may load.
-  modulesDir: ''
-  modules: {}
-  # id -> { module, displayName, options, attributes, refreshAfterSeconds, maxClaimAgeSeconds }. Secrets are `{ env: NAME }`.
-  authenticators: {}
-  # roles: { admin: { groups: [pengy-admins] } }
-  roles: {}
-  # storage: { quota: 20GB, maxUpload: 500MB }
-  storage: {}
-  # git: { allowUserCredentials: true, allowedHosts: [github.com], requireApproval: true, pushBranchPrefix: 'pengy/' }
-  git: {}
-  # Shared folders and home directories: a list of { id, name, path, access, visibleTo, isolation }.
-  locations: []
-  # compute: provisioner, agentMayProvision, maxRuntimesPerUser, readyTimeoutSec, profiles, backing, workspaceRoot, homeLocation, minUid,
-  # idleExitMinutes, nodeSelector, imagePullSecrets, ... With provisioner: kubernetes the chart fills in `image` (the one above, or computeImage),
-  # `hubUrl` (this release's service) and `namespace` (this release's) when you leave them out.
-  compute: {}
-  # For agent pods, set hub.compute.runtimeClassName to an installed RuntimeClass if needed.
-
-# Models the server offers without anyone's key: the PENGY_PROVIDERS_FILE document, as YAML. See docs/self-hosting.md.
-modelProviders: ''
-# Let Desktop users lend a provider key to the server for a session (it stays in memory). `allowByokHttp` also accepts it over http.
-allowByok: false
-allowByokHttp: false
-# Logs, without any key or message, how lent keys and chosen models come and go (PENGY_DEBUG_BYOK). Read with kubectl logs.
-debugByok: false
-
-# --- Cluster plumbing --------------------------------------------------------------------------------------------------------------
-
+  replicaCount: 1
 service:
   type: ClusterIP
   port: 47800
   annotations: {}
-
 ingress:
   enabled: false
-  className: ''
-  # The web app and its event socket (/api/events) share the host. Raise your controller's read and send timeouts for the socket.
-  host: ''
+  className: ""
+  host: ""
   annotations: {}
-  # Like any ingress: [{ secretName: pengy-tls, hosts: [pengy.example.com] }]
   tls: []
-
 serviceAccount:
   create: true
-  name: ''
+  name: ""
   annotations: {}
-
-# With hub.compute.provisioner: kubernetes, lets the server's service account create, get, list and delete pods in the namespace where
-# computers run, and nothing else. Turn it off to grant that yourself.
 rbac:
   create: true
-  # Whether the server starts computers as pods, so it needs the cluster API token and the Role. Left null it follows
-  # hub.compute.provisioner. Set it to true when the provisioner is chosen in hub.rawConfig or by PENGY_PROVISIONER instead.
   provisioner: null
-
-# Limits what can talk to the server and to computers. Needs a network plugin that enforces NetworkPolicy.
 networkPolicy:
   enabled: false
-  # Who may reach the server: peers as in a NetworkPolicy `from`. Empty means anyone who can reach the pod. Computers and `helm test` are
-  # always let in, except computers that hub.rawConfig puts in another namespace: name those here.
   serverIngressFrom: []
   computers:
-    # Let computers reach the public internet (package registries, git hosts), but not private ranges.
     internet: true
-    privateRanges: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
-    # More egress rules, in NetworkPolicy `egress` form (for example an internal git host).
+    privateRanges:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
     extraEgress: []
-
-podDisruptionBudget:
-  # Left unset, a budget of minAvailable 1 is made when replicas is more than 1.
-  enabled: null
-  minAvailable: 1
-
-# --- Pod ---------------------------------------------------------------------------------------------------------------------------
-
-# The image's own user is 1001; fsGroup makes the data volume writable by it.
-podSecurityContext:
-  runAsNonRoot: true
-  runAsUser: 1001
-  runAsGroup: 1001
-  fsGroup: 1001
-securityContext:
-  allowPrivilegeEscalation: false
-  capabilities: { drop: [ALL] }
-resources: {}
-nodeSelector: {}
-tolerations: []
-affinity: {}
-topologySpreadConstraints: []
-priorityClassName: ''
-podAnnotations: {}
-podLabels: {}
-terminationGracePeriodSeconds: 30
-# Outgoing proxy for per-user agent pods. Requires the Kubernetes provisioner, PostgreSQL and an enforcing NetworkPolicy.
-agentInContainer:
+secrets:
+  existingSecret: mempengy
+  create: false
+  serverToken: ""
+  secretKey: ""
+  sessionKey: ""
+  extra: {}
+database:
+  secretName: ""
+  secretKey: PENGY_DATABASE_URL
+blob:
+  url: ""
+persistence:
   enabled: true
-  # Empty allows public hosts. Otherwise list exact hostnames.
-  allowedHosts: []
-extraEnv: []
-extraEnvFrom: []
-# Volumes for third-party modules (hub.modulesDir), CA bundles and the like.
-extraVolumes: []
-extraVolumeMounts: []
+  existingClaim: ""
+  accessMode: ReadWriteOnce
+  size: 5Gi
+  storageClass: ""
+  annotations: {}
+models:
+  allowByok: false
+  allowByokHttp: false
+  debugByok: false
+  # Replaces the structured model configuration.
+  rawConfig: ""
+  config:
+    version: 1
+    maxCacheTtlSeconds: 300
+    modulesDir: ""
+    modules: {}
+    modelAuthorizers: {}
+    providers: []
