@@ -5,16 +5,17 @@
  */
 
 // Describing a feature.
-export type {
-  FeatureArtifactType,
-  FeaturePage,
-  FeatureSettings,
-  FeatureTab,
-  FeatureToggle,
-  RendererFeature,
-  ToolView,
-  ToolViewProps,
-  ToolWords
+export {
+  previewFor,
+  type FeatureArtifactType,
+  type FeaturePage,
+  type FeatureSettings,
+  type FeatureTab,
+  type FeatureToggle,
+  type RendererFeature,
+  type ToolView,
+  type ToolViewProps,
+  type ToolWords
 } from '@mempengy/ui/contrib-host/types';
 
 // Talking to the main half.

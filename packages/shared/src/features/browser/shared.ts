@@ -70,8 +70,8 @@ export const browser: FeatureManifest = {
   ipc: browserContract,
   environments: ['desktop', 'headless'],
   hostCapabilities: ['nativeBrowser', 'livestreamBrowser'],
-  // It keeps one native view for each tab, in the windows, follows the chats' jobs and folders, and reads what the sandbox denies.
-  capabilities: ['agent-extension', 'runs', 'core-stores'],
+  // It keeps one native view for each tab, in the windows, and extends the agent's browsing guide.
+  capabilities: ['agent-extension', 'runs'],
   tools: showingPages({
     browser_list_tabs: { effect: 'internal', limits: { repeat: 'free' } },
     browser_show: { effect: 'internal', limits: { repeat: 'free' } },

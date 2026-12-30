@@ -64,9 +64,9 @@ export const browserMain: MainFeature = {
     /** The manager loads with the first window (Desktop) or lazily spawns Chrome on first tab (Server). */
     let loading: Promise<void> | undefined;
     let isClosed = false;
-    const isDesktop = Boolean(process.versions['electron']);
-    const { localAccess } = context.core!;
-    const partition = partitionOf(context.cacheDir());
+    const isDesktop = context.runtime.isDesktop;
+    const localAccess = context.localAccess!;
+    const partition = context.runtime.partitionName ?? partitionOf(context.cacheDir());
 
     const ensureHeadless = async (): Promise<HeadlessBrowserManager> => {
       if (!headless) {

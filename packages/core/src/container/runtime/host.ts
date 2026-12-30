@@ -5,7 +5,7 @@ import { createBuiltinProviders, ProviderRegistry } from '../../agent/providers/
 import type { ModelProvider } from '../../agent/providers/types';
 import { DatabaseSaver } from '../../agent/checkpointer';
 import { NetworkApprovals } from '../../agent/network-approvals';
-import { connectSessions, createRuns, type Runs } from '../../boot/coordinator';
+import { connectSessions, createRunBridge, createRuns, type Runs } from '../../boot/coordinator';
 import { createAgent } from '../../boot/agent-core';
 import type { MainFeature } from '../../contrib-host/types';
 import { FileSearch } from '../../file-search';
@@ -90,8 +90,7 @@ interface RunsParts {
 /** The agent, its features and the runs on the user's chats. */
 async function openRuns({ options, workspace, models, services, stores, extensions, sessions, cleanup, documents }: RunsParts) {
   const { session, clients, paths, mainFeatures } = options;
-  // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
-  let runs: Runs | undefined;
+  const runBridge = createRunBridge();
   const agent = await createAgent({
     ownerId: session.ownerId,
     state: { workspace, checkpointer: new DatabaseSaver(clients.core.checkpoints), publishedOutputs: new Map() },
@@ -105,14 +104,15 @@ async function openRuns({ options, workspace, models, services, stores, extensio
     // The container is the computer: nothing else is started, and what is in it is saved by the keeper.
     computers: { outputs: createOutputs({ artifacts: stores.artifacts, threads: models.threads }) },
     featureData: (featureId, operations) => clients.featureClient(featureId, operations),
-    startRun: (id, text) => runs!.runs.start(id, text),
-    stopRun: (id) => runs!.runs.stop(id),
-    canWake: (id) => runs!.runs.canWake(id),
+    startRun: runBridge.startRun,
+    stopRun: runBridge.stopRun,
+    canWake: runBridge.canWake,
     sessionStatus: (id) => sessions.statusOf(id),
     shutdown: cleanup
   });
   connectSessions({ models, stores, extensions, agent, sessions }, cleanup);
-  runs = createRuns({ paths, models, stores, services, agent, sessions, access: openChatLends(session.lends, models.settings, models.threads) });
+  const runs = createRuns({ paths, models, stores, services, agent, sessions, access: openChatLends(session.lends, models.settings, models.threads) });
+  runBridge.bind(runs);
   const { runs: coordinator } = runs;
   cleanup.add('runs', () => coordinator.close(), 10_000);
 

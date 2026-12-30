@@ -5,12 +5,6 @@ import type { SearchProviderId, SearchSettingsView } from './common/providers';
 /** The researcher helper gets both, and any sub-agent that only reads may use them. */
 const reading: ContribTool = { effect: 'web', subagentRead: true, forResearch: true, limits: { repeat: 'guard', rereadable: true } };
 
-export const web: FeatureManifest = {
-  id: 'web',
-  capabilities: ['agent-extension'],
-  tools: { web_search: reading, web_fetch: reading }
-};
-
 /** What the Web search page in Settings asks of the main process. Each call answers with the settings as they now are. */
 export interface WebApi {
   settings(): SearchSettingsView;
@@ -19,7 +13,7 @@ export interface WebApi {
   clearKey(provider: SearchProviderId): SearchSettingsView;
 }
 
-export const webContract = defineContract<WebApi, Record<string, never>>(web.id, {
+export const webContract = defineContract<WebApi, Record<string, never>>('web', {
   placement: {
     setSearch: 'control',
     settings: 'control',
@@ -27,3 +21,10 @@ export const webContract = defineContract<WebApi, Record<string, never>>(web.id,
     clearKey: 'control'
   }
 });
+
+export const web: FeatureManifest = {
+  id: 'web',
+  ipc: webContract,
+  capabilities: ['agent-extension'],
+  tools: { web_search: reading, web_fetch: reading }
+};

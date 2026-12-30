@@ -13,10 +13,10 @@ export function registerFrameScheme() {
   ]);
 }
 
-/** Who answers `com.mempengy.work.frame://` requests: one feature, given through `CoreAccess.frames`. */
+/** Who answers `com.mempengy.work.frame://` requests: one feature, given through `CoreAccess.frames` or `FeatureContext.frames`. */
 export interface FrameServer {
-  /** Answers every request on the scheme from now on. A later call replaces the one before. */
-  serve(respond: (url: string) => Response | Promise<Response>): void;
+  /** Answers every request on the scheme from now on. Real implementations return an unsubscribe handle that clears only this handler. */
+  serve(respond: (url: string) => Response | Promise<Response>): (() => void) | void;
 }
 
 export interface HeadlessFrameServer extends FrameServer {
@@ -34,6 +34,12 @@ export function createHeadlessFrameServer(): HeadlessFrameServer {
   return {
     serve: (respond) => {
       answer = respond;
+
+      return () => {
+        if (answer === respond) {
+          answer = undefined;
+        }
+      };
     },
     handleRequest: async (pathname, search = '') => {
       if (!answer) {
@@ -81,6 +87,12 @@ export function serveFrames(): FrameServer {
   return {
     serve: (respond) => {
       answer = respond;
+
+      return () => {
+        if (answer === respond) {
+          answer = undefined;
+        }
+      };
     }
   };
 }

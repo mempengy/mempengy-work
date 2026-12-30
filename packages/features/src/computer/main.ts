@@ -9,13 +9,11 @@ export const computerMain: MainFeature = {
   manifest: computer,
   dataHalf: computerData,
   async setup(context) {
-    const { threads, settings } = context.core!;
-
     return createComputer({
       context,
       kept: context.dataClient(computerData.operations),
-      worksAlone: (threadId) => kindHas(threads.cached(threadId)?.kind, 'worksAlone'),
-      personaName: () => settings.profile.personaName
+      worksAlone: (threadId) => kindHas(context.chatKind(threadId), 'worksAlone'),
+      personaName: () => context.personaName()
     });
   }
 };

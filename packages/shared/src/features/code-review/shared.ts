@@ -18,10 +18,6 @@ import type {
   ReviewSource
 } from './common/types';
 
-export const codeReview: FeatureManifest = {
-  id: 'code-review'
-};
-
 export interface CreateCommentInput {
   sessionId: string;
   filePath: string;
@@ -107,7 +103,7 @@ export interface CodeReviewEvents {
   reviewPullHint: { sessionId: string; hint: MatchedRemotePull };
 }
 
-export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents>(codeReview.id, {
+export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents>('code-review', {
   placement: {
     getConfig: 'control',
     setPreferences: 'control',
@@ -138,3 +134,8 @@ export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents
     deleteComment: 'container'
   }
 });
+
+export const codeReview: FeatureManifest = {
+  id: 'code-review',
+  ipc: codeReviewContract
+};

@@ -9,8 +9,25 @@ const changing: ContribTool = { effect: 'internal', category: 'artifact', limits
 /** The same, on a file that is already there. */
 const editing: ContribTool = { ...changing, editsArtifact: true };
 
+export interface OfficeApi {
+  /** The open editor's answer to an `office.live` request. */
+  reply(rid: number, value: unknown): void;
+}
+
+export interface OfficeEvents {
+  /** The agent's tools ask the open Office editor, which answers with `reply`. */
+  live: OfficeLiveRequest;
+}
+
+export const officeContract = defineContract<OfficeApi, OfficeEvents>('office', {
+  placement: {
+    reply: 'container'
+  }
+});
+
 export const office: FeatureManifest = {
   id: 'office',
+  ipc: officeContract,
   // It reads and writes the chats' documents, and signs and guards its writes like the other agents'.
   capabilities: ['core-stores'],
   tools: {
@@ -42,19 +59,3 @@ export const office: FeatureManifest = {
     }
   }
 };
-
-export interface OfficeApi {
-  /** The open editor's answer to an `office.live` request. */
-  reply(rid: number, value: unknown): void;
-}
-
-export interface OfficeEvents {
-  /** The agent's tools ask the open Office editor, which answers with `reply`. */
-  live: OfficeLiveRequest;
-}
-
-export const officeContract = defineContract<OfficeApi, OfficeEvents>('office', {
-  placement: {
-    reply: 'container'
-  }
-});

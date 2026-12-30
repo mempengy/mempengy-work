@@ -26,7 +26,7 @@ export const computer: FeatureManifest = {
   environments: ['desktop'],
   hostCapabilities: ['computer'],
   // It asks the user on cards of its own, guards every agent's shell, keeps its state in its own database and can stop a run.
-  capabilities: ['agent-extension', 'full-hooks', 'runs', 'core-stores'],
+  capabilities: ['agent-extension', 'full-hooks', 'runs'],
   tools: seeing({
     computer_request_access: { effect: 'ui-access', limits: { repeat: 'free' } },
     computer_list: looking('ui-read'),

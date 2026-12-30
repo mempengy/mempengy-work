@@ -285,8 +285,30 @@ function firstAnswer<Args extends unknown[]>(
   return first && second ? (...args) => first(...args) ?? second(...args) : (first ?? second);
 }
 
-/** Slots that more than one feature may fill are joined; the others are the one feature's, and a second filling them replaces the first. */
+const MERGED_SLOTS = new Set<keyof ChatSlots>([
+  'ChatStrip',
+  'TranscriptTail',
+  'approvalCards',
+  'toolWords',
+  'draftLabels',
+  'toolGroups',
+  'approvalWarnings',
+  'holdsRoom',
+  'toolIcons',
+  'workedViews',
+  'wantsOf',
+  'approvalTitleOf',
+  'chatViews'
+]);
+
+/** Slots that more than one feature may fill are joined; single-slot fields fail fast if a second feature tries to claim them. */
 export function fillChatSlots(slots: ChatSlots) {
+  for (const key of Object.keys(slots) as (keyof ChatSlots)[]) {
+    if (!MERGED_SLOTS.has(key) && slots[key] !== undefined && chatSlots[key] !== undefined && chatSlots[key] !== slots[key]) {
+      throw new Error(`ChatSlot "${String(key)}" is already filled by another feature.`);
+    }
+  }
+
   const {
     ChatStrip,
     TranscriptTail,

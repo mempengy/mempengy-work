@@ -157,7 +157,15 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores
         })
     ),
     openExternal: boundTo(run, deps.openExternal ?? (() => undefined)),
-    personaName: boundTo(run, deps.personaName ?? (() => theme.brand.persona))
+    personaName: boundTo(run, deps.personaName ?? (() => theme.brand.persona)),
+    chatKind: boundTo(run, (threadId: string) => (canSee(threadId) ? (deps.core?.threads.cached(threadId)?.kind ?? undefined) : undefined)),
+    ...(deps.core?.localAccess ? { localAccess: deps.core.localAccess } : {}),
+    ...(deps.core?.frames ? { frames: deps.core.frames } : {}),
+    mentionsInTranscripts: boundTo(run, (itemId: string) => deps.core?.transcripts.mentions(itemId) ?? Promise.resolve(false)),
+    runtime: {
+      isDesktop: Boolean(process.versions['electron']),
+      ...(ownerId !== 'local' ? { partitionName: `persist:pengy-browser-${ownerId}` } : {})
+    }
   };
 }
 

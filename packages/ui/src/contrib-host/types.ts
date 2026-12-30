@@ -4,7 +4,7 @@ import type { AgentEvent, Decision, ThreadMode } from '@mempengy/shared/events';
 import type { LucideIcon } from 'lucide-preact';
 import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def';
 import type { ContribTab } from '@/tabs';
-import type { FeatureManifest } from '@mempengy/shared/contrib';
+import type { Contract, FeatureManifest } from '@mempengy/shared/contrib';
 import type { ArtifactKind } from '@mempengy/shared/artifact-kinds';
 import type { FileFormat } from '@mempengy/shared/ipc';
 import type { RequestWords } from '@/components/chat/approval-words';
@@ -141,4 +141,14 @@ export interface RendererFeature {
   onDemoEvent?: (threadId: string, event: AgentEvent) => void;
   /** What the stand-in agent plays when the user answers a card one of the feature's demos asked, or undefined when the answer is not for this feature. */
   answerDemo?: (threadId: string, decisions: Decision[]) => [number, AgentEvent][] | undefined;
+}
+
+/** Type-checks a `RendererFeature.preview` implementation against its declared `Contract<Api, Events>`. */
+export function previewFor<Api, Events>(
+  _contract: Contract<Api, Events>,
+  handlers: {
+    [Method in keyof Api]?: Api[Method] extends (...args: infer Args) => infer Result ? (...args: Args) => Result | Promise<Result> : never;
+  }
+): NonNullable<RendererFeature['preview']> {
+  return handlers as unknown as NonNullable<RendererFeature['preview']>;
 }

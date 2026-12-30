@@ -15,7 +15,8 @@ import { createAgent, type AgentPlatform, type AgentState } from './agent';
 import { createUserExtensions, type ProcessExtensions } from './extensions';
 import type { HandlerParts } from './handlers';
 import { createUserModels, type ProcessModels } from './models';
-import { connectSessions, createRuns, type Runs } from './runs';
+import { createRunBridge } from './coordinator';
+import { connectSessions, createRuns } from './runs';
 import type { Services } from './services';
 import { createUserStores, type ProcessStores } from './stores';
 import { CLOSE_USERS_TIMEOUT_MS, type UserContainer } from './user-containers';
@@ -86,8 +87,7 @@ async function buildUserScope(processScope: ProcessScope, ownerId: string, optio
     ...createUserExtensions(paths, processScope.extensions, models, { ownerId, projects: options.projects, cleanup })
   };
 
-  // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
-  let runs: Runs | undefined;
+  const runBridge = createRunBridge();
   const agent = await createAgent({
     ownerId,
     state: agentState,
@@ -97,16 +97,17 @@ async function buildUserScope(processScope: ProcessScope, ownerId: string, optio
     stores,
     extensions,
     services,
-    startRun: (id, text) => runs!.runs.start(id, text),
-    stopRun: (id) => runs!.runs.stop(id),
-    canWake: (id) => runs!.runs.canWake(id),
+    startRun: runBridge.startRun,
+    stopRun: runBridge.stopRun,
+    canWake: runBridge.canWake,
     sessionStatus: (id) => sessions.statusOf(id),
     shutdown: cleanup,
     platform: options.agentPlatform
   });
 
   connectSessions({ models, stores, extensions, agent, sessions }, cleanup);
-  runs = createRuns({ paths, models, stores, services, agent, sessions, access: options.access });
+  const runs = createRuns({ paths, models, stores, services, agent, sessions, access: options.access });
+  runBridge.bind(runs);
   // Added last, so that it runs first: a turn is recorded while everything it is recorded with is still there.
   const { runs: coordinator } = runs;
   cleanup.add('runs', () => coordinator.close(), CLOSE_RUNS_TIMEOUT_MS);

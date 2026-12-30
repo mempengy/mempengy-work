@@ -167,6 +167,19 @@ export interface FeatureContext {
   openExternal(url: string): void;
   /** The active persona name (may be renamed by the user or theme). */
   personaName(): string;
+  /** The kind of chat (e.g. `'chat'`, `'huddle'`, `'worker'`), or undefined when not owned or unknown. */
+  chatKind(threadId: string): string | undefined;
+  /** What a chat's pages may reach on this machine: its jobs' ports and its folders' files. */
+  localAccess?: LocalAccess;
+  /** The app's sandboxed page scheme (`com.mempengy.work.frame://`), when available. */
+  frames?: FrameServer;
+  /** Whether any of the user's transcripts still mentions `id` (e.g. before pruning shared visual assets). */
+  mentionsInTranscripts(id: string): Promise<boolean>;
+  /** Host runtime facts so features do not sniff `process.versions` or parse directory paths. */
+  runtime: {
+    readonly isDesktop: boolean;
+    readonly partitionName?: string;
+  };
 }
 
 export type FeatureHandlers<Api> = {
