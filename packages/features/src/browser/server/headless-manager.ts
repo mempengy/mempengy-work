@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserEvent, BrowserFrameEvent, BrowserInputEvent, BrowserTabInfo } from '@mempengy/shared/features/browser/common/types';
+import { copy as browserCopy } from '@mempengy/shared/features/browser/copy';
 import { NO_ACCESS, type BrowserAccess } from './access';
-import { parseWebAddress } from './address';
+import { isLocalHost, loopbackPort, parseWebAddress } from './address';
 import { CdpClient } from './cdp-client';
 import type { BrowserPage, BrowserToolManager, Shot, WorkingPage } from './contract';
 import { isNavigationAllowed, isRequestAllowed } from './guard';
@@ -617,7 +618,18 @@ export class HeadlessBrowserManager implements BrowserToolManager {
       cdp,
       state,
       () => this.emitEvent({ type: 'state', ...this.describeTab(tabId) }),
-      (from, to) => isNavigationAllowed(from, to, threadId, this.access)
+      async (from, to) => {
+        const parsed = parseWebAddress(to);
+        if (isLocalHost(parsed.hostname)) {
+          const port = loopbackPort(parsed);
+          const ports = await this.access.listeningPorts(threadId);
+          if (port === null || !ports.has(port)) {
+            throw new Error(browserCopy.system.blockedAddress(parsed.host));
+          }
+        }
+
+        return isNavigationAllowed(from, to, threadId, this.access);
+      }
     );
     this.tabs.set(tabId, service);
     this.current.set(threadId, tabId);
