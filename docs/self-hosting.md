@@ -10,6 +10,10 @@ Mempengy Server lets you run Mempengy Work on your own machine, VPS, or homelab 
 PENGY_SERVER_TOKEN=$(openssl rand -hex 24)
 PENGY_SECRET_KEY=$(openssl rand -hex 32)
 PENGY_SERVER_NAME="My Mempengy Cloud"
+POSTGRES_PASSWORD=replace-with-a-strong-password
+PENGY_BLOB_URL=s3://your-bucket/pengy?region=us-east-1
+AWS_ACCESS_KEY_ID=your-access-key
+AWS_SECRET_ACCESS_KEY=your-secret-key
 # Required only if you connect OAuth MCP apps (Notion, Slack, Google Drive, etc.):
 # PENGY_PUBLIC_URL=https://pengy.example.com
 ```
@@ -29,6 +33,9 @@ npm ci
 npm run build:server
 PENGY_SERVER_TOKEN=your-access-code \
 PENGY_SECRET_KEY=your-encryption-secret \
+PENGY_DATABASE_URL=postgres://user:password@localhost/pengy \
+PENGY_BLOB_URL=s3://your-bucket/pengy?region=us-east-1 \
+PENGY_PROVISIONER=process \
 npm run start:server
 ```
 
@@ -38,12 +45,13 @@ npm run start:server
 | ----------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `HOST`                  | `127.0.0.1` (`0.0.0.0` in Docker)        | Bind interface                                                                                                                   |
 | `PORT`                  | `47800`                                  | HTTP + WebSocket listen port                                                                                                     |
-| `PENGY_DATA_DIR`        | `~/.mempengy-server` (`/data` in Docker) | Persistent storage for SQLite, blobs, and cloud project folders                                                                  |
+| `PENGY_DATA_DIR`        | `~/.mempengy-server` (`/data` in Docker) | Disposable control-plane working directory                                                                  |
 | `PENGY_SERVER_TOKEN`    | random per launch                        | Access code for browser sign-in and Bearer auth                                                                                  |
 | `PENGY_SECRET_KEY`      | _(unset — in-memory only)_               | Passphrase used to encrypt stored API keys and OAuth tokens on disk                                                              |
 | `PENGY_SERVER_NAME`     | `Mempengy Server`                        | Display name shown on the sign-in screen and sidebar footer                                                                      |
 | `PENGY_PUBLIC_URL`      | _(unset)_                                | Public `https://` origin; **required** for OAuth MCP connectors (`/oauth/connectors/callback`)                                   |
-| `PENGY_DATABASE_URL`    | _(unset — local SQLite)_                 | Optional `postgres://...` or `mysql://...` database URL                                                                          |
+| `PENGY_DATABASE_URL`    | _(required)_                             | PostgreSQL database URL                                                                          |
+| `PENGY_BLOB_URL`        | _(required)_                             | S3-compatible object store URL; credentials come from the SDK environment or instance role |
 | `PENGY_SHARED_FOLDERS`  | _(unset)_                                | Folders of the server that every Hub user may use as project folders: absolute paths, commas between. Without it, only their own |
 | `PENGY_CHROME_PATH`     | auto-detected                            | Path to Chrome/Chromium for the live cloud browser and PDF export                                                                |
 | `PENGY_ALLOW_BYOK`      | `false`                                  | Enable session-only sharing of Desktop API keys over HTTPS                                                                       |

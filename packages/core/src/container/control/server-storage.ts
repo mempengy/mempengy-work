@@ -1,12 +1,12 @@
 // What a server with containers keeps: the database, the files and the line to the other servers on them.
 import { mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { createProcessStores } from '../../boot/stores';
+import { createBlobStores } from '../../boot/stores';
 import { createFeatureDatabases, registerFeatureStatics } from '../../contrib-host/host';
 import type { MainFeature } from '../../contrib-host/types';
 import { openAppDatabase } from '../../domains';
 import { appPaths } from '../../paths';
-import { nodeIdIn } from '../../run-leases';
 import { storageRegistry } from '../../storage';
 import type { StorageLimits } from '../../blob-quota';
 import { createPostgresControlBus } from './control-bus';
@@ -18,7 +18,7 @@ export interface ServerStorageOptions {
   /** Where files are kept, when not in the data folder. */
   blobUrl: string | undefined;
   limits: StorageLimits;
-  /** This server's name among those on the database. Without one the data folder keeps one. */
+  /** This server's name among those on the database. Without one each process gets a unique name. */
   nodeId: string | undefined;
 }
 
@@ -37,8 +37,8 @@ export async function openServerStorage({ dataDir, databaseUrl, features, blobUr
   }
 
   const blobs = await storageRegistry.openBlobStore(blobUrl, { defaultDir: paths.history });
-  const stores = createProcessStores(paths, { appDb }, { blobs, limits: () => limits });
-  const nodeId = named || nodeIdIn(join(paths.config, 'node-id'));
+  const stores = createBlobStores(paths, { appDb }, { blobs, limits: () => limits });
+  const nodeId = named || randomUUID();
   const notifications = backend.notifications!;
   const bus = createPostgresControlBus(appDb, notifications, {
     nodeId,

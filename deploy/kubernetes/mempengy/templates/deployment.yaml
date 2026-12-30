@@ -11,7 +11,7 @@ spec:
     {{- if gt (int .Values.hub.replicaCount) 1 }}
     type: RollingUpdate
     {{- else }}
-    # One server owns the data volume (and SQLite): the old pod stops before the new one starts.
+    # Avoid overlapping the single replica during a replacement.
     type: Recreate
     {{- end }}
   selector:
@@ -60,7 +60,7 @@ spec:
             {{- end }}
             - name: PENGY_PRESET
               value: {{ .Values.hub.preset | quote }}
-            # Each pod has its own name for the run leases, though they share one data volume.
+            # Each pod has its own name for the run leases.
             - name: PENGY_NODE_ID
               valueFrom:
                 fieldRef:
@@ -136,12 +136,7 @@ spec:
             {{- end }}
       volumes:
         - name: data
-          {{- if not .Values.persistence.enabled }}
           emptyDir: {}
-          {{- else }}
-          persistentVolumeClaim:
-            claimName: {{ default (printf "%s-data" (include "mempengy.fullname" .)) .Values.persistence.existingClaim }}
-          {{- end }}
         {{- if or .Values.hub.config.enabled (include "mempengy.hasModels" .) }}
         - name: config
           configMap:

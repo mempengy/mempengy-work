@@ -23,6 +23,7 @@ import { coreRouting } from '@mempengy/shared/ipc/routing';
 import type { HostCapability } from '@mempengy/shared/places';
 import { theme } from '@mempengy/themes/active';
 import { DesktopKeys } from './byok';
+import { remoteBlobProblem } from './blob-config';
 import { headlessFeaturesOf } from './features';
 import type { ComputeStartConfig, HubConfig } from './hub/config';
 import { startHttpServer, type Download, type RpcHandler, type RunningHttpServer } from './http-server';
@@ -50,6 +51,11 @@ function readSettings({ deployment, hubConfig }: { deployment: Deployment; hubCo
   const databaseUrl = environment.PENGY_DATABASE_URL;
   if (!databaseUrl || !/^postgres(ql)?:/.test(databaseUrl)) {
     throw new DeploymentError('The server keeps everything in PostgreSQL: set PENGY_DATABASE_URL to its address.');
+  }
+
+  const blobProblem = remoteBlobProblem(environment.PENGY_BLOB_URL);
+  if (blobProblem) {
+    throw new DeploymentError(blobProblem);
   }
 
   if (!environment.PENGY_SECRET_KEY) {

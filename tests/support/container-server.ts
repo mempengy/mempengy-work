@@ -171,6 +171,12 @@ export async function signIn(serverUrl: string, name: string, token: string) {
       assert.ok(answer.ok, `${name} ${channel}: ${answer.error}`);
     },
     get: (path: string) => fetch(`${current}${path}`, { headers: { authorization } }),
+    putBlob: (body: Uint8Array) =>
+      fetch(`${current}/api/blobs`, {
+        method: 'PUT',
+        headers: { authorization, 'content-type': 'application/octet-stream' },
+        body: new Uint8Array(body).buffer
+      }),
     /** What this window was told of a chat, as text. */
     heard: (threadId: string) => JSON.stringify(received.filter((event) => (event.payload as { threadId?: string })?.threadId === threadId)),
     close: () => socket?.close()

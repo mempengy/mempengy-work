@@ -48,6 +48,7 @@ const healthy: Probes = {
 const inputFor = (overrides: Partial<DoctorInput> & { probes?: Partial<Probes> } = {}): DoctorInput => ({
   deployment: resolveDeployment({ preset: 'docker' }),
   dataDir: '/data',
+  blobUrl: 's3://test-bucket/prefix',
   isMultiUser: true,
   hubPublicUrl: 'https://pengy.example.com',
   ...overrides,
@@ -105,5 +106,13 @@ test('healthz and readyz reflect database readiness', async () => {
     assert.equal(live.status, 200);
   } finally {
     await server.close();
+  }
+});
+
+test('doctor requires a remote blob store without credentials in its URL', async () => {
+  for (const blobUrl of [undefined, '', 'file:/data/blobs', 'memory:', 'https://example.com', 's3://user:secret@bucket/path']) {
+    const checks = await runChecks(inputFor({ blobUrl }));
+    assert.equal(checks.find((check) => check.id === 'blobs')?.status, 'fail');
+    assert.ok(!reportOf(checks).includes('secret@'));
   }
 });

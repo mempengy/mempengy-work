@@ -149,6 +149,9 @@ true
 
 {{/* Stops the install, with the reason, when the values contradict a rule the server enforces or the topology needs. */}}
 {{- define "mempengy.validate" -}}
+{{- if hasKey .Values "persistence" -}}
+{{- fail "The persistence settings were removed: the hub uses ephemeral storage. Configure PENGY_BLOB_URL for an S3-compatible store." -}}
+{{- end -}}
 {{- if and .Values.models.rawConfig (or .Values.models.config.providers .Values.models.config.modelAuthorizers .Values.models.config.modulesDir .Values.models.config.modules (ne (int .Values.models.config.version) 1) (ne (int .Values.models.config.maxCacheTtlSeconds) 300)) -}}
 {{- fail "models.rawConfig cannot be combined with structured model settings." -}}
 {{- end -}}
@@ -179,9 +182,6 @@ true
 {{- if gt $replicas 1 -}}
 {{- if not .Values.database.secretName -}}
 {{- fail "More than one replica needs a Postgres database: set database.secretName to a Secret that holds PENGY_DATABASE_URL." -}}
-{{- end -}}
-{{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) (ne .Values.persistence.accessMode "ReadWriteMany") -}}
-{{- fail "More than one replica needs a ReadWriteMany data volume, or an existing claim with shared access." -}}
 {{- end -}}
 {{- if include "mempengy.usesModule" (dict "root" . "module" "@mempengy/authenticator-saml") -}}
 {{- fail "The SAML authenticator keeps its request and replay memory in one process. Run hub.replicaCount: 1 with SAML, or sign in through OIDC when you need several replicas." -}}

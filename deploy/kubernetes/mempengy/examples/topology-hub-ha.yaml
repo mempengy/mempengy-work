@@ -13,10 +13,6 @@ secrets:
   existingSecret: mempengy
 database:
   secretName: mempengy-database
-persistence:
-  accessMode: ReadWriteMany
-  storageClass: nfs-client
-  size: 20Gi
 blob:
   url: s3://pengy-uploads/prod?region=eu-west-1
 serviceAccount:

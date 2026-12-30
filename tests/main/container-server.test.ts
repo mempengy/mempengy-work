@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as server from '../support/container-server';
 import { startVendor } from '../support/fake-vendor';
+import { startFakeS3 } from '../support/fake-s3';
 import { GIT_HOST, startGitHost, VENDOR_HOST } from '../support/git-host';
 import { createOwnDatabase, type OwnDatabase } from '../support/postgres';
 
@@ -26,6 +27,7 @@ describe('the server with a container for each person', { skip, timeout: 600_000
   const folder = mkdtempSync(join(tmpdir(), 'pengy-both-sides-'));
   const dataDir = join(folder, 'data');
   let database: OwnDatabase;
+  let objectStore: Awaited<ReturnType<typeof startFakeS3>>;
   let vendor: Awaited<ReturnType<typeof startVendor>>;
   let host: NonNullable<Awaited<ReturnType<typeof startGitHost>>>;
   let running: ReturnType<typeof server.startServer>;
@@ -57,6 +59,7 @@ describe('the server with a container for each person', { skip, timeout: 600_000
   before(async () => {
     await server.buildServer();
     database = (await createOwnDatabase())!;
+    objectStore = await startFakeS3('pengy-test');
     vendor = await startVendor();
     const started = await startGitHost(server.temporary(folder, 'git'));
     assert.ok(started, `${GIT_HOST}:443 cannot be listened on`);
@@ -85,6 +88,9 @@ providers:
       NODE_EXTRA_CA_CERTS: host.certificate,
       PENGY_AGENT_IN_CONTAINER: '1',
       PENGY_DATABASE_URL: database.url,
+      PENGY_BLOB_URL: `s3://pengy-test/test?endpoint=${encodeURIComponent(objectStore.endpoint)}&region=us-east-1&pathStyle=1`,
+      AWS_ACCESS_KEY_ID: 'test',
+      AWS_SECRET_ACCESS_KEY: 'test',
       PENGY_DATA_DIR: dataDir,
       PENGY_SECRET_KEY: 'both-sides-secret-key',
       PENGY_SESSION_KEY: 'both-sides-session-key',
@@ -110,6 +116,7 @@ providers:
     Object.values(people).forEach((person) => person.close());
     await second?.stop();
     await running?.stop();
+    await objectStore?.close();
     for (const pid of server.containerProcesses(dataDir)) {
       process.kill(pid, 'SIGKILL');
     }
@@ -258,12 +265,23 @@ providers:
   it('serves a person through a second server on the same database', async () => {
     const secondPort = await server.freePort();
     const containers = server.containerProcesses(dataDir);
-    second = server.startServer({ port: secondPort, hubConfig: hub.file, environment: { ...environment, PENGY_NODE_ID: 'second' } });
+    second = server.startServer({
+      port: secondPort,
+      hubConfig: hub.file,
+      environment: { ...environment, PENGY_NODE_ID: 'second', PENGY_DATA_DIR: join(folder, 'second-data') }
+    });
     await second.ready();
     await say(people.alice, chats.alice.threadId, 'held by the first server', 'answer to: held by');
+    const payload = new Uint8Array([10, 20, 30, 40]);
+    const upload = await people.alice.putBlob(payload);
+    assert.equal(upload.status, 201);
+    const { blobKey } = (await upload.json()) as { blobKey: string };
     // The window moves; the container stays with the server that started it.
     await people.alice.listen(second.url);
     await people.alice.call('chat:attach');
+    const downloaded = await people.alice.get(`/api/blobs/${blobKey}`);
+    assert.equal(downloaded.status, 200);
+    assert.deepEqual(new Uint8Array(await downloaded.arrayBuffer()), payload);
     await say(people.alice, chats.alice.threadId, 'asked through the second', 'answer to: asked through');
     const file = await people.alice.get(`/api/files/download?path=readme.md&threadId=${chats.alice.threadId}`);
     assert.match(await file.text(), /alice-was-here/);

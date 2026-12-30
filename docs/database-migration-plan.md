@@ -19,7 +19,7 @@ Keep SQLite and local filesystem blobs as the default local providers. Select RD
 
 ## Running with remote storage
 
-Set `PENGY_DATABASE_URL` for the server to a PostgreSQL or MySQL URL containing a database name, and optionally `PENGY_BLOB_URL` for a blob provider URL. With either variable unset, the server defaults to local SQLite and local filesystem blobs under its data directory.
+The container-based server requires PostgreSQL via `PENGY_DATABASE_URL` and an S3-compatible object store via `PENGY_BLOB_URL`. Desktop and other local library users retain SQLite and local filesystem blob providers.
 
 PostgreSQL uses one schema per contrib feature (`contrib_<id>`). MySQL uses one database per contrib feature (`<db>_contrib_<id>`). The database account needs permission to create these namespaces, migrate tables and indexes, and read and write data.
 

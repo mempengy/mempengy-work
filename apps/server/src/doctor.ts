@@ -2,6 +2,7 @@
 // Nothing here changes anything: the database is opened without migrating and the blob store gets one probe object that is removed.
 import { accessSync, constants, existsSync, mkdirSync } from 'node:fs';
 import { sharedTrustProblem, type Deployment } from './roles';
+import { remoteBlobProblem } from './blob-config';
 
 export interface Check {
   id: string;
@@ -87,12 +88,18 @@ async function controlChecks(input: DoctorInput, probes: Probes): Promise<Check[
     }
   }
 
-  const blobs = await attempt(() => probes.blobStore(input.blobUrl, input.dataDir));
-  checks.push(
-    'error' in blobs
-      ? fail('blobs', `The blob store cannot be written: ${blobs.error}. Check PENGY_BLOB_URL and its credentials.`)
-      : ok('blobs', 'The blob store takes and returns a file.')
-  );
+  const blobProblem = remoteBlobProblem(input.blobUrl);
+  if (blobProblem) {
+    checks.push(fail('blobs', blobProblem));
+  } else {
+    const blobs = await attempt(() => probes.blobStore(input.blobUrl, input.dataDir));
+    checks.push(
+      'error' in blobs
+        ? fail('blobs', 'The blob store cannot be written. Check PENGY_BLOB_URL, network access and its credentials.')
+        : ok('blobs', 'The blob store takes and returns a file.')
+    );
+  }
+
   if (input.hubPublicUrl && input.publicUrl && new URL(input.hubPublicUrl).origin !== new URL(input.publicUrl).origin) {
     checks.push(
       fail(

@@ -6,7 +6,7 @@ This guide describes what the code does today. Things nobody has run against a r
 
 ## Experimental agent in a container
 
-A session starts the user's agent container on demand. Use PostgreSQL (`PENGY_DATABASE_URL`), `PENGY_SECRET_KEY`, a provisioner (`process`, `docker`, or `kubernetes`), and the same image for the server and its agents. The server keeps lasting data. A stopped session loses scratch files and restores saved Git work when the project reopens. The default idle period is 30 minutes. The process provisioner is for local testing only.
+A session starts the user's agent container on demand. Use PostgreSQL (`PENGY_DATABASE_URL`), an S3-compatible blob store (`PENGY_BLOB_URL`), `PENGY_SECRET_KEY`, a provisioner (`process`, `docker`, or `kubernetes`), and the same image for the server and its agents. The server keeps lasting data. A stopped session loses scratch files and restores saved Git work when the project reopens. The default idle period is 30 minutes. The process provisioner is for local testing only.
 
 For Docker, use an engine that supports isolated bridge gateways. Set `compute.hubUrl` to the hub container's name and port, and `PENGY_OUTGOING_PROXY` to the proxy container's name and port. Run the proxy separately with `node apps/server/dist/index.js outgoing-proxy` on port 3128 and no server secrets. Set `PENGY_PROXY_HOSTS` to a comma-separated list of public hostnames to limit requests. An unset list permits public hosts. The proxy checks all resolved addresses before connecting, including for HTTPS tunnels.
 
@@ -45,7 +45,7 @@ Set the preset with `--preset` or `PENGY_PRESET`. A preset only fills in default
 | `PENGY_SERVER_TOKEN`               | The single-user token, and what Desktop pairs with                                                                                                   |
 | `PENGY_SECRET_KEY`                 | Encrypts stored secrets (git credentials, session state). Without it the form says it cannot save.                                                   |
 | `PENGY_DATABASE_URL`               | A Postgres URL for a Hub. Required for more than one server. Use a role without `BYPASSRLS`.                                                         |
-| `PENGY_BLOB_URL`                   | Where uploads and artifacts go (`s3://bucket/prefix?endpoint=…`). Default: local files.                                                              |
+| `PENGY_BLOB_URL`                   | Required S3-compatible store for uploads and artifacts (`s3://bucket/prefix?endpoint=…`).                                                              |
 | `PENGY_PUBLIC_URL`                 | The address people sign in at. It must match the Hub config's `publicUrl`.                                                                           |
 | `PENGY_HUB_CONFIG`, `--hub-config` | The Hub config file (YAML), see below                                                                                                                |
 | `PENGY_SESSION_KEY`                | Seals secrets the Hub keeps (session state, refresh tokens). Set a long random value and keep it the same on every server, so they survive restarts. |
@@ -173,7 +173,7 @@ compute:
 
 With the Helm chart (`deploy/kubernetes/mempengy`), set `hub.config.compute.provisioner: kubernetes` (see [the Helm guide](./helm-guide.md), `topology-hub-provisioned.yaml`). The chart then adds a `Role` that allows `create`, `get`, `list` and `delete` on `pods` in the namespace where computers run (`hub.config.compute.namespace`, default the release's), bound to the server's service account, and nothing more. It also fills in `image`, `hubUrl` and `namespace` when you leave them out, and mounts the service account token only in this case. Put computers in a separate namespace by setting `hub.config.compute.namespace`; the Role goes there.
 
-More than one replica needs Postgres (`database.secretName`), `persistence.accessMode: ReadWriteMany`, and `preset: kubernetes`; the chart refuses otherwise. Connect the servers to Postgres directly or through a session pooler: `LISTEN` breaks behind PgBouncer in transaction mode.
+Hub pods use separate ephemeral directories. Every server needs PostgreSQL and the same S3-compatible blob store; configure the chart with `database.secretName`, `blob.url` (or the environment), and `preset: kubernetes`. Connect the servers to Postgres directly or through a session pooler: `LISTEN` breaks behind PgBouncer in transaction mode.
 
 **Network policy.** `networkPolicy.enabled: true` makes two policies: one that limits who may reach the server, and one that lets computer pods reach only DNS, the server and (if `networkPolicy.computers.internet` is true) the public internet, never the private ranges, and lets nothing connect in. Add `networkPolicy.computers.extraEgress` for an internal git host. It needs a network plugin that enforces NetworkPolicy. The thinking is in [Appendix A of the Hub plan](./stage-3-hub-plan.md#appendix-a-kubernetes-with-nfs-home-directories-and-oauth2).
 

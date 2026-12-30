@@ -309,7 +309,7 @@ test('several servers get a rolling update and a disruption budget; one server i
 
 const REFUSED: [string, string[], RegExp][] = [
   ['several servers without a database', ['--set', 'hub.replicaCount=3'], /needs a Postgres database/],
-  ['several servers on a volume one pod can write', ['--set', 'hub.replicaCount=3', '--set', 'database.secretName=db'], /ReadWriteMany/],
+  ['removed persistence settings', ['--set', 'persistence.enabled=true'], /persistence/],
   ['a Hub with no way to sign in', ['--set', 'hub.config.enabled=true'], /at least one authenticator/],
   ['the removed team preset', ['--set', 'hub.preset=team', '--set', 'hub.config.enabled=true', '--set', 'hub.config.authenticators.a.module=x'], /preset/],
   [
@@ -330,16 +330,7 @@ const REFUSED: [string, string[], RegExp][] = [
   ],
   [
     'SAML on several servers',
-    [
-      '-f',
-      join(chart, 'examples/auth-saml.yaml'),
-      '--set',
-      'hub.replicaCount=2',
-      '--set',
-      'database.secretName=db',
-      '--set',
-      'persistence.accessMode=ReadWriteMany'
-    ],
+    ['-f', join(chart, 'examples/auth-saml.yaml'), '--set', 'hub.replicaCount=2', '--set', 'database.secretName=db'],
     /SAML authenticator keeps/
   ],
   ['Hub settings without a Hub', ['--set', 'hub.config.storage.quota=1GB'], /only apply with hub.config.enabled/],
@@ -352,3 +343,17 @@ for (const [name, valueArguments, reason] of REFUSED) {
     assert.match(error, reason);
   });
 }
+
+test('each hub uses ephemeral storage and no persistent claim', { skip }, () => {
+  for (const count of [1, 2]) {
+    const { manifests, error } = render(['--set', `hub.replicaCount=${count}`, '--set', 'database.secretName=db']);
+    assert.equal(error, '');
+    assert.equal(
+      manifests.some((manifest) => manifest.kind === 'PersistentVolumeClaim'),
+      false
+    );
+    const deployment = manifests.find((manifest) => manifest.kind === 'Deployment' && manifest.metadata.name.endsWith('-hub'));
+    const spec = field<{ template: { spec: { volumes: { name: string; emptyDir?: object }[] } } }>(deployment, 'spec');
+    assert.deepEqual(spec.template.spec.volumes.find((volume) => volume.name === 'data')?.emptyDir, {});
+  }
+});

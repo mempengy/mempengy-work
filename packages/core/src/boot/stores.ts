@@ -26,16 +26,13 @@ export interface StoreOptions {
 }
 
 /** Where everyone's files are kept. Each read and write is narrowed to whoever is asking. */
-export function createProcessStores(paths: AppPaths, { appDb }: Pick<Models, 'appDb'>, options: StoreOptions = {}) {
+export function createBlobStores(paths: AppPaths, { appDb }: Pick<Models, 'appDb'>, options: StoreOptions = {}) {
   const limits: () => StorageLimits = options.limits ?? (() => ({}));
   const ledger = new BlobLedger(appDb);
   const rawBlobs = options.blobs ?? storageRegistry.createLazyBlobStore(options.blobUrl, { defaultDir: paths.history });
   // The owner's view is outermost, so a blob that is not the caller's is never reached by the ledger or the limits.
   const rootBlobs = scopeBlobsToOwner(trackBlobs(rawBlobs, ledger, limits));
   const blobs = rootBlobs.scope('blobs');
-
-  // One for the app: two would write to the same private repository at once.
-  const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
 
   /** What the current user has stored and may store, or nothing when the server sets no limit. */
   const storageUsage = async (): Promise<StorageUsage | undefined> => {
@@ -44,7 +41,15 @@ export function createProcessStores(paths: AppPaths, { appDb }: Pick<Models, 'ap
     return quotaBytes === undefined && maxUploadBytes === undefined ? undefined : storageUsageOf(ledger, limits());
   };
 
-  return { storageUsage, rootBlobs, blobs, snapshots };
+  return { storageUsage, rootBlobs, blobs };
+}
+
+/** Desktop keeps workspace snapshots in a local repository. */
+export function createProcessStores(paths: AppPaths, models: Pick<Models, 'appDb'>, options: StoreOptions = {}) {
+  const blobs = createBlobStores(paths, models, options);
+  const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
+
+  return { ...blobs, snapshots };
 }
 
 export type ProcessStores = ReturnType<typeof createProcessStores>;

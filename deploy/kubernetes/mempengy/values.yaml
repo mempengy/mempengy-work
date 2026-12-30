@@ -106,13 +106,6 @@ database:
   secretKey: PENGY_DATABASE_URL
 blob:
   url: ""
-persistence:
-  enabled: true
-  existingClaim: ""
-  accessMode: ReadWriteOnce
-  size: 5Gi
-  storageClass: ""
-  annotations: {}
 models:
   allowByok: false
   allowByokHttp: false

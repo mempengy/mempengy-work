@@ -33,25 +33,7 @@
       "properties": {
         "url": {
           "type": "string",
-          "pattern": "^(s3://.+|https?://.+)?$"
-        }
-      }
-    },
-    "persistence": {
-      "type": "object",
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "accessMode": {
-          "enum": [
-            "ReadWriteOnce",
-            "ReadWriteMany",
-            "ReadWriteOncePod"
-          ]
-        },
-        "size": {
-          "type": "string"
+          "pattern": "^(s3://.+)?$"
         }
       }
     },

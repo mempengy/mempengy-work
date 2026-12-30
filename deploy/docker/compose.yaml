@@ -38,8 +38,12 @@ services:
       PENGY_SECRET_KEY: ${PENGY_SECRET_KEY:?Set PENGY_SECRET_KEY in .env}
       PENGY_PUBLIC_URL: ${PENGY_PUBLIC_URL:-}
       PENGY_DATABASE_URL: postgres://pengy:${POSTGRES_PASSWORD}@postgres:5432/pengy
-    volumes:
-      - hub_data:/data
+      PENGY_BLOB_URL: ${PENGY_BLOB_URL:?Set PENGY_BLOB_URL to an S3-compatible store}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+    tmpfs:
+      - /data:uid=1001,gid=1001
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:47800/readyz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
@@ -68,6 +72,5 @@ services:
 
 volumes:
   postgres_data:
-  hub_data:
   compute_data:
   compute_workspace:
