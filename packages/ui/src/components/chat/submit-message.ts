@@ -1,5 +1,5 @@
 import { movePending, pendingOf, releasePending } from '@/attachments';
-import { clearQuotes, quotesOf, setQuotes, withQuotes } from '@/quotes';
+import { clearQuotes, quotesOf, withQuotes } from '@/quotes';
 import { submitMessage } from '@/agent';
 import { materializeDraftThread, notice, focusedNewChat } from '@/state';
 import { draftPlace } from '../../state/drafts';
@@ -26,10 +26,10 @@ async function createChat(draft: string): Promise<string | undefined> {
 }
 
 /**
- * Hands what is in the composer, with its quotes and attachments, to the main process, which decides who it is for. False when it was
- * not taken: the composer then keeps everything, for the user to send again. `onCreated` hears of a chat made for it.
+ * Hands what is in the composer, with its quotes and attachments, to the main process, which decides who it is for.
+ * Clears the composer via `onHandedOff` as soon as the chat exists so the user can type consecutive messages while a session starts.
  */
-export async function submitDraft(openId: string | null, key: string, draft: string, onCreated?: (threadId: string) => void): Promise<boolean> {
+export async function submitDraft(openId: string | null, key: string, draft: string, onHandedOff?: (threadId: string) => void): Promise<boolean> {
   const quoted = quotesOf(key);
   const text = withQuotes(draft.trim(), quoted);
   const attachments = pendingOf(key).map((attached) => attached.att);
@@ -50,27 +50,25 @@ export async function submitDraft(openId: string | null, key: string, draft: str
     sentTo = id;
     const sentKey = composerKeyFor(key, id);
     if (!openId) {
-      onCreated?.(id);
       movePending(key, sentKey);
       clearQuotes(key);
     }
+
+    releasePending(sentKey, attachments);
+    clearQuotes(sentKey);
+    clearQuotes(key);
+    onHandedOff?.(id);
 
     const outcome = await submitMessage(id, text, attachments);
     chatSlots.onSubmitted?.(id);
     if (outcome === 'queueFull') {
       notice.value = copy.chat.errors.queueFull;
-    }
-
-    if (outcome === 'queueFull' || outcome === 'notSent') {
-      setQuotes(sentKey, quoted); // opening the new chat cleared them
 
       return false;
     }
 
-    releasePending(sentKey, attachments);
-    if (quotesOf(sentKey) === quoted || quotesOf(key) === quoted) {
-      clearQuotes(sentKey);
-      clearQuotes(key);
+    if (outcome === 'notSent') {
+      return false;
     }
 
     return true;

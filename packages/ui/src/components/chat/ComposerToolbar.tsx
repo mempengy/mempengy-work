@@ -2,7 +2,8 @@ import { ArrowUp, ListPlus, Paperclip, Square } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { settings } from '@/state';
 import { addFiles, pendingOf } from '@/attachments';
-import { stopRun } from '@/agent';
+import { retryPendingSubmission, stopRun } from '@/agent';
+import { hasPendingBubbles } from '@/session-progress';
 import { workspaceStarting } from '@/tool-drafts';
 import { chatSlots } from '@/chat-slots';
 import { cn } from '@/lib/utils';
@@ -122,6 +123,15 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelP
   const hasContent = !!(draft.trim() || pendingOf(composerKey).length);
   // With nothing to send, the button stops whoever the user waits for.
   const phase = threadId ? workspaceStarting.value[threadId]?.phase : undefined;
+  const isRetryable = phase === 'failed' && (hasPendingBubbles(threadId) || hasContent);
+  const handleRetry = () => {
+    if (hasPendingBubbles(threadId)) {
+      void retryPendingSubmission(threadId);
+    } else {
+      onSubmit();
+    }
+  };
+
   const stop = stopButtonOf(threadId, isBusy || isPreparing(phase), hasContent);
 
   return (
@@ -151,8 +161,15 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelP
       <PermissionPicker />
       {FeatureToggle && <FeatureToggle />}
       <PlanToggle />
-      <RetrySession isVisible={phase === 'failed' && hasContent} onSubmit={onSubmit} />
-      <ActionButtons isBusy={isBusy} hasContent={hasContent} needsFolder={needsFolder} needsModel={needsModel} stop={stop} onSubmit={onSubmit} />
+      <RetrySession isVisible={isRetryable} onSubmit={handleRetry} />
+      <ActionButtons
+        isBusy={isBusy || isPreparing(phase)}
+        hasContent={hasContent}
+        needsFolder={needsFolder}
+        needsModel={needsModel}
+        stop={stop}
+        onSubmit={onSubmit}
+      />
     </div>
   );
 }

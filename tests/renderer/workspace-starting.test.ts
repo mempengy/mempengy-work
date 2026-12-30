@@ -1,7 +1,16 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { followSubmission, isBeingSent, losePreparations } from '@mempengy/ui/session-progress';
+import {
+  addPendingBubble,
+  clearPendingBubbles,
+  consumePendingBubbles,
+  followSubmission,
+  isBeingSent,
+  losePreparations,
+  pendingBubblesOf,
+  pendingQueueIdsOf
+} from '@mempengy/ui/session-progress';
 import { workspaceStarting, setWorkspaceStarting, showPreparation } from '@mempengy/ui/tool-drafts';
 
 test('preparation keeps one clock across the steps and a retry gets a new clock', () => {
@@ -92,5 +101,57 @@ test('a message refused because another window’s is on its way leaves that one
   resolve('notSent');
   await outcome;
   assert.equal(phaseOf('chat'), 'session');
+  workspaceStarting.value = {};
+});
+
+test('pending bubbles stay visible across session startup until consumed by real user deltas', async () => {
+  let resolve!: (outcome: 'sent' | 'notSent' | 'queued') => void;
+  const promise = new Promise<'sent' | 'notSent' | 'queued'>((done) => {
+    resolve = done;
+  });
+
+  const outcome = followSubmission('chat', () => promise, { text: 'first', attachments: [], at: 100 });
+  showPreparation('chat', 'session', 100);
+  assert.deepEqual(
+    pendingBubblesOf('chat').map((bubble) => bubble.text),
+    ['first']
+  );
+
+  // Promoting a queued item with "Send now" while starting adds it as a bubble and tracks its queue ID.
+  addPendingBubble('chat', { text: 'promoted', attachments: [], at: 150, fromQueueId: 'q-2' });
+  addPendingBubble('chat', { text: 'promoted', attachments: [], at: 160, fromQueueId: 'q-2' });
+  assert.deepEqual(
+    pendingBubblesOf('chat').map((bubble) => bubble.text),
+    ['first', 'promoted']
+  );
+  assert.deepEqual([...pendingQueueIdsOf('chat')], ['q-2']);
+
+  // When the first submission resolves 'sent', the pending bubble stays until the real user delta arrives.
+  resolve('sent');
+  assert.equal(await outcome, 'sent');
+  assert.equal(phaseOf('chat'), undefined);
+  assert.deepEqual(
+    pendingBubblesOf('chat').map((bubble) => bubble.text),
+    ['first', 'promoted']
+  );
+
+  consumePendingBubbles('chat', 1);
+  assert.deepEqual(
+    pendingBubblesOf('chat').map((bubble) => bubble.text),
+    ['promoted']
+  );
+
+  consumePendingBubbles('chat', 1);
+  assert.deepEqual(pendingBubblesOf('chat'), []);
+  clearPendingBubbles('chat');
+  workspaceStarting.value = {};
+});
+
+test('a submission that is queued removes its own pending bubble and preserves the starting line', async () => {
+  showPreparation('chat', 'session', 100);
+  const outcome = await followSubmission('chat', async () => 'queued', { text: 'second', attachments: [], at: 200 });
+  assert.equal(outcome, 'queued');
+  assert.equal(phaseOf('chat'), 'session');
+  assert.deepEqual(pendingBubblesOf('chat'), []);
   workspaceStarting.value = {};
 });

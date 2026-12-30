@@ -1,4 +1,4 @@
-import { isBeingSent } from '@/session-progress';
+import { isPreparingSession, pendingQueueIdsOf } from '@/session-progress';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { addFiles, pendingOf } from '@/attachments';
 import { queueOf } from '@/agent';
@@ -169,8 +169,7 @@ function createSubmit({
   runCommand
 }: SubmitOptions) {
   return () => {
-    // A new chat's box is another one once its message is on its way.
-    if (isSubmitting.current || isBeingSent(id) || (!draft.trim() && !pendingOf(composerKey).length)) {
+    if (isSubmitting.current || (!draft.trim() && !pendingOf(composerKey).length)) {
       return;
     }
 
@@ -190,17 +189,17 @@ function createSubmit({
     }
 
     isSubmitting.current = true;
-    let sentTo = id;
-    const noteCreated = (threadId: string) => (sentTo = threadId);
-    void submitDraft(id, composerKey, draft, noteCreated).then((wasTaken) => {
+    const submittedDraft = draft;
+    const onHandedOff = (threadId: string) => {
       isSubmitting.current = false;
-      if (wasTaken) {
-        clearSentDraft(sentTo, draft);
-      }
-
-      if (wasTaken && isInUse()) {
+      clearSentDraft(threadId, submittedDraft);
+      if (isInUse()) {
         focusFitted(input);
       }
+    };
+
+    void submitDraft(id, composerKey, submittedDraft, onHandedOff).finally(() => {
+      isSubmitting.current = false;
     });
   };
 }
@@ -368,11 +367,13 @@ export function Composer({ id, thread, st, empty, draft, setDraft, clearSentDraf
   const { isOver, dropHandlers } = useComposerDrop();
   const running = st.status === 'running';
   const blocked = st.status === 'approval';
-  const isBusy = running || blocked;
+  const isStarting = isPreparingSession(id);
+  const isBusy = running || blocked || isStarting;
   const asking = st.blocks.some((block) => block.kind === 'ask' && block.status === 'pending');
   const wholeQueue = queueOf(id);
-  // Messages for a sub-agent are shown in its tab.
-  const queue = { ...wholeQueue, items: forChat(wholeQueue) };
+  const hiddenQueueIds = pendingQueueIdsOf(id);
+  // Messages for a sub-agent are shown in its tab; items promoted into transcript bubbles while starting are hidden here.
+  const queue = { ...wholeQueue, items: forChat(wholeQueue).filter((item) => !hiddenQueueIds.has(item.id)) };
   const mode = usePaneMode();
   const modes = { hasFeatureMode: chatSlots.mode?.isOffered(thread, mode) ?? false, canPlan: canUsePlan(mode) };
   const isUsable = (command: Command) => isCommandUsable(command, modes, isBusy);

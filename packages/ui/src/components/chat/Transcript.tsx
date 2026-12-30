@@ -5,8 +5,10 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { chatSlots, isFeatureLive } from '@/chat-slots';
 import type { TState } from '@mempengy/shared/transcript';
+import { pendingBubblesOf } from '@/session-progress';
 import { Blocks } from './Blocks';
 import { PlanCard } from './PlanCard';
+import { UserMsg } from './UserMsg';
 import { Calm } from './enter';
 import { splitTranscript, type TodoBlock } from './split-transcript';
 import { TailRow } from './TailRow';
@@ -43,6 +45,8 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork, header
     return splitTranscript(blocks, st.status, hasOwnStatus || isAnsweringComment);
   }, [st.blocks, st.status, hasOwnStatus]);
   const historyState = useMemo(() => ({ ...st, blocks: history }), [st, history]);
+  const pending = pendingBubblesOf(id);
+  const persistedUserCount = useMemo(() => st.blocks.filter((block) => block.kind === 'user').length, [st.blocks]);
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
@@ -59,6 +63,16 @@ export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork, header
               onFork={id ? onFork : undefined}
               scrollRef={scroller}
             />
+            {pending.map((bubble, index) => (
+              <UserMsg
+                key={bubble.id}
+                id={bubble.id}
+                text={bubble.text}
+                attachments={bubble.attachments}
+                at={bubble.at}
+                sideChatIndex={persistedUserCount + index}
+              />
+            ))}
             {st.status === 'stopped' && !st.isLost && (
               <div class="flex items-center gap-2 text-xs text-muted-foreground">
                 <Square size={10} fill="currentColor" />

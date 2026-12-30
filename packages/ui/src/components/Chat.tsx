@@ -2,7 +2,7 @@ import { ConnectorSignIn } from './chat/ConnectorSignIn';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { stateOf } from '@/agent';
-import { isBeingSent } from '@/session-progress';
+import { hasPendingBubbles, isBeingSent } from '@/session-progress';
 import { workspaceStarting } from '@/tool-drafts';
 import { composerDraftOf, createdThreadIds, draftText, setComposerDraft, setDraftText } from '@/state';
 import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
@@ -164,7 +164,7 @@ function isNewChat(id: string | null, isLoaded: boolean): boolean {
     return true;
   }
 
-  return !isBeingSent(id) && !workspaceStarting.value[id]?.phase && (createdThreadIds.value.has(id) || isLoaded);
+  return !isBeingSent(id) && !hasPendingBubbles(id) && !workspaceStarting.value[id]?.phase && (createdThreadIds.value.has(id) || isLoaded);
 }
 
 /** `isCovered`: a right pane floats over the chat in a narrow split pane. `obscured`: a full-width right pane hides it. */

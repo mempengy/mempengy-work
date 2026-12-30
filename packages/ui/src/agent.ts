@@ -19,7 +19,16 @@ import { emptyQueue, type Queue } from '@mempengy/shared/queue';
 import { api, invokeAtPlace } from './api';
 import { announceSend } from './chat-sends';
 import { onConnectionChange } from './transport/connection-changes';
-import { followSubmission, losePreparations } from './session-progress';
+import {
+  addPendingBubble,
+  clearPendingBubbles,
+  consumePendingBubbles,
+  followSubmission,
+  isPreparingSession,
+  losePreparations,
+  pendingBubblesOf,
+  removePendingBubble
+} from './session-progress';
 import { clearToolDrafts, setWorkspaceStarting, updateWorkspaceProgress, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '@mempengy/themes/active';
@@ -47,6 +56,16 @@ function sync(id: string, early: ChatDelta[] = []): Promise<void> {
   const attach = (async () => {
     try {
       const snap = await api.chat.snapshot(id);
+      const previousUsers = stateOf(id).blocks.filter((block) => block.kind === 'user').length;
+      const nextUsers = snap.state.blocks.filter((block) => block.kind === 'user').length;
+      if (nextUsers > previousUsers) {
+        consumePendingBubbles(id, nextUsers - previousUsers);
+      }
+
+      if (snap.state.status === 'stopped' || snap.state.status === 'error') {
+        clearPendingBubbles(id);
+      }
+
       seqs.set(id, snap.seq);
       putState(id, snap.state);
       const later = (held.get(id) ?? []).filter((delta) => delta.seq > snap.seq).sort((left, right) => left.seq - right.seq);
@@ -69,6 +88,7 @@ function sync(id: string, early: ChatDelta[] = []): Promise<void> {
 export function onDelta(delta: ChatDelta) {
   if (delta.item.kind === 'event' && delta.item.event.type === 'run_interrupted') {
     setWorkspaceStarting(delta.threadId, null);
+    clearPendingBubbles(delta.threadId);
 
     return void sync(delta.threadId);
   }
@@ -92,6 +112,10 @@ export function onDelta(delta: ChatDelta) {
 
   seqs.set(delta.threadId, delta.seq);
   const id = delta.threadId;
+  if (delta.item.kind === 'user') {
+    consumePendingBubbles(id, 1);
+  }
+
   if (delta.item.kind === 'event') {
     react(id, delta.item.event);
   }
@@ -104,6 +128,12 @@ export function onDelta(delta: ChatDelta) {
 
 /** Things that are shown or acted on once and are not part of the transcript. */
 function showTransient(delta: ChatDelta) {
+  if (delta.item.kind === 'queue') {
+    putState(delta.threadId, foldItem(stateOf(delta.threadId), delta.item, delta.at));
+
+    return;
+  }
+
   if (delta.item.kind !== 'event') {
     return;
   }
@@ -145,6 +175,9 @@ function clearProgress(id: string, ev: AgentEvent) {
 
   if (isRunOver) {
     setModelStatus(id, null);
+    if ((ev.type === 'run_end' && ev.reason === 'stopped') || ev.type === 'error') {
+      clearPendingBubbles(id);
+    }
   }
 
   if ((ev.type === 'tool_end' || isRunOver) && liveSections.value[id]) {
@@ -192,6 +225,51 @@ export const queueOf = (id: string | null): Queue => stateOf(id).queue ?? emptyQ
 export async function sendNow(id: string | null, qid: string) {
   if (!id) {
     return;
+  }
+
+  const queued = queueOf(id).items.find((item) => item.id === qid);
+  if (isPreparingSession(id)) {
+    const bubble = queued ? addPendingBubble(id, { text: queued.text, attachments: queued.attachments, at: Date.now(), fromQueueId: qid }) : undefined;
+    announceSend(id);
+    try {
+      const outcome = await api.queue.sendNow(id, qid);
+      if (outcome !== 'sent' && bubble) {
+        removePendingBubble(id, bubble.id);
+      }
+
+      if (outcome === 'missingModel') {
+        notice.value = copy.chat.composer.needModelTitle;
+      }
+
+      return outcome;
+    } catch (error) {
+      if (bubble) {
+        removePendingBubble(id, bubble.id);
+      }
+
+      throw error;
+    }
+  }
+
+  const status = stateOf(id).status;
+  if (status !== 'running' && status !== 'approval') {
+    announceSend(id);
+    const result: { outcome: 'sent' | 'missingModel' | 'missingMessage' } = { outcome: 'missingMessage' };
+    const pending = queued ? { text: queued.text, attachments: queued.attachments, at: Date.now(), fromQueueId: qid } : undefined;
+    await followSubmission(
+      id,
+      async () => {
+        result.outcome = await api.queue.sendNow(id, qid);
+
+        return result.outcome === 'sent' ? 'sent' : 'notSent';
+      },
+      pending
+    );
+    if (result.outcome === 'missingModel') {
+      notice.value = copy.chat.composer.needModelTitle;
+    }
+
+    return result.outcome;
   }
 
   const outcome = await api.queue.sendNow(id, qid);
@@ -294,10 +372,37 @@ export async function sendMessage(text: string) {
 export async function submitMessage(id: string, text: string, attachments: Attachment[] = []): Promise<SubmitResult> {
   announceSend(id);
   await flushEditors(); // whoever reads it must see what the user just typed in a document
-  const outcome = await followSubmission(id, () => api.chat.submit(id, text, attachments));
+  const status = stateOf(id).status;
+  const isStartingOrBusy = isPreparingSession(id) || status === 'running' || status === 'approval';
+  const outcome = isStartingOrBusy
+    ? await api.chat.submit(id, text, attachments)
+    : await followSubmission(id, () => api.chat.submit(id, text, attachments), { text, attachments, at: Date.now() });
   void refreshThreads(placeOf(id)); // first message renames the thread
 
   return outcome;
+}
+
+/** Retries the pending user message whose session failed to start. */
+export async function retryPendingSubmission(id: string | null): Promise<boolean> {
+  if (!id) {
+    return false;
+  }
+
+  const [first] = pendingBubblesOf(id);
+  if (!first) {
+    return false;
+  }
+
+  removePendingBubble(id, first.id);
+  if (first.fromQueueId) {
+    await sendNow(id, first.fromQueueId);
+
+    return true;
+  }
+
+  await submitMessage(id, first.text, first.attachments);
+
+  return true;
 }
 
 export async function sendThreadMessage(id: string, text: string, attachments: Attachment[] = []) {
@@ -317,6 +422,7 @@ export async function stopRun(id: string | null) {
     return;
   }
 
+  clearPendingBubbles(id);
   chatSlots.onStop?.(id);
 
   return stopThread(id);

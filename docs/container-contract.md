@@ -162,15 +162,12 @@ therefore carries what the request needs, and any server can check it (`access-t
 - **Preparing a chat** (`chat:prepare`, before `chat:submit`) does no harm when done twice, so it does go to the next container although the
   one before it was sent it. The message itself has not been sent by then.
 - **A `live` call** is only for the container that was live. When that one is gone it is answered as for a chat at rest.
-- **`chat:submit`** first asks the container to make the project ready, and the windows are told ("Starting your session…"). Until then
-  a stop at any server cancels the row of that message. The server that prepares it looks every second, and once more in the step
-  that ends the preparing, just before the message is sent. A row whose server fell silent for 5 seconds is taken over.
+- **`chat:submit` and `queue:sendNow`** first ask the container to make the project ready, and the windows are told ("Starting your session…"). While that preparation is under way, consecutive `chat:submit` calls enqueue onto the chat's persisted queue (broadcasting a transient queue delta), and consecutive `queue:sendNow` calls promote the chosen queued item to the front of the queue in order without interrupting startup. Until preparation ends, a stop at any server cancels the row of that message. The server that prepares it looks every second, and once more in the step that ends the preparing, just before the message is sent. A row whose server fell silent for 5 seconds is taken over.
 - **No call holds its request for long.** A browser opens only six connections to a server without HTTP/2, so calls that wait would keep
   Stop, and the message itself, from leaving the page. After half a second the server replies that the answer comes later, and sends it to
   that window as the event `rpc:answer` (`late-answers.ts`, on both sides). A window asks for this with `x-pengy-late-answers`; others
   get their answers as before. A window whose event connection is lost takes the calls that wait for such an answer as failed.
-- **A window** whose request fails, or whose connection is lost, shows "Couldn't start your session" with a button. The message stays in
-  the box, and nothing is sent again without a click.
+- **A window** shows the starting message as a user bubble in the transcript above "Starting your session…" until the container confirms it with a `user` delta. If the request fails or the connection is lost, it shows "Couldn't start your session" with a retry button that re-submits the pending message without sending anything automatically.
 
 ## The gateway
 

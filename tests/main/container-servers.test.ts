@@ -232,12 +232,12 @@ const phasesOf = (server: Server) =>
     return event?.type === 'workspace_status' ? [event.phase] : [];
   });
 
-test('a stop on another server than the one that prepares the message sends nothing', async () => {
+test('a stop on another server than the one that prepares the message sends nothing, while consecutive messages queue', async () => {
   const { one, two } = await startTwoServers('servers');
   await addChat(one);
   const submitted = ask(one, 'alice', 'chat:submit', 'chat', 'draft', []);
   await until(() => one.started.length === 1);
-  assert.equal(await ask(two, 'alice', 'chat:submit', 'chat', 'another', []), 'notSent', 'one at a time, on any server');
+  assert.equal(await ask(two, 'alice', 'chat:submit', 'chat', 'another', []), 'queued', 'consecutive messages queue while starting');
   await ask(two, 'alice', 'agent:stop', 'chat');
 
   const container = await containerWith(one.url, one.started[0].joinToken);
@@ -249,7 +249,7 @@ test('a stop on another server than the one that prepares the message sends noth
   assert.ok(!events.calls().some((call) => call.channel === 'chat:submit'));
   assert.deepEqual(phasesOf(one), ['session', 'ready']);
 
-  // Nothing of it stays: the next message is taken.
+  // Nothing of the cancelled preparation stays: the next message is taken.
   const before = events.calls().length;
   const again = ask(two, 'alice', 'chat:submit', 'chat', 'next', []);
   await until(() =>
@@ -262,6 +262,42 @@ test('a stop on another server than the one that prepares the message sends noth
   await until(() => events.calls().some((call) => call.channel === 'chat:submit'));
   events.answer(events.calls().at(-1)!, 'sent');
   assert.equal(await again, 'sent');
+  events.socket.close();
+});
+
+test('consecutive queue:sendNow while starting promotes items to the front in order without interrupting startup', async () => {
+  const { one, two } = await startTwoServers('servers');
+  await addChat(one);
+
+  const submitted = ask(one, 'alice', 'chat:submit', 'chat', 'first', []);
+  await until(() => one.started.length === 1);
+  assert.equal(await ask(two, 'alice', 'chat:submit', 'chat', 'second', []), 'queued');
+  assert.equal(await ask(two, 'alice', 'chat:submit', 'chat', 'third', []), 'queued');
+  assert.equal(await ask(two, 'alice', 'chat:submit', 'chat', 'fourth', []), 'queued');
+
+  const snapshotBefore = (await ask(one, 'alice', 'chat:snapshot', 'chat')) as { state: { queue?: { items: { id: string; text: string }[] } } };
+  const [second, third, fourth] = snapshotBefore.state.queue?.items ?? [];
+  assert.deepEqual([second?.text, third?.text, fourth?.text], ['second', 'third', 'fourth']);
+
+  assert.equal(await ask(two, 'alice', 'queue:sendNow', 'chat', third.id), 'sent');
+  assert.equal(await ask(two, 'alice', 'queue:sendNow', 'chat', fourth.id), 'sent');
+  // Clicking "Send now" on the same item again is a no-op and preserves its promoted position.
+  assert.equal(await ask(two, 'alice', 'queue:sendNow', 'chat', third.id), 'sent');
+
+  const snapshotAfter = (await ask(one, 'alice', 'chat:snapshot', 'chat')) as { state: { queue?: { items: { id: string; text: string }[] } } };
+  assert.deepEqual(
+    snapshotAfter.state.queue?.items.map((item) => item.text),
+    ['third', 'fourth', 'second']
+  );
+
+  const container = await containerWith(one.url, one.started[0].joinToken);
+  const events = connectEvents(one.url, container.headers);
+  await until(() => events.calls().length === 1);
+  events.answer(events.calls()[0], undefined);
+  await until(() => events.calls().length === 2);
+  assert.equal(events.calls()[1].channel, 'chat:submit');
+  events.answer(events.calls()[1], 'sent');
+  assert.equal(await submitted, 'sent');
   events.socket.close();
 });
 
