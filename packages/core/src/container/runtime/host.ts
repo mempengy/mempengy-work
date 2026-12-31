@@ -56,7 +56,7 @@ export interface HostOptions {
 /** The settings, providers and chats, as this user has them. */
 async function openModels({ session, clients, notices, paths, mainFeatures, providers: more = [] }: HostOptions, setup: ContainerSetup, cleanup: Shutdown) {
   const contributed = mainFeatures.flatMap((feature) => feature.providers?.() ?? []);
-  const providerList = [...createBuiltinProviders(), ...contributed, ...createContainerModels(setup.providers), ...more];
+  const providerList = [...createBuiltinProviders(), ...contributed, ...createContainerModels(setup.providers, session.lends), ...more];
   const settings = ContainerSettings.open(paths.config, setup, () => providerList);
   const providers = new ProviderRegistry(settings, { providers: providerList, transport: providerTransport(session) });
   cleanup.add('providers', () => providers.dispose());

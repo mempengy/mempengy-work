@@ -65,8 +65,15 @@ class ManagedProxyProvider implements ModelProvider {
   }
 }
 
-export function createContainerModels(configured: readonly ContainerProvider[]): ModelProvider[] {
-  const lent = createDesktopProviders((_sourceId, context) => context).map(({ provider }) => provider);
+export function createContainerModels(configured: readonly ContainerProvider[], lends?: ChatLends): ModelProvider[] {
+  const lent = createDesktopProviders(
+    (_sourceId, context) => context,
+    (fullModelId) => {
+      const lend = lends?.lendOf(getCurrentThreadId());
+
+      return lend?.model === fullModelId ? lend : undefined;
+    }
+  ).map(({ provider }) => provider);
   const managed = configured.flatMap(({ id, managed }) => (managed ? [new ManagedProxyProvider(id, managed)] : []));
 
   return [...lent, ...managed];

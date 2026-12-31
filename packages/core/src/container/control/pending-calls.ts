@@ -97,7 +97,16 @@ export function answerCall(container: Pick<CallTarget, 'calls' | 'busyAt'>, fram
 
 /** What of a call's lend may be read outside this server: the model, never the key. */
 export function lentModelOf({ lend, lentModel }: WindowCall): LentModel | undefined {
-  return lentModel ?? (lend && { providerId: lend.providerId, model: lend.model, variant: lend.variant });
+  return (
+    lentModel ??
+    (lend && {
+      providerId: lend.providerId,
+      model: lend.model,
+      variant: lend.variant,
+      ...(lend.vision !== undefined ? { vision: lend.vision } : {}),
+      ...(lend.contextWindow !== undefined ? { contextWindow: lend.contextWindow } : {})
+    })
+  );
 }
 
 /** Sends a call when those before it are, if the container is ready. One that is not gets it when it is. */

@@ -105,7 +105,19 @@ export class KeyLender {
       throw new Error(`Your ${choice.providerId} key is not on this computer. Add it in Settings, or choose another model.`);
     }
 
-    return { providerId: choice.providerId, key: local.key, kind: local.kind, model: choice.model, ...(choice.variant ? { variant: choice.variant } : {}) };
+    const offered = this.offered.get(placeId)?.models.find((entry) => `${entry.provider}:${entry.id}` === choice.model);
+    const vision = offered?.modalities ? offered.modalities.input.includes('image') : offered?.vision;
+    const contextWindow = offered?.contextWindow && Number.isInteger(offered.contextWindow) && offered.contextWindow > 0 ? offered.contextWindow : undefined;
+
+    return {
+      providerId: choice.providerId,
+      key: local.key,
+      kind: local.kind,
+      model: choice.model,
+      ...(choice.variant ? { variant: choice.variant } : {}),
+      ...(vision !== undefined ? { vision } : {}),
+      ...(contextWindow !== undefined ? { contextWindow } : {})
+    };
   }
 
   /**
