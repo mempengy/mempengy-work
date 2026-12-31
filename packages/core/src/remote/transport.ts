@@ -8,14 +8,52 @@ import { remoteOrigin } from './hosts';
 import { cloudFetch } from './cloud-fetch';
 import { discoverRemoteHost } from './pair';
 
+const TRANSIENT_HTTP_STATUSES = new Set([502, 503, 504]);
+const DEFAULT_RETRY_DELAYS_MS = [300, 1000] as const;
+const DEFAULT_DISCONNECT_GRACE_MS = 2500;
+const DEFAULT_INITIAL_RECONNECT_MS = 500;
+
+const RETRYABLE_SUFFIXES = [':list', ':get', ':getBytes', ':state', ':read', ':snapshot', ':attach', ':status', ':history', ':search', ':load'];
+
+/** Safe read/idempotent RPC channels that can be retried automatically on transient blips. */
+export function isRetryableChannel(channel: string): boolean {
+  return RETRYABLE_SUFFIXES.some((suffix) => channel.endsWith(suffix)) || channel.startsWith('usage:');
+}
+
+function isTransientNetworkError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return error.name !== 'AbortError' && error.name !== 'TimeoutError';
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+  });
+}
+
+export interface RemoteTransportOptions {
+  retryDelaysMs?: readonly number[];
+  disconnectGraceMs?: number;
+  initialReconnectDelayMs?: number;
+}
+
 /** Main-process transport for one server. Credentials are sent in headers, never in the renderer or URL. */
 export class RemoteTransport {
   private readonly baseUrl: string;
   private readonly clientId = randomUUID();
   private readonly listeners = new Map<EventChannel, Set<(value: unknown) => void>>();
+  private retryDelaysMs: readonly number[];
+  private disconnectGraceMs: number;
+  private initialReconnectDelayMs: number;
   private socket?: WebSocket;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private disconnectGraceTimer?: ReturnType<typeof setTimeout>;
   private closed = false;
+  private hasConnectedOnce = false;
   private attempts = 0;
   private ready?: Promise<void>;
 
@@ -26,6 +64,55 @@ export class RemoteTransport {
     private readonly onEvent: (channel: EventChannel, payload: unknown) => void = () => undefined
   ) {
     this.baseUrl = remoteOrigin(url);
+    this.retryDelaysMs = DEFAULT_RETRY_DELAYS_MS;
+    this.disconnectGraceMs = DEFAULT_DISCONNECT_GRACE_MS;
+    this.initialReconnectDelayMs = DEFAULT_INITIAL_RECONNECT_MS;
+  }
+
+  /** Overrides retry and reconnect timing (primarily for fast deterministic tests). */
+  configure(options: RemoteTransportOptions): this {
+    if (options.retryDelaysMs !== undefined) {
+      this.retryDelaysMs = options.retryDelaysMs;
+    }
+
+    if (options.disconnectGraceMs !== undefined) {
+      this.disconnectGraceMs = options.disconnectGraceMs;
+    }
+
+    if (options.initialReconnectDelayMs !== undefined) {
+      this.initialReconnectDelayMs = options.initialReconnectDelayMs;
+    }
+
+    return this;
+  }
+
+  private clearDisconnectGrace(): void {
+    if (this.disconnectGraceTimer) {
+      clearTimeout(this.disconnectGraceTimer);
+      this.disconnectGraceTimer = undefined;
+    }
+  }
+
+  private scheduleReconnect(): void {
+    const isFirstDrop = this.hasConnectedOnce && this.attempts === 0 && this.disconnectGraceMs > 0;
+    if (isFirstDrop) {
+      this.clearDisconnectGrace();
+      this.disconnectGraceTimer = setTimeout(() => {
+        this.disconnectGraceTimer = undefined;
+        if (!this.closed && this.socket?.readyState !== WebSocket.OPEN) {
+          this.onStatus('disconnected');
+        }
+      }, this.disconnectGraceMs);
+      this.disconnectGraceTimer.unref?.();
+    } else {
+      this.clearDisconnectGrace();
+      this.onStatus('disconnected');
+    }
+
+    const delay = this.attempts === 0 ? this.initialReconnectDelayMs : Math.min(15000, 1000 * 2 ** (this.attempts - 1));
+    this.attempts++;
+    this.reconnectTimer = setTimeout(() => void this.connect().catch(() => undefined), delay);
+    this.reconnectTimer.unref?.();
   }
 
   private authHeaders(): Record<string, string> {
@@ -77,7 +164,9 @@ export class RemoteTransport {
       let authRejected = false;
       socket.once('open', () => {
         opened = true;
+        this.hasConnectedOnce = true;
         this.attempts = 0;
+        this.clearDisconnectGrace();
         this.onStatus('connected');
         resolve();
       });
@@ -124,9 +213,7 @@ export class RemoteTransport {
         }
 
         if (!this.closed && !authRejected) {
-          this.onStatus('disconnected');
-          const delay = Math.min(15000, 1000 * 2 ** this.attempts++);
-          this.reconnectTimer = setTimeout(() => void this.connect().catch(() => undefined), delay);
+          this.scheduleReconnect();
         }
       });
     });
@@ -197,13 +284,7 @@ export class RemoteTransport {
       })
     );
     const binary = BINARY_RETURN_CHANNELS.has(channel);
-    const response = await cloudFetch(`${this.baseUrl}/api/rpc${binary ? '/binary' : ''}`, {
-      method: 'POST',
-      redirect: 'error',
-      headers: { ...this.authHeaders(), 'content-type': 'application/json' },
-      signal: AbortSignal.timeout(channel === 'mcp:signin' ? 310000 : 120000),
-      body: JSON.stringify({ channel, args: prepared, ...(lend ? { lend } : {}) } satisfies RpcRequest)
-    });
+    const response = await this.postRpc(channel, binary, JSON.stringify({ channel, args: prepared, ...(lend ? { lend } : {}) } satisfies RpcRequest));
     if (response.status === 401) {
       this.onStatus('sign-in-required');
       throw new Error('Sign in to this cloud to continue');
@@ -229,6 +310,39 @@ export class RemoteTransport {
     }
 
     return decodeRpcValue(result.result);
+  }
+
+  private async postRpc(channel: string, binary: boolean, body: string): Promise<Response> {
+    const endpoint = `${this.baseUrl}/api/rpc${binary ? '/binary' : ''}`;
+    const timeoutMs = channel === 'mcp:signin' ? 310000 : 120000;
+    const maxAttempts = isRetryableChannel(channel) ? 1 + this.retryDelaysMs.length : 1;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const hasRetry = attempt < maxAttempts - 1 && !this.closed;
+      try {
+        const response = await cloudFetch(endpoint, {
+          method: 'POST',
+          redirect: 'error',
+          headers: { ...this.authHeaders(), 'content-type': 'application/json' },
+          signal: AbortSignal.timeout(timeoutMs),
+          body
+        });
+        if (TRANSIENT_HTTP_STATUSES.has(response.status) && hasRetry) {
+          await wait(this.retryDelaysMs[attempt]);
+          continue;
+        }
+
+        return response;
+      } catch (error) {
+        if (!hasRetry || !isTransientNetworkError(error)) {
+          throw error;
+        }
+
+        await wait(this.retryDelaysMs[attempt]);
+      }
+    }
+
+    throw new Error('Cloud request failed');
   }
 
   /** A key may go to a cloud over HTTPS, or over HTTP only where the server says it allows that, checked live each time. */
@@ -262,6 +376,7 @@ export class RemoteTransport {
 
   close(): void {
     this.closed = true;
+    this.clearDisconnectGrace();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
     }

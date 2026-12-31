@@ -24,13 +24,14 @@ import {
   initState,
   newThread,
   notice,
+  notifyError,
   searchOpen,
   settings,
   settingsOpen
 } from './state';
 import { closeFocusedPane, currentWindowId, focusAdjacentPane, getBootOptions } from './state/pane-workspace';
 import { connectAgent, ensureLoaded } from './agent';
-import { ipcErrorMessage } from './lib/errors';
+import { cloudErrorContext } from './state/library';
 import { cn } from './lib/utils';
 import { whenQuiet } from './lib/idle';
 import { finishSplash, splashUp } from './splash';
@@ -194,7 +195,7 @@ function useAppConnections() {
     let disposed = false;
     const uncover = () => finishSplash(() => composerFocusTick.value++);
     const started = initState(uncover)
-      .catch((e) => (notice.value = ipcErrorMessage(e)))
+      .catch((e) => notifyError(e, { isPassive: true, ...cloudErrorContext() }))
       .finally(() => {
         uncover();
         if (!disposed) {
@@ -246,8 +247,13 @@ export function App() {
   const isOverlayPage = isOnPlugins || Boolean(activeFeaturePage);
 
   useEffect(() => {
-    if (activeId.value) {
-      ensureLoaded(activeId.value).catch((e) => (notice.value = ipcErrorMessage(e)));
+    const threadId = activeId.value;
+    if (threadId) {
+      const load = () => {
+        ensureLoaded(threadId).catch((e) => notifyError(e, { isPassive: true, ...cloudErrorContext(threadId), retry: load }));
+      };
+
+      load();
     }
     // `activeId.value` is a signal read, listed so the chat is loaded when it changes.
     // oxlint-disable-next-line react/exhaustive-deps
@@ -338,7 +344,7 @@ function FeaturePageHost({ page, dark }: { page: FeaturePage; dark: boolean }) {
       })
       .catch((e) => {
         if (active) {
-          notice.value = ipcErrorMessage(e);
+          notifyError(e, cloudErrorContext());
         }
       });
 

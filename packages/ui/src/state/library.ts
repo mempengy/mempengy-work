@@ -32,6 +32,22 @@ export function capabilitiesForPlace(place: string | null) {
   return place ? (places.peek().find((host) => host.id === place)?.capabilities ?? []) : null;
 }
 
+/** Name and offline status of the cloud that owns `scopedId` (or the active place), for calm error reporting. */
+export function cloudErrorContext(scopedId?: string | null): { cloudName?: string; isCloudOffline: boolean } {
+  const placeId = scopedId ? placeOf(scopedId) : (currentPlace.peek() ?? placeFilter.peek());
+  if (!placeId) {
+    return { isCloudOffline: false };
+  }
+
+  const host = places.peek().find((place) => place.id === placeId);
+  const condition = cloudCondition(placeId);
+
+  return {
+    cloudName: host?.name,
+    isCloudOffline: condition === 'offline' || condition === 'sign-in-required'
+  };
+}
+
 export function workspaceForPlace(place: string | null) {
   const workspaces = fullTree.peek().workspaces.filter((workspace) => placeOf(workspace.id) === place);
 

@@ -156,14 +156,23 @@ export function Toast({ message, onDismiss, durationMs = DEFAULT_DURATION_MS }: 
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-danger/[0.07]" />
 
         <div className="relative flex items-center gap-2.5 py-2 pl-3 pr-2 text-[13px]">
-          <AlertCircle size={15} className={cn('shrink-0 text-danger', typeof visibleMessage !== 'string' && 'self-start mt-0.5')} />
+          <AlertCircle size={15} className={cn('shrink-0 text-danger', typeof visibleMessage !== 'string' && visibleMessage.body && 'mt-0.5 self-start')} />
           {typeof visibleMessage === 'string' ? (
             <span className="min-w-0 flex-1 select-text font-medium leading-snug text-foreground">{visibleMessage}</span>
           ) : (
             <div className="min-w-0 flex-1 select-text space-y-0.5 leading-snug">
               <div className="font-medium text-foreground">{visibleMessage.title}</div>
-              <div className="text-xs text-muted-foreground">{visibleMessage.body}</div>
+              {visibleMessage.body && <div className="text-xs text-muted-foreground">{visibleMessage.body}</div>}
             </div>
+          )}
+          {typeof visibleMessage !== 'string' && visibleMessage.action && (
+            <button
+              type="button"
+              onClick={visibleMessage.action.onClick}
+              className="shrink-0 rounded-sm px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+            >
+              {visibleMessage.action.label}
+            </button>
           )}
           <button
             type="button"

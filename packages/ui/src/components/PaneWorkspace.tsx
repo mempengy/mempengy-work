@@ -3,11 +3,11 @@ import { DockviewReact, type DockviewApi, type DockviewDidDropEvent, type Dockvi
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { ensureLoaded } from '@/agent';
 import { api } from '@/api';
-import { ipcErrorMessage } from '@/lib/errors';
+import { cloudErrorContext } from '../state/library';
 import { adoptPaneState, isPaneFullWidth, isPaneShown, rightPaneWidthOf, setPane, setPaneFullWidth, setRightPaneWidth, sidebarOpen } from '@/layout';
 import { adoptTabs } from '@/tabs';
 import { PaneContext, type PaneContextValue } from '@/pane-context';
-import { activeId, appPage, enterPane, notice, setActiveThread, startNewChat } from '@/state';
+import { activeId, appPage, enterPane, notifyError, setActiveThread, startNewChat } from '@/state';
 import {
   closePaneById,
   createPaneId,
@@ -105,7 +105,11 @@ function ConversationPanel(props: IDockviewPanelProps<ConversationPanelParams>) 
 
   useEffect(() => {
     if (threadId) {
-      ensureLoaded(threadId).catch((e) => (notice.value = ipcErrorMessage(e)));
+      const load = () => {
+        ensureLoaded(threadId).catch((e) => notifyError(e, { isPassive: true, ...cloudErrorContext(threadId), retry: load }));
+      };
+
+      load();
     }
   }, [threadId]);
 

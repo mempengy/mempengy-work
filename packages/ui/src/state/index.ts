@@ -1,5 +1,5 @@
 /** What the window knows and what the user can do with it, by subject. Import from here; the files build on each other in one direction. */
-export { notice, noticeText, type Notice } from './notice';
+export { notice, noticeText, notifyError, pushNotice, type Notice, type NoticeAction } from './notice';
 export {
   personaName,
   pickWorkspace,

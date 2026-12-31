@@ -128,6 +128,14 @@ export default {
       genericTitle: (host: string) => `Couldn’t sign in to ${host}`,
       genericBody: 'Try again, or ask your admin if this keeps happening.'
     },
+    cloudRequestErrors: {
+      unavailable: (name?: string) =>
+        name ? `${name} is temporarily unreachable. Try again in a moment.` : 'This cloud is temporarily unreachable. Try again in a moment.',
+      rateLimited: 'Too many requests — wait a moment and try again.',
+      forbidden: 'You don’t have permission for this action.',
+      serverError: (name?: string) => (name ? `Something went wrong on ${name}.` : 'Something went wrong on this cloud.'),
+      timedOut: (name?: string) => (name ? `${name} took too long to respond. Try again.` : 'This cloud took too long to respond. Try again.')
+    },
     reconnect: 'Sign in',
     searchPlaces: 'Search locations',
     noPlaces: 'No locations found',
