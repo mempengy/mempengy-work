@@ -91,6 +91,8 @@ export interface FeatureManifest {
   id: string;
   /** Host ownership information travels with the feature that defines it. */
   ipc?: ContractRouting;
+  /** Scope identifiers in feature-owned chat events and transcript blocks from a cloud. */
+  scopeChatBody?: (name: string, body: Record<string, unknown>, scope: (id: string) => string) => Record<string, unknown>;
   /** True when the feature depends on Electron windows or OS desktop integration and is skipped in headless CLI runs. */
   requiresWindow?: true;
   /** True when its tools open the project's files on the app's own machine. They are refused for a project whose files are on another computer. */

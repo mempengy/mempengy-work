@@ -37,13 +37,28 @@ export class HuddleSettingsStore {
   /** Said when a change decides which tools an agent is built with, so agents already built are dropped. */
   readonly toolsChanged = new Changed();
   private current: HuddleSettings;
+  private readonly stopWatching: () => void;
 
   constructor(private file: SettingsFile) {
     this.current = { ...DEFAULT_HUDDLE_SETTINGS, ...validFields(file.read<object>({})) };
+    this.stopWatching = file.onChange?.(() => this.reload()) ?? (() => undefined);
   }
 
   get(): HuddleSettings {
     return this.current;
+  }
+
+  /** Re-reads the settings file after an external update, telling agents to rebuild if the tool set changed. */
+  reload(): void {
+    const before = this.current;
+    this.current = { ...DEFAULT_HUDDLE_SETTINGS, ...validFields(this.file.read<object>({})) };
+    if (before.isEnabled !== this.current.isEnabled || before.canHatch !== this.current.canHatch) {
+      this.toolsChanged.emit();
+    }
+  }
+
+  dispose(): void {
+    this.stopWatching();
   }
 
   /** Keeps each field of the patch that is valid, and returns all of them. */

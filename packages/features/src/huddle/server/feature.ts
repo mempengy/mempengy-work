@@ -252,6 +252,7 @@ export function createHuddle({ appData, database, threads, transcripts, settings
       service = undefined;
       addressing = undefined;
       stopListening?.();
+      huddleSettings.dispose();
       // From here on, what is still on its way starts no run and says nothing.
       isClosed = true;
       await closing?.settle();

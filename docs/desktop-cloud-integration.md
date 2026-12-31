@@ -42,6 +42,8 @@ The server runs the agent and owns the data (chats, artifacts, files, connectors
 
 A server asks for a token in `Authorization: Bearer …`. Desktop sends it only in headers, never in a URL or to the window, and every request uses `redirect: 'error'`.
 
+Feature manifests can scope identifiers inside their chat events and saved transcript blocks, so live updates and restored snapshots refer to the same cloud-owned entities as feature API results.
+
 ## Talking to a cloud
 
 `RemoteTransport` has two paths to one server.

@@ -208,6 +208,19 @@ test('a quiet user message (the user speaking to huddle experts) is in the chat 
   assert.equal(fromItems([{ kind: 'user', text: '@Critic hi', quiet: true, at: 0 }]).status, 'idle');
 });
 
+test('reloading hides an initial model selection and preserves a later switch', () => {
+  const state = fromItems([
+    { kind: 'event', event: { type: 'model_change', from: 'p:old', to: 'p:first' }, at: 1 },
+    { kind: 'user', text: 'Hello', at: 2 },
+    { kind: 'event', event: { type: 'model_change', from: 'p:first', to: 'p:next' }, at: 3 },
+    { kind: 'user', text: 'Next', at: 4 }
+  ]);
+  assert.deepEqual(
+    state.blocks.map((block) => block.kind),
+    ['user', 'model_change', 'user']
+  );
+});
+
 test('what a sub-agent was told and what it runs on are kept in its own trace, and survive a reload', () => {
   const events: AgentEvent[] = [
     { type: 'tool_start', ns: [], call: { id: 'a', name: 'task', args: {} } },

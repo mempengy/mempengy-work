@@ -58,6 +58,12 @@ export const codegraphMain: MainFeature = {
   setup(context) {
     const { read, handlers } = codegraphSettings(context);
     const service = new CodeGraphService(() => loadGraphLib(read().dirName));
+    const stopWatching =
+      context.settings.onChange?.(() => {
+        if (!read().enabled) {
+          void service.releaseAll();
+        }
+      }) ?? (() => undefined);
 
     return {
       // Busy while an index is being built.
@@ -74,7 +80,11 @@ export const codegraphMain: MainFeature = {
           context.invalidateAgents();
         })
       ),
-      onQuit: () => service.dispose()
+      onQuit: () => {
+        stopWatching();
+
+        return service.dispose();
+      }
     };
   }
 };

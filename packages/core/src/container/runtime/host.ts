@@ -111,6 +111,10 @@ async function openRuns({ options, workspace, models, services, stores, extensio
     shutdown: cleanup
   });
   connectSessions({ models, stores, extensions, agent, sessions }, cleanup);
+  cleanup.add(
+    'agent rebuilding',
+    documents.changed.on(() => agent.agent.invalidate())
+  );
   const runs = createRuns({ paths, models, stores, services, agent, sessions, access: openChatLends(session.lends, models.settings, models.threads) });
   runBridge.bind(runs);
   const { runs: coordinator } = runs;

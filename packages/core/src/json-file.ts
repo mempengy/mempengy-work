@@ -7,6 +7,8 @@ export const readText = (file: string): string | undefined => (existsSync(file) 
 export interface TextFiles {
   read(file: string): string | undefined;
   write(file: string, text: string, mode?: number): void;
+  /** Called when the backing store updates this file externally (for example, from the control plane). */
+  watch?(file: string, listener: () => void): () => void;
 }
 
 /** The JSON in a file, or the fallback when the file is missing or unreadable. */

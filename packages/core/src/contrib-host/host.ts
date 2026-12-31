@@ -115,7 +115,11 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores
   return {
     senderWindow: () => run(() => deps.windowOfSender(host.sender.current)),
     ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
-    settings: { read: (defaults) => settingsFile.read(defaults), write: (value) => settingsFile.write(value) },
+    settings: {
+      read: (defaults) => settingsFile.read(defaults),
+      write: (value) => settingsFile.write(value),
+      onChange: (listener) => settingsFile.onChange?.(listener) ?? (() => undefined)
+    },
     secrets: deps.secretsOf ? secretsOfOwner(run, id, deps.secretsOf) : secretsInMemory(),
     gitAuth: deps.gitAuth,
     keptFiles: deps.settingsFiles,

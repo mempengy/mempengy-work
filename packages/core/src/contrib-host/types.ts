@@ -95,6 +95,7 @@ export interface FeatureContext {
   settings: {
     read<Value extends object>(defaults: Value): Value;
     write(value: object): void;
+    onChange?(listener: () => void): () => void;
   };
   /** The feature's own keys, stored encrypted beside the app's and never sent to a window. "Clear data" leaves them. */
   secrets: FeatureSecrets;
