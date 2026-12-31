@@ -29,6 +29,7 @@ import { ErrorCard } from './ErrorCard';
 import { ChangesCard } from './ChangesCard';
 import { CardedShots } from './carded-shots';
 import { createSideChat, forkThread } from '@/agent';
+import { isSettledBlock } from '@/session-progress';
 import type { ResponseActions } from './TextBlock';
 import { copy } from '@mempengy/themes/active';
 
@@ -170,6 +171,7 @@ function UserRow({ block, userIdx, context }: { block: Extract<Block, { kind: 'u
       replyTo={block.replyTo}
       busy={isBusy(context.status)}
       sideChatIndex={userIdx}
+      isSettled={isSettledBlock(context.threadId ?? context.actionsFor, block.id)}
       onRewind={onRewind ? () => onRewind(userIdx) : undefined}
       onFork={onFork ? () => onFork(userIdx, block.text) : undefined}
     />

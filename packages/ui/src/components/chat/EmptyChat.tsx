@@ -1,5 +1,5 @@
 import { FileText, ListTodo, Search, Terminal } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useRef, useState } from 'react';
 import { settings } from '@/state';
 import { usePaneMode } from '@/pane-context';
 import { cn } from '@/lib/utils';
@@ -46,8 +46,21 @@ export function EmptyChat({
   const mode = usePaneMode();
   const [hop, setHop] = useState(0);
   const userName = settings.value?.profile.userName;
-  // oxlint-disable-next-line react/exhaustive-deps -- `id` and the mode pick a new greeting on purpose
-  const welcomeLine = useMemo(() => pickGreeting(mode, userName), [id, mode, userName]);
+  // Keep the greeting steady if a new-chat draft (`null`) materializes into a thread ID; pick a fresh one for a different chat, mode, or user name.
+  const greeting = useRef<{ id: string | null; mode: ThreadMode; userName: string | undefined; line: string } | null>(null);
+  const isSameDraftMaterializing = greeting.current?.id === null && id !== null;
+  if (
+    !greeting.current ||
+    greeting.current.mode !== mode ||
+    greeting.current.userName !== userName ||
+    (greeting.current.id !== id && !isSameDraftMaterializing)
+  ) {
+    greeting.current = { id, mode, userName, line: pickGreeting(mode, userName) };
+  } else if (greeting.current.id !== id) {
+    greeting.current = { ...greeting.current, id };
+  }
+
+  const welcomeLine = greeting.current.line;
 
   return (
     <div ref={scroller} className="scroll-y flex flex-1 flex-col items-center justify-center px-6 pb-[8vh] pt-4">

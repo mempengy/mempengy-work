@@ -8,6 +8,7 @@ import { currentWindowId, isThreadDragging, openCountForThread, splitPaneWithThr
 import { getDragEndPoint, PANE_DRAG_MIME, serializePaneDrag } from '@mempengy/shared/pane-drag';
 import { cn } from '@/lib/utils';
 import { forkThread, statusOf } from '@/agent';
+import { isStartingRun } from '@/session-progress';
 import { runningJobs } from '@/jobs';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -21,7 +22,7 @@ const INDICATOR_CLASS =
 
 /** What the end of a chat row shows until it is hovered: what the chat is doing, or when it last changed. */
 function rowIndicator(status: string | undefined, threadId: string, updatedAt: number) {
-  if (status === 'running') {
+  if (status === 'running' || isStartingRun(threadId)) {
     return (
       <span className={INDICATOR_CLASS} title={copy.sidebar.row.working} aria-label={copy.sidebar.row.working}>
         <Loader2 size={13} className="animate-spin text-primary" />

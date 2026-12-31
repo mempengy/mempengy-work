@@ -3,11 +3,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addPendingBubble,
+  clearAwaitingRun,
   clearPendingBubbles,
   consumePendingBubbles,
   followSubmission,
+  isAwaitingRun,
   isBeingSent,
+  isSettledBlock,
+  isStartingRun,
   losePreparations,
+  movePendingBubbles,
   pendingBubblesOf,
   pendingQueueIdsOf
 } from '@mempengy/ui/session-progress';
@@ -154,4 +159,56 @@ test('a submission that is queued removes its own pending bubble and preserves t
   assert.equal(phaseOf('chat'), 'session');
   assert.deepEqual(pendingBubblesOf('chat'), []);
   workspaceStarting.value = {};
+});
+
+test('a pre-registered pending bubble is reused by followSubmission without duplicating and marks its real block settled', async () => {
+  const preRegistered = addPendingBubble('handoff-chat', { text: 'hello', attachments: [], at: 100 });
+  let resolve!: (outcome: 'sent') => void;
+  const promise = new Promise<'sent'>((done) => {
+    resolve = done;
+  });
+
+  const outcome = followSubmission('handoff-chat', () => promise, preRegistered);
+  assert.deepEqual(
+    pendingBubblesOf('handoff-chat').map((bubble) => bubble.id),
+    [preRegistered.id]
+  );
+
+  resolve('sent');
+  assert.equal(await outcome, 'sent');
+  assert.equal(isSettledBlock('handoff-chat', 1), false);
+
+  consumePendingBubbles('handoff-chat', 1, [1]);
+  assert.deepEqual(pendingBubblesOf('handoff-chat'), []);
+  assert.equal(isSettledBlock('handoff-chat', 1), true);
+  assert.equal(isSettledBlock('handoff-chat', 2), false);
+
+  // Consuming when no pending bubble exists must not mark unrelated blocks settled.
+  consumePendingBubbles('handoff-chat', 1, [2]);
+  assert.equal(isSettledBlock('handoff-chat', 2), false);
+});
+
+test('movePendingBubbles preserves bubble IDs across draft materialization and bridges idle handoff until run_start', () => {
+  const draftBubble = addPendingBubble('pane-1 __new__', { text: 'instant', attachments: [], at: 100 });
+  movePendingBubbles('pane-1 __new__', 'real-chat');
+  assert.deepEqual(pendingBubblesOf('pane-1 __new__'), []);
+  assert.deepEqual(
+    pendingBubblesOf('real-chat').map((bubble) => bubble.id),
+    [draftBubble.id]
+  );
+
+  consumePendingBubbles('real-chat', 1, [1], true);
+  assert.equal(isSettledBlock('real-chat', 1), true);
+  assert.equal(isAwaitingRun('real-chat'), true);
+  assert.equal(isStartingRun('real-chat'), true);
+
+  clearAwaitingRun('real-chat');
+  assert.equal(isAwaitingRun('real-chat'), false);
+  assert.equal(isStartingRun('real-chat'), false);
+
+  showPreparation('real-chat', 'session', 200);
+  assert.equal(isStartingRun('real-chat'), true);
+  showPreparation('real-chat', 'failed', 300);
+  assert.equal(isStartingRun('real-chat'), false);
+  setWorkspaceStarting('real-chat', null);
 });

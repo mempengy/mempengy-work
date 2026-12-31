@@ -55,7 +55,8 @@ export function UserMsg({
   onRewind,
   onFork,
   busy,
-  sideChatIndex
+  sideChatIndex,
+  isSettled
 }: {
   id: number;
   text: string;
@@ -66,16 +67,18 @@ export function UserMsg({
   onFork?: () => void;
   busy?: boolean;
   sideChatIndex: number;
+  isSettled?: boolean;
 }) {
   const { quotes: qs, question } = splitQuotes(text);
   const UserText = chatSlots.transcript?.UserText ?? PlainText;
+  const enterClass = useEnter(id);
 
   return (
     <div
       data-block-id={id}
       data-side-chat-index={sideChatIndex}
       data-side-chat-label={`User message ${sideChatIndex + 1}`}
-      className={cn(useEnter(id), 'group/msg ml-auto mt-8 flex max-w-[80%] flex-col items-end gap-1.5')}
+      className={cn(isSettled ? '' : enterClass, 'group/msg ml-auto mt-8 flex max-w-[80%] flex-col items-end gap-1.5')}
     >
       {attachments && attachments.length > 0 && (
         <div className="flex flex-wrap justify-end gap-1.5">

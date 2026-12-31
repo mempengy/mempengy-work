@@ -138,6 +138,7 @@ interface SubmitOptions {
   id: string | null;
   composerKey: string;
   draft: string;
+  setDraft: (text: string) => void;
   clearSentDraft: (threadId: string | null, submitted: string) => void;
   input: Input;
   /** Whether the user is still in this split pane. */
@@ -156,6 +157,7 @@ function createSubmit({
   id,
   composerKey,
   draft,
+  setDraft,
   clearSentDraft,
   input,
   isInUse,
@@ -189,6 +191,20 @@ function createSubmit({
 
     isSubmitting.current = true;
     const submittedDraft = draft;
+    const onImmediateClear = () => {
+      clearSentDraft(null, submittedDraft);
+      if (isInUse()) {
+        focusFitted(input);
+      }
+    };
+
+    const onRestoreDraft = () => {
+      setDraft(submittedDraft);
+      if (isInUse()) {
+        focusFitted(input);
+      }
+    };
+
     const onHandedOff = (threadId: string) => {
       isSubmitting.current = false;
       clearSentDraft(threadId, submittedDraft);
@@ -197,7 +213,7 @@ function createSubmit({
       }
     };
 
-    void submitDraft(id, composerKey, submittedDraft, onHandedOff).finally(() => {
+    void submitDraft(id, composerKey, submittedDraft, { onImmediateClear, onRestoreDraft, onHandedOff }).finally(() => {
       isSubmitting.current = false;
     });
   };
@@ -392,6 +408,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, clearSentDraf
     id,
     composerKey,
     draft,
+    setDraft,
     clearSentDraft,
     input,
     isInUse,

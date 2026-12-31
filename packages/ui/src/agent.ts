@@ -2,7 +2,7 @@ import { placeOf } from './state/library';
 import { openPanes } from './state/pane-workspace';
 import type { SideChatSource, SubmitResult } from '@mempengy/shared/ipc';
 import type { Attachment } from '@mempengy/shared/attachments';
-import { signal } from '@preact/signals-react';
+import { batch, signal } from '@preact/signals-react';
 import type { AgentEvent, AskAnswer, Decision } from '@mempengy/shared/events';
 import { foldItem, type ChatDelta } from '@mempengy/shared/session';
 import { activeId, notice, refreshThreads, selectThread } from './state';
@@ -21,13 +21,15 @@ import { announceSend } from './chat-sends';
 import { onConnectionChange } from './transport/connection-changes';
 import {
   addPendingBubble,
+  clearAwaitingRun,
   clearPendingBubbles,
   consumePendingBubbles,
   followSubmission,
   isPreparingSession,
   losePreparations,
   pendingBubblesOf,
-  removePendingBubble
+  removePendingBubble,
+  type PendingBubble
 } from './session-progress';
 import { clearToolDrafts, setWorkspaceStarting, updateWorkspaceProgress, setModelStatus, startDraftedCall, updateToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -56,18 +58,25 @@ function sync(id: string, early: ChatDelta[] = []): Promise<void> {
   const attach = (async () => {
     try {
       const snap = await api.chat.snapshot(id);
-      const previousUsers = stateOf(id).blocks.filter((block) => block.kind === 'user').length;
-      const nextUsers = snap.state.blocks.filter((block) => block.kind === 'user').length;
-      if (nextUsers > previousUsers) {
-        consumePendingBubbles(id, nextUsers - previousUsers);
-      }
-
-      if (snap.state.status === 'stopped' || snap.state.status === 'error') {
-        clearPendingBubbles(id);
-      }
-
+      const previousUsers = stateOf(id).blocks.filter((block) => block.kind === 'user');
+      const nextUsers = snap.state.blocks.filter((block) => block.kind === 'user');
       seqs.set(id, snap.seq);
-      putState(id, snap.state);
+      batch(() => {
+        if (nextUsers.length > previousUsers.length) {
+          const addedIds = nextUsers.slice(previousUsers.length).map((block) => block.id);
+          consumePendingBubbles(id, addedIds.length, addedIds, snap.state.status === 'idle');
+        }
+
+        if (snap.state.status !== 'idle') {
+          clearAwaitingRun(id);
+        }
+
+        if (snap.state.status === 'stopped' || snap.state.status === 'error') {
+          clearPendingBubbles(id);
+        }
+
+        putState(id, snap.state);
+      });
       const later = (held.get(id) ?? []).filter((delta) => delta.seq > snap.seq).sort((left, right) => left.seq - right.seq);
       inflight.delete(id);
       held.delete(id);
@@ -112,18 +121,26 @@ export function onDelta(delta: ChatDelta) {
 
   seqs.set(delta.threadId, delta.seq);
   const id = delta.threadId;
-  if (delta.item.kind === 'user') {
-    consumePendingBubbles(id, 1);
-  }
+  const nextState = foldItem(stateOf(id), delta.item, delta.at);
+  batch(() => {
+    if (delta.item.kind === 'user') {
+      settleUserDelta(id, nextState);
+    }
 
-  if (delta.item.kind === 'event') {
-    react(id, delta.item.event);
-  }
+    if (delta.item.kind === 'event') {
+      react(id, delta.item.event);
+    }
 
-  putState(id, foldItem(stateOf(id), delta.item, delta.at), delta.item.kind === 'event' && STREAMED_EVENTS.has(delta.item.event.type));
+    putState(id, nextState, delta.item.kind === 'event' && STREAMED_EVENTS.has(delta.item.event.type));
+  });
   if (delta.item.kind === 'event' && (delta.item.event.type === 'run_end' || delta.item.event.type === 'error')) {
     void refreshThreads(placeOf(id));
   }
+}
+
+function settleUserDelta(id: string, nextState: ReturnType<typeof stateOf>) {
+  const added = nextState.blocks.at(-1);
+  consumePendingBubbles(id, 1, added?.kind === 'user' ? [added.id] : undefined, nextState.status === 'idle');
 }
 
 /** Things that are shown or acted on once and are not part of the transcript. */
@@ -165,6 +182,10 @@ function showTransient(delta: ChatDelta) {
 /** Drops the lines that describe a call or a model request once it is over. */
 function clearProgress(id: string, ev: AgentEvent) {
   const isRunOver = ev.type === 'run_end' || ev.type === 'error';
+  if (ev.type === 'run_start' || isRunOver) {
+    clearAwaitingRun(id);
+  }
+
   if (ev.type === 'tool_start' && !ev.ns.length) {
     startDraftedCall(id, ev.call.name);
   }
@@ -369,14 +390,27 @@ export async function sendMessage(text: string) {
 }
 
 /** What the user wrote to a chat. The main process decides who gets it and when. */
-export async function submitMessage(id: string, text: string, attachments: Attachment[] = []): Promise<SubmitResult> {
+export async function submitMessage(id: string, text: string, attachments: Attachment[] = [], existingBubble?: PendingBubble): Promise<SubmitResult> {
   announceSend(id);
-  await flushEditors(); // whoever reads it must see what the user just typed in a document
+  try {
+    await flushEditors(); // whoever reads it must see what the user just typed in a document
+  } catch (error) {
+    if (existingBubble) {
+      removePendingBubble(id, existingBubble.id);
+    }
+
+    throw error;
+  }
+
   const status = stateOf(id).status;
   const isStartingOrBusy = isPreparingSession(id) || status === 'running' || status === 'approval';
+  if (isStartingOrBusy && existingBubble) {
+    removePendingBubble(id, existingBubble.id);
+  }
+
   const outcome = isStartingOrBusy
     ? await api.chat.submit(id, text, attachments)
-    : await followSubmission(id, () => api.chat.submit(id, text, attachments), { text, attachments, at: Date.now() });
+    : await followSubmission(id, () => api.chat.submit(id, text, attachments), existingBubble ?? { text, attachments, at: Date.now() });
   void refreshThreads(placeOf(id)); // first message renames the thread
 
   return outcome;

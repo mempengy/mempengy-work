@@ -178,6 +178,33 @@ test('projectless drafts keep their workspace through pane focus, history and su
   assert.deepEqual(requests, [[undefined, null, 'other', 'work', false]]);
 });
 
+test('materializeDraftThread runs onBeforeActivate before activeId changes and without waiting on project activation', async (context) => {
+  const { materializeDraftThread } = await import('@mempengy/ui/state/chats');
+  const created = { ...thread('atomic-chat', 'work'), workspaceId: 'home' };
+  const events: string[] = [];
+  context.mock.method(bridge, 'invoke', async (channel: string) => {
+    events.push(channel);
+    if (channel === 'threads:create') {
+      return created;
+    }
+
+    if (channel === 'threads:list') {
+      return [created];
+    }
+
+    return undefined;
+  });
+
+  focusedPaneId.value = 'left';
+  activeId.value = null;
+  await materializeDraftThread('hi', (threadId) => {
+    events.push(`beforeActivate:${threadId}:active=${String(activeId.peek())}`);
+  });
+
+  assert.equal(activeId.value, 'atomic-chat');
+  assert.deepEqual(events, ['threads:create', 'threads:list', 'beforeActivate:atomic-chat:active=null', 'projects:activate']);
+});
+
 test('explicit local calls and a settings session keep their destination across navigation', async (context) => {
   const requests: unknown[][] = [];
   const cloudSettings = { activeModel: 'cloud-model', workspace: '/cloud' } as PublicSettings;

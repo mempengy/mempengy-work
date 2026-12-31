@@ -1,13 +1,22 @@
 import { FileText, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { sizeLabel, thumbOf, type Attachment } from '@/attachments';
+import { cachedThumbOf, sizeLabel, thumbOf, type Attachment } from '@/attachments';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { copy } from '@mempengy/themes/active';
 
 export function Thumb({ id, name, className: cls }: { id: string; name: string; className?: string }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => void thumbOf(id).then(setSrc), [id]);
+  const [src, setSrc] = useState<string | null>(() => cachedThumbOf(id));
+  useEffect(() => {
+    const cached = cachedThumbOf(id);
+    if (cached) {
+      setSrc(cached);
+
+      return;
+    }
+
+    void thumbOf(id).then(setSrc);
+  }, [id]);
 
   return src ? <img src={src} alt={name} className={cn('object-cover', cls)} draggable={false} /> : <div className={cn('animate-pulse bg-muted', cls)} />;
 }
