@@ -99,6 +99,28 @@ providers:
 
 A trusted module exports a default factory receiving `options`. It returns an object with `async authorize({ user, provider, model, signal })`. Return `{ allowed: true, headers, cacheTtlSeconds }` or `{ allowed: false, cacheTtlSeconds }`. The hook implements any token exchange itself. The server caches decisions and headers only in memory, for at most `maxCacheTtlSeconds`; choose a shorter TTL when credentials expire sooner. Without an authorizer, authenticated users can use the configured models with the static headers. Restart the server after changing the file or module.
 
+To discover supported models automatically from an OpenAI-compatible endpoint instead of listing every model manually, set `autoPopulateModels: true`. The server queries `GET <baseUrl>/models` with the provider's static `headers`, caches the discovered catalog in memory (for `maxCacheTtlSeconds`, defaulting to 300 seconds), and still runs the provider's `authorizer` per user for every discovered model. You can optionally narrow the discovered set with `allowedModels` (upstream model IDs) and override display names, IDs, context windows, or capabilities for specific discovered models with `models`:
+
+```yaml
+providers:
+  - id: company
+    name: Company models
+    protocol: openai-compatible
+    baseUrl: https://models.example.org/v1
+    headers:
+      Authorization:
+        env: COMPANY_API_KEY
+    autoPopulateModels: true
+    allowedModels:
+      - gpt-4o
+      - o3-mini
+    models:
+      - id: o3-mini
+        name: O3 Mini (No Tools)
+        capabilities:
+          tools: false
+```
+
 The current single-user server supplies the identity `{ issuer: 'single-user-server', id: 'local' }` without OAuth claims or tokens. Per-user OAuth identity and credentials require a future authenticator. Authorizer modules run with the server's privileges; install only code the administrator trusts.
 
 ## Putting HTTPS in front (required for OAuth connectors)

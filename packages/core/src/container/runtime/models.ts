@@ -4,6 +4,7 @@ import { initChatModel } from 'langchain/chat_models/universal';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '@mempengy/shared/ipc';
 import { lentProviderOf } from '@mempengy/shared/model-lend';
+import { defaultContextWindow, defaultSupportsModality } from '../../agent/providers/helpers';
 import { createDesktopProviders } from '../../agent/providers/lent';
 import { getCurrentThreadId } from '../../agent/providers/thread-context';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '../../agent/providers/types';
@@ -38,11 +39,13 @@ class ManagedProxyProvider implements ModelProvider {
 
   async createChatModel(modelId: string, variant: string, context: ProviderRequestContext): Promise<BaseLanguageModel> {
     const model = this.managed.models.find((each) => each.id === modelId);
-    if (!model) {
+    if (!model && !this.managed.isAutoPopulated) {
       throw new Error('Unknown managed model');
     }
 
-    return (await initChatModel(model.model, {
+    const upstreamModel = model ? model.model : modelId;
+
+    return (await initChatModel(upstreamModel, {
       modelProvider: 'openai',
       apiKey: 'managed',
       maxRetries: 0,
@@ -52,11 +55,19 @@ class ManagedProxyProvider implements ModelProvider {
     })) as unknown as BaseLanguageModel;
   }
 
-  supportsModality(model: ModelEntry | undefined, _modelId: string, modality: Modality): boolean {
+  supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
+    if (this.managed.isAutoPopulated) {
+      return defaultSupportsModality(model, modelId, modality, this.meta.id);
+    }
+
     return model?.modalities?.input.includes(modality) ?? modality === 'text';
   }
 
-  getContextWindow(model: ModelEntry | undefined): number {
+  getContextWindow(model: ModelEntry | undefined, modelId: string): number {
+    if (this.managed.isAutoPopulated) {
+      return defaultContextWindow(model, modelId, this.meta.id);
+    }
+
     return model?.contextWindow ?? 128000;
   }
 

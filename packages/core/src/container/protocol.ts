@@ -188,6 +188,8 @@ export interface ManagedContainerModels {
   baseUrl: string;
   /** Each model's configured ID and the name the operator's service knows it by. */
   models: { id: string; model: string }[];
+  /** When true, the provider auto-populates models from `/models` and unlisted IDs pass through to the gateway for admission. */
+  isAutoPopulated?: boolean;
 }
 
 /** A connector the user set up. One that runs a command also brings the values it was given: it cannot work without them. */

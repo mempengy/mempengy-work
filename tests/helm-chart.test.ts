@@ -164,6 +164,28 @@ test('structured modules and workspace settings reach the hub and workspace conf
   assert.match(render([...values, '--set', 'hub.config.compute.podNamePrefix=INVALID']).error, /podNamePrefix/);
 });
 
+test('models.config.providers supports autoPopulateModels with allowedModels and partial overrides', { skip }, () => {
+  const providerJson = JSON.stringify([
+    {
+      id: 'company',
+      name: 'Company models',
+      protocol: 'openai-compatible',
+      baseUrl: 'https://models.example.org/v1',
+      autoPopulateModels: true,
+      allowedModels: ['gpt-4o', 'o3-mini'],
+      models: [{ id: 'o3-mini', capabilities: { tools: false } }]
+    }
+  ]);
+  const { manifests, error } = render(['-f', join(chart, 'examples/auth-oidc.yaml'), '--set-json', `models.config.providers=${providerJson}`]);
+  assert.equal(error, '');
+  const configMap = manifests.find((manifest) => manifest.kind === 'ConfigMap');
+  const files = field<Record<string, string>>(configMap, 'data');
+  const rendered = parse(files['providers.yaml']);
+  assert.equal(rendered.providers[0].autoPopulateModels, true);
+  assert.deepEqual(rendered.providers[0].allowedModels, ['gpt-4o', 'o3-mini']);
+  assert.deepEqual(rendered.providers[0].models, [{ id: 'o3-mini', capabilities: { tools: false } }]);
+});
+
 test('the provisioner example fills in what the server needs to start a computer', { skip }, () => {
   const { manifests } = render(['-f', join(chart, 'examples/topology-hub-provisioned.yaml')]);
   const compute = parse(hubConfigOf(manifests) ?? '').compute;

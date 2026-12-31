@@ -4,10 +4,23 @@ import { parse } from 'yaml';
 import { initChatModel } from 'langchain/chat_models/universal';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '@mempengy/shared/ipc';
+import { dedupeModels, defaultContextWindow, defaultSupportsModality, parseOpenAIModels } from '@mempengy/core/agent/providers/helpers';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from '@mempengy/core/agent/providers/types';
 import { getUser } from './identity';
 import { resolveEnvironmentReferences } from './hub/config';
-import { object, string, identifier, endpoint, headers, models, type ManagedModel } from './managed-config';
+import {
+  object,
+  string,
+  identifier,
+  endpoint,
+  headers,
+  models,
+  parseBoolean,
+  parseAllowedModels,
+  parseModelOverrides,
+  type ManagedModel,
+  type ManagedModelOverride
+} from './managed-config';
 import { ModelAuthorizationCache, type ModelAuthorizer } from './model-authorizer';
 import { createModuleContext, createRedactingLogger, type ModuleLogger } from '@mempengy/hub-sdk/context';
 import { ModuleLoadError } from '@mempengy/hub-sdk/errors';
@@ -20,6 +33,16 @@ const defaultLogger = createRedactingLogger((level, message, fields) => {
 
 export interface ManagedModelsOptions {
   logger?: ModuleLogger;
+  fetch?: typeof fetch;
+  now?: () => number;
+  modelsCacheTtlSeconds?: number;
+}
+
+interface ManagedDiscoveryConfig {
+  fetch: typeof fetch;
+  now: () => number;
+  cacheTtlMs: number;
+  logger: ModuleLogger;
 }
 
 interface ManagedProviderConfig {
@@ -28,7 +51,11 @@ interface ManagedProviderConfig {
   baseUrl: string;
   headers: Record<string, string>;
   models: ManagedModel[];
+  isAutoPopulated: boolean;
+  allowedModels?: ReadonlySet<string>;
+  modelOverrides: readonly ManagedModelOverride[];
   authorizer?: ModelAuthorizationCache;
+  discovery?: ManagedDiscoveryConfig;
 }
 
 function cacheLifetime(value: unknown): number {
@@ -112,6 +139,51 @@ async function loadAuthorizers(
   }
 }
 
+interface ProviderBuildContext {
+  authorizers: ReadonlyMap<string, ModelAuthorizationCache>;
+  seen: Set<string>;
+  discovery: ManagedDiscoveryConfig;
+}
+
+function buildManagedProvider(raw: unknown, { authorizers, seen, discovery }: ProviderBuildContext): ManagedModelProvider {
+  const provider = object(raw, 'provider');
+  const id = identifier(provider.id, 'provider ID');
+  if (seen.has(id)) {
+    throw new Error(`Duplicate provider ID ${id}`);
+  }
+
+  seen.add(id);
+  if (provider.protocol !== 'openai-compatible') {
+    throw new Error(`Unsupported protocol for provider ${id}`);
+  }
+
+  const authorizerId = provider.authorizer === undefined ? undefined : string(provider.authorizer, 'authorizer reference');
+  const authorizer = authorizerId ? authorizers.get(authorizerId) : undefined;
+  if (authorizerId && !authorizer) {
+    throw new Error(`Unknown authorizer ${authorizerId}`);
+  }
+
+  const isAutoPopulated = parseBoolean(provider.autoPopulateModels, 'autoPopulateModels', false);
+  if (!isAutoPopulated && provider.allowedModels !== undefined) {
+    throw new Error(`Provider ${id} cannot set allowedModels without autoPopulateModels`);
+  }
+
+  const allowedModels = isAutoPopulated ? parseAllowedModels(provider.allowedModels) : undefined;
+
+  return new ManagedModelProvider({
+    id,
+    name: string(provider.name, 'provider name'),
+    baseUrl: endpoint(provider.baseUrl),
+    headers: headers(provider.headers),
+    models: isAutoPopulated ? [] : models(provider.models),
+    isAutoPopulated,
+    ...(allowedModels ? { allowedModels: new Set(allowedModels) } : {}),
+    modelOverrides: isAutoPopulated ? parseModelOverrides(provider.models) : [],
+    authorizer,
+    ...(isAutoPopulated ? { discovery } : {})
+  });
+}
+
 /** Loads administrator-controlled providers and their trusted authorizer modules at startup. */
 export async function loadManagedModels(file: string, managedOptions: ManagedModelsOptions = {}): Promise<ManagedModelProvider[]> {
   const source = await readFile(file, 'utf8');
@@ -128,44 +200,55 @@ export async function loadManagedModels(file: string, managedOptions: ManagedMod
   }
 
   const maxCacheTtlSeconds = cacheLifetime(document.maxCacheTtlSeconds);
-
+  const logger = managedOptions.logger ?? defaultLogger;
   const authorizers = new Map<string, ModelAuthorizationCache>();
-  await loadAuthorizers(file, document, authorizers, maxCacheTtlSeconds, managedOptions.logger ?? defaultLogger);
+  await loadAuthorizers(file, document, authorizers, maxCacheTtlSeconds, logger);
+  const discoveryCacheTtlSeconds =
+    managedOptions.modelsCacheTtlSeconds === undefined ? maxCacheTtlSeconds : cacheLifetime(managedOptions.modelsCacheTtlSeconds);
 
+  const discovery: ManagedDiscoveryConfig = {
+    fetch: managedOptions.fetch ?? fetch,
+    now: managedOptions.now ?? Date.now,
+    cacheTtlMs: discoveryCacheTtlSeconds * 1000,
+    logger
+  };
   const seen = new Set<string>();
+  const providers = document.providers.map((raw) => buildManagedProvider(raw, { authorizers, seen, discovery }));
 
-  return document.providers.map((raw) => {
-    const provider = object(raw, 'provider');
-    const id = identifier(provider.id, 'provider ID');
-    if (seen.has(id)) {
-      throw new Error(`Duplicate provider ID ${id}`);
+  await Promise.allSettled(providers.filter((provider) => provider.isAutoPopulated).map((provider) => provider.warmModels()));
+
+  return providers;
+}
+
+function applyModelOverride(discovered: ManagedModel, override: ManagedModelOverride | undefined): ManagedModel {
+  if (!override) {
+    return discovered;
+  }
+
+  const input = override.capabilities?.input ?? discovered.capabilities?.input;
+  const tools = override.capabilities?.tools ?? discovered.capabilities?.tools;
+
+  return {
+    ...discovered,
+    ...(override.id === undefined ? {} : { id: override.id }),
+    ...(override.name === undefined ? {} : { name: override.name }),
+    ...(override.contextWindow === undefined ? {} : { contextWindow: override.contextWindow }),
+    ...(input !== undefined ? { vision: input.includes('image') } : {}),
+    capabilities: {
+      ...(input === undefined ? {} : { input }),
+      ...(tools === undefined ? {} : { tools })
     }
-
-    seen.add(id);
-    if (provider.protocol !== 'openai-compatible') {
-      throw new Error(`Unsupported protocol for provider ${id}`);
-    }
-
-    const authorizerId = provider.authorizer === undefined ? undefined : string(provider.authorizer, 'authorizer reference');
-    const authorizer = authorizerId ? authorizers.get(authorizerId) : undefined;
-    if (authorizerId && !authorizer) {
-      throw new Error(`Unknown authorizer ${authorizerId}`);
-    }
-
-    return new ManagedModelProvider({
-      id,
-      name: string(provider.name, 'provider name'),
-      baseUrl: endpoint(provider.baseUrl),
-      headers: headers(provider.headers),
-      models: models(provider.models),
-      authorizer
-    });
-  });
+  };
 }
 
 /** Managed providers resolve authorization at each upstream request, never at model construction. */
 export class ManagedModelProvider implements ModelProvider {
   readonly meta: ProviderMeta;
+  private discoveredModels: ManagedModel[] = [];
+  private hasDiscovered = false;
+  private discoveredExpiresAt = 0;
+  private inflightDiscovery?: Promise<ManagedModel[]>;
+  private discoveryGeneration = 0;
 
   constructor(private readonly config: ManagedProviderConfig) {
     this.meta = {
@@ -196,8 +279,124 @@ export class ManagedModelProvider implements ModelProvider {
     return this.config.baseUrl;
   }
 
+  get isAutoPopulated(): boolean {
+    return this.config.isAutoPopulated;
+  }
+
   get upstreamModels(): readonly { id: string; model: string }[] {
-    return this.config.models;
+    if (!this.config.isAutoPopulated) {
+      return this.config.models;
+    }
+
+    if (this.hasDiscovered) {
+      return this.discoveredModels;
+    }
+
+    return this.config.modelOverrides.flatMap((entry) => (entry.id === undefined ? [] : [{ id: entry.id, model: entry.model }]));
+  }
+
+  /** Best-effort warm-up at server startup so discovered models are ready immediately when reachable. */
+  async warmModels(): Promise<void> {
+    if (!this.config.isAutoPopulated) {
+      return;
+    }
+
+    try {
+      await this.resolveModels();
+    } catch {
+      this.config.discovery?.logger.warn('managed provider initial model discovery failed', { provider: this.config.id });
+    }
+  }
+
+  private async fetchDiscoveredModels(): Promise<ManagedModel[]> {
+    const discovery = this.config.discovery;
+    const fetchFn = discovery?.fetch ?? fetch;
+    const target = new URL(this.config.baseUrl);
+    const modelsUrl = new URL(`${this.config.baseUrl}/models`);
+    if (modelsUrl.origin !== target.origin) {
+      throw new Error('Invalid provider request destination');
+    }
+
+    let response: Response;
+    try {
+      response = await fetchFn(modelsUrl.toString(), {
+        method: 'GET',
+        headers: this.config.headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000)
+      });
+    } catch {
+      throw new Error('Managed provider model discovery failed');
+    }
+
+    if (!response.ok) {
+      throw new Error('Managed provider model discovery failed');
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = await response.json();
+    } catch {
+      throw new Error('Managed provider model discovery failed');
+    }
+
+    const overridesByModel = new Map(this.config.modelOverrides.map((override) => [override.model, override]));
+    const allowed = this.config.allowedModels;
+    const discovered = dedupeModels(parseOpenAIModels(parsed))
+      .filter((entry) => !allowed || allowed.has(entry.id))
+      .map((entry): ManagedModel => {
+        const base: ManagedModel = {
+          id: entry.id,
+          model: entry.id,
+          name: entry.name ?? entry.id,
+          ...(entry.contextWindow === undefined ? {} : { contextWindow: entry.contextWindow }),
+          ...(entry.variants?.length ? { variants: entry.variants } : {}),
+          ...(entry.vision === undefined ? {} : { vision: entry.vision }),
+          capabilities: {
+            ...(entry.modalities?.input ? { input: entry.modalities.input } : {})
+          }
+        };
+
+        return applyModelOverride(base, overridesByModel.get(entry.id));
+      });
+
+    return discovered;
+  }
+
+  private async resolveModels(): Promise<ManagedModel[]> {
+    if (!this.config.isAutoPopulated) {
+      return this.config.models;
+    }
+
+    const now = this.config.discovery?.now ?? Date.now;
+    const cacheTtlMs = this.config.discovery?.cacheTtlMs ?? 300_000;
+    if (this.hasDiscovered && now() < this.discoveredExpiresAt) {
+      return this.discoveredModels;
+    }
+
+    let task = this.inflightDiscovery;
+    if (!task) {
+      const generation = this.discoveryGeneration;
+      task = this.fetchDiscoveredModels().then((discovered) => {
+        if (generation === this.discoveryGeneration) {
+          this.discoveredModels = discovered;
+          this.hasDiscovered = true;
+          this.discoveredExpiresAt = now() + cacheTtlMs;
+        }
+
+        return discovered;
+      });
+      this.inflightDiscovery = task;
+      void task
+        .finally(() => {
+          if (this.inflightDiscovery === task) {
+            this.inflightDiscovery = undefined;
+          }
+        })
+        .catch(() => undefined);
+    }
+
+    return task;
   }
 
   /**
@@ -205,8 +404,9 @@ export class ManagedModelProvider implements ModelProvider {
    * not use it or it asks for what the model cannot do. The server's own calls and those it sends for a container are held to this.
    */
   async admit(upstreamModel: string, hasTools: boolean): Promise<{ modelId: string; headers: Record<string, string> }> {
+    const catalog = await this.resolveModels();
     let refusal = new Error('Unknown managed model');
-    for (const model of this.config.models.filter((each) => each.model === upstreamModel)) {
+    for (const model of catalog.filter((each) => each.model === upstreamModel)) {
       try {
         return { modelId: model.id, headers: await this.headersFor(model, hasTools) };
       } catch (error) {
@@ -232,20 +432,31 @@ export class ManagedModelProvider implements ModelProvider {
   }
 
   async listModels(): Promise<ProviderModelEntry[]> {
-    const allowed = await Promise.all(this.config.models.map(async (model) => ({ model, decision: await this.authorization(model) })));
+    let catalog: ManagedModel[];
+    try {
+      catalog = await this.resolveModels();
+    } catch {
+      this.config.discovery?.logger.warn('managed provider model discovery failed', { provider: this.config.id });
+      catalog = this.hasDiscovered ? this.discoveredModels : [];
+    }
+
+    const allowed = await Promise.all(catalog.map(async (model) => ({ model, decision: await this.authorization(model) })));
 
     return allowed
       .filter(({ decision }) => decision.allowed)
       .map(({ model }) => ({
         id: model.id,
         name: model.name,
-        contextWindow: model.contextWindow,
+        ...(model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow }),
+        ...(model.variants?.length ? { variants: model.variants } : {}),
+        ...(model.vision === undefined ? {} : { vision: model.vision }),
         ...(model.capabilities?.input ? { modalities: { input: model.capabilities.input } } : {})
       }));
   }
 
   async createChatModel(modelId: string, variant: string, context: ProviderRequestContext): Promise<BaseLanguageModel> {
-    const model = this.config.models.find((item) => item.id === modelId);
+    const catalog = await this.resolveModels();
+    const model = catalog.find((item) => item.id === modelId);
     if (!model) {
       throw new Error('Unknown managed model');
     }
@@ -292,11 +503,19 @@ export class ManagedModelProvider implements ModelProvider {
     })) as unknown as BaseLanguageModel;
   }
 
-  supportsModality(model: ModelEntry | undefined, _modelId: string, modality: Modality): boolean {
+  supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
+    if (this.config.isAutoPopulated) {
+      return defaultSupportsModality(model, modelId, modality, this.meta.id);
+    }
+
     return model?.modalities?.input.includes(modality) ?? modality === 'text';
   }
 
-  getContextWindow(model: ModelEntry | undefined): number {
+  getContextWindow(model: ModelEntry | undefined, modelId: string): number {
+    if (this.config.isAutoPopulated) {
+      return defaultContextWindow(model, modelId, this.meta.id);
+    }
+
     return model?.contextWindow ?? 128000;
   }
 
@@ -306,5 +525,10 @@ export class ManagedModelProvider implements ModelProvider {
 
   clearCache(): void {
     this.config.authorizer?.clear();
+    this.discoveryGeneration++;
+    this.discoveredModels = [];
+    this.hasDiscovered = false;
+    this.discoveredExpiresAt = 0;
+    this.inflightDiscovery = undefined;
   }
 }

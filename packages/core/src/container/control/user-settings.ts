@@ -111,11 +111,16 @@ export function containerProviders(
   // A provider that takes no key counts as connected once models of it were picked.
   const isConnected = (id: string) => !!settings.getCredential(id) || (id === 'ollama' && settings.connectedProviders().includes(id));
 
-  const configured = managed.map(({ meta, baseUrl, upstreamModels }) => ({
+  const configured = managed.map(({ meta, baseUrl, upstreamModels, isAutoPopulated }) => ({
     id: meta.id,
     isConnected: false,
     origins: [new URL(baseUrl).origin],
-    managed: { label: meta.label, baseUrl, models: upstreamModels.map(({ id, model }) => ({ id, model })) }
+    managed: {
+      label: meta.label,
+      baseUrl,
+      models: upstreamModels.map(({ id, model }) => ({ id, model })),
+      ...(isAutoPopulated ? { isAutoPopulated: true } : {})
+    }
   }));
 
   return [...ids.map((id) => ({ id, isConnected: isConnected(id), origins: theirs.get(id) ?? providerOrigins(settings, id) })), ...configured];
