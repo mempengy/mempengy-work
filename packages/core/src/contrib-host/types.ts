@@ -172,6 +172,8 @@ export interface FeatureContext {
   chatKind(threadId: string): string | undefined;
   /** What a chat's pages may reach on this machine: its jobs' ports and its folders' files. */
   localAccess?: LocalAccess;
+  /** Reverse RPC bridge from a user's container to their connected Desktop client(s), when running in a container. */
+  clientBridge?: FeatureClientBridge;
   /** The app's sandboxed page scheme (`com.mempengy.work.frame://`), when available. */
   frames?: FrameServer;
   /** Whether any of the user's transcripts still mentions `id` (e.g. before pruning shared visual assets). */
@@ -212,9 +214,65 @@ export type FeatureHooks = Omit<
   options?: (threadId: string) => Pick<RunOverrides, 'model' | 'promptExtra' | 'permissionCap'> | undefined;
 };
 
+export interface FeatureClientBridgeCall {
+  feature: string;
+  method: string;
+  threadId: string;
+  args: unknown[];
+  signal?: AbortSignal;
+}
+
+export interface FeatureClientBridge {
+  /** Whether a connected Desktop client offers `capability` globally or for `threadId`. */
+  has(capability: string, threadId?: string): boolean;
+  /** Subscribes to changes in available Desktop bridge capabilities. */
+  onChange(listener: () => void): () => void;
+  /** Invokes a handler registered by `feature` on the user's connected Desktop client. */
+  call<Result = unknown>(request: FeatureClientBridgeCall): Promise<Result>;
+}
+
+export interface DesktopClientBridgeHost {
+  /** Opens (or reuses) a loopback tunnel to a container's listening job port for a scoped cloud chat. */
+  openTunnel(scopedThreadId: string, remotePort: number): Promise<{ localPort: number; url: string }>;
+  /** Stops a running cloud chat (used by global Stop shortcuts and overlays). */
+  stopRemoteRun(scopedThreadId: string): Promise<void>;
+  /** Whether a scoped cloud thread belongs to a connected cloud that has opted into `capability`. */
+  isAllowedForThread(scopedThreadId: string, capability: string): boolean;
+  /** Re-advertises bridge capabilities to all connected clouds (e.g. after a local setting changes). */
+  syncCapabilities(): void;
+}
+
+export interface DesktopClientBridgeContext {
+  scopedThreadId: string;
+  signal: AbortSignal;
+}
+
+export interface DesktopClientBridgeHandler {
+  /** Capability name advertised over the bridge. */
+  capability: string;
+  /** True when this capability is toggled per chat in addition to the per-cloud trust gate. */
+  isPerThread?: boolean;
+  /** Whether this Desktop machine can currently provide this capability. */
+  isAvailable?: () => boolean;
+  /** Additional capabilities to advertise while this handler is opted in and available (e.g. mode hints). */
+  extraCapabilities?: () => readonly string[];
+  /** Methods callable by the container over the client bridge. `scopedThreadId` is already scoped to its place. */
+  handlers: Record<string, (context: DesktopClientBridgeContext, ...args: unknown[]) => unknown | Promise<unknown>>;
+  /** Called when Desktop observes an `interrupt` event from a remote cloud chat. */
+  onRemoteInterrupt?: (scopedThreadId: string, requests: unknown[]) => void;
+  /** Called when Desktop sends `agent:resume` decisions for a remote cloud chat. */
+  onRemoteResume?: (scopedThreadId: string, decisions: unknown[]) => void;
+  /** Called when a cloud is disconnected, removed, or this capability is toggled off for that cloud. */
+  onPlaceDisabled?: (placeId: string) => void;
+  /** Called once when Desktop attaches its bridge host helpers. */
+  attachHost?: (host: DesktopClientBridgeHost) => void;
+}
+
 export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' | 'describeChat'> {
   /** Read every time an agent is built. Each tool needs an entry in the manifest's `tools`. */
   tools?: () => StructuredToolInterface[];
+  /** Desktop-side reverse RPC handler exposed to connected cloud containers when the user opts in. */
+  clientBridge?: DesktopClientBridgeHandler;
   /** Told when an app window is made, navigates, is about to close, and when the last one has closed. A window that exists when the feature starts counts as made. */
   windows?: WindowObserver;
   hooks?: FeatureHooks;

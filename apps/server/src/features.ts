@@ -8,6 +8,6 @@ export function headlessFeaturesOf(features: typeof mainFeatures): typeof mainFe
       return false;
     }
 
-    return !feature.manifest.requiresWindow;
+    return !feature.manifest.requiresWindow || Boolean(feature.manifest.clientBridge);
   });
 }

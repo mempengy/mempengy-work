@@ -8,6 +8,7 @@ import { NetworkApprovals } from '../../agent/network-approvals';
 import { connectSessions, createRunBridge, createRuns, type Runs } from '../../boot/coordinator';
 import { createAgent } from '../../boot/agent-core';
 import type { MainFeature } from '../../contrib-host/types';
+import type { ContainerClientBridge } from './client-bridge';
 import { FileSearch } from '../../file-search';
 import { JobManager } from '../../jobs';
 import type { AppPaths } from '../../paths';
@@ -48,6 +49,8 @@ export interface HostOptions {
   builtinSkillsDir: string;
   /** Providers beside the built-in ones and the features'. */
   providers?: ModelProvider[];
+  /** Reverse RPC bridge to the user's connected Desktop client(s). */
+  clientBridge?: ContainerClientBridge;
 }
 
 /** The settings, providers and chats, as this user has them. */
@@ -104,6 +107,7 @@ async function openRuns({ options, workspace, models, services, stores, extensio
     // The container is the computer: nothing else is started, and what is in it is saved by the keeper.
     computers: { outputs: createOutputs({ artifacts: stores.artifacts, threads: models.threads }) },
     featureData: (featureId, operations) => clients.featureClient(featureId, operations),
+    clientBridge: options.clientBridge,
     startRun: runBridge.startRun,
     stopRun: runBridge.stopRun,
     canWake: runBridge.canWake,
@@ -212,6 +216,7 @@ export async function openAgentHost(options: HostOptions) {
   const cleanup = new Shutdown();
   makeFolders(paths, workspaceRoot);
   let setup: ContainerSetup = await container.setup.read();
+  options.clientBridge?.applySnapshot(setup.clientBridge);
   const { settings, providers, threads, transcripts } = await openModels(options, setup, cleanup);
 
   const { sandbox, jobs, search, networkApprovals } = openServices(options.paths, cleanup);
@@ -252,6 +257,7 @@ export async function openAgentHost(options: HostOptions) {
   /** Reads the setup again and brings what was made from it up to date. */
   async function refreshSetup(): Promise<void> {
     setup = await container.setup.read();
+    options.clientBridge?.applySnapshot(setup.clientBridge);
     settings.apply(setup);
     documents.apply(setup.documents);
     await refreshExtensions();

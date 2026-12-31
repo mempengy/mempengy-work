@@ -95,6 +95,8 @@ export interface FeatureManifest {
   scopeChatBody?: (name: string, body: Record<string, unknown>, scope: (id: string) => string) => Record<string, unknown>;
   /** True when the feature depends on Electron windows or OS desktop integration and is skipped in headless CLI runs. */
   requiresWindow?: true;
+  /** True when the feature can run a headless container proxy backed by a connected Desktop client over ClientBridge. */
+  clientBridge?: true;
   /** True when its tools open the project's files on the app's own machine. They are refused for a project whose files are on another computer. */
   needsFilesHere?: true;
   /** Execution environments where this feature can run. Defaults to ['desktop', 'headless']. */

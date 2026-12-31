@@ -4,7 +4,7 @@ import type { ProjectData } from '../../data/types';
 import { isRemoteGitUrl, withoutRemoteSignIn } from '../../git-remote';
 import { currentOwnerId } from '../../ownership';
 import type { Cipher } from '../../settings';
-import type { ContainerData, ContainerGitCredential, NewConnector } from '../protocol';
+import type { ClientBridgeSnapshot, ContainerData, ContainerGitCredential, NewConnector } from '../protocol';
 import type { UserArchives } from './archives';
 import { readDocumentText, readObjectRows, type Rows, type UserDocuments } from './documents';
 import { applyDocumentChanges } from './document-changes';
@@ -73,6 +73,8 @@ export interface ContainerDataParts {
   /** The hosts git in the user's container is pointed at. */
   gitHosts: (ownerId: string) => Promise<string[]>;
   gitCredentials: (ownerId: string) => Promise<ContainerGitCredential[]>;
+  /** What the user's connected Desktop client(s) currently bridge to their container. */
+  clientBridgeSnapshot?: (ownerId: string) => ClientBridgeSnapshot;
 }
 
 type AgentChanges = 'changeDocument' | 'setSkillEnabled' | 'setPluginEnabled' | 'addConnector' | 'removeConnector';
@@ -114,7 +116,8 @@ export function createContainerData({
   providers,
   managedProviders,
   gitHosts,
-  gitCredentials
+  gitCredentials,
+  clientBridgeSnapshot
 }: ContainerDataParts): ContainerData {
   return {
     setup: {
@@ -132,7 +135,8 @@ export function createContainerData({
           providers: containerProviders(settings, providers, managedProviders),
           connectors: containerConnectors(rows),
           archives: await archives.list(),
-          documents: featureDocuments(rows)
+          documents: featureDocuments(rows),
+          ...(clientBridgeSnapshot ? { clientBridge: clientBridgeSnapshot(currentOwnerId()) } : {})
         };
       },
       putSkill: (name, bytes) => archives.put(currentOwnerId(), 'skill', name, bytes),

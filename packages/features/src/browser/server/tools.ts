@@ -4,11 +4,18 @@ import { actionTools, tabArg, tag, type Manager, type Thumbnail } from './action
 import type { BrowserToolManager } from './contract';
 import { safe, threadOf } from '@mempengy/feature-api/main';
 
+const browserTargetArg = z
+  .enum(['local', 'cloud'])
+  .optional()
+  .describe(
+    "Which browser to use in a cloud session when Desktop's local browser is connected: 'local' (default) or 'cloud' when the user asks for the cloud browser."
+  );
+
 /** The tools that open a page and read it. */
 function pageTools(mgr: Manager) {
   return [
     tool(
-      safe<{ url: string; tab?: string }>(async ({ url, tab }, cfg) => {
+      safe<{ url: string; tab?: string; browser?: 'local' | 'cloud' }>(async ({ url, tab }, cfg) => {
         return mgr().work(threadOf(cfg), tab, async (page) => {
           const outcome = await page.svc.navigate(url);
 
@@ -25,7 +32,7 @@ function pageTools(mgr: Manager) {
         name: 'browser_navigate',
         description:
           "Go to a URL (http/https) or open a file of this chat's folders (by its path) in a browser tab, and get the page back. A server is at http://localhost only when a job of this chat listens there (bash_start with listen: true). By default this reuses the tab you used last, so prefer it over browser_open_tab.",
-        schema: z.object({ url: z.string(), tab: tabArg })
+        schema: z.object({ url: z.string(), tab: tabArg, browser: browserTargetArg })
       }
     ),
     tool(
@@ -54,7 +61,7 @@ function pageTools(mgr: Manager) {
 
 function openTabTool(mgr: Manager) {
   return tool(
-    safe<{ url?: string; show?: boolean }>(async ({ url, show }, cfg) => {
+    safe<{ url?: string; show?: boolean; browser?: 'local' | 'cloud' }>(async ({ url, show }, cfg) => {
       const thread = threadOf(cfg);
       const manager = mgr();
       // Avoid piling up tabs: reuse a blank tab, or the tab that already shows this page.
@@ -91,7 +98,7 @@ function openTabTool(mgr: Manager) {
       name: 'browser_open_tab',
       description:
         'Open a NEW browser tab, optionally at a URL or file path as browser_navigate takes them. Only use this when you need a page to stay open alongside another (for example comparing two sites). To visit another page, use browser_navigate, which reuses your current tab. A blank tab, or a tab already showing the same page, is reused instead of creating another. Set show to true only if the user needs to see it right away.',
-      schema: z.object({ url: z.string().optional(), show: z.boolean().optional() })
+      schema: z.object({ url: z.string().optional(), show: z.boolean().optional(), browser: browserTargetArg })
     }
   );
 }

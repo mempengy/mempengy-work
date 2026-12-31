@@ -11,6 +11,7 @@ import { FILE_SCHEME } from '@mempengy/feature-api/main';
 import { guardSession, isNavigationAllowed } from './guard';
 
 import { copy as browserCopy } from '@mempengy/shared/features/browser/copy';
+import { placeOf } from '@mempengy/shared/feature-api/shared';
 import { WorkingTabs } from './working';
 
 export const MAX_TABS_PER_TASK = 8;
@@ -45,7 +46,11 @@ export class BrowserManager implements BrowserToolManager {
   constructor(
     private win: BrowserWindow,
     private emit: (e: BrowserEvent) => void,
-    private opts: BrowserOptions & { access?: BrowserAccess } = {}
+    private opts: BrowserOptions & {
+      access?: BrowserAccess;
+      /** Resolves a container's `localhost:<port>` to a local loopback tunnel port for bridged cloud chats. */
+      resolveRemoteLocalhost?: (threadId: string, port: number) => Promise<number | null>;
+    } = {}
   ) {
     this.access = opts.access ?? NO_ACCESS;
     this.files = new BrowserFiles(this.access);
@@ -71,17 +76,32 @@ export class BrowserManager implements BrowserToolManager {
 
   /** What one chat's tab may open. */
   private gateFor(threadId: string): TabGate {
+    const isRemoteThread = placeOf(threadId) !== null;
+
     return {
       resolve: async (raw) => {
-        const file = await this.files.addressOf(threadId, raw);
-        if (file) {
-          return file;
+        if (!isRemoteThread) {
+          const file = await this.files.addressOf(threadId, raw);
+          if (file) {
+            return file;
+          }
         }
 
         const url = parseWebAddress(raw);
         const port = loopbackPort(url);
         if (!isLocalHost(url.hostname)) {
           return url;
+        }
+
+        if (isRemoteThread && port !== null && this.opts.resolveRemoteLocalhost) {
+          const localPort = await this.opts.resolveRemoteLocalhost(threadId, port);
+          if (localPort !== null) {
+            const tunneled = new URL(url.toString());
+            tunneled.hostname = '127.0.0.1';
+            tunneled.port = String(localPort);
+
+            return tunneled;
+          }
         }
 
         const ports = await this.access.listeningPorts(threadId);
@@ -164,6 +184,15 @@ export class BrowserManager implements BrowserToolManager {
   closeThread(threadId: string) {
     for (const tab of this.list(threadId)) {
       this.close(tab.id);
+    }
+  }
+
+  /** Closes all local tabs belonging to a remote cloud place (e.g. when removed or local browser is turned off). */
+  closePlace(placeId: string) {
+    for (const [id, tab] of [...this.tabs.entries()]) {
+      if (placeOf(tab.threadId) === placeId) {
+        this.close(id, true);
+      }
     }
   }
 

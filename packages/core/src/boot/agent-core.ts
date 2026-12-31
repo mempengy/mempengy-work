@@ -7,7 +7,7 @@ import { theme } from '@mempengy/themes/active';
 import type { ThreadCheckpointer } from '../agent/checkpoints/checkpointer';
 import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
-import type { FeatureGitAuth, MainFeature } from '../contrib-host/types';
+import type { FeatureClientBridge, FeatureGitAuth, MainFeature } from '../contrib-host/types';
 import { coreTools } from '../core-tools';
 import type { Status } from '@mempengy/shared/transcript';
 import { tryElectron } from '../ipc/electron-ui';
@@ -81,6 +81,8 @@ export interface AgentCoreParts {
   featureFiles?: TextFiles;
   /** How a feature's working half reaches its data half when that is not in this process. */
   featureData?: HostDeps['dataClientOf'];
+  /** Reverse RPC bridge from a user's container to their connected Desktop client(s). */
+  clientBridge?: FeatureClientBridge;
   /** The run coordinator is made after the agent service; these are only called during a run. */
   startRun: (threadId: string, text: string) => void;
   stopRun: (threadId: string) => void;
@@ -155,6 +157,7 @@ async function createFeatures(parts: AgentCoreParts, invalidateAgents: () => voi
     settingsFiles: parts.featureFiles,
     secretsOf: (feature) => settings.featureSecrets(feature),
     gitAuth: services.git.featureAuth?.(parts.ownerId),
+    clientBridge: parts.clientBridge,
     core: {
       appData: { ...models.appData, ...stores.files },
       threads,

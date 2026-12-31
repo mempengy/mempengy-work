@@ -365,6 +365,15 @@ export class RemoteTransport {
     return new WebSocket(endpoint, { headers: this.authHeaders(), handshakeTimeout: 10000 });
   }
 
+  /** Opens the Desktop client-bridge WebSocket keyed by this transport's stable `clientId`. */
+  openClientBridgeSocket(): WebSocket {
+    const endpoint = new URL('/api/client-bridge', this.baseUrl);
+    endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
+    endpoint.searchParams.set('clientId', this.clientId);
+
+    return new WebSocket(endpoint, { headers: this.authHeaders(), handshakeTimeout: 10000 });
+  }
+
   async signOut(): Promise<void> {
     await cloudFetch(`${this.baseUrl}/api/auth/logout`, {
       method: 'POST',

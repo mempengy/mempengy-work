@@ -85,6 +85,27 @@ export function contribClient<Api, Events>(contract: Contract<Api, Events>, plac
   ) as Client<Api>;
 }
 
+/**
+ * Always invokes the feature's handler on the local Electron main process, even when arguments carry a scoped cloud chat ID
+ * (e.g. opening a local Desktop browser tab for a cloud chat).
+ */
+export function localContribClient<Api, Events>(contract: Contract<Api, Events>): Client<Api> {
+  return new Proxy(
+    {},
+    {
+      get:
+        (_t, method: string) =>
+        (...args: unknown[]) => {
+          if (!window.pengy) {
+            return preview(contract.id, method, args);
+          }
+
+          return window.pengy.invokeContrib(channelOf(contract.id, method), ...args);
+        }
+    }
+  ) as Client<Api>;
+}
+
 /** Listens for one of the contract's events. Returns an unsubscribe function. */
 export function onContribEvent<Api, Events, Name extends keyof Events & string>(
   contract: Contract<Api, Events>,

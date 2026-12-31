@@ -39,6 +39,7 @@ export type { ArtifactVersion } from '../ipc';
 // What the computer uses.
 export type { Decision } from '../events';
 export { kindHas } from '../thread-kinds';
+export { decodePlaceId, placeOf } from '../place-id';
 
 // What the flow uses.
 

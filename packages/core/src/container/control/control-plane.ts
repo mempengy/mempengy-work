@@ -18,6 +18,7 @@ import type { BlobStore } from '../../storage';
 import { AccessTokens } from './access-tokens';
 import { UserArchives } from './archives';
 import { CallTokens } from './call-tokens';
+import { ClientBridgeBroker } from './client-bridge';
 import { CONTAINER_OPERATIONS } from '../operations';
 import { createContainerData } from './container-data';
 import { UserDocuments } from './documents';
@@ -111,11 +112,15 @@ async function gitCredentialsOf({ gitCredentials, gitPolicy = DEFAULT_EGRESS_POL
 }
 
 /** A window's call, answered by whoever the contract says. A key it brings is for the chat it is about. */
-function answerWithLend(control: ControlSideHost, hub: ContainerHub) {
+function answerWithLend(control: ControlSideHost, hub: ContainerHub, clientBridge: ClientBridgeBroker) {
   return async (request: WindowCall) => {
     const { lend, channel, args } = request;
     const routing = routingOf(channel);
     const chatId = routing?.ids?.length ? args[routing.ids[0]] : undefined;
+    if (typeof chatId === 'string' && chatId) {
+      clientBridge.noteWindowSender(request.ownerId, chatId, request.senderId);
+    }
+
     const lentChatId = lend && routing?.usesModel && typeof chatId === 'string' ? chatId : undefined;
 
     return answerWindowCall(control, hub, { ...request, ...(lentChatId ? { lentChatId } : {}) });
@@ -125,7 +130,13 @@ function answerWithLend(control: ControlSideHost, hub: ContainerHub) {
 /** Who answers windows: one startup-built control side and the containers. */
 function openWindowSide(
   parts: ControlPlaneParts,
-  { documents, archives, hub, oauthStates }: { documents: UserDocuments; archives: UserArchives; hub: ContainerHub; oauthStates: OAuthPendingStates }
+  {
+    documents,
+    archives,
+    hub,
+    oauthStates,
+    clientBridge
+  }: { documents: UserDocuments; archives: UserArchives; hub: ContainerHub; oauthStates: OAuthPendingStates; clientBridge: ClientBridgeBroker }
 ) {
   const { appDb, features, featureDatabases, rootBlobs, cipher } = parts;
   const { records, core } = createWindowRecords(
@@ -163,7 +174,7 @@ function openWindowSide(
   });
 
   const answer = prepareSubmissions({
-    answer: answerWithLend(control, hub),
+    answer: answerWithLend(control, hub, clientBridge),
     hub,
     threads: records.threads,
     submissions: new Submissions(appDb),
@@ -289,6 +300,11 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   const tokens = new AccessTokens(parts.secretKey);
   const leases = openLeases(parts, stores, (ownerId, epoch) => hub.refuseImage(ownerId, epoch));
   const access = new TokenAccess({ leases, chatOf, waitMs: parts.runningWaitMs });
+  const clientBridge = new ClientBridgeBroker({
+    cluster: parts.cluster,
+    now: parts.timing?.now,
+    onCapabilitiesChanged: (ownerId, snapshot) => hub.notify(ownerId, 'client', snapshot)
+  });
   const hub = new ContainerHub({
     callTokens: new CallTokens(tokens),
     leases,
@@ -298,6 +314,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     sendToWindows: parts.sendToWindows,
     usernameOf: parts.usernameOf,
     startContextOf: parts.startContextOf,
+    clientBridgeCall: (ownerId, request) => clientBridge.call(ownerId, request),
+    clientBridgeCancel: (ownerId, callId) => clientBridge.cancel(ownerId, callId),
     ...parts.timing
   });
 
@@ -326,7 +344,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
       projects: stores.projects,
       cipher,
       gitHosts: (ownerId) => gitHostsOf(parts, ownerId),
-      gitCredentials: (ownerId) => gitCredentialsOf(parts, ownerId)
+      gitCredentials: (ownerId) => gitCredentialsOf(parts, ownerId),
+      clientBridgeSnapshot: (ownerId) => clientBridge.snapshot(ownerId)
     })
   };
   const readers = readersOf(parts, core, own);
@@ -349,7 +368,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     tunnels
   });
 
-  const windowSide = openWindowSide(parts, { documents, archives, hub, oauthStates });
+  const windowSide = openWindowSide(parts, { documents, archives, hub, oauthStates, clientBridge });
   const sweep = async () => {
     await hub.sweep();
     await oauthStates.sweep();
@@ -359,6 +378,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   };
 
   const close = async () => {
+    clientBridge.close();
     tunnels.close();
     oauthStates.close();
     await windowSide.close();
@@ -369,6 +389,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     leases,
     hub,
     tunnels,
+    clientBridge,
     routes,
     documents,
     archives,

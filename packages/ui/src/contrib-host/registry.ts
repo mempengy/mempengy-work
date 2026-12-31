@@ -8,7 +8,18 @@ import type { ThreadRow } from '@mempengy/shared/ipc';
 import type { HostCapability } from '@mempengy/shared/places';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
-import type { ApprovalWords, ClaimPartWords, FeaturePage, FeatureSettings, FeatureTab, FeatureToggle, RendererFeature, ToolView, ToolWords } from './types';
+import type {
+  ApprovalWords,
+  ClaimPartWords,
+  FeatureCloudBridgeOption,
+  FeaturePage,
+  FeatureSettings,
+  FeatureTab,
+  FeatureToggle,
+  RendererFeature,
+  ToolView,
+  ToolWords
+} from './types';
 
 let rendererFeatures: RendererFeature[] = [];
 
@@ -28,9 +39,11 @@ function availableFeatures(capabilities = hostCapabilities.value) {
     return rendererFeatures;
   }
 
+  const isElectron = renderSurface() === 'electron';
+
   return rendererFeatures.filter(
     ({ manifest }) =>
-      !manifest.requiresWindow &&
+      (!manifest.requiresWindow || (isElectron && Boolean(manifest.clientBridge) && capabilities.includes('clientBridge'))) &&
       supportsHostEnvironment(manifest.environments, true) &&
       (!manifest.hostCapabilities || manifest.hostCapabilities.some((capability) => capabilities.includes(capability)))
   );
@@ -70,6 +83,9 @@ export const settingsSections = (placeId = currentPlace.value, capabilities = ho
       ? [{ ...feature.settings, id: `contrib:${feature.manifest.id}` as const }]
       : []
   );
+
+/** Desktop-to-cloud bridge capabilities offered by installed features (shown per connected cloud in Settings → Clouds). */
+export const cloudBridgeOptions = (): FeatureCloudBridgeOption[] => rendererFeatures.flatMap((feature) => (feature.cloudBridge ? [feature.cloudBridge] : []));
 
 /** The words for a claimed part with this prefix, from the feature whose documents have such parts. */
 export const featureClaimPart = (prefix: string): ClaimPartWords | undefined =>

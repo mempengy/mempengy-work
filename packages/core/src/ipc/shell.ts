@@ -95,6 +95,25 @@ export const shellHandlers = ({ projects, remote, settings }: Pick<Deps, 'projec
       await remote?.remove(id);
       broadcast('places:changed', null);
     },
+    'places:getBridgeCapabilities': (_e, id) => remote?.getBridgeCapabilities(id) ?? [],
+    'places:setBridgeCapabilities': (_e, id, capabilities) => {
+      if (!remote) {
+        throw new Error('Cloud connections are only available in Desktop');
+      }
+
+      const next = remote.setBridgeCapabilities(id, capabilities);
+      broadcast('places:changed', null);
+
+      return next;
+    },
+    'places:getThreadBridgeCapabilities': (_e, scopedThreadId) => remote?.getThreadBridgeCapabilities(scopedThreadId) ?? [],
+    'places:setThreadBridgeCapabilities': (_e, scopedThreadId, capabilities) => {
+      if (!remote) {
+        throw new Error('Cloud connections are only available in Desktop');
+      }
+
+      return remote.setThreadBridgeCapabilities(scopedThreadId, capabilities);
+    },
     'tunnels:open': async (_e, threadId, remotePort, shouldOpenBrowser = false) => {
       if (!remote) {
         throw new Error('Port tunneling is only available in Desktop');

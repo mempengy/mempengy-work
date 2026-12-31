@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import type * as Electron from 'electron';
-import type { FeatureContext, FeatureRuntime, FirstPartyStartDeps } from '@mempengy/feature-api/main';
+import type { DesktopClientBridgeHost, FeatureContext, FeatureRuntime, FirstPartyStartDeps } from '@mempengy/feature-api/main';
+import { decodePlaceId, placeOf, type Decision } from '@mempengy/shared/feature-api/shared';
 import {
   COMPUTER_MODES,
   computerContract,
@@ -22,6 +23,7 @@ import { LiveComputer } from './live';
 import { ComputerOverlay } from './overlay';
 import { TimingLog } from './timing';
 import { computerTools } from './tools';
+import { COMPUTER_TOOL_DEFS } from './tool-defs';
 import { COMPUTER_NOTE } from './prompt';
 import { shellGuard } from './shell-guard';
 
@@ -56,6 +58,74 @@ interface ComputerDeps {
   driver?: ComputerDriver | null;
 }
 
+interface ComputerBridgeParts {
+  hasDriver: boolean;
+  mode: () => ComputerMode;
+  tools: ReturnType<typeof computerTools>;
+  access: ComputerAccess;
+  lock: ControlLock;
+  currentHolder: () => string | null;
+  setBridgeHost: (host: DesktopClientBridgeHost) => void;
+}
+
+function createComputerClientBridge({
+  hasDriver,
+  mode,
+  tools,
+  access,
+  lock,
+  currentHolder,
+  setBridgeHost
+}: ComputerBridgeParts): FeatureRuntime['clientBridge'] {
+  const pendingRemoteInterrupts = new Map<string, { call: { id: string; name: string; args?: Record<string, unknown> } }[]>();
+  const toolByName = new Map<string, (typeof tools)[number]>(tools.map((entry) => [entry.name, entry]));
+  const schemaByName = new Map<string, { parse: (input: unknown) => unknown }>(Object.values(COMPUTER_TOOL_DEFS).map((def) => [def.name, def.schema]));
+
+  return {
+    capability: 'computer',
+    isAvailable: () => hasDriver && mode() !== 'never',
+    extraCapabilities: () => (mode() === 'always' ? ['computer:always'] : []),
+    attachHost: setBridgeHost,
+    onRemoteInterrupt: (scopedThreadId, requests) => {
+      pendingRemoteInterrupts.set(scopedThreadId, requests as { call: { id: string; name: string; args?: Record<string, unknown> } }[]);
+    },
+    onRemoteResume: (scopedThreadId, decisions) => {
+      const requests = pendingRemoteInterrupts.get(scopedThreadId);
+      if (!requests) {
+        return;
+      }
+
+      pendingRemoteInterrupts.delete(scopedThreadId);
+      recordAccessAnswers(access, { threadId: scopedThreadId, requests, decisions: decisions as Decision[] });
+    },
+    onPlaceDisabled: (placeId) => {
+      const holder = currentHolder();
+      if (holder && placeOf(holder) === placeId) {
+        lock.release(holder);
+      }
+    },
+    handlers: {
+      tool: async ({ scopedThreadId, signal }, toolName, args) => {
+        const name = String(toolName);
+        const entry = toolByName.get(name);
+        const schema = schemaByName.get(name);
+        if (!entry || !schema) {
+          throw new Error(`Unknown computer tool: ${name}`);
+        }
+
+        const validated = schema.parse(args);
+
+        return entry.func(validated as never, undefined, { configurable: { thread_id: scopedThreadId }, signal } as never);
+      },
+      turnEnded: ({ scopedThreadId }) => {
+        lock.release(scopedThreadId);
+        access.endTurn(scopedThreadId);
+        pendingRemoteInterrupts.delete(scopedThreadId);
+      }
+    }
+  };
+}
+
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
 export async function createComputer({
   context,
@@ -67,7 +137,18 @@ export async function createComputer({
 }: ComputerDeps): Promise<FeatureRuntime> {
   const electron = givenElectron ?? loadElectron();
   let started: FirstPartyStartDeps | undefined;
-  const stopRun = (threadId: string) => started?.runs.stop(threadId);
+  let bridgeHost: DesktopClientBridgeHost | undefined;
+  const stopRun = (threadId: string) => {
+    if (decodePlaceId(threadId)) {
+      void bridgeHost?.stopRemoteRun(threadId).catch(() => undefined);
+      lock.release(threadId);
+
+      return;
+    }
+
+    started?.runs.stop(threadId);
+  };
+
   // Read at each use, not once: the setting is the caller's own, and this feature is set up once for every user.
   const mode = (): ComputerMode => {
     const stored = context.settings.read<{ mode?: ComputerMode }>({});
@@ -78,6 +159,7 @@ export async function createComputer({
   const setMode = (next: ComputerMode): ComputerMode => {
     if (COMPUTER_MODES.includes(next)) {
       context.settings.write({ mode: next });
+      bridgeHost?.syncCapabilities();
     }
 
     return mode();
@@ -108,7 +190,9 @@ export async function createComputer({
   const timings = isTimed ? new TimingLog((line) => console.log(`[computer] ${line}`)) : null;
   /** The stop shortcut is one for the whole app: only the set-up that registered it may give it back. */
   let hasShortcut = false;
+  let currentHolder: string | null = null;
   const lock = new ControlLock((holder) => {
+    currentHolder = holder;
     live?.hold(holder);
     if (holder) {
       timings?.start();
@@ -151,8 +235,21 @@ export async function createComputer({
       })
     : [];
 
+  const clientBridge = createComputerClientBridge({
+    hasDriver: Boolean(driver),
+    mode,
+    tools,
+    access,
+    lock,
+    currentHolder: () => currentHolder,
+    setBridgeHost: (host) => {
+      bridgeHost = host;
+    }
+  });
+
   return {
     tools: () => tools,
+    clientBridge,
     agentExtension: {
       promptNoteInEveryMode: (toolNames) => (toolNames.has(REQUEST_ACCESS) ? `\n\n${COMPUTER_NOTE}` : ''),
       middleware: (toolNames) => (toolNames.has(REQUEST_ACCESS) ? [shellGuard()] : []),

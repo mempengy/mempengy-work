@@ -57,6 +57,7 @@ async function buildIpcDeps(parts: HandlerParts) {
   const { agent, features, workspace } = parts.agent;
   const { runs, submission, commentAsks, tracker, snapshots } = parts.runs;
   const privilegedIpc = features.privileged.start({ artifacts, comments, runs, sessions, usage: models.appData.usage });
+  parts.remote?.registerBridgeHandlers(features.clientBridgeHandlers());
   const threadService = createThreadService(parts);
   // Chats that features ran for a conversation that was deleted before they were deleted with it.
   for (const id of await threads.orphanedAgentChats()) {

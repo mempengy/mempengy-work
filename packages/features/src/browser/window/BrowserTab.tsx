@@ -10,8 +10,14 @@ import {
   type WheelEvent as ReactWheelEvent
 } from 'react';
 import {
+  activateTab,
   appPage,
+  closeTabEverywhere,
   notice,
+  openTab,
+  placeOf,
+  places,
+  renderSurface,
   settings,
   paneFor,
   isThreadDragging,
@@ -32,7 +38,19 @@ import { copy as browserCopy } from '@mempengy/shared/features/browser/copy';
 import { useAnimatedPresence } from '@mempengy/ui/components/ui/motion';
 import { Tip } from '@mempengy/ui/components/ui/tooltip';
 import { AreaAsk, type Shot } from './AreaAsk';
-import { browserFrames, browserInfo, browserLabel, browserPreviews, navigateTab } from './state';
+import {
+  BROWSER_TAB,
+  browserFrames,
+  browserInfo,
+  browserLabel,
+  browserPreviews,
+  closeBrowserView,
+  loadThreadBrowserMode,
+  navigateTab,
+  newBrowserTabId,
+  setThreadBrowserMode,
+  threadBrowserMode
+} from './state';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { browserApi } from './api';
 import { createResizeFreeze, type Still } from './resize-freeze';
@@ -487,6 +505,71 @@ function ShownElsewhere({ onShowHere }: { onShowHere: () => void }) {
   );
 }
 
+/** Per-chat switcher between Cloud and Local browser for cloud chats on Desktop when Local Browser is enabled for that cloud. */
+function BrowserTargetSwitch({ threadId, tabId, currentUrl }: { threadId: string; tabId: string; currentUrl: string }) {
+  const placeId = placeOf(threadId);
+  const place = placeId ? places.value.find((candidate) => candidate.id === placeId) : undefined;
+  const isAllowed = Boolean(renderSurface() === 'electron' && place?.bridgeCapabilities?.includes('localBrowser'));
+  const mode = threadBrowserMode.value[threadId] ?? (placeOf(tabId) === null ? 'local' : 'cloud');
+
+  useEffect(() => {
+    if (isAllowed) {
+      void loadThreadBrowserMode(threadId);
+    }
+  }, [isAllowed, threadId]);
+
+  if (!isAllowed) {
+    return null;
+  }
+
+  const switchMode = async (next: 'cloud' | 'local') => {
+    if (next === mode) {
+      return;
+    }
+
+    await setThreadBrowserMode(threadId, next);
+    const isTabLocal = placeOf(tabId) === null;
+    if ((next === 'local') !== isTabLocal) {
+      const nextTabId = newBrowserTabId(threadId);
+      openTab(threadId, { kind: BROWSER_TAB, id: nextTabId, url: currentUrl || undefined });
+      activateTab(threadId, `${BROWSER_TAB}:${nextTabId}`);
+      if (!currentUrl) {
+        closeBrowserView(tabId);
+        closeTabEverywhere(threadId, `${BROWSER_TAB}:${tabId}`);
+      }
+    }
+  };
+
+  return (
+    <div role="group" aria-label={browserCopy.pane.browserTarget} className="flex shrink-0 items-center rounded-md border bg-muted/50 p-0.5 text-[11px]">
+      <Tip label={browserCopy.pane.cloudBrowserTip}>
+        <button
+          type="button"
+          onClick={() => void switchMode('cloud')}
+          className={cn(
+            'rounded px-2 py-0.5 font-medium transition-colors duration-150',
+            mode === 'cloud' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          {browserCopy.pane.cloudBrowser}
+        </button>
+      </Tip>
+      <Tip label={browserCopy.pane.localBrowserTip}>
+        <button
+          type="button"
+          onClick={() => void switchMode('local')}
+          className={cn(
+            'rounded px-2 py-0.5 font-medium transition-colors duration-150',
+            mode === 'local' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          {browserCopy.pane.localBrowser}
+        </button>
+      </Tip>
+    </div>
+  );
+}
+
 /** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
 export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
   const tabId = tab.id ?? '';
@@ -525,10 +608,11 @@ export function BrowserTab({ tab, live }: { tab: ContribTab; live: boolean }) {
       <div className="flex items-center gap-1 border-b px-2 py-1.5">
         <NavButtons pageInfo={pageInfo} onNav={nav} />
         <AddressBar url={url} onGo={go} />
+        {thread && <BrowserTargetSwitch threadId={thread} tabId={tabId} currentUrl={url} />}
         <AskAreaButton isSelecting={!!shot} hasPage={!!url} onStart={() => void startSelect()} onCancel={endSelect} />
         <ControlButton tabId={tabId} pageInfo={pageInfo} />
       </div>
-      {!supportsNativeCapture(thread) && <LivestreamBanner isControlled={Boolean(pageInfo?.controlled)} />}
+      {!supportsNativeCapture(tabId) && <LivestreamBanner isControlled={Boolean(pageInfo?.controlled)} />}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {window.pengy ? (
           <BrowserSlot

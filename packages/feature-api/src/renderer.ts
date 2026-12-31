@@ -19,7 +19,7 @@ export {
 } from '@mempengy/ui/contrib-host/types';
 
 // Talking to the main half.
-export { contribClient, onContribEvent, featureSettings } from '@mempengy/ui/contrib-host/client';
+export { contribClient, localContribClient, onContribEvent, featureSettings } from '@mempengy/ui/contrib-host/client';
 
 // Tabs.
 export type { BodyProps, RunInfo, TabInfo } from '@mempengy/ui/components/rightpane/tab-def';
@@ -34,6 +34,7 @@ export { submitMessage } from '@mempengy/ui/agent';
 export { placeOf, scopeIdForOwner } from '@mempengy/shared/place-id';
 export { useSettingsScope } from '@mempengy/ui/state/settings-scope';
 export { api, currentPlace, invokeAtPlace } from '@mempengy/ui/api';
+export { places } from '@mempengy/ui/state/library';
 export { fillChatSlots } from '@mempengy/ui/chat-slots';
 export type { WorkedView } from '@mempengy/ui/chat-slots';
 export { PreviewCard } from '@mempengy/ui/components/chat/PreviewCard';

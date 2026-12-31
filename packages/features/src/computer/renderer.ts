@@ -10,6 +10,11 @@ import { appNameOf as appName, registerComputer } from './window/register';
 
 export const computerRenderer: RendererFeature = {
   manifest: computer,
+  cloudBridge: {
+    capability: 'computer',
+    label: computerCopy.cloudBridge.label,
+    description: computerCopy.cloudBridge.description
+  },
   start() {
     registerComputer();
     connectComputer();

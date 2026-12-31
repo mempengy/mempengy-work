@@ -40,6 +40,7 @@ function useStill(target: ComputerWindow, screenshot: string | undefined, hasFra
 function LiveCard({ threadId, target, doing, blocks }: { threadId: string; target: ComputerWindow; doing: string; blocks: Block[] }) {
   const card = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  // Computer use always runs on the user's local Desktop, so native window capture works for both local and bridged cloud chats.
   const hasFrame = useLiveStream(card, video, threadId, { kind: 'window', windowId: target.windowId });
   const still = useStill(target, findScreenshot(blocks, target.windowId), hasFrame, lastFrames.value[frameKey(threadId, target.windowId)]);
 

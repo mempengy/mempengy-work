@@ -64,4 +64,11 @@ export interface ContainerHubParts {
   usernameOf?: (ownerId: string) => string | undefined;
   /** Resolves per-user identity, mounted locations, workspace root, and profile for container provisioning. */
   startContextOf?: (ownerId: string) => Promise<ContainerStartContext> | ContainerStartContext;
+  /** Forwards a reverse RPC call from a container to the user's connected Desktop client. */
+  clientBridgeCall?: (
+    ownerId: string,
+    request: { id: string; feature: string; method: string; threadId: string; args: unknown[] }
+  ) => Promise<{ isOk: true; value?: unknown } | { isOk: false; error: { name: string; message: string; details?: Record<string, unknown> } }>;
+  /** Cancels an in-flight reverse RPC call on the user's connected Desktop client. */
+  clientBridgeCancel?: (ownerId: string, callId: string) => void;
 }

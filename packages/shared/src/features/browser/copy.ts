@@ -98,7 +98,12 @@ export const copy = featureCopy('browser', {
     liveView: 'Live view',
     liveViewNote: 'View only. Click Take over to interact.',
     liveControl: "You're in control",
-    liveControlNote: 'Streamed from your cloud browser. Clicks and typing may feel slightly delayed.'
+    liveControlNote: 'Streamed from your cloud browser. Clicks and typing may feel slightly delayed.',
+    browserTarget: 'Browser location',
+    cloudBrowser: 'Cloud',
+    localBrowser: 'Local',
+    cloudBrowserTip: 'Use the cloud container browser for this chat',
+    localBrowserTip: 'Use this computer’s native browser for this chat'
   },
   system: {
     typing: 'Typing',
@@ -118,5 +123,9 @@ export const copy = featureCopy('browser', {
   },
   groupLabel: (count: string | number | null | undefined) => `Used the browser ${count}×`,
   lastView: 'Last view',
-  tabShort: 'Browser'
+  tabShort: 'Browser',
+  cloudBridge: {
+    label: 'Local browser',
+    description: 'Allow cloud chats to switch to this computer’s native browser (uses your local sessions and network).'
+  }
 });

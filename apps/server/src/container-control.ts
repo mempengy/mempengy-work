@@ -172,7 +172,14 @@ function capabilitiesOf(features: typeof mainFeatures, isByokAllowed: boolean): 
   const offered = features.flatMap((feature) => feature.manifest.hostCapabilities ?? []);
 
   return [
-    ...new Set<HostCapability>(['livestreamBrowser', 'repositoryProjects', 'portTunnel', ...(isByokAllowed ? (['byok'] as const) : []), ...offered])
+    ...new Set<HostCapability>([
+      'livestreamBrowser',
+      'repositoryProjects',
+      'portTunnel',
+      'clientBridge',
+      ...(isByokAllowed ? (['byok'] as const) : []),
+      ...offered
+    ])
   ].filter((capability) => capability !== 'nativeBrowser');
 }
 
@@ -342,6 +349,7 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
       handleOAuthCallback: (url) => plane.finishSignIn(url),
       containers: plane.routes,
       openTunnel: (socket, target) => plane.tunnels.openFromClient(socket, target),
+      openClientBridge: (socket, target) => plane.clientBridge.attach(socket, target),
       isReady: () => isDatabaseReady(storage.appDb),
       roles: [...deployment.roles],
       state,

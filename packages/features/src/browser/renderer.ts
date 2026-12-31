@@ -21,6 +21,11 @@ import { browserDemos, followDemoBrowser } from './dev/demos';
 
 export const browserRenderer: RendererFeature = {
   manifest: browser,
+  cloudBridge: {
+    capability: 'localBrowser',
+    label: browserCopy.cloudBridge.label,
+    description: browserCopy.cloudBridge.description
+  },
   start() {
     registerBrowser();
     onContribEvent(browserContract, 'event', onBrowserEvent);

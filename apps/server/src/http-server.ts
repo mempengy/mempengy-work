@@ -68,6 +68,8 @@ export interface HttpServerOptions {
   };
   /** Bridges an authenticated Desktop tunnel WebSocket to a port inside the user's live container. */
   openTunnel?: (socket: WebSocket, target: { ownerId: string; threadId: string; port: number }) => Promise<void> | void;
+  /** Attaches an authenticated Desktop client-bridge WebSocket for reverse RPC from the user's container. */
+  openClientBridge?: (socket: WebSocket, target: { ownerId: string; clientId: string }) => void;
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
   handleOAuthCallback?: (url: URL) => { status: number; html: string } | Promise<{ status: number; html: string }>;
   desktopKeys?: DesktopKeys;
@@ -571,7 +573,8 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
     const url = new URL(request.url ?? '/', `http://${request.headers.host ?? '127.0.0.1'}`);
     const tunnelMatch = /^\/api\/tunnels\/([^/]+)\/(\d{1,5})$/.exec(url.pathname);
     const isEventsPath = url.pathname === '/api/events';
-    if (!isEventsPath && !(tunnelMatch && options.openTunnel)) {
+    const isClientBridgePath = url.pathname === '/api/client-bridge' && Boolean(options.openClientBridge);
+    if (!isEventsPath && !isClientBridgePath && !(tunnelMatch && options.openTunnel)) {
       socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
       socket.destroy();
 
@@ -609,6 +612,28 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       const ownerId = hub && session ? gate.userOf(session).id : 'local';
       wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
         void Promise.resolve(options.openTunnel?.(ws, { ownerId, threadId, port })).catch(() => ws.close(1011, 'Tunnel failed'));
+      });
+
+      return;
+    }
+
+    if (isClientBridgePath && options.openClientBridge) {
+      const ownerId = hub && session ? gate.userOf(session).id : 'local';
+      const clientId = url.searchParams.get('clientId') || randomUUID();
+      wss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
+        if (sessionId && session) {
+          const sockets = sessionSockets.get(sessionId) ?? new Set<WebSocket>();
+          sockets.add(ws);
+          sessionSockets.set(sessionId, sockets);
+          ws.once('close', () => {
+            sockets.delete(ws);
+            if (!sockets.size) {
+              sessionSockets.delete(sessionId);
+            }
+          });
+        }
+
+        options.openClientBridge?.(ws, { ownerId, clientId });
       });
 
       return;

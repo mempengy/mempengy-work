@@ -112,8 +112,17 @@ export interface FeaturePage {
   isBusy?: () => boolean;
 }
 
+export interface FeatureCloudBridgeOption {
+  /** Capability name registered with the Desktop ClientBridge. */
+  capability: string;
+  label: string;
+  description: string;
+}
+
 export interface RendererFeature {
   manifest: FeatureManifest;
+  /** Optional Desktop-to-cloud bridge opt-in shown per connected cloud in Settings → Clouds. */
+  cloudBridge?: FeatureCloudBridgeOption;
   pages?: FeaturePage[];
   tabs?: FeatureTab[];
   /** How the kinds of artifact this feature owns look and open. */

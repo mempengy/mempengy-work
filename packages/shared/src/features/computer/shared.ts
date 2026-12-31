@@ -23,7 +23,8 @@ export const computer: FeatureManifest = {
   id: 'computer',
   ipc: computerContract,
   requiresWindow: true,
-  environments: ['desktop'],
+  clientBridge: true,
+  environments: ['desktop', 'headless'],
   hostCapabilities: ['computer'],
   // It asks the user on cards of its own, guards every agent's shell, keeps its state in its own database and can stop a run.
   capabilities: ['agent-extension', 'full-hooks', 'runs'],

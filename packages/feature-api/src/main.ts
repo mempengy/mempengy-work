@@ -9,6 +9,10 @@ export { implement, implementPart } from '@mempengy/core/contrib-host/types';
 export type {
   ControlContext,
   ControlHalf,
+  DesktopClientBridgeContext,
+  DesktopClientBridgeHandler,
+  DesktopClientBridgeHost,
+  FeatureClientBridge,
   FeatureContext,
   FeatureGitAuth,
   FeatureHooks,

@@ -90,9 +90,44 @@ export type ControlFrame =
   | { type: 'stop'; reason: 'idle' | 'upgrade' | 'shutdown' | 'replaced'; deadlineAt: number }
   /** Open an outbound WebSocket to `<serverUrl><CONTAINER_PATHS.tunnel>/<id>` and pipe it to `127.0.0.1:<port>` if owned by `threadId`. */
   | { type: 'tunnel'; id: string; threadId: string; port: number; serverUrl?: string }
+  /** Answer to a container's `clientCall` forwarded to the user's connected Desktop client. */
+  | { type: 'clientAnswer'; id: string; isOk: true; value?: unknown }
+  | { type: 'clientAnswer'; id: string; isOk: false; error: { name: string; message: string; details?: Record<string, unknown> } }
   | { type: 'ping' };
 
-export type NoticeTopic = 'chat' | 'setup';
+export type NoticeTopic = 'chat' | 'setup' | 'client';
+
+/** Hard server-side resource bounds for the Desktop client bridge. */
+export const CLIENT_BRIDGE_LIMITS = {
+  maxFrameBytes: 16 * 1024 * 1024,
+  maxSocketsPerUser: 8,
+  maxInFlightPerUser: 16,
+  callTimeoutMs: 120_000
+} as const;
+
+/** What a user's connected Desktop client(s) currently offer to their cloud container. */
+export interface ClientBridgeSnapshot {
+  capabilities: string[];
+  threadCapabilities: Record<string, string[]>;
+}
+
+/** Control plane to Desktop over `/api/client-bridge`. */
+export type BridgeServerFrame =
+  { type: 'call'; id: string; feature: string; method: string; threadId: string; args: unknown[] } | { type: 'cancel'; id: string };
+
+/** Desktop to control plane over `/api/client-bridge`. */
+export const bridgeClientFrame = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('register'),
+    capabilities: z.array(id).max(64),
+    threadCapabilities: z.record(id, z.array(id).max(64)).optional()
+  }),
+  z.discriminatedUnion('isOk', [
+    z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(true), value: z.unknown().optional() }),
+    z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(false), error: failure })
+  ])
+]);
+export type BridgeClientFrame = z.infer<typeof bridgeClientFrame>;
 
 export const containerFrame = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('hello'), protocolVersion: z.number().int(), workspaceRoot: z.string().max(10_000) }),
@@ -112,6 +147,8 @@ export const containerFrame = z.discriminatedUnion('type', [
     /** Git projects whose work is not saved yet. */
     unsavedProjects: z.array(id).max(10_000)
   }),
+  z.strictObject({ type: z.literal('clientCall'), id, feature: id, method: id, threadId: id, args: z.array(z.unknown()).max(32) }),
+  z.strictObject({ type: z.literal('clientCancel'), id }),
   z.strictObject({ type: z.literal('pong') })
 ]);
 /** Container to control plane. Checked with `containerFrame` on arrival. */
@@ -193,6 +230,8 @@ export interface ContainerSetup {
   addedBuiltins: string[];
   /** Features' own small files by name: each one's settings (`<feature>.json`) and what a feature keeps beside them. */
   documents: Record<string, string>;
+  /** What the user's connected Desktop client(s) currently bridge to this container. */
+  clientBridge?: ClientBridgeSnapshot;
 }
 
 /** An entry of a list in a feature's file, told apart from the others by its number. */

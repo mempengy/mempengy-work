@@ -69,6 +69,7 @@ export const copy = featureCopy('computer', {
   },
   banner: {
     inUse: (name: string) => `${name} is using your computer`,
+    inUseFromCloud: (cloudName: string) => `${cloudName} is using your computer`,
     stop: 'Stop',
     showApp: 'Show the app window',
     preview: (app: string) => `The ${app} window`,
@@ -120,5 +121,9 @@ export const copy = featureCopy('computer', {
   settingsTab: {
     label: 'Computer use',
     blurb: (name: string | number | null | undefined) => `Let ${name} work in other apps on this Mac.`
+  },
+  cloudBridge: {
+    label: 'Computer use',
+    description: 'Let cloud chats see and control apps on this Mac while Desktop is connected (still asks for approval).'
   }
 });
