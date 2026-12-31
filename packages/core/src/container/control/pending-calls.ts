@@ -103,7 +103,7 @@ export function lentModelOf({ lend, lentModel }: WindowCall): LentModel | undefi
       providerId: lend.providerId,
       model: lend.model,
       variant: lend.variant,
-      ...(lend.vision !== undefined ? { vision: lend.vision } : {}),
+      ...(lend.modalities !== undefined ? { modalities: lend.modalities } : {}),
       ...(lend.contextWindow !== undefined ? { contextWindow: lend.contextWindow } : {})
     })
   );

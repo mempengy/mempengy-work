@@ -40,7 +40,7 @@ const LENT_PLACEHOLDER_KEY = 'lent-for-the-turn';
 export type LentContext = (sourceProviderId: string, context: ProviderRequestContext) => Partial<ProviderRequestContext>;
 
 /** Capabilities Desktop reported for the active chat's lent model, when the server has no model list for it. */
-export type LentModelInfo = (fullModelId: string) => Pick<ModelLend, 'vision' | 'contextWindow'> | undefined;
+export type LentModelInfo = (fullModelId: string) => Pick<ModelLend, 'modalities' | 'contextWindow'> | undefined;
 
 class DesktopProviderAdapter implements ModelProvider {
   readonly meta;
@@ -65,10 +65,10 @@ class DesktopProviderAdapter implements ModelProvider {
 
   supportsModality(...args: Parameters<ModelProvider['supportsModality']>) {
     const [model, modelId, modality] = args;
-    if (!model && modality === 'image') {
+    if (!model) {
       const lent = this.lentModelOf?.(`${this.meta.id}:${modelId}`);
-      if (lent?.vision !== undefined) {
-        return lent.vision;
+      if (lent?.modalities?.input) {
+        return modality === 'text' || lent.modalities.input.includes(modality);
       }
     }
 
