@@ -42,7 +42,7 @@ The server runs the agent and owns the data (chats, artifacts, files, connectors
 
 A server asks for a token in `Authorization: Bearer …`. Desktop sends it only in headers, never in a URL or to the window, and every request uses `redirect: 'error'`.
 
-Feature manifests can scope identifiers inside their chat events and saved transcript blocks, so live updates and restored snapshots refer to the same cloud-owned entities as feature API results.
+Feature manifests can scope identifiers inside their chat events and saved transcript blocks. The existing channel and event routing rules apply these transforms alongside core identifier scoping, so live updates and restored history refer to the same cloud-owned entities as feature API results. The routing rules receive the transforms from the main process, keeping the preload independent of feature manifests.
 
 ## Talking to a cloud
 

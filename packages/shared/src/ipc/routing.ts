@@ -3,6 +3,7 @@
  * Features say the same about their own channels in their contract (`contrib/shared.ts`).
  */
 import type { Attachment } from '../attachments';
+import type { AgentEvent } from '../events';
 import type { Queue } from '../queue';
 import type { ChatSnapshot, LiveChat } from '../session';
 import type { TState } from '../transcript';
@@ -12,6 +13,8 @@ import type { Channel, ContentHit, ArtifactHit, FileHit, IpcEvents, ThreadItem, 
 /** Where in the arguments an identifier sits: argument index, then keys or array positions inside it. */
 export type IdPath = readonly (string | number)[];
 export type ScopeId = (id: string) => string;
+/** Feature-owned chat content is opaque to core routing. */
+export type ScopeChatBody = (feature: string, name: string, body: Record<string, unknown>, scope: ScopeId) => Record<string, unknown>;
 
 export interface ChannelRouting {
   /**
@@ -24,7 +27,7 @@ export interface ChannelRouting {
   /** Identifiers inside an argument, found by looking at the arguments. */
   nestedIds?: (args: readonly unknown[]) => IdPath[];
   /** Gives the identifiers in what a host returns the host's scope. */
-  result?: (value: unknown, scope: ScopeId) => unknown;
+  result?: (value: unknown, scope: ScopeId, scopeChatBody?: ScopeChatBody) => unknown;
   /** The other windows are told the library or the settings changed. */
   changes?: 'library' | 'settings';
   /** The call can make the host use a model, so a person's lent key travels with it (`RpcRequest.lend`) and lives until the chat's turn ends. */
@@ -41,12 +44,22 @@ export function scopeQueue(scope: ScopeId, queue: Queue): Queue {
   return { ...queue, items: queue.items.map((item) => ({ ...item, attachments: scopeAttachments(scope, item.attachments) ?? [] })) };
 }
 
-export function scopeState(scope: ScopeId, state: TState): TState {
+export function scopeChatEvent(scope: ScopeId, event: AgentEvent, scopeChatBody?: ScopeChatBody): AgentEvent {
+  return event.type === 'feature' && scopeChatBody ? { ...event, body: scopeChatBody(event.feature, event.name, event.body, scope) } : event;
+}
+
+export function scopeState(scope: ScopeId, state: TState, scopeChatBody?: ScopeChatBody): TState {
   return {
     ...state,
-    blocks: state.blocks.map((block) => (block.kind === 'user' ? { ...block, attachments: scopeAttachments(scope, block.attachments) } : block)),
+    blocks: state.blocks.map((block) => {
+      if (block.kind === 'user') {
+        return { ...block, attachments: scopeAttachments(scope, block.attachments) };
+      }
+
+      return block.kind === 'feature' && scopeChatBody ? { ...block, body: scopeChatBody(block.feature, block.name, block.body, scope) } : block;
+    }),
     ...(state.queue ? { queue: scopeQueue(scope, state.queue) } : {}),
-    ...(state.subs ? { subs: Object.fromEntries(Object.entries(state.subs).map(([id, sub]) => [id, scopeState(scope, sub)])) } : {})
+    ...(state.subs ? { subs: Object.fromEntries(Object.entries(state.subs).map(([id, sub]) => [id, scopeState(scope, sub, scopeChatBody)])) } : {})
   };
 }
 
@@ -84,8 +97,12 @@ const scopeFileHitsResult = (value: unknown, scope: ScopeId) =>
 
 const scopeAttachmentResult = (value: unknown, scope: ScopeId) => ({ ...(value as Attachment), id: scope((value as Attachment).id) });
 
-const scopeItemsResult = (value: unknown, scope: ScopeId) =>
-  (value as ThreadItem[]).map((item) => (item.kind === 'user' ? { ...item, attachments: scopeAttachments(scope, item.attachments) } : item));
+const scopeItemsResult = (value: unknown, scope: ScopeId, scopeChatBody?: ScopeChatBody) =>
+  (value as ThreadItem[]).map((item) =>
+    item.kind === 'user'
+      ? { ...item, attachments: scopeAttachments(scope, item.attachments) }
+      : { ...item, event: scopeChatEvent(scope, item.event, scopeChatBody) }
+  );
 
 const scopeRewindResult = (value: unknown, scope: ScopeId) => {
   const result = value as { text: string; attachments?: Attachment[] };
@@ -93,10 +110,10 @@ const scopeRewindResult = (value: unknown, scope: ScopeId) => {
   return { ...result, attachments: scopeAttachments(scope, result.attachments) };
 };
 
-const scopeSnapshotResult = (value: unknown, scope: ScopeId) => {
+const scopeSnapshotResult = (value: unknown, scope: ScopeId, scopeChatBody?: ScopeChatBody) => {
   const snapshot = value as ChatSnapshot;
 
-  return { ...snapshot, state: scopeState(scope, snapshot.state) };
+  return { ...snapshot, state: scopeState(scope, snapshot.state, scopeChatBody) };
 };
 
 /** The target of an instructions call names the chat or the project that owns it. */

@@ -22,7 +22,7 @@ import {
   X,
   ToggleRight
 } from 'lucide-react';
-import { lazy, Suspense, Fragment, useEffect, useState } from 'react';
+import { lazy, Suspense, Fragment, useEffect, useRef, useState } from 'react';
 import { overlays } from '@/layout';
 import { notice, noticeText, personaName, pluginSection, settingsOpen, settingsTab } from '@/state';
 import { SettingsContext, useSettingsSession } from '../state/settings-scope';
@@ -31,6 +31,7 @@ import { Button } from './ui/button';
 import { DialogFrame } from './ui/dialog';
 import { LoadingSpinner, PanelSkeleton } from './ui/loading';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import { useEdgeFade } from './ui/use-edge-fade';
 import { settingsSections, supportsHostEnvironment, type HostEnvironment } from '@/contrib-host/registry';
 import { copy } from '@mempengy/themes/active';
 
@@ -166,34 +167,50 @@ const tabs = (name: string, placeId: string | null) =>
   ] as const;
 
 function SettingsNav({ entries, scope, onScope }: { entries: readonly ReturnType<typeof tabs>[number][]; scope: string; onScope: (id: string) => void }) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const { hasMoreBefore, measure } = useEdgeFade(listRef, 'y');
+
   return (
-    <nav className="flex min-h-0 w-52 shrink-0 flex-col border-r bg-sidebar p-3">
-      <RadixDialog.Title className="shrink-0 px-2.5 pb-2 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
-      {places.value.length > 0 && (
-        <div className="mb-2 shrink-0 space-y-1">
-          <div className="px-2.5 text-[11px] text-muted-foreground">{copy.sidebar.footer.editingSettingsFor}</div>
-          <PlacePicker managing selected={scope} onPick={(id) => onScope(id ?? '')} className="w-full" />
-        </div>
-      )}
-      <div className="scroll-y min-h-0 flex-1 pr-0.5">
-        <RadixTabs.List aria-label={copy.settings.dialog.sections} className="flex flex-col gap-0.5">
-          {entries.map((tab, i) => (
-            <Fragment key={tab.id}>
-              {(i === 0 || entries[i - 1].group !== tab.group) && (
-                <div className={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{tab.group}</div>
-              )}
-              <RadixTabs.Trigger
-                value={tab.id}
-                className="relative flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100"
-              >
-                <tab.icon size={15} />
-                {tab.label}
-              </RadixTabs.Trigger>
-            </Fragment>
-          ))}
-        </RadixTabs.List>
+    <nav className="flex min-h-0 w-52 shrink-0 flex-col border-r bg-sidebar py-3">
+      <div className="shrink-0 px-3">
+        <RadixDialog.Title className="px-2.5 pb-2 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
+        {places.value.length > 0 && (
+          <div className="mb-2 space-y-1">
+            <div className="px-2.5 text-[11px] text-muted-foreground">{copy.sidebar.footer.editingSettingsFor}</div>
+            <PlacePicker managing selected={scope} onPick={(id) => onScope(id ?? '')} className="w-full" />
+          </div>
+        )}
       </div>
-      <div className="shrink-0 border-t px-2.5 pb-0.5 pt-2.5 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-x-0 top-0 z-10 h-6 bg-gradient-to-b from-sidebar via-sidebar/80 to-transparent transition-opacity duration-200',
+            hasMoreBefore ? 'opacity-100' : 'opacity-0'
+          )}
+        />
+        <div ref={listRef} onScroll={measure} className="scroll-y min-h-0 flex-1 px-3">
+          <RadixTabs.List aria-label={copy.settings.dialog.sections} className="flex flex-col gap-0.5">
+            {entries.map((tab, i) => (
+              <Fragment key={tab.id}>
+                {(i === 0 || entries[i - 1].group !== tab.group) && (
+                  <div className={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>
+                    {tab.group}
+                  </div>
+                )}
+                <RadixTabs.Trigger
+                  value={tab.id}
+                  className="relative flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100"
+                >
+                  <tab.icon size={15} />
+                  {tab.label}
+                </RadixTabs.Trigger>
+              </Fragment>
+            ))}
+          </RadixTabs.List>
+        </div>
+      </div>
+      <div className="mx-3 shrink-0 border-t px-2.5 pb-0.5 pt-2.5 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
     </nav>
   );
 }

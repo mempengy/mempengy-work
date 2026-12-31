@@ -1,8 +1,8 @@
 import type { RefObject } from 'react';
 import { useCallback, useLayoutEffect, useState } from 'react';
 
-/** Which sides of a sideways scroller have more to scroll to, so that only those are faded. */
-export function useEdgeFade<Scroller extends HTMLElement>(scroller: RefObject<Scroller | null>) {
+/** Which sides of a scroller have more to scroll to, so that only those are faded. */
+export function useEdgeFade<Scroller extends HTMLElement>(scroller: RefObject<Scroller | null>, axis: 'x' | 'y' = 'x') {
   const [hasMoreBefore, setHasMoreBefore] = useState(false);
   const [hasMoreAfter, setHasMoreAfter] = useState(false);
 
@@ -12,10 +12,14 @@ export function useEdgeFade<Scroller extends HTMLElement>(scroller: RefObject<Sc
       return;
     }
 
-    setHasMoreBefore(element.scrollLeft > 1);
+    const offset = axis === 'y' ? element.scrollTop : element.scrollLeft;
+    const content = axis === 'y' ? element.scrollHeight : element.scrollWidth;
+    const viewport = axis === 'y' ? element.clientHeight : element.clientWidth;
+
+    setHasMoreBefore(offset > 1);
     // A pixel of slack, as scroll positions can be fractions.
-    setHasMoreAfter(element.scrollWidth - element.clientWidth - element.scrollLeft > 1);
-  }, [scroller]);
+    setHasMoreAfter(content - viewport - offset > 1);
+  }, [scroller, axis]);
 
   // After every render, since opening, closing or renaming a tab changes how much there is to scroll.
   useLayoutEffect(measure);

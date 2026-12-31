@@ -66,6 +66,14 @@ test('scopes feature chat identities in live events, snapshots and resets', () =
   const converted = scopeRemoteEvent('cloud', 'chat:delta', event) as typeof event;
   assert.equal(converted.item.event.body.from, `agent:${member}`);
   assert.equal(converted.item.event.body.text, 'member');
+  const history = remoteResult('cloud', 'threads:load', [{ kind: 'event', event: post }]) as { event: typeof post }[];
+  assert.equal(history[0].event.body.from, `agent:${member}`);
+  const draft = { ...post, name: 'draft' };
+  const convertedDraft = scopeRemoteEvent('cloud', 'chat:delta', { ...event, item: { kind: 'event', event: draft } }) as typeof event;
+  assert.equal(convertedDraft.item.event.body.from, `agent:${member}`);
+  const unrelated = { ...post, feature: 'unknown' };
+  const convertedUnrelated = scopeRemoteEvent('cloud', 'chat:delta', { ...event, item: { kind: 'event', event: unrelated } }) as typeof event;
+  assert.deepEqual(convertedUnrelated.item.event, unrelated);
   const snapshot = remoteResult('cloud', 'chat:snapshot', { state }) as { state: typeof state };
   assert.equal(snapshot.state.blocks[0].body.from, `agent:${member}`);
   assert.equal(snapshot.state.subs.sub.blocks[0].body.from, `agent:${member}`);
