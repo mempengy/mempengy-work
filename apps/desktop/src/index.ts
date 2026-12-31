@@ -268,6 +268,7 @@ app.whenReady().then(async () => {
     },
     (url) => void shell.openExternal(url)
   );
+  remoteManager.setOnPlacesChanged(() => broadcast('places:changed', null));
   shutdown.add('remote', () => remoteManager?.close());
   const startupLink = process.argv.find((argument) => argument.startsWith('mempengy://'));
   if (startupLink) {

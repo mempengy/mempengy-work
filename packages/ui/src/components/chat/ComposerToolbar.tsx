@@ -1,6 +1,8 @@
 import { ArrowUp, ListPlus, Paperclip, Square } from 'lucide-react';
 import { useRef } from 'react';
 import { settings } from '@/state';
+import { currentPlace } from '@/api';
+import { cloudCondition } from '../../state/library';
 import { addFiles, pendingOf } from '@/attachments';
 import { retryPendingSubmission, stopRun } from '@/agent';
 import { hasPendingBubbles } from '@/session-progress';
@@ -114,6 +116,22 @@ function ActionButtons({
   );
 }
 
+function composerStatusLabel(): string {
+  const placeId = currentPlace.value;
+  if (placeId) {
+    const condition = cloudCondition(placeId);
+    if (condition === 'offline') {
+      return copy.sidebar.footer.offline;
+    }
+
+    if (condition === 'sign-in-required') {
+      return copy.sidebar.footer.signInRequired;
+    }
+  }
+
+  return copy.common.starting;
+}
+
 /** The row under the message box: attach, the choices for the run, and send or stop. */
 export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelPicker, onSubmit }: ComposerToolbarProps) {
   const picker = useRef<HTMLInputElement>(null);
@@ -154,7 +172,7 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, needsModel, modelP
       </Tip>
       {!settings.value && (
         <span role="status" className="text-xs text-muted-foreground">
-          {copy.common.starting}
+          {composerStatusLabel()}
         </span>
       )}
       <ModelPicker {...modelPicker} />

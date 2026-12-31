@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { EventChannel, IpcEvents, ThreadRow, TunnelInfo, WorkspaceTree } from '@mempengy/shared/ipc';
 import type { HostDiscovery } from '@mempengy/shared/transport';
 import type { Place, PlaceLibrary } from '@mempengy/shared/places';
+import type { AccountIdentity } from '@mempengy/shared/account-identity';
 import { decodePlaceId } from '@mempengy/shared/place-id';
 import { scopeThread, scopeWorkspaceTree } from '@mempengy/shared/place-library';
 import type { RemoteHosts } from './hosts';
@@ -29,10 +30,13 @@ const SETTINGS_CHANNELS: ReadonlySet<string> = new Set([
 export class RemoteManager {
   private readonly connections = new Map<string, RemoteTransport>();
   private readonly bridges = new Map<string, RemoteClientBridge>();
+  private readonly identities = new Map<string, AccountIdentity>();
+  private readonly pendingIdentities = new Set<string>();
   private bridgeHandlers: readonly RegisteredBridgeFeature[] = [];
   private readonly keyLender: KeyLender;
   private readonly tunnels: PortTunnelManager;
   private onTunnelsChanged: (tunnels: TunnelInfo[]) => void = () => undefined;
+  private onPlacesChanged: () => void = () => undefined;
   private localKeys: (providerId: string) => LocalKey | undefined = () => undefined;
 
   constructor(
@@ -193,6 +197,11 @@ export class RemoteManager {
     this.onTunnelsChanged = listener;
   }
 
+  /** Receives updates whenever a cloud's in-memory account identity changes. */
+  setOnPlacesChanged(listener: () => void): void {
+    this.onPlacesChanged = listener;
+  }
+
   listTunnels(): TunnelInfo[] {
     return this.tunnels.list();
   }
@@ -232,22 +241,53 @@ export class RemoteManager {
     return this.hosts.list();
   }
 
-  /** Public account identity is fetched with each list so credentials and old account names are never persisted together. */
+  /**
+   * Returns configured clouds immediately with any in-memory account identity, refreshing missing identities in the background
+   * so an unreachable cloud never blocks the desktop UI from listing clouds or working locally.
+   */
   async listWithIdentity(): Promise<Place[]> {
-    return Promise.all(
-      this.list().map(async (place) => {
-        try {
-          const connection = this.ensureConnection(place.id);
-          const account = await connection.account();
+    return this.list().map((place) => {
+      this.ensureConnection(place.id);
+      const identity = this.identities.get(place.id);
+      if (!identity) {
+        this.refreshIdentity(place.id);
+      }
 
-          const current = this.connections.get(place.id) === connection ? account : undefined;
+      return { ...place, displayName: identity?.name, account: identity };
+    });
+  }
 
-          return { ...place, displayName: current?.name, account: current };
-        } catch {
-          return { ...place, displayName: undefined, account: undefined };
+  private refreshIdentity(id: string): void {
+    if (this.pendingIdentities.has(id)) {
+      return;
+    }
+
+    const connection = this.ensureConnection(id);
+    this.pendingIdentities.add(id);
+    void connection
+      .account()
+      .then((account) => {
+        if (this.connections.get(id) !== connection) {
+          return;
+        }
+
+        const previous = this.identities.get(id);
+        const hasChanged =
+          previous?.name !== account?.name || previous?.email !== account?.email || previous?.username !== account?.username || previous?.id !== account?.id;
+        if (account) {
+          this.identities.set(id, account);
+        } else {
+          this.identities.delete(id);
+        }
+
+        if (hasChanged) {
+          this.onPlacesChanged();
         }
       })
-    );
+      .catch(() => undefined)
+      .finally(() => {
+        this.pendingIdentities.delete(id);
+      });
   }
 
   /** Asks the server what it can do now and saves it, since an admin can turn a capability (BYOK, say) off after pairing. True when it changed; a server that is down keeps the saved list. */
@@ -306,8 +346,10 @@ export class RemoteManager {
             this.tunnels.closeForPlace(id);
             this.bridges.get(id)?.close();
             this.bridges.delete(id);
+            this.identities.delete(id);
           } else if (status === 'connected') {
             this.syncBridgeForPlace(id);
+            this.refreshIdentity(id);
           }
 
           this.onStatus(id, status);
@@ -467,6 +509,8 @@ export class RemoteManager {
     await connection?.signOut().catch(() => undefined);
     connection?.close();
     this.connections.delete(id);
+    this.identities.delete(id);
+    this.pendingIdentities.delete(id);
     this.keyLender.forget(id);
     this.hosts.remove(id);
   }
@@ -477,6 +521,8 @@ export class RemoteManager {
     this.bridges.delete(id);
     this.connections.get(id)?.close();
     this.connections.delete(id);
+    this.identities.delete(id);
+    this.pendingIdentities.delete(id);
     this.syncBridgeForPlace(id);
   }
 
@@ -492,5 +538,7 @@ export class RemoteManager {
     }
 
     this.connections.clear();
+    this.identities.clear();
+    this.pendingIdentities.clear();
   }
 }
