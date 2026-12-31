@@ -3,7 +3,7 @@
  * Imports nothing from Electron, `@trycua/cua-driver`, or desktop overlays so `tests/container-imports.test.ts` stays clean.
  */
 import { tool } from '@langchain/core/tools';
-import { threadOf, type FeatureContext, type FeatureRuntime, type ToolConfig } from '@mempengy/feature-api/main';
+import { threadOf, unpackToolResult, type FeatureContext, type FeatureRuntime, type PackedToolResult, type ToolConfig } from '@mempengy/feature-api/main';
 import { highRiskApps, isOffLimitsApp, REQUEST_ACCESS } from '@mempengy/shared/features/computer/common/rules';
 import { ComputerAccess, recordAccessAnswers } from './access';
 import type { ComputerData } from '../data/operations';
@@ -37,7 +37,9 @@ function remoteComputerTools(context: FeatureContext, worksAlone: (threadId: str
     }
 
     try {
-      return await bridge.call({ feature: 'computer', method: 'tool', threadId, args: [toolName, args], signal: config.signal });
+      const packed = await bridge.call<PackedToolResult>({ feature: 'computer', method: 'tool', threadId, args: [toolName, args], signal: config.signal });
+
+      return unpackToolResult(packed, isPicture);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const errorText = `Error: ${message}`;

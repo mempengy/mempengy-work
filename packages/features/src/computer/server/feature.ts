@@ -13,7 +13,7 @@ import {
   type ComputerPermission,
   type ComputerStatus
 } from '@mempengy/shared/features/computer/common/rules';
-import { implement, thumbnail } from '@mempengy/feature-api/main';
+import { implement, packToolResult, thumbnail } from '@mempengy/feature-api/main';
 import { ComputerAccess, recordAccessAnswers } from './access';
 import type { ComputerData } from '../data/operations';
 import { ChatAccessStore } from './chat-access';
@@ -114,8 +114,9 @@ function createComputerClientBridge({
         }
 
         const validated = schema.parse(args);
+        const result = await entry.func(validated as never, undefined, { configurable: { thread_id: scopedThreadId }, signal } as never);
 
-        return entry.func(validated as never, undefined, { configurable: { thread_id: scopedThreadId }, signal } as never);
+        return packToolResult(result, entry.responseFormat === 'content_and_artifact');
       },
       turnEnded: ({ scopedThreadId }) => {
         lock.release(scopedThreadId);

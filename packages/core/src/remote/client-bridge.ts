@@ -9,6 +9,7 @@ import type { BridgeClientFrame, BridgeServerFrame } from '../container/protocol
 
 const INITIAL_RECONNECT_MS = 500;
 const MAX_RECONNECT_MS = 15_000;
+const KEEP_ALIVE_MS = 25_000;
 
 export interface RegisteredBridgeFeature {
   feature: string;
@@ -26,6 +27,7 @@ export interface RemoteClientBridgeParts {
 export class RemoteClientBridge {
   private socket?: WebSocket;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private keepAliveTimer?: ReturnType<typeof setInterval>;
   private attempts = 0;
   private isClosed = false;
   private readonly inFlight = new Map<string, AbortController>();
@@ -56,6 +58,12 @@ export class RemoteClientBridge {
 
       this.attempts = 0;
       this.sendRegister();
+      this.keepAliveTimer = setInterval(() => {
+        if (this.socket === socket && socket.readyState === WebSocket.OPEN) {
+          socket.ping();
+        }
+      }, KEEP_ALIVE_MS);
+      this.keepAliveTimer.unref?.();
     });
 
     socket.on('message', (raw) => {
@@ -78,13 +86,21 @@ export class RemoteClientBridge {
     });
 
     socket.once('unexpected-response', (_request, response) => {
+      console.warn(`[client-bridge] Cloud ${this.parts.placeId} rejected /api/client-bridge with HTTP ${response.statusCode ?? 'unknown'}.`);
       response.resume();
       socket.terminate();
     });
-    socket.once('error', () => undefined);
+    socket.once('error', (error) => {
+      console.warn(`[client-bridge] Connection error for ${this.parts.placeId}: ${error.message}`);
+    });
     socket.once('close', (code) => {
       if (this.socket !== socket) {
         return;
+      }
+
+      if (this.keepAliveTimer) {
+        clearInterval(this.keepAliveTimer);
+        this.keepAliveTimer = undefined;
       }
 
       this.socket = undefined;
@@ -111,6 +127,11 @@ export class RemoteClientBridge {
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = undefined;
+    }
+
+    if (this.keepAliveTimer) {
+      clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = undefined;
     }
 
     for (const controller of this.inFlight.values()) {
@@ -160,6 +181,7 @@ export class RemoteClientBridge {
     }
 
     const frame: BridgeClientFrame = { type: 'register', capabilities, threadCapabilities };
+    console.log(`[client-bridge] Registered with ${this.parts.placeId}: [${capabilities.join(', ')}]`);
     this.socket.send(JSON.stringify(frame));
   }
 

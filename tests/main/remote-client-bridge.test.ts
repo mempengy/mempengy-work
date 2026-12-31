@@ -7,8 +7,9 @@ import { describe, it } from 'node:test';
 import type WebSocket from 'ws';
 import { RemoteClientBridge, type RegisteredBridgeFeature } from '@mempengy/core/remote/client-bridge';
 import { RemoteHosts } from '@mempengy/core/remote/hosts';
+import { packToolResult, unpackToolResult } from '@mempengy/core/agent/tools/tool-helpers';
 import { resolveBrowserTarget } from '@mempengy/features/browser/main';
-import { encodeValue } from '@mempengy/core/data/wire';
+import { decodeValue, encodeValue } from '@mempengy/core/data/wire';
 import type { BridgeClientFrame, BridgeServerFrame } from '@mempengy/core/container/protocol';
 import type { SecretStore } from '@mempengy/core/settings/secrets';
 
@@ -104,7 +105,7 @@ describe('RemoteClientBridge', () => {
               tool: ({ scopedThreadId, signal }, ...args) => {
                 receivedCalls.push({ threadId: scopedThreadId, args, signal });
 
-                return 'ran-computer';
+                return packToolResult([[{ type: 'text', text: 'ran-computer' }], undefined], true);
               },
               slow: ({ signal }) =>
                 new Promise<string>((_resolve, reject) => {
@@ -214,5 +215,21 @@ describe('resolveBrowserTarget', () => {
 
     // Without local connected, defaults to cloud.
     assert.equal(resolveBrowserTarget({ input: {}, threadId: 't2', hasLocal: false, headlessTabs: [], lastBrowserByThread: last }), 'cloud');
+  });
+});
+
+describe('packToolResult / unpackToolResult', () => {
+  it('round-trips [content, undefined] and [content, artifact] cleanly through wire.ts', () => {
+    const withoutArtifact = packToolResult([[{ type: 'text', text: 'ok' }], undefined], true);
+    const wireWithout = decodeValue(encodeValue(withoutArtifact)) as typeof withoutArtifact;
+    assert.deepEqual(unpackToolResult(wireWithout, true), [[{ type: 'text', text: 'ok' }], undefined]);
+
+    const withArtifact = packToolResult([[{ type: 'text', text: 'pic' }], { thumbnail: 'data:image/jpeg;base64,abc' }], true);
+    const wireWith = decodeValue(encodeValue(withArtifact)) as typeof withArtifact;
+    assert.deepEqual(unpackToolResult(wireWith, true), [[{ type: 'text', text: 'pic' }], { thumbnail: 'data:image/jpeg;base64,abc' }]);
+
+    const plainText = packToolResult('hello', false);
+    const wirePlain = decodeValue(encodeValue(plainText)) as typeof plainText;
+    assert.equal(unpackToolResult(wirePlain, false), 'hello');
   });
 });

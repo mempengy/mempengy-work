@@ -2,12 +2,15 @@ import { basename, dirname } from 'node:path';
 import { tool } from '@langchain/core/tools';
 import {
   implement,
+  packToolResult,
   threadOf,
   thumbnail as makeThumbnail,
+  unpackToolResult,
   type DesktopClientBridgeContext,
   type DesktopClientBridgeHost,
   type FeatureIpc,
   type MainFeature,
+  type PackedToolResult,
   type ToolConfig
 } from '@mempengy/feature-api/main';
 import { placeOf } from '@mempengy/shared/feature-api/shared';
@@ -80,7 +83,8 @@ async function listMergedTabs({
   cloudTabs: ReturnType<HeadlessBrowserManager['list']>;
 }): Promise<string> {
   const localText = await bridge
-    .call<string>({ feature: 'browser', method: 'tool', threadId, args: ['browser_list_tabs', input], signal })
+    .call<PackedToolResult>({ feature: 'browser', method: 'tool', threadId, args: ['browser_list_tabs', input], signal })
+    .then((packed) => String(unpackToolResult(packed, false)))
     .catch(() => 'There are no browser tabs.');
   if (!cloudTabs.length) {
     return localText;
@@ -134,7 +138,9 @@ function wrapContainerBrowserTools({ baseTools, context, usedLocalInTurn, lastBr
       usedLocalInTurn.add(threadId);
       lastBrowserByThread.set(threadId, 'local');
       try {
-        return await bridge.call({ feature: 'browser', method: 'tool', threadId, args: [entry.name, input], signal: config.signal });
+        const packed = await bridge.call<PackedToolResult>({ feature: 'browser', method: 'tool', threadId, args: [entry.name, input], signal: config.signal });
+
+        return unpackToolResult(packed, isContentAndArtifact);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
 
@@ -185,8 +191,9 @@ function createDesktopBrowserBridge(parts: {
         }
 
         const validated = (entry.schema as { parse: (input: unknown) => unknown }).parse(args);
+        const result = await entry.func(validated as never, undefined, { configurable: { thread_id: scopedThreadId }, signal } as never);
 
-        return entry.func(validated as never, undefined, { configurable: { thread_id: scopedThreadId }, signal } as never);
+        return packToolResult(result, entry.responseFormat === 'content_and_artifact');
       },
       turnEnded: ({ scopedThreadId }: DesktopClientBridgeContext) => {
         parts.manager()?.endTurn(scopedThreadId);

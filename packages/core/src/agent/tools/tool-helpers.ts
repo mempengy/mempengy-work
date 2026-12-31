@@ -47,3 +47,23 @@ export function filesFailure(error: unknown, shown: string, outside = `'${shown}
 
   return message.startsWith('Error') ? message : `Error: ${message}`;
 }
+
+/** Wire-safe envelope for a bridged tool result so `content_and_artifact` `[content, undefined]` tuples never put `undefined` in an array. */
+export interface PackedToolResult {
+  content: unknown;
+  artifact?: unknown;
+}
+
+/** Packs a LangChain tool result into a plain object safe for `wire.ts` serialization. */
+export function packToolResult(result: unknown, isContentAndArtifact: boolean): PackedToolResult {
+  if (isContentAndArtifact && Array.isArray(result) && result.length === 2) {
+    return result[1] === undefined ? { content: result[0] } : { content: result[0], artifact: result[1] };
+  }
+
+  return { content: result };
+}
+
+/** Unpacks a wire-safe `PackedToolResult` back to the shape LangChain expects (`[content, artifact]` or `content`). */
+export function unpackToolResult(packed: PackedToolResult, isContentAndArtifact: boolean): unknown {
+  return isContentAndArtifact ? [packed.content, packed.artifact] : packed.content;
+}

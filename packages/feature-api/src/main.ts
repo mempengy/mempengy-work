@@ -42,8 +42,8 @@ export { read, write, type OperationTable } from '@mempengy/core/data/operation-
 export type { FeatureData, FeatureDataSide } from '@mempengy/core/data/database/feature-data';
 
 // Writing the agent's tools.
-export { safe, threadOf, workspaceOf } from '@mempengy/core/agent/tools/tool-helpers';
-export type { ToolConfig } from '@mempengy/core/agent/tools/tool-helpers';
+export { packToolResult, safe, threadOf, unpackToolResult, workspaceOf } from '@mempengy/core/agent/tools/tool-helpers';
+export type { PackedToolResult, ToolConfig } from '@mempengy/core/agent/tools/tool-helpers';
 export { authorArg, baseVersionArg, idArg, replaceArg, titleArg } from '@mempengy/core/agent/tools/artifact-args';
 export { assertWritable, foldersOf, rootFor, writableFoldersOf } from '@mempengy/core/agent/roots';
 export { inWorkspace, relativeTo } from '@mempengy/core/agent/workspace-path';
