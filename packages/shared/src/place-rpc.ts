@@ -1,4 +1,4 @@
-import { modelChannels, scopedChannels, scopedResults } from './features/registry';
+import { desktopChannels, modelChannels, scopedChannels, scopedResults } from './features/registry';
 import { decodePlaceId } from './place-id';
 import { coreRouting, type ChannelRouting, type IdPath } from './ipc/routing';
 
@@ -10,7 +10,7 @@ export function routingOf(channel: string): ChannelRouting | undefined {
 
   if (channel.startsWith('contrib:')) {
     return {
-      destination: 'byId',
+      destination: desktopChannels.has(channel) ? 'localOnly' : 'byId',
       ids: scopedChannels.get(channel),
       result: scopedResults.get(channel),
       ...(modelChannels.has(channel) ? { usesModel: true as const } : {})

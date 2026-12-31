@@ -124,6 +124,7 @@ export const copy = featureCopy('computer', {
   },
   cloudBridge: {
     label: 'Computer use',
-    description: 'Let cloud chats see and control apps on this Mac while Desktop is connected (still asks for approval).'
+    description: 'Let cloud chats see and control apps on this Mac while Desktop is connected (still asks for approval).',
+    enableForCloud: (cloudName: string) => `Allow ${cloudName} to use this Mac`
   }
 });

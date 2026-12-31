@@ -259,8 +259,12 @@ export class RemoteManager {
 
     try {
       const discovery = await discover(host.url);
+      const isChanged = this.hosts.setCapabilities(id, discovery.capabilities);
+      if (isChanged) {
+        this.syncBridgeForPlace(id);
+      }
 
-      return this.hosts.setCapabilities(id, discovery.capabilities);
+      return isChanged;
     } catch {
       return false;
     }
@@ -280,6 +284,7 @@ export class RemoteManager {
     const added = this.list().find((place) => place.url === url);
     if (added) {
       this.ensureConnection(added.id);
+      this.syncBridgeForPlace(added.id);
     }
 
     return added;
@@ -301,6 +306,8 @@ export class RemoteManager {
             this.tunnels.closeForPlace(id);
             this.bridges.get(id)?.close();
             this.bridges.delete(id);
+          } else if (status === 'connected') {
+            this.syncBridgeForPlace(id);
           }
 
           this.onStatus(id, status);

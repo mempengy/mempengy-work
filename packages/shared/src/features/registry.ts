@@ -44,6 +44,7 @@ export const contracts: ContractRouting[] = manifests.flatMap((manifest) => (man
 // Derive routing from the same manifests that register the features.
 export const scopedChannels = new Map<string, readonly number[]>();
 export const modelChannels = new Set<string>();
+export const desktopChannels = new Set<string>();
 export const scopedResults = new Map<string, NonNullable<ContractRouting['results']>[string]>();
 export const scopedEvents = new Map<string, NonNullable<ContractRouting['events']>[string]>();
 for (const { id, ipc } of manifests) {
@@ -63,6 +64,12 @@ for (const { id, ipc } of manifests) {
 
   for (const method of ipc.usesModel ?? []) {
     modelChannels.add(channelOf(id, method));
+  }
+
+  for (const [method, placement] of Object.entries(ipc.placement)) {
+    if (placement === 'desktop') {
+      desktopChannels.add(channelOf(id, method));
+    }
   }
 
   for (const [method, transform] of Object.entries(ipc.results ?? {})) {

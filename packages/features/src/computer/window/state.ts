@@ -3,7 +3,7 @@ import { computerContract } from '@mempengy/shared/features/computer/common/rule
 import type { ComputerSessionState } from '@mempengy/shared/features/computer/common/rules';
 import { contribClient, onContribEvent, renderSurface } from '@mempengy/feature-api/renderer';
 
-/** The window's side of the computer feature in the main process. */
+/** The window's side of the computer feature in the main process (`placement: 'desktop'` routes locally automatically). */
 export const computerClient = contribClient(computerContract);
 
 /** The chat that holds the computer, or null. */

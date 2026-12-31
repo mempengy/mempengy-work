@@ -1,6 +1,6 @@
 import { effect, signal, type Signal } from '@preact/signals-react';
 import type { EventOrigin } from '@mempengy/shared/ipc';
-import { placeForCall } from '@mempengy/shared/place-rpc';
+import { placeForCall, routingOf } from '@mempengy/shared/place-rpc';
 import { currentPlace } from '../api';
 import { settingsPlace } from '../state/settings-scope';
 import { guarded } from '../state/notice';
@@ -27,6 +27,10 @@ function invokeFeature<Api, Events>(contract: Contract<Api, Events>, method: str
   }
 
   const channel = channelOf(contract.id, method);
+  if (routingOf(channel)?.destination === 'localOnly') {
+    return window.pengy.invokeContrib(channel, ...args);
+  }
+
   const place = placeForCall(channel, args, destination);
   if (!place) {
     return window.pengy.invokeContrib(channel, ...args);
