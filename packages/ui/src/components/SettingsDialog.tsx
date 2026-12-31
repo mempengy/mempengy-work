@@ -22,29 +22,59 @@ import {
   X,
   ToggleRight
 } from 'lucide-react';
-import { lazy, Suspense, Fragment, useEffect } from 'react';
+import { lazy, Suspense, Fragment, useEffect, useState } from 'react';
 import { overlays } from '@/layout';
 import { notice, noticeText, personaName, pluginSection, settingsOpen, settingsTab } from '@/state';
 import { SettingsContext, useSettingsSession } from '../state/settings-scope';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { DialogFrame } from './ui/dialog';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
+import { LoadingSpinner, PanelSkeleton } from './ui/loading';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import { settingsSections, supportsHostEnvironment, type HostEnvironment } from '@/contrib-host/registry';
 import { copy } from '@mempengy/themes/active';
 
+const loadConnectors = () => import('./settings/connectors').then((module) => ({ default: module.Connectors }));
+const loadSkills = () => import('./settings/skills').then((module) => ({ default: module.Skills }));
+const loadPlugins = () => import('./settings/plugins').then((module) => ({ default: module.Plugins }));
+
 const Providers = lazy(() => import('./settings/providers').then((module) => ({ default: module.Providers })));
 const Models = lazy(() => import('./settings/models').then((module) => ({ default: module.Models })));
-const Connectors = lazy(() => import('./settings/connectors').then((module) => ({ default: module.Connectors })));
-const Skills = lazy(() => import('./settings/skills').then((module) => ({ default: module.Skills })));
+const Connectors = lazy(loadConnectors);
+const Skills = lazy(loadSkills);
 const Instructions = lazy(() => import('./settings/instructions').then((module) => ({ default: module.Instructions })));
 const Features = lazy(() => import('./settings/experimental').then((module) => ({ default: module.Features })));
 const ProfileTab = lazy(() => import('./settings/profile').then((module) => ({ default: module.ProfileTab })));
-const Plugins = lazy(() => import('./settings/plugins').then((module) => ({ default: module.Plugins })));
+const Plugins = lazy(loadPlugins);
 const Data = lazy(() => import('./settings/data').then((module) => ({ default: module.Data })));
 const Advanced = lazy(() => import('./settings/advanced').then((module) => ({ default: module.Advanced })));
 const GitConnections = lazy(() => import('./settings/git-credentials').then((module) => ({ default: module.GitCredentialsSection })));
 const Usage = lazy(() => import('./settings/usage').then((module) => ({ default: module.Usage })));
+
+/** Tracks tabs visited within the current scope so visited tabs stay mounted instead of refetching on switch. */
+function useVisitedTabs(activeTab: string, scopeKey: string | null) {
+  const [state, setState] = useState<{ scope: string | null; visited: Set<string> }>(() => ({
+    scope: scopeKey,
+    visited: new Set([activeTab])
+  }));
+
+  if (state.scope !== scopeKey) {
+    const next = { scope: scopeKey, visited: new Set([activeTab]) };
+    setState(next);
+
+    return next.visited;
+  }
+
+  if (!state.visited.has(activeTab)) {
+    const nextVisited = new Set(state.visited);
+    nextVisited.add(activeTab);
+    setState({ scope: scopeKey, visited: nextVisited });
+
+    return nextVisited;
+  }
+
+  return state.visited;
+}
 
 const tabs = (name: string, placeId: string | null) =>
   [
@@ -168,46 +198,40 @@ function SettingsNav({ entries, scope, onScope }: { entries: readonly ReturnType
   );
 }
 
-const PANEL_CLASS = 'outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]';
+const PANEL_CLASS = 'outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)] data-[state=inactive]:hidden';
 
-function SettingsPanels({ placeId }: { placeId: string | null }) {
+const CORE_SETTINGS_PANELS = [
+  ['providers', Providers],
+  ['models', Models],
+  ['usage', Usage],
+  ['profile', ProfileTab],
+  ['git', GitConnections],
+  ['clouds', CloudsSettings],
+  ['features', Features],
+  ['instructions', Instructions],
+  ['data', Data],
+  ['advanced', Advanced]
+] as const;
+
+function SettingsPanels({ placeId, activeTab }: { placeId: string | null; activeTab: string }) {
+  const visited = useVisitedTabs(activeTab, placeId);
+
   return (
     <>
-      <RadixTabs.Content value="providers" className={PANEL_CLASS}>
-        <Providers />
-      </RadixTabs.Content>
-      <RadixTabs.Content value="models" className={PANEL_CLASS}>
-        <Models />
-      </RadixTabs.Content>
-      <RadixTabs.Content value="usage" className={PANEL_CLASS}>
-        <Usage />
-      </RadixTabs.Content>
-      <RadixTabs.Content value="profile" className={PANEL_CLASS}>
-        <ProfileTab />
-      </RadixTabs.Content>
-      <RadixTabs.Content value="git" className={PANEL_CLASS}>
-        <GitConnections />
-      </RadixTabs.Content>
-      <RadixTabs.Content value="clouds" className={PANEL_CLASS}>
-        <CloudsSettings />
-      </RadixTabs.Content>
-      <RadixTabs.Content value="features" className={PANEL_CLASS}>
-        <Features />
-      </RadixTabs.Content>
-      {settingsSections(placeId, capabilitiesForPlace(placeId)).map((section) => (
-        <RadixTabs.Content key={section.id} value={section.id} className={PANEL_CLASS}>
-          <section.Component />
-        </RadixTabs.Content>
-      ))}
-      <RadixTabs.Content value="instructions" className={PANEL_CLASS}>
-        <Instructions />
-      </RadixTabs.Content>
-      <RadixTabs.Content value="data" className={PANEL_CLASS}>
-        <Data />
-      </RadixTabs.Content>
-      <RadixTabs.Content value="advanced" className={PANEL_CLASS}>
-        <Advanced />
-      </RadixTabs.Content>
+      {CORE_SETTINGS_PANELS.map(([id, Panel]) =>
+        visited.has(id) ? (
+          <RadixTabs.Content key={id} value={id} forceMount className={PANEL_CLASS}>
+            <Panel />
+          </RadixTabs.Content>
+        ) : null
+      )}
+      {settingsSections(placeId, capabilitiesForPlace(placeId)).map((section) =>
+        visited.has(section.id) ? (
+          <RadixTabs.Content key={section.id} value={section.id} forceMount className={PANEL_CLASS}>
+            <section.Component />
+          </RadixTabs.Content>
+        ) : null
+      )}
     </>
   );
 }
@@ -261,7 +285,7 @@ export function SettingsDialog() {
                   </Button>
                 </RadixDialog.Close>
               </header>
-              <div className="scroll-y min-h-0 flex-1 select-text px-6 py-5">
+              <div className="scroll-y min-h-0 flex-1 select-text px-6 py-5 [scrollbar-gutter:stable]">
                 {notice.value && (
                   <div role="alert" className="mb-3 flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
                     <AlertCircle size={14} className="mt-px shrink-0" />
@@ -271,7 +295,9 @@ export function SettingsDialog() {
                     </button>
                   </div>
                 )}
-                <Suspense fallback={copy.common.loading}>{isLoading ? copy.common.loading : <SettingsPanels key={scope} placeId={session.placeId} />}</Suspense>
+                <Suspense fallback={<PanelSkeleton cards={4} columns={1} />}>
+                  {isLoading ? <PanelSkeleton cards={4} columns={1} /> : <SettingsPanels key={scope} placeId={session.placeId} activeTab={tab.id} />}
+                </Suspense>
               </div>
             </div>
           </RadixTabs.Root>
@@ -283,30 +309,76 @@ export function SettingsDialog() {
 
 type PluginSection = 'discover' | 'installed' | 'connectors' | 'skills';
 
+function PluginsTabPanels({ section, placeId, descriptions }: { section: PluginSection; placeId: string | null; descriptions: Record<PluginSection, string> }) {
+  const visited = useVisitedTabs(section, placeId);
+  const isPluginsActive = section === 'discover' || section === 'installed';
+  const hasVisitedPlugins = visited.has('discover') || visited.has('installed');
+
+  return (
+    <Suspense
+      fallback={
+        <div className="pb-8 pt-3.5">
+          <PanelSkeleton hasToolbar cards={6} />
+        </div>
+      }
+    >
+      {hasVisitedPlugins && (
+        <div role="tabpanel" hidden={!isPluginsActive} className={cn('pb-8 pt-3.5', isPluginsActive && 'animate-[fade-in_0.16s_var(--ease)]')}>
+          <Plugins
+            tab={section === 'installed' ? 'installed' : 'discover'}
+            description={isPluginsActive ? descriptions[section] : undefined}
+            onTabChange={(tab) => (pluginSection.value = tab)}
+          />
+        </div>
+      )}
+      {visited.has('connectors') && (
+        <div role="tabpanel" hidden={section !== 'connectors'} className={cn('pb-8 pt-3.5', section === 'connectors' && 'animate-[fade-in_0.16s_var(--ease)]')}>
+          <p className="mb-4 text-[13px] text-muted-foreground">{descriptions.connectors}</p>
+          <Connectors />
+        </div>
+      )}
+      {visited.has('skills') && (
+        <div role="tabpanel" hidden={section !== 'skills'} className={cn('pb-8 pt-3.5', section === 'skills' && 'animate-[fade-in_0.16s_var(--ease)]')}>
+          <p className="mb-4 text-[13px] text-muted-foreground">{descriptions.skills}</p>
+          <Skills />
+        </div>
+      )}
+    </Suspense>
+  );
+}
+
 export function PluginsWorkspace() {
   const section = pluginSection.value;
   const { session, applyScope, isLoading } = useSettingsSession(true, false);
+
+  // Prefetch the tab chunks once Plugins opens so switching tabs never waits on a dynamic import.
+  useEffect(() => {
+    void loadPlugins();
+    void loadConnectors();
+    void loadSkills();
+  }, []);
+
+  const name = session?.personaName() ?? personaName();
+  const descriptions: Record<PluginSection, string> = {
+    discover: copy.settings.plugins.discover.blurb,
+    installed: copy.settings.plugins.installed.blurb,
+    connectors: copy.settings.plugins.connectors.blurb(name),
+    skills: copy.settings.plugins.skills.blurb(name)
+  };
   const sections = [
-    { id: 'discover', label: copy.settings.plugins.discover.label, icon: Store, description: copy.settings.plugins.discover.blurb },
-    { id: 'installed', label: copy.settings.plugins.installed.label, icon: Puzzle, description: copy.settings.plugins.installed.blurb },
-    {
-      id: 'connectors',
-      label: copy.settings.plugins.connectors.label,
-      icon: Plug,
-      description: copy.settings.plugins.connectors.blurb(session?.personaName() ?? personaName())
-    },
-    {
-      id: 'skills',
-      label: copy.settings.plugins.skills.label,
-      icon: Sparkles,
-      description: copy.settings.plugins.skills.blurb(session?.personaName() ?? personaName())
-    }
+    { id: 'discover', label: copy.settings.plugins.discover.label, icon: Store },
+    { id: 'installed', label: copy.settings.plugins.installed.label, icon: Puzzle },
+    { id: 'connectors', label: copy.settings.plugins.connectors.label, icon: Plug },
+    { id: 'skills', label: copy.settings.plugins.skills.label, icon: Sparkles }
   ] as const;
+
   if (!session?.settings.value || isLoading) {
     return (
       <main className="flex min-w-0 flex-1 flex-col bg-background">
         <div className="drag h-12 shrink-0" />
-        <div className="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">{copy.settings.plugins.loading}</div>
+        <div className="grid min-h-0 flex-1 place-items-center">
+          <LoadingSpinner label={copy.settings.plugins.loading} />
+        </div>
       </main>
     );
   }
@@ -314,7 +386,7 @@ export function PluginsWorkspace() {
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-background">
       <div className="drag h-12 shrink-0" />
-      <div className="scroll-y min-h-0 flex-1">
+      <div className="scroll-y min-h-0 flex-1 [scrollbar-gutter:stable]">
         <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-8">
           <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -331,24 +403,13 @@ export function PluginsWorkspace() {
           <SettingsContext.Provider value={session}>
             <Tabs key={session.placeId} value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} className="flex flex-col">
               <TabsList aria-label={copy.settings.plugins.sections} className="w-fit shrink-0">
-                {sections.map((section) => (
-                  <TabsTrigger key={section.id} value={section.id}>
-                    <section.icon size={14} /> {section.label}
+                {sections.map((entry) => (
+                  <TabsTrigger key={entry.id} value={entry.id}>
+                    <entry.icon size={14} /> {entry.label}
                   </TabsTrigger>
                 ))}
               </TabsList>
-              {sections.map((section) => (
-                <TabsContent key={section.id} value={section.id} className="mt-0 pb-8 pt-3.5">
-                  {section.id === 'discover' || section.id === 'installed' ? (
-                    <Plugins tab={section.id} description={section.description} onTabChange={(tab) => (pluginSection.value = tab)} />
-                  ) : (
-                    <>
-                      <p className="mb-4 text-[13px] text-muted-foreground">{section.description}</p>
-                      {section.id === 'connectors' ? <Connectors /> : <Skills />}
-                    </>
-                  )}
-                </TabsContent>
-              ))}
+              <PluginsTabPanels key={session.placeId} section={section} placeId={session.placeId} descriptions={descriptions} />
             </Tabs>
           </SettingsContext.Provider>
         </div>

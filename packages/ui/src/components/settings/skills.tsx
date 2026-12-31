@@ -5,6 +5,7 @@ import { baseName } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
+import { PanelSkeleton } from '../ui/loading';
 import { useSettingsScope } from '../../state/settings-scope';
 import { renderSurface } from '@/surface';
 import { Switch } from '../ui/switch';
@@ -181,7 +182,7 @@ export function Skills() {
       <GithubSkillDialog open={githubOpen} onClose={() => setGithubOpen(false)} onInstalled={skills.setList} />
       <NewSkillDialog open={making} onClose={() => setMaking(false)} onCreated={skills.setList} />
       {err && !making && !githubOpen && <Alert>{err}</Alert>}
-      {list === null && busy && <div className="py-6 text-center text-xs text-muted-foreground">{copy.settings.skills.loading}</div>}
+      {list === null && busy && <PanelSkeleton hasToolbar cards={4} />}
       {list?.length === 0 && !making && <NoSkills />}
       <SkillGroup
         title={copy.settings.skills.in(baseName(workspace) ?? copy.common.thisFolder)}

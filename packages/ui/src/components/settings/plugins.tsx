@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { CatalogPlugin, InstalledPlugin } from '@mempengy/shared/ipc';
 import { useSettingsScope } from '../../state/settings-scope';
 import { Alert } from '../ui/alert';
+import { PanelSkeleton } from '../ui/loading';
 import { PluginDetail } from './plugin-detail';
 import { Catalog, InstalledList, useCatalogFilter } from './plugin-lists';
 import { MarketplaceDialog, NoMarketplaces, OFFICIAL } from './plugin-markets';
@@ -33,7 +34,7 @@ export function Plugins({ tab, description, onTabChange }: PluginsProps) {
   };
 
   if (!state) {
-    return <div className="py-6 text-center text-xs text-muted-foreground">{err || copy.common.loading}</div>;
+    return err ? <Alert>{err}</Alert> : <PanelSkeleton hasToolbar cards={6} />;
   }
 
   if (detail) {

@@ -1,10 +1,9 @@
-import { Check, ChevronDown, CircleAlert, Cloud, Loader2, Monitor, Plus } from 'lucide-react';
+import { Check, ChevronDown, Cloud, Loader2, Monitor, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '@/api';
 import { settingsOpen, settingsTab } from '@/state';
-import { cloudCondition, places, placeFilter } from '../../state/library';
+import { cloudCondition, places } from '../../state/library';
 import type { CloudCondition } from '../../state/place-status';
-import { switchPlace } from '../../state/navigation';
 import { reconnectCloud } from './reconnect-cloud';
 import { copy } from '@mempengy/themes/active';
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '../ui/command';
@@ -29,31 +28,7 @@ export function normalizeCloudUrl(raw: string): string {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
-const SUBTITLE_TONE: Record<CloudCondition, string> = {
-  online: 'text-muted-foreground',
-  checking: 'text-muted-foreground',
-  offline: 'text-danger',
-  'sign-in-required': 'text-warning'
-};
-
-function placeSubtitle(isLocalSelected: boolean, condition: CloudCondition): string {
-  const words = copy.sidebar.footer;
-  if (isLocalSelected) {
-    return words.localWorkspaceSub;
-  }
-
-  const subtitles: Record<CloudCondition, string> = {
-    online: words.connectedCloudSub,
-    checking: words.checking,
-    offline: words.offline,
-    'sign-in-required': words.signInRequired
-  };
-
-  return subtitles[condition];
-}
-
 function PlaceTrigger({
-  header,
   managing,
   isLocalSelected,
   condition,
@@ -61,7 +36,6 @@ function PlaceTrigger({
   className,
   ...triggerProps
 }: {
-  header?: boolean;
   managing?: boolean;
   isLocalSelected: boolean;
   condition: CloudCondition;
@@ -70,30 +44,6 @@ function PlaceTrigger({
   [key: string]: unknown;
 }) {
   const words = copy.sidebar.footer;
-
-  if (header) {
-    return (
-      <button
-        type="button"
-        {...triggerProps}
-        className={cn(
-          'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/70 data-[state=open]:bg-accent',
-          className
-        )}
-      >
-        <div className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-          {isLocalSelected ? <Monitor size={15} /> : <Cloud size={15} />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold leading-tight text-foreground">{activeLabel}</div>
-          <div className={cn('truncate text-[11px] leading-tight', isLocalSelected ? 'text-muted-foreground' : SUBTITLE_TONE[condition])}>
-            {placeSubtitle(isLocalSelected, condition)}
-          </div>
-        </div>
-        <ChevronDown size={13} className="shrink-0 text-muted-foreground" />
-      </button>
-    );
-  }
 
   return (
     <Button
@@ -171,13 +121,11 @@ function PlaceOptionRow({
 
 export function PlacePicker({
   managing,
-  header,
   selected,
   onPick,
   className: cls
 }: {
   managing?: boolean;
-  header?: boolean;
   selected: string | null;
   onPick: (id: string | null) => void;
   className?: string;
@@ -201,14 +149,7 @@ export function PlacePicker({
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <PlaceTrigger
-            header={header}
-            managing={managing}
-            isLocalSelected={isLocalSelected}
-            condition={currentCondition}
-            activeLabel={activeLabel}
-            className={cls}
-          />
+          <PlaceTrigger managing={managing} isLocalSelected={isLocalSelected} condition={currentCondition} activeLabel={activeLabel} className={cls} />
         </PopoverTrigger>
         <PopoverContent align={managing ? 'end' : 'start'} className="w-64 p-1">
           <Command>
@@ -425,38 +366,5 @@ export function ConnectCloudDialog({ open, setOpen }: { open: boolean; setOpen: 
         </form>
       )}
     </Modal>
-  );
-}
-
-export function PlaceSwitch() {
-  const words = copy.sidebar.footer;
-  const hosts = places.value;
-  if (!hosts.length) {
-    return null;
-  }
-
-  const activeHost = placeFilter.value ? hosts.find(({ id }) => id === placeFilter.value) : null;
-  const activeCondition = activeHost ? cloudCondition(activeHost.id) : 'online';
-  const isActiveExpired = activeCondition === 'sign-in-required';
-
-  return (
-    <div className="mb-2 px-2">
-      <PlacePicker header selected={placeFilter.value} onPick={(id) => void switchPlace(id)} />
-      {activeCondition === 'offline' && activeHost && (
-        <div role="status" className="enter mt-1.5 flex items-start gap-2 rounded-md border border-danger/30 bg-danger/[0.07] px-2.5 py-1.5 text-xs">
-          <CircleAlert size={13} className="mt-0.5 shrink-0 text-danger" />
-          <span className="min-w-0 flex-1 leading-snug text-muted-foreground">{words.offlineBanner(activeHost.name)}</span>
-        </div>
-      )}
-      {isActiveExpired && activeHost && (
-        <div className="enter mt-1.5 flex items-center gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs">
-          <CircleAlert size={13} className="shrink-0 text-warning" />
-          <span className="min-w-0 flex-1 truncate text-muted-foreground">{words.signInRequired}</span>
-          <button type="button" className="shrink-0 font-medium text-primary hover:underline" onClick={() => void reconnectCloud(activeHost)}>
-            {words.reconnect}
-          </button>
-        </div>
-      )}
-    </div>
   );
 }

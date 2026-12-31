@@ -6,6 +6,7 @@ import type { FeaturePage } from './contrib-host/types';
 import { Sidebar } from './components/Sidebar';
 import { TitleBarControls } from './components/TitleBarControls';
 import { Toast } from './components/ui/toast';
+import { LoadingSpinner } from './components/ui/loading';
 import { PaneWorkspace } from './components/PaneWorkspace';
 import { api, currentPlace } from './api';
 import { focusPane, overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from './layout';
@@ -271,7 +272,7 @@ export function App() {
         </div>
         {isOnPlugins && (
           <div className="absolute inset-0 flex">
-            <Suspense fallback={copy.common.loading}>
+            <Suspense fallback={<PageLoadingShell label={copy.settings.plugins.loading} />}>
               <PluginsWorkspace />
             </Suspense>
           </div>
@@ -286,7 +287,13 @@ export function App() {
       <DeferredDialog open={settingsOpen.value} Dialog={SettingsDialog} />
       <DeferredDialog open={searchOpen.value} Dialog={SearchDialog} />
       {settings.value && !settings.value.onboarded && (
-        <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-background">{copy.common.loading}</div>}>
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 grid place-items-center bg-background">
+              <LoadingSpinner label={copy.common.loading} />
+            </div>
+          }
+        >
           <Onboarding key={currentPlace.value ?? 'local'} />
         </Suspense>
       )}
@@ -295,15 +302,36 @@ export function App() {
   );
 }
 
+function PageLoadingShell({ label }: { label: string }) {
+  return (
+    <main className="flex min-w-0 flex-1 flex-col bg-background">
+      <div className="drag h-12 shrink-0" />
+      <div className="grid min-h-0 flex-1 place-items-center">
+        <LoadingSpinner label={label} />
+      </div>
+    </main>
+  );
+}
+
+const loadedFeaturePages = new Map<string, ComponentType<{ dark: boolean }>>();
+
 function FeaturePageHost({ page, dark }: { page: FeaturePage; dark: boolean }) {
-  const [Loaded, setLoaded] = useState<ComponentType<{ dark: boolean }> | null>(null);
+  const [Loaded, setLoaded] = useState<ComponentType<{ dark: boolean }> | null>(() => loadedFeaturePages.get(page.id) ?? null);
 
   useEffect(() => {
+    const cached = loadedFeaturePages.get(page.id);
+    if (cached) {
+      setLoaded(() => cached);
+
+      return;
+    }
+
     let active = true;
     setLoaded(null);
     void page
       .load()
       .then((module) => {
+        loadedFeaturePages.set(page.id, module.default);
         if (active) {
           setLoaded(() => module.default);
         }
@@ -320,12 +348,7 @@ function FeaturePageHost({ page, dark }: { page: FeaturePage; dark: boolean }) {
   }, [page]);
 
   if (!Loaded) {
-    return (
-      <main className="flex min-w-0 flex-1 flex-col bg-background">
-        <div className="drag h-12 shrink-0" />
-        <div className="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">{copy.common.loading}</div>
-      </main>
-    );
+    return <PageLoadingShell label={copy.common.loading} />;
   }
 
   return <Loaded dark={dark} />;

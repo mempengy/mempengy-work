@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
+import { PanelSkeleton } from '../ui/loading';
 import { useSettingsScope } from '../../state/settings-scope';
 import { Input } from '../ui/input';
 import { Field } from './shared';
@@ -348,7 +349,7 @@ export function Connectors() {
 
   return (
     <div className="grid gap-2">
-      {list === null && busy && <div className="py-6 text-center text-xs text-muted-foreground">{copy.settings.connectors.connectingAll}</div>}
+      {list === null && busy && <PanelSkeleton cards={3} columns={1} />}
       {list?.length === 0 && !adding && <NoConnectors onAdd={() => setAdding(true)} />}
       {list?.map((server) => (
         <ConnectorCard

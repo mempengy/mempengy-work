@@ -1,4 +1,3 @@
-import { PlaceSwitch } from './sidebar/PlacePicker';
 import { useMemo, useState } from 'react';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '@mempengy/shared/ipc';
 import { activeWorkspaceId, threads, workspaceTree } from '@/state';
@@ -81,7 +80,6 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
       <div className="h-full overflow-hidden">
         <aside className="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
           <div className={cn('mb-2.5 h-12 shrink-0 border-b', open && 'drag')} />
-          <PlaceSwitch />
           <SidebarNav />
           <WorkspaceMenu
             workspaces={workspaces}
