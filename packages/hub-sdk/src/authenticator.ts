@@ -1,5 +1,5 @@
-import type { ModuleContext } from './context';
-import type { Json } from './json';
+import type { ModuleContext } from './context.js';
+import type { Json } from './json.js';
 
 export interface AuthResult {
   /** Stable and unique within this authenticator. The server builds the user ID as `${authenticatorId}:${subject}`. */

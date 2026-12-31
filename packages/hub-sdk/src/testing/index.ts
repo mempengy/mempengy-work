@@ -1,3 +1,3 @@
-export * from './model-authorizer';
-export * from './authenticator';
-export * from './provisioner';
+export * from './model-authorizer.js';
+export * from './authenticator.js';
+export * from './provisioner.js';

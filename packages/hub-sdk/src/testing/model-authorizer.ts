@@ -1,4 +1,4 @@
-import { forbiddenModelHeaders, type ModelAuthorization, type ModelAuthorizationInput, type ModelAuthorizer } from '../model-authorizer';
+import { forbiddenModelHeaders, type ModelAuthorization, type ModelAuthorizationInput, type ModelAuthorizer } from '../model-authorizer.js';
 
 /** Builds an input for `authorize` with sensible defaults. `signal` is always a fresh one. */
 export function createModelAuthorizerInput(overrides: Partial<Omit<ModelAuthorizationInput, 'signal'>> = {}): ModelAuthorizationInput {

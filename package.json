@@ -31,6 +31,7 @@
     "lint:fix": "oxlint --fix",
     "format": "prettier --write \"{apps,packages,modules,tools,tests}/**/*.{ts,tsx,js,mjs,cjs}\"",
     "format:check": "prettier --check \"{apps,packages,modules,tools,tests}/**/*.{ts,tsx,js,mjs,cjs}\"",
+    "build:hub-sdk": "npm run build -w @mempengy/hub-sdk",
     "build:server": "npm run build -w @mempengy/web -w @mempengy/server"
   },
   "dependencies": {

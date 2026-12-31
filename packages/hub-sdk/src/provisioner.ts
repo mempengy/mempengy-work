@@ -1,4 +1,4 @@
-import type { ModuleContext } from './context';
+import type { ModuleContext } from './context.js';
 
 export type LocationAccess = 'read-only' | 'read-write';
 
@@ -79,4 +79,4 @@ export interface Provisioner {
 
 export type ProvisionerFactory = (options: unknown, context: ModuleContext) => Provisioner | Promise<Provisioner>;
 
-export * from './provisioner-runtime';
+export * from './provisioner-runtime.js';

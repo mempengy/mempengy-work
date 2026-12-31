@@ -1,4 +1,4 @@
-import type { ModuleContext } from './context';
+import type { ModuleContext } from './context.js';
 
 /** The verified identity available to an administrator-installed model authorizer. */
 export interface ModelAuthorizerUser {

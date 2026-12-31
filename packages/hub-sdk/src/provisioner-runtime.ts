@@ -1,6 +1,6 @@
-import { renderTemplate } from './context';
-import { TemplateError } from './errors';
-import type { LocationAccess, LocationService } from './provisioner';
+import { renderTemplate } from './context.js';
+import { TemplateError } from './errors.js';
+import type { LocationAccess, LocationService } from './provisioner.js';
 
 /** Where a started computer keeps projects when the administrator does not say. */
 export const DEFAULT_WORKSPACE_ROOT = '/workspace';
