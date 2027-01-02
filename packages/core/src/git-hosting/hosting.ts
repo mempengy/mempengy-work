@@ -122,6 +122,7 @@ export class GitHosting {
       origin: server.origin,
       methods: provider.auth.methods.filter((method) => method !== 'oauth' || canOAuth),
       canReview: !!provider.review,
+      tokenUrl: provider.auth.setupHelp(server).tokenUrl,
       ...(problem ? { problem } : {}),
       ...(server.origin === 'user' && server.oauthClient ? { clientId: server.oauthClient.clientId } : {})
     };

@@ -49,7 +49,7 @@ const ProfileTab = lazy(() => import('./settings/profile').then((module) => ({ d
 const Plugins = lazy(loadPlugins);
 const Data = lazy(() => import('./settings/data').then((module) => ({ default: module.Data })));
 const Advanced = lazy(() => import('./settings/advanced').then((module) => ({ default: module.Advanced })));
-const GitConnections = lazy(() => import('./settings/git-credentials').then((module) => ({ default: module.GitCredentialsSection })));
+const GitConnections = lazy(() => import('./settings/git-hosting').then((module) => ({ default: module.GitHostingSection })));
 const Usage = lazy(() => import('./settings/usage').then((module) => ({ default: module.Usage })));
 
 /** Tracks tabs visited within the current scope so visited tabs stay mounted instead of refetching on switch. */

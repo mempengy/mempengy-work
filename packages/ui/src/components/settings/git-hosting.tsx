@@ -1,6 +1,6 @@
 import { ChevronDown, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import type { GitCredentialInfo, GitCredentialsView } from '@mempengy/shared/ipc/settings';
+import type { GitAccountInfo, GitHostingView, GitServerInfo } from '@mempengy/shared/git-hosting/types';
 import { errorMessage } from '@mempengy/shared/errors';
 import { notice } from '@/state';
 import { useSettingsScope } from '@/state/settings-scope';
@@ -14,9 +14,9 @@ import { Label } from '../ui/label';
 import { Collapse } from '../ui/motion';
 import { Switch } from '../ui/switch';
 import { Card, ConfirmRemove } from './shared';
-import { GitAuthModal, type GitProviderKind } from '../git/GitAuthModal';
-import { GitProviderIcon } from '../git/GitProviderIcon';
-import { formatGitUseActivity, onGitCredentialEvent } from '../git/git-events';
+import { GitAuthModal } from '../git/GitAuthModal';
+import { GitServerIcon } from '../git/GitServerIcon';
+import { formatGitUseActivity, onGitHostingEvent } from '../git/git-events';
 
 function CredentialCard({
   credential,
@@ -29,8 +29,8 @@ function CredentialCard({
   onRemove,
   onToggleApproval
 }: {
-  credential: GitCredentialInfo;
-  view: GitCredentialsView;
+  credential: GitAccountInfo;
+  view: GitHostingView;
   isCloudScope: boolean;
   isBusy: boolean;
   onReconnect: () => void;
@@ -53,18 +53,18 @@ function CredentialCard({
   }, [credential.label, credential.pathPrefix]);
 
   const scopeSummary = credential.pathPrefix ? text.forPaths(credential.pathPrefix.replace(/\/+$/, '')) : text.allRepos;
-  const statusLine = [credential.account, credential.host, scopeSummary].filter(Boolean).join(' · ');
+  const statusLine = [credential.identity, credential.host, scopeSummary].filter(Boolean).join(' · ');
 
   return (
     <Card
-      avatar={<GitProviderIcon kind={credential.kind} size={15} />}
+      avatar={<GitServerIcon providerId={credential.providerId} size={15} />}
       on={!credential.needsSignIn}
       isFaulty={credential.needsSignIn}
       title={
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="truncate">{credential.label}</span>
           <Badge variant={credential.needsSignIn ? 'warning' : 'success'}>{credential.needsSignIn ? text.reconnectRequired : text.connected}</Badge>
-          <Badge variant="muted">{text.authMethod[credential.authMethod] ?? credential.authMethod}</Badge>
+          <Badge variant="muted">{text.authMethod[credential.method] ?? credential.method}</Badge>
         </span>
       }
       status={<span className="truncate">{credential.needsSignIn ? text.needsSignIn : statusLine}</span>}
@@ -145,7 +145,7 @@ function CredentialCard({
   );
 }
 
-function RecentActivity({ uses, credentials }: { uses: GitCredentialsView['uses']; credentials: readonly GitCredentialInfo[] }) {
+function RecentActivity({ uses, credentials }: { uses: GitHostingView['uses']; credentials: readonly GitAccountInfo[] }) {
   const text = copy.settings.advanced.git;
   const [isOpen, setOpen] = useState(false);
   const labelOf = (credentialId: string) => credentials.find((credential) => credential.id === credentialId)?.label ?? '';
@@ -170,7 +170,7 @@ function RecentActivity({ uses, credentials }: { uses: GitCredentialsView['uses'
             <ul className="divide-y text-xs">
               {uses.slice(0, 12).map((use) => {
                 const { verb, repoPath } = formatGitUseActivity(use.method, use.host, use.path);
-                const credLabel = labelOf(use.credentialId);
+                const credLabel = labelOf(use.accountId);
 
                 return (
                   <li key={`${use.at}-${use.path}-${use.method}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
@@ -193,22 +193,39 @@ function RecentActivity({ uses, credentials }: { uses: GitCredentialsView['uses'
   );
 }
 
-/** Settings → Connections → Git: unified Git providers & credentials scoped to the active Place. */
-export function GitCredentialsSection() {
+/** A server to sign in to: a public one, the administrator's, or one the person added (which they may remove). */
+function ServerTile({ server, isBusy, onConnect, onRemove }: { server: GitServerInfo; isBusy: boolean; onConnect: () => void; onRemove: () => Promise<void> }) {
+  const text = copy.settings.advanced.git;
+
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl border bg-card p-3 transition-colors hover:border-primary/40 hover:bg-accent/40">
+      <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" disabled={isBusy} onClick={onConnect}>
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-foreground">
+          <GitServerIcon providerId={server.providerId} size={15} />
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-xs font-medium text-foreground">{server.label}</span>
+          <span className={cn('block truncate text-xs', server.problem ? 'text-danger' : 'text-muted-foreground')}>
+            {server.problem ? text.serverProblem : server.origin === 'admin' ? text.adminServer : server.host}
+          </span>
+        </span>
+      </button>
+      {server.origin === 'user' && <ConfirmRemove label={text.removeServer} disabled={isBusy} onConfirm={() => void onRemove()} />}
+    </div>
+  );
+}
+
+/** Settings → Connections → Git: the git servers and accounts of the active Place. */
+export function GitHostingSection() {
   const text = copy.settings.advanced.git;
   const { api: scopedApi, placeId } = useSettingsScope();
   const isCloudScope = hasRepositoryProjects(placeId);
-  const [view, setView] = useState<GitCredentialsView | null>(null);
+  const [view, setView] = useState<GitHostingView | null>(null);
   const [isBusy, setBusy] = useState(false);
-  const [modalState, setModalState] = useState<{ open: boolean; kind: GitProviderKind; isLocked?: boolean; reconnect?: GitCredentialInfo | null }>({
-    open: false,
-    kind: 'github',
-    isLocked: false,
-    reconnect: null
-  });
+  const [modalState, setModalState] = useState<{ open: boolean; serverId?: string; reconnect?: GitAccountInfo | null }>({ open: false, reconnect: null });
 
   const refresh = useCallback(async () => {
-    setView(await scopedApi.gitCredentials.list());
+    setView(await scopedApi.gitHosting.view());
   }, [scopedApi]);
 
   const attempt = async (work: () => Promise<void>) => {
@@ -226,7 +243,7 @@ export function GitCredentialsSection() {
   useEffect(() => {
     void attempt(refresh);
 
-    return onGitCredentialEvent(placeId, { onChanged: () => void refresh().catch(() => undefined) });
+    return onGitHostingEvent(placeId, { onChanged: () => void refresh().catch(() => undefined) });
   }, [placeId, refresh]);
 
   if (!view) {
@@ -257,46 +274,46 @@ export function GitCredentialsSection() {
         <div className="flex items-center justify-between gap-2">
           <h4 className="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.connectedAccounts}</h4>
           {view.canAdd && (
-            <Button size="sm" variant="outline" onClick={() => setModalState({ open: true, kind: 'github', isLocked: false, reconnect: null })}>
+            <Button size="sm" variant="outline" onClick={() => setModalState({ open: true, reconnect: null })}>
               <Plus size={13} />
               {text.addConnection}
             </Button>
           )}
         </div>
 
-        {view.credentials.length === 0 ? (
+        {view.accounts.length === 0 ? (
           <div className="rounded-xl border bg-card px-4 py-6 text-center text-xs text-muted-foreground">{text.none}</div>
         ) : (
           <div className="grid gap-2.5">
-            {view.credentials.map((credential) => (
+            {view.accounts.map((credential) => (
               <CredentialCard
                 key={credential.id}
                 credential={credential}
                 view={view}
                 isCloudScope={isCloudScope}
                 isBusy={isBusy}
-                onReconnect={() => setModalState({ open: true, kind: credential.kind, reconnect: credential })}
+                onReconnect={() => setModalState({ open: true, reconnect: credential })}
                 onUpdate={(patch) =>
                   attempt(async () => {
-                    await scopedApi.gitCredentials.update(credential.id, patch);
+                    await scopedApi.gitHosting.updateAccount(credential.id, patch);
                     await refresh();
                   })
                 }
                 onVerify={async () => {
-                  const result = await scopedApi.gitCredentials.verify(credential.id);
+                  const result = await scopedApi.gitHosting.verify(credential.id);
                   await refresh();
 
-                  return result.isValid ? text.verifiedAs(result.account) : (result.error ?? text.needsSignIn);
+                  return result.isValid ? text.verifiedAs(result.identity) : (result.error ?? text.needsSignIn);
                 }}
                 onRemove={() =>
                   attempt(async () => {
-                    await scopedApi.gitCredentials.remove(credential.id);
+                    await scopedApi.gitHosting.removeAccount(credential.id);
                     await refresh();
                   })
                 }
                 onToggleApproval={(isAutoApproved) =>
                   attempt(async () => {
-                    await scopedApi.gitCredentials.setAutoApproved(credential.id, isAutoApproved);
+                    await scopedApi.gitHosting.setAutoApproved(credential.id, isAutoApproved);
                     await refresh();
                   })
                 }
@@ -306,42 +323,36 @@ export function GitCredentialsSection() {
         )}
       </section>
 
-      {view.canAdd && (
+      {view.canAdd && view.servers.length > 0 && (
         <section className="space-y-2">
-          <h4 className="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.connectAnother}</h4>
+          <h4 className="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.servers}</h4>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {(['github', 'gitlab', 'password'] as const).map((provider) => (
-              <button
-                key={provider}
-                type="button"
-                className="flex items-center gap-2.5 rounded-xl border bg-card p-3 text-left transition-colors hover:border-primary/40 hover:bg-accent/40"
-                onClick={() => setModalState({ open: true, kind: provider, isLocked: true, reconnect: null })}
-              >
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-foreground">
-                  <GitProviderIcon kind={provider} size={15} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-xs font-medium text-foreground">{text.kind[provider]}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{text.providerBlurb[provider]}</span>
-                </span>
-              </button>
+            {view.servers.map((server) => (
+              <ServerTile
+                key={server.id}
+                server={server}
+                isBusy={isBusy}
+                onConnect={() => setModalState({ open: true, serverId: server.id, reconnect: null })}
+                onRemove={() =>
+                  attempt(async () => {
+                    await scopedApi.gitHosting.removeServer(server.id);
+                    await refresh();
+                  })
+                }
+              />
             ))}
           </div>
         </section>
       )}
 
-      {isCloudScope && <RecentActivity uses={view.uses} credentials={view.credentials} />}
+      {isCloudScope && <RecentActivity uses={view.uses} credentials={view.accounts} />}
 
       <GitAuthModal
         open={modalState.open}
         onOpenChange={(open) => setModalState((prev) => ({ ...prev, open }))}
         placeId={placeId}
-        initialKind={modalState.kind}
-        isProviderLocked={modalState.isLocked}
-        reconnectCredential={modalState.reconnect}
-        allowedHosts={view.allowedHosts}
-        gitlabRedirectUri={view.gitlabRedirectUri}
-        isApprovalRequired={view.isApprovalRequired && isCloudScope}
+        serverId={modalState.serverId}
+        reconnectAccount={modalState.reconnect}
         onConnected={() => void refresh()}
       />
     </div>

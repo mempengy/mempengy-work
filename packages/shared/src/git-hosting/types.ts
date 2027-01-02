@@ -17,6 +17,8 @@ export interface GitServerInfo {
   methods: GitAuthMethod[];
   /** Whether code review can list and open change requests here. */
   canReview: boolean;
+  /** Where a person makes a token on this server. */
+  tokenUrl: string;
   /** Set when the administrator's entry for this server is wrong: why, in words. Nobody can sign in until it is fixed. */
   problem?: string;
   /** For a server the person added: the OAuth client id they gave, if any. */

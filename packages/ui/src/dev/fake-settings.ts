@@ -2,7 +2,7 @@
 import { type ProviderId, type ProviderMeta, type ProviderUsage, type PublicSettings } from '@mempengy/shared/ipc';
 import { findModel, formatModelRef } from '@mempengy/shared/model-ref';
 import type { Answers } from './fake-answers';
-import { fakeGitCredentials } from './fake-git-credentials';
+import { fakeGitHosting } from './fake-git-hosting';
 
 const FAKE_PROVIDERS: ProviderMeta[] = [
   {
@@ -304,7 +304,7 @@ export const settingsAnswers: Answers = {
   },
   'app:environment': async () => ({ surface: 'web' as const, platform: 'web', capabilities: ['livestreamBrowser'], appVersion: '0.1.0' }),
   'app:takeOpenRequest': async () => null,
-  ...fakeGitCredentials,
+  ...fakeGitHosting,
   'cli:status': async () => ({ state: 'missing', path: '/usr/local/bin/mempengy' }),
   'cli:install': async () => ({ state: 'installed', path: '/usr/local/bin/mempengy' }),
   'cli:uninstall': async () => ({ state: 'missing', path: '/usr/local/bin/mempengy' }),

@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Cloud, GitBranch, Loader2, Monitor, Search } from 'lucide-react';
-import type { GitCredentialInfo, GitCredentialsView, GitRemoteRepo } from '@mempengy/shared/ipc/settings';
+import type { GitAccountInfo, GitHostingView, GitRemoteRepo } from '@mempengy/shared/git-hosting/types';
 import type { Place } from '@mempengy/shared/places';
 import { places, placeOf } from '../state/library';
 import { hasRepositoryProjects } from '../state/project-source';
@@ -19,8 +19,8 @@ import { api, apiAtPlace } from '@/api';
 import { copy } from '@mempengy/themes/active';
 import { renderSurface } from '../surface';
 import { useProjectFolders, FolderField, AllowedCommands } from './project-folders';
-import { GitAuthModal, type GitProviderKind } from './git/GitAuthModal';
-import { matchCredentialForSource, onGitCredentialEvent, parseGitSourceUrl } from './git/git-events';
+import { GitAuthModal } from './git/GitAuthModal';
+import { matchAccountForSource, onGitHostingEvent, parseGitSourceUrl } from './git/git-events';
 
 interface ProjectDraft {
   name: string;
@@ -171,34 +171,19 @@ interface CloudSourceProps {
   onBlockedChange: (isBlocked: boolean) => void;
 }
 
-function guessKindForHost(host: string): GitProviderKind {
-  if (host === 'github.com' || host.includes('github')) {
-    return 'github';
-  }
-
-  if (host === 'gitlab.com' || host.includes('gitlab')) {
-    return 'gitlab';
-  }
-
-  return 'password';
-}
-
 /** What a code project on a server works on, with live Git credential matching and repo browsing. */
 function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBrowse, onBlockedChange }: CloudSourceProps) {
   const words = copy.dialogs.project;
   const inputId = useId();
-  const [gitView, setGitView] = useState<GitCredentialsView | null>(null);
+  const [gitView, setGitView] = useState<GitHostingView | null>(null);
   const [isPickerOpen, setPickerOpen] = useState(false);
   const [repos, setRepos] = useState<GitRemoteRepo[]>([]);
   const [isLoadingRepos, setLoadingRepos] = useState(false);
-  const [authModal, setAuthModal] = useState<{ open: boolean; kind: GitProviderKind; host?: string; reconnect?: GitCredentialInfo | null }>({
-    open: false,
-    kind: 'github'
-  });
+  const [authModal, setAuthModal] = useState<{ open: boolean; serverId?: string; reconnect?: GitAccountInfo | null }>({ open: false });
 
   const loadGitView = useCallback(async () => {
     try {
-      setGitView(await apiAtPlace(placeId).gitCredentials.list());
+      setGitView(await apiAtPlace(placeId).gitHosting.view());
     } catch {
       setGitView(null);
     }
@@ -211,11 +196,11 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
 
     void loadGitView();
 
-    return onGitCredentialEvent(placeId, { onChanged: () => void loadGitView() });
+    return onGitHostingEvent(placeId, { onChanged: () => void loadGitView() });
   }, [isRepository, placeId, loadGitView]);
 
   const browsableCred =
-    gitView?.credentials.find((credential) => !credential.needsSignIn && (credential.kind === 'github' || credential.kind === 'gitlab')) ?? null;
+    gitView?.accounts.find((account) => !account.needsSignIn && account.method !== 'password') ?? null;
 
   useEffect(() => {
     if (!isPickerOpen || !browsableCred) {
@@ -224,20 +209,20 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
 
     setLoadingRepos(true);
     void apiAtPlace(placeId)
-      .gitCredentials.listRepos(browsableCred.id)
+      .gitHosting.listRepos(browsableCred.id)
       .then(setRepos, () => setRepos([]))
       .finally(() => setLoadingRepos(false));
   }, [isPickerOpen, browsableCred?.id, placeId]);
 
   const parsed = isRepository && source ? parseGitSourceUrl(source) : null;
   const isBlockedHost = Boolean(parsed && gitView && gitView.allowedHosts.length > 0 && !gitView.allowedHosts.includes(parsed.host));
-  const match = parsed && gitView ? matchCredentialForSource(gitView.credentials, parsed) : { matched: null, expiredMatch: null };
+  const match = parsed && gitView ? matchAccountForSource(gitView.accounts, parsed) : { matched: null, expiredMatch: null };
 
   useEffect(() => {
     onBlockedChange(isBlockedHost);
   }, [isBlockedHost, onBlockedChange]);
 
-  const scopeLabel = (credential: GitCredentialInfo) =>
+  const scopeLabel = (credential: GitAccountInfo) =>
     credential.pathPrefix ? `${credential.host}/${credential.pathPrefix.replace(/\/+$/, '')}/*` : credential.host;
 
   return (
@@ -312,7 +297,7 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
             <button
               type="button"
               className="font-medium text-foreground hover:underline"
-              onClick={() => setAuthModal({ open: true, kind: match.matched!.kind, host: match.matched!.host, reconnect: match.matched })}
+              onClick={() => setAuthModal({ open: true, reconnect: match.matched })}
             >
               {words.changeConnection}
             </button>
@@ -323,7 +308,7 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
             <Button
               type="button"
               size="xs"
-              onClick={() => setAuthModal({ open: true, kind: match.expiredMatch!.kind, host: match.expiredMatch!.host, reconnect: match.expiredMatch })}
+              onClick={() => setAuthModal({ open: true, reconnect: match.expiredMatch })}
             >
               {words.reconnect}
             </Button>
@@ -335,7 +320,7 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
               type="button"
               size="xs"
               variant="outline"
-              onClick={() => setAuthModal({ open: true, kind: guessKindForHost(parsed.host), host: parsed.host, reconnect: null })}
+              onClick={() => setAuthModal({ open: true, serverId: gitView.servers.find((server) => server.host === parsed.host)?.id, reconnect: null })}
             >
               {words.connectHost(parsed.host)}
             </Button>
@@ -352,12 +337,8 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
           open={authModal.open}
           onOpenChange={(open) => setAuthModal((prev) => ({ ...prev, open }))}
           placeId={placeId}
-          initialKind={authModal.kind}
-          initialHost={authModal.host}
-          reconnectCredential={authModal.reconnect}
-          allowedHosts={gitView?.allowedHosts}
-          gitlabRedirectUri={gitView?.gitlabRedirectUri}
-          isApprovalRequired={gitView?.isApprovalRequired}
+          serverId={authModal.serverId}
+          reconnectAccount={authModal.reconnect}
           onConnected={() => void loadGitView()}
         />
       )}
