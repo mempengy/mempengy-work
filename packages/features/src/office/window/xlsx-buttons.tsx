@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ReactNode, SyntheticEvent } from 'react';
 import { runCommand } from './run-command';
 import { useXlsxCommand, type XlsxCommandId } from '@betteroffice/xlsx-react';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -8,7 +8,7 @@ import { cn } from '@mempengy/feature-api/renderer';
 /** The toolbar's buttons. */
 
 /** A click on a button must not move focus out of the grid, or the selection is lost. */
-export const keepFocus = (e: Event) => e.preventDefault();
+export const keepFocus = (e: SyntheticEvent) => e.preventDefault();
 
 export function IconButton({
   label,
@@ -21,7 +21,7 @@ export function IconButton({
   onClick?: () => void;
   disabled?: boolean;
   active?: boolean;
-  children: ComponentChildren;
+  children: ReactNode;
 }) {
   return (
     <Tip label={label}>
@@ -33,7 +33,7 @@ export function IconButton({
         disabled={disabled}
         onMouseDown={keepFocus}
         onClick={onClick}
-        class={cn('size-9', active && 'bg-accent text-foreground')}
+        className={cn('size-9', active && 'bg-accent text-foreground')}
       >
         {children}
       </Button>
@@ -50,7 +50,7 @@ export function Cmd({
 }: {
   id: 'undo' | 'redo' | 'bold' | 'italic' | 'strikethrough';
   label: string;
-  icon: ComponentChildren;
+  icon: ReactNode;
   active?: boolean;
 }) {
   const command = useXlsxCommand(id as XlsxCommandId);

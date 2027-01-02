@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import type { DockviewApi, IDockviewPanel, SerializedDockview } from 'dockview-react';
 import { windowStore } from '@/lib/store';
 

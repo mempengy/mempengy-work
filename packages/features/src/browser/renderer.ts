@@ -1,7 +1,7 @@
 import { type RendererFeature, onContribEvent, type ContribTab } from '@mempengy/feature-api/renderer';
 
 import { copy as browserCopy } from '@mempengy/shared/features/browser/copy';
-import { Globe } from 'lucide-preact';
+import { Globe } from 'lucide-react';
 import { browser, browserContract } from '@mempengy/shared/features/browser/shared';
 import {
   BROWSER_TAB,
@@ -21,6 +21,11 @@ import { browserDemos, followDemoBrowser } from './dev/demos';
 
 export const browserRenderer: RendererFeature = {
   manifest: browser,
+  cloudBridge: {
+    capability: 'localBrowser',
+    label: browserCopy.cloudBridge.label,
+    description: browserCopy.cloudBridge.description
+  },
   start() {
     registerBrowser();
     onContribEvent(browserContract, 'event', onBrowserEvent);

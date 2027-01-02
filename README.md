@@ -135,30 +135,37 @@ npm run dev
 | `npm run build` | Build main, preload and renderer into `out/` |
 | `npm run bench` | Measure streaming, opening a chat and memory (see [`tools/bench/`](tools/bench/README.md)) |
 
-The app is built with Electron, Vite, Preact, Tailwind CSS, LangGraph and [Deep Agents](https://github.com/langchain-ai/deepagentsjs).
+The app is built with Electron, Vite, React, Tailwind CSS, LangGraph and [Deep Agents](https://github.com/langchain-ai/deepagentsjs).
 
 ```
-packages/core/src/      Electron main process: agent, tools, sandbox, storage
-apps/web/  The window (Preact)
-packages/shared/src/    Types and logic used by both
-packages/themes/src/    Branding, colors and interface text
-contrib/       Features: browser, computer use, Office, flow, a2ui, html, huddle, worker, git, lsp
-tests/         Tests
-tools/bench/         Performance benchmarks
-tools/evals/         Agent evaluations against real models
+packages/core/src/        Engine: agent, tools, sandbox, storage, container control & runtime
+packages/ui/src/          The window components and state (React)
+packages/shared/src/      Pure types, logic, IPC contracts and feature manifests
+packages/themes/src/      Branding, colors and interface text
+packages/feature-api/src/ The facade features import from core and ui
+packages/features/src/    Features: browser, computer use, Office, flow, a2ui, html, huddle, worker, git, lsp, code-review
+packages/hub-sdk/src/     Contracts for admin-pluggable authenticators, provisioners and model authorizers
+apps/desktop/             Electron main process and preload bridge
+apps/server/              Headless HTTP control plane and container entrypoint
+apps/web/                 Web & Electron renderer entrypoint
+apps/cli/                 The `mempengy` CLI
+modules/                  Bundled auth, provisioner and model-authorizer modules (`@mempengy/*`)
+tests/                    Tests
+tools/bench/              Performance benchmarks
+tools/evals/              Agent evaluations against real models
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code fits together and [CONTRIBUTING.md](CONTRIBUTING.md) for how to work in it.
 
 ### Adding a feature
 
-Everything beyond the plain chat is a feature in [`packages/features/`](packages/features/README.md): the browser, computer use, Office files, diagrams, git and the huddle. A feature can add agent tools, tabs, settings pages, kinds of artifact, chat cards and model providers without changing `src/`. [Write your first feature](docs/write-your-first-feature.md) is a step-by-step guide, and `packages/features/README.md` is the reference.
+Everything beyond the plain chat is a feature in [`packages/features/`](packages/features/README.md): the browser, computer use, Office files, diagrams, git and the huddle. A feature can add agent tools, tabs, settings pages, kinds of artifact, chat cards and model providers without changing `packages/core/`. [Write your first feature](docs/write-your-first-feature.md) is a step-by-step guide, and `packages/features/README.md` is the reference.
 
 ### File names
 
 - A file named after one component is capitalized and exports that component: `ArtifactEditor.tsx`.
 - Every other file is lower-case with dashes: `tool-display.tsx`, `change-tracker.ts`. So are the files in `components/ui/` and `components/settings/`.
-- In `packages/core/src/agent/`, tools go in `tools/` and the code that builds, reads and checks documents and decks goes in `office/`.
+- In `packages/core/src/agent/`, subsystems are grouped under `checkpoints/`, `documents/`, `mcp/`, `profiles/`, `providers/`, `streaming/`, `tools/`, and `verification/`.
 
 ## Building a release
 
@@ -222,7 +229,7 @@ Mempengy Work is built on these open source projects. Thank you to their authors
 | [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | MCP servers | Apache-2.0 |
 | [Mermaid](https://github.com/mermaid-js/mermaid) and [React Flow](https://github.com/xyflow/xyflow) | Diagrams | MIT |
 | [shadcn/ui](https://github.com/shadcn-ui/ui) and [Lucide](https://github.com/lucide-icons/lucide) | Interface components and icons | MIT, ISC |
-| [Electron](https://github.com/electron/electron) and [Preact](https://github.com/preactjs/preact) | Desktop app and interface | MIT |
+| [Electron](https://github.com/electron/electron) and [React](https://react.dev) | Desktop app and interface | MIT |
 
 The full list of dependencies is in [package.json](package.json).
 

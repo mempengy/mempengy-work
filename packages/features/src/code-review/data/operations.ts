@@ -88,7 +88,7 @@ const id = z.string().max(10_000);
 const text = z.string().max(10_000_000);
 const side = z.enum(['old', 'new']);
 const author = z.enum(['user', 'assistant']);
-const source = z.enum(['git', 'github', 'gitlab']);
+const source = z.enum(['git', 'remote']);
 const line = z.number().int();
 const severity = z.enum(['bug', 'idea']).nullable();
 

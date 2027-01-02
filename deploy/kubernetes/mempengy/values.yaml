@@ -67,6 +67,7 @@ workspace:
 proxy:
   enabled: false
   replicaCount: 1
+  allowedPorts: []
 service:
   type: ClusterIP
   port: 47800

@@ -1,5 +1,5 @@
-import { ChevronRight } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { ChevronRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import type { Comment } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
@@ -39,14 +39,14 @@ export function OrphanGroup({ id, doc, threads, repliesByParent, selected }: Pro
       <PopoverTrigger asChild>
         <button
           type="button"
-          class="flex w-full items-center gap-1.5 rounded-lg border bg-card px-3 py-2 text-left text-[12px] text-muted-foreground hover:text-foreground"
+          className="flex w-full items-center gap-1.5 rounded-lg border bg-card px-3 py-2 text-left text-[12px] text-muted-foreground hover:text-foreground"
         >
-          <ChevronRight size={12} class={cn('transition-transform duration-200', isOpen && 'rotate-90')} aria-hidden />
+          <ChevronRight size={12} className={cn('transition-transform duration-200', isOpen && 'rotate-90')} aria-hidden />
           {copy.editor.comments.removedGroup(threads.length)}
         </button>
       </PopoverTrigger>
-      <PopoverContent side="bottom" align="end" class="max-h-[60vh] w-[var(--radix-popover-trigger-width)] space-y-2 overflow-y-auto p-2">
-        <div data-orphan-list class="space-y-2">
+      <PopoverContent side="bottom" align="end" className="max-h-[60vh] w-[var(--radix-popover-trigger-width)] space-y-2 overflow-y-auto p-2">
+        <div data-orphan-list className="space-y-2">
           {threads.map((thread) => (
             <CommentThread
               key={thread.id}

@@ -1,5 +1,5 @@
-import { ChevronRight } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { ChevronRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { api } from '@/api';
 import { baseName, personaName, settingsOpen, settingsTab, updateProject } from '@/state';
 import { Alert } from '../ui/alert';
@@ -52,10 +52,10 @@ function Footer({ scope, file, onClose }: { scope: InstructionScope; file: Proje
   };
 
   return (
-    <div class="flex items-center gap-3 text-xs text-muted-foreground">
-      <span class={isShared ? 'font-mono' : undefined}>{isShared ? baseName(file?.path ?? null) : words.personalLocation}</span>
+    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+      <span className={isShared ? 'font-mono' : undefined}>{isShared ? baseName(file?.path ?? null) : words.personalLocation}</span>
       {isShared && file && !file.exists && <span>{words.createdOnSave}</span>}
-      <button type="button" class="ml-auto flex items-center gap-1 hover:text-foreground" onClick={openGlobal}>
+      <button type="button" className="ml-auto flex items-center gap-1 hover:text-foreground" onClick={openGlobal}>
         {words.allProjects}
         <ChevronRight size={13} />
       </button>
@@ -79,17 +79,17 @@ function Editor({ scope, draft, isPending, busy, onDraft, onSuggest }: EditorPro
   const isShared = scope === 'shared';
 
   return (
-    <div class="relative">
+    <div className="relative">
       <Textarea
-        class="h-72 pb-12"
+        className="h-72 pb-12"
         aria-label={isShared ? words.shared : words.personal}
         placeholder={isShared ? words.sharedExample : words.personalExample(personaName())}
         value={draft}
         disabled={isPending || busy === 'drafting'}
-        onInput={(e) => onDraft((e.target as HTMLTextAreaElement).value)}
+        onChange={(e) => onDraft((e.target as HTMLTextAreaElement).value)}
       />
       {!draft && !isPending && (
-        <Button size="sm" variant="outline" class="absolute bottom-3 right-3" disabled={busy !== null} onClick={onSuggest}>
+        <Button size="sm" variant="outline" className="absolute bottom-3 right-3" disabled={busy !== null} onClick={onSuggest}>
           {busy === 'drafting' ? words.drafting : words.draft}
         </Button>
       )}
@@ -138,7 +138,7 @@ export function InstructionsDialog({ threadId, project, onClose }: InstructionsD
 
   return (
     <Modal open onOpenChange={(isOpen) => !isOpen && onClose()} title={words.title(project?.name ?? copy.common.thisFolder)}>
-      <div class="grid gap-3">
+      <div className="grid gap-3">
         {error && <Alert>{error}</Alert>}
         <Tabs value={scope} onValueChange={(next) => setScope(next as InstructionScope)}>
           <TabsList>
@@ -146,10 +146,10 @@ export function InstructionsDialog({ threadId, project, onClose }: InstructionsD
             {project && <TabsTrigger value="personal">{words.personal}</TabsTrigger>}
           </TabsList>
         </Tabs>
-        <p class="text-[13px] text-muted-foreground">{isShared ? words.sharedDetail : words.personalDetail}</p>
+        <p className="text-[13px] text-muted-foreground">{isShared ? words.sharedDetail : words.personalDetail}</p>
         <Editor scope={scope} draft={draft} isPending={isPending} busy={busy} onDraft={(next) => setDraft(scope, next)} onSuggest={() => void suggest()} />
         <Footer scope={scope} file={file} onClose={onClose} />
-        <div class="flex justify-end">
+        <div className="flex justify-end">
           <Button disabled={busy !== null || isPending || !isDirty || draft.length > LIMIT} onClick={() => void save()}>
             {busy === 'saving' ? copy.common.saving : copy.common.save}
           </Button>

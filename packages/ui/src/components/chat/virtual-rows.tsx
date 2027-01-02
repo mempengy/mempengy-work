@@ -1,6 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import type { ReactNode, RefObject } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Item } from '@/groups';
 import { chatSlots } from '../../chat-slots';
 import type { Block } from '@mempengy/shared/transcript';
@@ -70,7 +70,7 @@ export function VirtualRows({
 }: {
   rows: PreparedRow[];
   scrollRef: RefObject<HTMLElement | null>;
-  renderRow: (row: PreparedRow) => ComponentChildren;
+  renderRow: (row: PreparedRow) => ReactNode;
   /** Which transcript this is, to keep its row heights for the next time it is drawn. */
   transcriptKey?: string;
 }) {
@@ -106,7 +106,7 @@ export function VirtualRows({
   }, [rows, virtualizer]);
 
   return (
-    <div ref={list} data-drawn-rows class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+    <div ref={list} data-drawn-rows className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
       {virtualizer.getVirtualItems().map((virtualRow) => {
         const row = rows[virtualRow.index];
 
@@ -115,7 +115,7 @@ export function VirtualRows({
             key={row.key}
             data-index={virtualRow.index}
             ref={virtualizer.measureElement}
-            class="absolute inset-x-0 top-0 flex flex-col gap-3"
+            className="absolute inset-x-0 top-0 flex flex-col gap-3"
             style={{ transform: `translateY(${virtualRow.start}px)` }}
             data-side-chat-index={row.sideChatIndex}
             data-side-chat-label={row.sideChatLabel}

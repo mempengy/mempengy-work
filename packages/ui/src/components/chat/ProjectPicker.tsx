@@ -1,7 +1,7 @@
 import { placeOf } from '../../state/library';
 import { hasRepositoryProjects } from '../../state/project-source';
-import { Check, ChevronDown, Folder, FolderPlus, GitBranch } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { Check, ChevronDown, Folder, FolderPlus, GitBranch } from 'lucide-react';
+import { useState } from 'react';
 import { addCodeProjectFromFolder, baseName, fullTree, moveThread, setDraftProject, sourceName, sourceOf } from '@/state';
 import { draftPlace } from '../../state/drafts';
 import { cn } from '@/lib/utils';
@@ -28,15 +28,15 @@ function PickedProject({ project, pendingFolder }: { project: ReturnType<typeof 
 
   return (
     <>
-      <Folder size={12} class={cn(sourceOf(project) || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
-      <span class="max-w-[220px] truncate font-medium">{project ? project.name : unsavedLabel}</span>
+      <Folder size={12} className={cn(sourceOf(project) || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
+      <span className="max-w-[220px] truncate font-medium">{project ? project.name : unsavedLabel}</span>
       {project && name && (name !== project.name || project.extraFolders.length > 0) && (
-        <span class="text-muted-foreground">
+        <span className="text-muted-foreground">
           ({name}
           {project.extraFolders.length > 0 && ` +${project.extraFolders.length}`})
         </span>
       )}
-      <ChevronDown size={12} class="text-muted-foreground" />
+      <ChevronDown size={12} className="text-muted-foreground" />
     </>
   );
 }
@@ -59,24 +59,24 @@ export function ProjectPicker({ id }: { id: string | null }) {
     <>
       <Menu>
         <MenuTrigger asChild>
-          <button class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs text-foreground shadow-card transition-colors hover:bg-accent">
+          <button className="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs text-foreground shadow-card transition-colors hover:bg-accent">
             <PickedProject project={project} pendingFolder={pendingFolder} />
           </button>
         </MenuTrigger>
-        <MenuContent align="start" class="w-60">
+        <MenuContent align="start" className="w-60">
           <MenuLabel>{copy.chat.empty.project}</MenuLabel>
           {pendingFolder && (
             <MenuItem disabled>
-              <Folder size={13} class="text-primary" />
-              <span class="flex-1 truncate">{copy.chat.empty.newProject(baseName(pendingFolder))}</span>
-              <Check size={13} class="text-primary" />
+              <Folder size={13} className="text-primary" />
+              <span className="flex-1 truncate">{copy.chat.empty.newProject(baseName(pendingFolder))}</span>
+              <Check size={13} className="text-primary" />
             </MenuItem>
           )}
           {wsProjects.map((proj) => (
             <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
-              <Folder size={13} class={cn(sourceOf(proj) ? 'text-primary' : 'text-muted-foreground')} />
-              <span class="flex-1 truncate">{proj.name}</span>
-              {project?.id === proj.id && <Check size={13} class="text-primary" />}
+              <Folder size={13} className={cn(sourceOf(proj) ? 'text-primary' : 'text-muted-foreground')} />
+              <span className="flex-1 truncate">{proj.name}</span>
+              {project?.id === proj.id && <Check size={13} className="text-primary" />}
             </MenuItem>
           ))}
           {mode === 'code' ? (
@@ -84,8 +84,8 @@ export function ProjectPicker({ id }: { id: string | null }) {
               <>
                 <MenuSeparator />
                 <MenuItem onSelect={() => setNewRepoOpen(true)}>
-                  <GitBranch size={13} class="text-muted-foreground" />
-                  <span class="flex-1 truncate">{copy.chat.empty.addRepository}</span>
+                  <GitBranch size={13} className="text-muted-foreground" />
+                  <span className="flex-1 truncate">{copy.chat.empty.addRepository}</span>
                 </MenuItem>
               </>
             ) : (
@@ -94,8 +94,8 @@ export function ProjectPicker({ id }: { id: string | null }) {
                 <>
                   <MenuSeparator />
                   <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
-                    <FolderPlus size={13} class="text-muted-foreground" />
-                    <span class="flex-1 truncate">{copy.chat.empty.addFolder}</span>
+                    <FolderPlus size={13} className="text-muted-foreground" />
+                    <span className="flex-1 truncate">{copy.chat.empty.addFolder}</span>
                   </MenuItem>
                 </>
               )
@@ -104,8 +104,8 @@ export function ProjectPicker({ id }: { id: string | null }) {
             <>
               <MenuSeparator />
               <MenuItem onSelect={() => pickProject(null)}>
-                <span class="flex-1 truncate">{copy.chat.empty.noProject}</span>
-                {!project && <Check size={13} class="text-primary" />}
+                <span className="flex-1 truncate">{copy.chat.empty.noProject}</span>
+                {!project && <Check size={13} className="text-primary" />}
               </MenuItem>
             </>
           )}

@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect } from 'react';
 import { fitsSideColumns } from '../comments/dock';
 import { useCommentsStore } from '@/components/pane-view';
 

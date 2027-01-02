@@ -5,8 +5,6 @@ import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '@m
 import { copy } from '@mempengy/themes/active';
 import type { ProjectData } from './data/types';
 import { isWithin, realOf, type FolderRule } from './folder-access';
-import { ProjectComputer } from './project-computer';
-import { currentOwnerId } from './ownership';
 
 /** A coding agent works in a real folder, so a code project cannot exist without one. */
 export const CODE_NEEDS_FOLDER = copy.system.projects.needFolder;
@@ -57,13 +55,13 @@ export class ProjectStore {
   }
 
   /** Whether a folder is on this machine and the user may work in it: what must hold before anything here reads or runs in it by itself. */
-  isHere(folder: string, workspaceId = ''): boolean {
-    return this.computer.canFilesBeHere && !this.computer.rootOf(currentOwnerId(), workspaceId) && this.mayUse(folder);
+  isHere(folder: string, _workspaceId = ''): boolean {
+    return this.mayUse(folder);
   }
 
-  /** Whether the user may work in a folder: any of their own computer's, and of this machine's only those that are theirs. */
-  canUse(folder: string, workspaceId = ''): boolean {
-    return !!this.computer.rootOf(currentOwnerId(), workspaceId) || this.mayUse(folder);
+  /** Whether the user may work in a folder: only those on this machine that are theirs. */
+  canUse(folder: string, _workspaceId = ''): boolean {
+    return this.mayUse(folder);
   }
 
   /** The folder open in the window, if the user may work in it. */
@@ -108,13 +106,11 @@ export class ProjectStore {
     return out;
   }
 
-  /** The added folders of a project being changed, checked where the files are. */
-  private async checkedFolders(project: ProjectInfo, main: string | null, patch: ProjectPatch): Promise<string[]> {
-    const workspaceId = patch.workspaceId ?? project.workspaceId;
+  /** The added folders of a project being changed, checked on this machine. */
+  private checkedFolders(project: ProjectInfo, main: string | null, patch: ProjectPatch): string[] {
     const extra = patch.extraFolders ?? project.extraFolders;
-    const known = [...project.extraFolders, ...(project.folderPath ? [project.folderPath] : [])];
 
-    return (await this.computer.check(currentOwnerId(), workspaceId, { main, extra, known })) ?? this.checkFolders(main, extra, project.extraFolders);
+    return this.checkFolders(main, extra, project.extraFolders);
   }
 
   /** Whether a project has somewhere for its chats' code to be: here, a folder that was linked. */
@@ -173,9 +169,7 @@ export class ProjectStore {
       throw new Error(CODE_NEEDS_FOLDER);
     }
 
-    const extra =
-      (await this.computer.check(currentOwnerId(), workspaceId, { main: folderPath || null, extra: extraFolders, known: [] })) ??
-      this.checkFolders(folderPath || null, extraFolders, []);
+    const extra = this.checkFolders(folderPath || null, extraFolders, []);
 
     return this.projectData.createProject({ workspaceId, name, instructions, folderPath: folderPath || null, mode, extraFolders: extra });
   }
@@ -193,7 +187,7 @@ export class ProjectStore {
     const folderPath = patch.folderPath !== undefined ? patch.folderPath || null : undefined;
     const extraFolders =
       patch.folderPath !== undefined || patch.extraFolders
-        ? await this.checkedFolders(project, folderPath !== undefined ? folderPath : project.folderPath, patch)
+        ? this.checkedFolders(project, folderPath !== undefined ? folderPath : project.folderPath, patch)
         : undefined;
     const { name, instructions, workspaceId, allowedCommands } = patch;
     await this.projectData.updateProject(id, { name, instructions, workspaceId, allowedCommands, folderPath, extraFolders });
@@ -223,9 +217,6 @@ export class ProjectStore {
     return project ?? undefined;
   }
 
-  /** Where the files are when they are on the person's computer: its folders, and how they are checked. */
-  readonly computer = new ProjectComputer();
-
   /** A chat that works somewhere else than its project folder (a worker in its worktree). Set once at startup. */
   worktreeOf: (threadId: string) => string | null = () => null;
 
@@ -240,12 +231,6 @@ export class ProjectStore {
 
     if (chat?.mode === 'code' && !project?.folderPath) {
       throw new Error(copy.system.projects.chatNeedsFolder);
-    }
-
-    // The files are on the person's computer: it makes the folder when something first uses it.
-    const onComputer = chat && this.computer.workingFolder(chat.ownerId, project?.workspaceId ?? chat.workspaceId ?? '', project ?? undefined, taskId);
-    if (onComputer) {
-      return onComputer;
     }
 
     const dir = project ? this.mainFolderOf(project) : this.scratchFolderOf(taskId);
@@ -268,23 +253,13 @@ export class ProjectStore {
     }
   }
 
-  /** A project's main folder: the linked one, else its storage in the app (or on the person's computer). */
+  /** A project's main folder: the linked one, else its storage in the app. */
   mainFolderOf(project: ProjectInfo): string {
-    const base = this.computer.rootOf(currentOwnerId(), project.workspaceId);
-    if (base) {
-      return this.computer.projectFolder(base, project);
-    }
-
     return project.folderPath ?? join(this.appFolder('projects', project.id), 'files');
   }
 
   /** Where a chat outside any project keeps its files. It is there once the chat has used it. */
   scratchFolderOf(threadId: string): string {
-    const base = this.computer.rootOf(currentOwnerId(), '');
-    if (base) {
-      return this.computer.scratchFolder(base, threadId);
-    }
-
     return this.appFolder('scratch', threadId);
   }
 
@@ -304,10 +279,9 @@ export class ProjectStore {
   /** The added folders this chat can reach: those that exist, those that are missing, and whether it may only read them. */
   async foldersOf(threadId: string): Promise<{ folders: string[]; missing: string[]; readOnly: boolean }> {
     await this.ready();
-    const { taskId, chat, project } = await this.projectData.placeOf(threadId);
+    const { taskId, project } = await this.projectData.placeOf(threadId);
     const all = project?.extraFolders ?? [];
-    const owner = chat?.ownerId ?? currentOwnerId();
-    const isThere = (await this.computer.areThere(owner, project?.workspaceId ?? '', all)) ?? all.map((folder) => this.isUsableFolder(folder));
+    const isThere = all.map((folder) => this.isUsableFolder(folder));
 
     // A chat in a copy of the main folder (a worker's) edits that copy; writing to the user's other folders would break that isolation.
     return { folders: all.filter((_, i) => isThere[i]), missing: all.filter((_, i) => !isThere[i]), readOnly: !!this.worktreeOf(taskId) };
@@ -320,9 +294,7 @@ export class ProjectStore {
   async missingFolders(id: string): Promise<string[]> {
     const project = await this.getProject(id);
     const folders = project ? [project.folderPath, ...project.extraFolders].filter((folder): folder is string => !!folder) : [];
-    const isThere = project
-      ? ((await this.computer.areThere(currentOwnerId(), project.workspaceId, folders)) ?? folders.map((folder) => this.isUsableFolder(folder)))
-      : [];
+    const isThere = project ? folders.map((folder) => this.isUsableFolder(folder)) : [];
 
     return folders.filter((_, i) => !isThere[i]);
   }

@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
-import { CircleCheck } from 'lucide-preact';
-import { signal } from '@preact/signals';
-import { useEffect, useState } from 'preact/hooks';
+import { CircleCheck } from 'lucide-react';
+import { signal } from '@preact/signals-react';
+import { useEffect, useState } from 'react';
 import type { DataProgress, DataUsage, ImportPreview } from '@mempengy/shared/ipc';
 import type { StorageUsage } from '@mempengy/shared/storage-limits';
 import { api } from '@/api';
@@ -18,11 +18,11 @@ import { bytes } from './bytes';
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div class="rounded-lg bg-muted/60 px-3.5 py-2.5">
-      <div class="text-xs text-muted-foreground">{label}</div>
-      <div class="mt-0.5 flex items-baseline gap-1.5">
-        <span class="text-xl font-medium">{value}</span>
-        {note && <span class="text-xs text-muted-foreground">{note}</span>}
+    <div className="rounded-lg bg-muted/60 px-3.5 py-2.5">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-0.5 flex items-baseline gap-1.5">
+        <span className="text-xl font-medium">{value}</span>
+        {note && <span className="text-xs text-muted-foreground">{note}</span>}
       </div>
     </div>
   );
@@ -34,27 +34,27 @@ function StorageStat({ storage }: { storage: StorageUsage }) {
   const fraction = quotaBytes ? Math.min(1, usedBytes / quotaBytes) : 0;
 
   return (
-    <div class="mt-2.5 rounded-lg bg-muted/60 px-3.5 py-2.5">
-      <div class="text-xs text-muted-foreground">{copy.settings.data.storage}</div>
-      <div class="mt-0.5 flex items-baseline gap-1.5">
-        <span class="text-xl font-medium">{bytes(usedBytes)}</span>
-        {quotaBytes !== undefined && <span class="text-xs text-muted-foreground">{copy.settings.data.storageOf(bytes(quotaBytes))}</span>}
+    <div className="mt-2.5 rounded-lg bg-muted/60 px-3.5 py-2.5">
+      <div className="text-xs text-muted-foreground">{copy.settings.data.storage}</div>
+      <div className="mt-0.5 flex items-baseline gap-1.5">
+        <span className="text-xl font-medium">{bytes(usedBytes)}</span>
+        {quotaBytes !== undefined && <span className="text-xs text-muted-foreground">{copy.settings.data.storageOf(bytes(quotaBytes))}</span>}
       </div>
       {quotaBytes !== undefined && (
         <div
-          class="mt-2 h-1.5 overflow-hidden rounded-full bg-border"
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-border"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={quotaBytes}
           aria-valuenow={usedBytes}
         >
           <div
-            class={cn('h-full rounded-full transition-[width] duration-300', fraction >= 0.9 ? 'bg-destructive' : 'bg-primary')}
+            className={cn('h-full rounded-full transition-[width] duration-300', fraction >= 0.9 ? 'bg-destructive' : 'bg-primary')}
             style={{ width: `${fraction * 100}%` }}
           />
         </div>
       )}
-      {maxUploadBytes !== undefined && <div class="mt-1.5 text-xs text-muted-foreground">{copy.settings.data.maxUpload(bytes(maxUploadBytes))}</div>}
+      {maxUploadBytes !== undefined && <div className="mt-1.5 text-xs text-muted-foreground">{copy.settings.data.maxUpload(bytes(maxUploadBytes))}</div>}
     </div>
   );
 }
@@ -105,14 +105,14 @@ function ProgressRow({ p, onCancel }: { p: DataProgress; onCancel: () => void })
   const lead = finishing ? copy.settings.data.progress.finishing : phaseLead(p);
 
   return (
-    <div class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
-      <div class="min-w-0 flex-1">
-        <div class="text-[13px] font-medium">{progressTitle(p, exporting)}</div>
-        <div class="text-xs text-muted-foreground" aria-live="polite">
+    <div className="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-medium">{progressTitle(p, exporting)}</div>
+        <div className="text-xs text-muted-foreground" aria-live="polite">
           {lead}
         </div>
         <div
-          class="mt-2 h-1 overflow-hidden rounded-full bg-muted"
+          className="mt-2 h-1 overflow-hidden rounded-full bg-muted"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
@@ -120,13 +120,13 @@ function ProgressRow({ p, onCancel }: { p: DataProgress; onCancel: () => void })
           aria-label={exporting ? copy.settings.data.progress.exportLabel : copy.settings.data.progress.importLabel}
         >
           {finishing ? (
-            <div class="h-full w-[30%] rounded-full bg-primary animate-[sweep_1.2s_ease-in-out_infinite_alternate]" />
+            <div className="h-full w-[30%] rounded-full bg-primary animate-[sweep_1.2s_ease-in-out_infinite_alternate]" />
           ) : (
-            <div class="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
           )}
         </div>
         {!finishing && (
-          <div class="mt-1.5 flex justify-between text-xs text-muted-foreground">
+          <div className="mt-1.5 flex justify-between text-xs text-muted-foreground">
             <span>{p.totalBytes ? copy.settings.data.progress.bytes(bytes(p.bytes), bytes(p.totalBytes)) : ''}</span>
             <span>{eta}</span>
           </div>
@@ -154,7 +154,7 @@ function ImportDialog({ preview, onClose, onConfirm }: { preview: ImportPreview 
     >
       {preview && counts && (
         <>
-          <ul class="list-disc space-y-0.5 pl-4 text-xs leading-relaxed">
+          <ul className="list-disc space-y-0.5 pl-4 text-xs leading-relaxed">
             <li>
               {copy.settings.data.import.chats(counts.chats)}
               {preview.existingChats ? copy.settings.data.import.alreadyHere(preview.existingChats) : ''}
@@ -162,8 +162,8 @@ function ImportDialog({ preview, onClose, onConfirm }: { preview: ImportPreview 
             <li>{copy.settings.data.import.documents(counts.artifacts, counts.projects)}</li>
             <li>{copy.settings.data.import.files(counts.attachments, counts.workspaceFiles)}</li>
           </ul>
-          <p class="mt-3 text-xs text-muted-foreground">{copy.settings.data.import.summary(fresh, personaName())}</p>
-          <div class="mt-4 flex justify-end gap-2">
+          <p className="mt-3 text-xs text-muted-foreground">{copy.settings.data.import.summary(fresh, personaName())}</p>
+          <div className="mt-4 flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>
               {copy.common.cancel}
             </Button>
@@ -230,11 +230,11 @@ function useBackupActions() {
 /** A finished job's result, with what it produced. */
 function Finished({ title, detail, isTruncated = false }: { title: string; detail: string; isTruncated?: boolean }) {
   return (
-    <div class={ROW}>
-      <CircleCheck size={18} class="shrink-0 text-success" />
-      <div class="min-w-0 flex-1">
-        <div class="text-[13px] font-medium">{title}</div>
-        <div class={cn('text-xs text-muted-foreground', isTruncated && 'truncate')}>{detail}</div>
+    <div className={ROW}>
+      <CircleCheck size={18} className="shrink-0 text-success" />
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-medium">{title}</div>
+        <div className={cn('text-xs text-muted-foreground', isTruncated && 'truncate')}>{detail}</div>
       </div>
     </div>
   );
@@ -242,10 +242,10 @@ function Finished({ title, detail, isTruncated = false }: { title: string; detai
 
 function ActionRow({ title, detail, action, onClick }: { title: string; detail: string; action: string; onClick: () => void }) {
   return (
-    <div class={ROW}>
-      <div class="min-w-0 flex-1">
-        <div class="text-[13px] font-medium">{title}</div>
-        <div class="text-xs text-muted-foreground">{detail}</div>
+    <div className={ROW}>
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-medium">{title}</div>
+        <div className="text-xs text-muted-foreground">{detail}</div>
       </div>
       <Button variant="outline" onClick={onClick}>
         {action}
@@ -294,9 +294,9 @@ export function Data() {
   useEffect(() => void api.data.usage().then(setUsage, () => {}), [progress?.stage]);
 
   return (
-    <div class="space-y-6">
+    <div className="space-y-6">
       <section>
-        <div class="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5">
           <Stat
             label={copy.settings.data.chats}
             value={usage ? bytes(usage.history) : '…'}
@@ -305,14 +305,14 @@ export function Data() {
           <Stat label={copy.settings.data.workspaceFiles} value={usage ? bytes(usage.workspaces) : '…'} />
         </div>
         {usage?.storage && <StorageStat storage={usage.storage} />}
-        {!isWeb && <p class="mt-2 text-xs text-muted-foreground">{copy.settings.data.local}</p>}
+        {!isWeb && <p className="mt-2 text-xs text-muted-foreground">{copy.settings.data.local}</p>}
       </section>
       {!isWeb && (
         <>
           <section>
-            <h4 class="text-[13px] font-medium">{copy.settings.data.backup.title}</h4>
-            <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.backup.detail}</p>
-            <div class="mt-3 space-y-2">
+            <h4 className="text-[13px] font-medium">{copy.settings.data.backup.title}</h4>
+            <p className="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.backup.detail}</p>
+            <div className="mt-3 space-y-2">
               {busy && progress ? (
                 <ProgressRow p={progress} onCancel={() => void api.data.cancel()} />
               ) : (

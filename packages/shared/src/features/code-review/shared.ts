@@ -5,7 +5,6 @@ import type {
   DetectedRemote,
   DiffLayout,
   DiffSide,
-  GitLabServerView,
   GitRefsResult,
   LoadedReview,
   MatchedRemotePull,
@@ -17,10 +16,6 @@ import type {
   ReviewSkillItem,
   ReviewSource
 } from './common/types';
-
-export const codeReview: FeatureManifest = {
-  id: 'code-review'
-};
 
 export interface CreateCommentInput {
   sessionId: string;
@@ -41,24 +36,18 @@ export interface CodeReviewApi {
   }) => Promise<CodeReviewConfigView>;
   listSkills: (repoPath?: string | null) => ReviewSkillItem[];
 
-  saveGitLabServer: (input: { id?: string; baseUrl: string; label?: string; clientId?: string }) => Promise<GitLabServerView[]>;
-  removeGitLabServer: (serverId: string) => Promise<GitLabServerView[]>;
-
   // Launcher & discovery
   openUrl: (input: { url: string; localRepoPath?: string | null }) => Promise<LoadedReview>;
   listRecentSessions: (source?: ReviewSource) => ReviewSessionSummary[];
   listGitRefs: (repoPath: string) => Promise<GitRefsResult>;
   detectRemote: (repoPath: string) => Promise<DetectedRemote | null>;
   detectLocalPull: (input: { repoPath: string; baseRef: string; headRef: string }) => Promise<MatchedRemotePull | null>;
-  listGitHubRepos: () => Promise<RemoteRepoItem[]>;
-  listGitHubPrs: (query: { repo?: string; filter: 'review_requested' | 'authored' | 'open'; search?: string }) => Promise<RemotePullItem[]>;
-  listGitLabProjects: (serverId: string) => Promise<RemoteRepoItem[]>;
-  listGitLabMrs: (query: { serverId: string; project?: string; filter: 'assigned' | 'authored' | 'open'; search?: string }) => Promise<RemotePullItem[]>;
+  listRepos: (serverId: string) => Promise<RemoteRepoItem[]>;
+  listChangeRequests: (query: { serverId: string; repo?: string; filter: string; search?: string }) => Promise<RemotePullItem[]>;
 
   // Diff loading
   loadGitDiff: (input: { repoPath: string; baseRef: string; headRef: string }) => Promise<LoadedReview>;
-  loadGitHubPr: (input: { owner: string; repo: string; number: number; localRepoPath?: string | null }) => Promise<LoadedReview>;
-  loadGitLabMr: (input: { serverId: string; projectPath: string; iid: number; localRepoPath?: string | null }) => Promise<LoadedReview>;
+  loadChangeRequest: (input: { serverId: string; slug: string; number: number; localRepoPath?: string | null }) => Promise<LoadedReview>;
   setFileViewed: (input: { sessionId: string; filePath: string; viewed: boolean }) => string[];
 
   // Public / Local thread actions
@@ -101,13 +90,13 @@ export interface CodeReviewEvents {
   reviewFinding: { runId: string; sessionId: string; note: PrivateNote };
   reviewDone: { runId: string; sessionId: string; run: ReviewRun };
   runError: { runId: string; sessionId: string; message: string };
-  /** Pushed when a local git review matches a remote PR/MR by commit SHA and auto-upgrades in place. */
+  /** Pushed when a local git review matches a remote change request by commit SHA and auto-upgrades in place. */
   reviewLinked: { previousSessionId: string; review: LoadedReview };
-  /** Pushed when a local git diff has unpushed commits on a branch with an existing remote PR/MR. */
+  /** Pushed when a local git diff has unpushed commits on a branch with an existing remote change request. */
   reviewPullHint: { sessionId: string; hint: MatchedRemotePull };
 }
 
-export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents>(codeReview.id, {
+export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents>('code-review', {
   placement: {
     getConfig: 'control',
     setPreferences: 'control',
@@ -116,12 +105,8 @@ export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents
     listRecentSessions: 'control',
     setFileViewed: 'control',
     dismissPrivateNote: 'control',
-    saveGitLabServer: 'control',
-    removeGitLabServer: 'control',
-    listGitHubRepos: 'control',
-    listGitHubPrs: 'control',
-    listGitLabProjects: 'control',
-    listGitLabMrs: 'control',
+    listRepos: 'control',
+    listChangeRequests: 'control',
     listGitRefs: 'container',
     detectRemote: 'container',
     detectLocalPull: 'container',
@@ -129,8 +114,7 @@ export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents
     readFileLines: 'container',
     startFullDiffReview: 'container',
     cancelReviewRun: 'container',
-    loadGitHubPr: 'container',
-    loadGitLabMr: 'container',
+    loadChangeRequest: 'container',
     askPrivateNote: 'container',
     createComment: 'container',
     replyComment: 'container',
@@ -138,3 +122,8 @@ export const codeReviewContract = defineContract<CodeReviewApi, CodeReviewEvents
     deleteComment: 'container'
   }
 });
+
+export const codeReview: FeatureManifest = {
+  id: 'code-review',
+  ipc: codeReviewContract
+};

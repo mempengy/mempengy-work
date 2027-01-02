@@ -104,8 +104,8 @@ CREATE ROLE pengy LOGIN PASSWORD '$POSTGRES_PASSWORD' NOSUPERUSER NOBYPASSRLS;
 ALTER DATABASE pengy OWNER TO pengy;
 EOF
     helm install trial deploy/kubernetes/mempengy -n "$name" -f deploy/kubernetes/mempengy/examples/topology-agent-in-container.yaml \
-      --set image.repository=pengy-phase4,image.tag=trial,image.pullPolicy=Never,persistence.enabled=false,secrets.create=true,database.secretName=trial \
-      --set 'agentInContainer.allowedHosts={registry.npmjs.org}' --wait --timeout 120s -f - <<EOF
+      --set hub.image.repository=pengy-phase4,hub.image.tag=trial,hub.image.pullPolicy=Never,workspace.image.repository=pengy-phase4,workspace.image.tag=trial,workspace.image.pullPolicy=Never,secrets.create=true,database.secretName=trial \
+      --set 'workspace.network.allowedHosts={registry.npmjs.org}' --wait --timeout 120s -f - <<EOF
 secrets:
   extra:
     TEAM_TOKEN: "$PENGY_SMOKE_TOKEN"

@@ -1,11 +1,9 @@
 import { ipcErrorMessage, notice } from '@mempengy/feature-api/renderer';
-import type { GitLabServerView } from '@mempengy/shared/features/code-review/common/types';
+import type { ReviewServerView } from '@mempengy/shared/features/code-review/common/types';
 import type { InboxItem } from './openReview';
 import { reviewApi } from './state';
 
 export type PullFilter = 'review_requested' | 'authored' | 'open';
-
-const GITLAB_FILTER = { review_requested: 'assigned', authored: 'authored', open: 'open' } as const;
 
 function reportFailure(e: unknown): never[] {
   notice.value = ipcErrorMessage(e);
@@ -13,24 +11,34 @@ function reportFailure(e: unknown): never[] {
   return [];
 }
 
-export async function fetchGitHubPulls(filter: PullFilter, repo?: string): Promise<InboxItem[]> {
-  const items = await reviewApi.listGitHubPrs({ repo: repo || undefined, filter }).catch(reportFailure);
+/** Picks the server's filter id matching a merged-inbox filter (`review_requested` -> server's default filter). */
+function resolveServerFilter(entry: ReviewServerView, filter: PullFilter): string {
+  if (entry.filters.some((candidate) => candidate.id === filter)) {
+    return filter;
+  }
 
-  return (items ?? []).map((item) => ({ ...item, source: 'github' as const }));
+  if (filter === 'review_requested') {
+    return entry.filters.find((candidate) => candidate.isDefault)?.id ?? entry.filters[0]?.id ?? filter;
+  }
+
+  return entry.filters[0]?.id ?? filter;
 }
 
-export async function fetchGitLabPulls(server: GitLabServerView, filter: PullFilter, project?: string): Promise<InboxItem[]> {
-  const items = await reviewApi.listGitLabMrs({ serverId: server.id, project: project || undefined, filter: GITLAB_FILTER[filter] }).catch(reportFailure);
+export async function fetchServerPulls(entry: ReviewServerView, filter: string, repo?: string): Promise<InboxItem[]> {
+  const items = await reviewApi.listChangeRequests({ serverId: entry.server.id, repo: repo || undefined, filter }).catch(reportFailure);
 
-  return (items ?? []).map((item) => ({ ...item, source: 'gitlab' as const, serverId: server.id }));
+  return (items ?? []).map((item) => ({
+    ...item,
+    serverId: entry.server.id,
+    providerId: entry.server.providerId,
+    serverLabel: entry.server.label
+  }));
 }
 
-/** Everything waiting on the person across every connected account, newest first. */
-export async function fetchInbox(filter: PullFilter, isGitHubConnected: boolean, servers: GitLabServerView[]): Promise<InboxItem[]> {
-  const lists = await Promise.all([
-    isGitHubConnected ? fetchGitHubPulls(filter) : Promise.resolve([]),
-    ...servers.filter((server) => server.auth.isConnected).map((server) => fetchGitLabPulls(server, filter))
-  ]);
+/** Everything waiting on the person across every connected review-capable server, newest first. */
+export async function fetchInbox(filter: PullFilter, servers: readonly ReviewServerView[]): Promise<InboxItem[]> {
+  const connected = servers.filter((entry) => entry.isConnected);
+  const lists = await Promise.all(connected.map((entry) => fetchServerPulls(entry, resolveServerFilter(entry, filter))));
 
   return lists.flat().sort((first, second) => second.updatedAt - first.updatedAt);
 }

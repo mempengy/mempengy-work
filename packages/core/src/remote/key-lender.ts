@@ -40,6 +40,25 @@ const isSettings = (value: unknown): value is ChosenSettings =>
   'providers' in value &&
   Array.isArray(value.providers);
 
+function capabilitiesOf(entry: ModelEntry | undefined): Pick<ModelLend, 'modalities' | 'contextWindow'> {
+  if (!entry) {
+    return {};
+  }
+
+  const result: Pick<ModelLend, 'modalities' | 'contextWindow'> = {};
+  if (entry.modalities) {
+    result.modalities = { input: [...entry.modalities.input], ...(entry.modalities.output ? { output: [...entry.modalities.output] } : {}) };
+  } else if (entry.vision !== undefined) {
+    result.modalities = { input: entry.vision ? ['text', 'image'] : ['text'] };
+  }
+
+  if (entry.contextWindow && Number.isInteger(entry.contextWindow) && entry.contextWindow > 0) {
+    result.contextWindow = entry.contextWindow;
+  }
+
+  return result;
+}
+
 /**
  * Lends a person's provider key to a cloud one call at a time. A cloud keeps no key and no list of models: this lists the provider's models
  * and shows them in the picker, and each call that makes the cloud use a model carries the key, read from the local settings just then,
@@ -105,7 +124,16 @@ export class KeyLender {
       throw new Error(`Your ${choice.providerId} key is not on this computer. Add it in Settings, or choose another model.`);
     }
 
-    return { providerId: choice.providerId, key: local.key, kind: local.kind, model: choice.model, ...(choice.variant ? { variant: choice.variant } : {}) };
+    const offered = this.offered.get(placeId)?.models.find((entry) => `${entry.provider}:${entry.id}` === choice.model);
+
+    return {
+      providerId: choice.providerId,
+      key: local.key,
+      kind: local.kind,
+      model: choice.model,
+      ...(choice.variant ? { variant: choice.variant } : {}),
+      ...capabilitiesOf(offered)
+    };
   }
 
   /**

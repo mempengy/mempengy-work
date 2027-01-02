@@ -8,7 +8,7 @@ import type { TranscriptStore } from '@mempengy/core/transcript-store';
 import { openStores, artifactsOn, saverOn } from '../../tests/support/stores';
 import type { ArtifactStore } from '@mempengy/core/artifacts';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
-import type { DatabaseSaver } from '@mempengy/core/agent/checkpointer';
+import type { DatabaseSaver } from '@mempengy/core/agent/checkpoints/checkpointer';
 
 /** The stores over one database, and the thread the forks and rewinds start from. */
 interface Fixture {

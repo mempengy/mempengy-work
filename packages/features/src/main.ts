@@ -17,6 +17,9 @@ import { meetingMain } from './meeting/main';
 import { workerMain } from './worker/main';
 import { scratchpadMain } from './scratchpad/main';
 import { codeReviewMain } from './code-review/main';
+import { githubMain } from './github/main';
+import { gitlabMain } from './gitlab/main';
+import { plainGitMain } from './plain-git/main';
 
 export const mainFeatures: MainFeature[] = [
   scratchpadMain,
@@ -35,5 +38,8 @@ export const mainFeatures: MainFeature[] = [
   webMain,
   visualsMain,
   memoryMain,
-  codeReviewMain
+  codeReviewMain,
+  githubMain,
+  gitlabMain,
+  plainGitMain
 ];

@@ -1,4 +1,5 @@
 import type { AgentMiddleware } from 'langchain';
+
 /** A tool call as it is judged before the user is asked about it. */
 export interface ProposedCall {
   name: string;

@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@mempengy/ui/components/ui/popover';
 import { copy } from '@mempengy/shared/features/code-review/copy';
@@ -18,16 +18,16 @@ export function ConfirmPopover({
   disabled?: boolean;
   align?: 'start' | 'center' | 'end';
   onConfirm: () => void;
-  children: ComponentChildren;
+  children: ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align={align} class="w-auto min-w-48 p-2.5">
-        <div class="text-xs font-medium text-foreground">{title}</div>
-        <div class="mt-2.5 flex items-center justify-end gap-1.5">
+      <PopoverContent align={align} className="w-auto min-w-48 p-2.5">
+        <div className="text-xs font-medium text-foreground">{title}</div>
+        <div className="mt-2.5 flex items-center justify-end gap-1.5">
           <Button variant="ghost" size="sm" onClick={() => setIsOpen(false)}>
             {copy.thread.cancel}
           </Button>

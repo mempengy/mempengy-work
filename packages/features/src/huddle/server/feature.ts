@@ -202,11 +202,13 @@ export function createHuddle({ appData, database, threads, transcripts, settings
 
         return usageCache.get(key)?.value ?? 0;
       };
+
       const readTranscript = (id: string) => {
         void transcripts.load(id).then((items) => transcriptCache.set(id, items));
 
         return transcriptCache.get(id) ?? [];
       };
+
       const started = new HuddleService({
         huddles,
         threads,
@@ -250,6 +252,7 @@ export function createHuddle({ appData, database, threads, transcripts, settings
       service = undefined;
       addressing = undefined;
       stopListening?.();
+      huddleSettings.dispose();
       // From here on, what is still on its way starts no run and says nothing.
       isClosed = true;
       await closing?.settle();

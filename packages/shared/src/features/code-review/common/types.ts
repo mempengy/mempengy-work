@@ -1,59 +1,44 @@
-export type ReviewSource = 'git' | 'github' | 'gitlab';
+import type {
+  ChangeRequestMatch,
+  ChangeRequestState,
+  ChangeRequestSummary,
+  CommentThread,
+  DiffFile,
+  DiffFileStatus,
+  DiffHunk,
+  DiffLine,
+  DiffRefs,
+  DiffSide,
+  GitAccountInfo,
+  GitServerInfo,
+  RepoRef,
+  ReviewFilter,
+  ReviewRepo,
+  ThreadComment
+} from '../../../feature-api/shared';
+
+export type {
+  ChangeRequestMatch,
+  ChangeRequestState,
+  ChangeRequestSummary,
+  CommentThread,
+  DiffFile,
+  DiffFileStatus,
+  DiffHunk,
+  DiffLine,
+  DiffRefs,
+  DiffSide,
+  RepoRef,
+  ReviewFilter,
+  ReviewRepo,
+  ThreadComment
+};
+
+export type ReviewSource = 'git' | 'remote';
 
 export type DiffLayout = 'unified' | 'split';
 
-export type DiffSide = 'old' | 'new';
-
-export type DiffFileStatus = 'added' | 'modified' | 'deleted' | 'renamed';
-
 export type FindingSeverity = 'bug' | 'idea';
-
-export interface DiffLine {
-  kind: 'context' | 'add' | 'del';
-  oldLine: number | null;
-  newLine: number | null;
-  content: string;
-}
-
-export interface DiffHunk {
-  header: string;
-  oldStart: number;
-  oldCount: number;
-  newStart: number;
-  newCount: number;
-  lines: DiffLine[];
-}
-
-export interface DiffFile {
-  path: string;
-  oldPath?: string;
-  status: DiffFileStatus;
-  additions: number;
-  deletions: number;
-  isBinary: boolean;
-  hunks: DiffHunk[];
-}
-
-export interface ThreadComment {
-  id: string;
-  author: string;
-  role?: string;
-  body: string;
-  createdAt: number;
-  isOwn: boolean;
-  isAssistant?: boolean;
-}
-
-export interface CommentThread {
-  id: string;
-  filePath: string;
-  side: DiffSide;
-  lineStart: number;
-  lineEnd: number;
-  isResolved: boolean;
-  isRemote: boolean;
-  comments: ThreadComment[];
-}
 
 export interface PrivateNote {
   id: string;
@@ -87,6 +72,7 @@ export interface ReviewSessionSummary {
   source: ReviewSource;
   title: string;
   repoPath: string | null;
+  /** The git server id (`GitServer.id`) for remote reviews, or null for local git diffs. */
   hostId: string | null;
   repoSlug: string | null;
   externalId: string | null;
@@ -97,27 +83,18 @@ export interface ReviewSessionSummary {
   openCommentCount?: number;
 }
 
-export type RemotePullState = 'open' | 'merged';
+export type RemotePullState = ChangeRequestState;
 
-export interface MatchedRemotePull {
-  source: 'github' | 'gitlab';
-  serverId?: string;
-  repoSlug: string;
-  number: number;
-  title: string;
-  url: string;
-  state: RemotePullState;
-  matchKind: 'exact' | 'merged_commit' | 'branch_diverged';
-}
+export type MatchedRemotePull = ChangeRequestMatch;
 
 export interface LoadedReview {
   session: ReviewSessionSummary;
   description: string;
   url?: string;
   remoteState?: RemotePullState;
-  /** Set when a local diff has unpushed commits on a branch that already has a remote PR/MR. */
+  /** Set when a local diff has unpushed commits on a branch that already has a remote change request. */
   linkedPullHint?: MatchedRemotePull;
-  diffRefs?: { baseSha: string; startSha: string; headSha: string };
+  diffRefs?: DiffRefs;
   files: DiffFile[];
   threads: CommentThread[];
   privateNotes: PrivateNote[];
@@ -125,18 +102,13 @@ export interface LoadedReview {
   estimatedTokens: number;
 }
 
-export interface AuthStatus {
+/** A review-capable git server and the user's connection status on it. */
+export interface ReviewServerView {
+  server: GitServerInfo;
+  filters: ReviewFilter[];
+  account: GitAccountInfo | null;
   isConnected: boolean;
-  account?: string;
-  needsReauth?: boolean;
-}
-
-export interface GitLabServerView {
-  id: string;
-  baseUrl: string;
-  label: string;
-  clientId?: string;
-  auth: AuthStatus;
+  needsSignIn: boolean;
 }
 
 export interface CodeReviewConfigView {
@@ -144,19 +116,7 @@ export interface CodeReviewConfigView {
   showPrivateNotes: boolean;
   reviewModel: string | null;
   reviewSkillIds: string[];
-  githubAuth: AuthStatus;
-  gitlabServers: GitLabServerView[];
-  gitlabRedirectUri: string;
-  isKeychainAvailable: boolean;
-}
-
-export interface AuthFlowStart {
-  flowId: string;
-  kind: 'device' | 'pkce' | 'pat_required';
-  userCode?: string;
-  verificationUri?: string;
-  expiresAt?: number;
-  reason?: string;
+  servers: ReviewServerView[];
 }
 
 export interface GitRefsResult {
@@ -167,35 +127,11 @@ export interface GitRefsResult {
   hasUncommitted: boolean;
 }
 
-export interface DetectedRemote {
-  source: 'github' | 'gitlab';
-  host: string;
-  repoSlug: string;
-  serverId?: string;
-}
+export type DetectedRemote = RepoRef;
 
-export interface RemoteRepoItem {
-  slug: string;
-  label: string;
-  defaultBranch?: string;
-}
+export type RemoteRepoItem = ReviewRepo;
 
-export interface RemotePullItem {
-  id: string;
-  number: number;
-  title: string;
-  author: string;
-  baseRef: string;
-  headRef: string;
-  repoSlug: string;
-  url: string;
-  updatedAt: number;
-  isDraft: boolean;
-  commentCount?: number;
-  additions?: number;
-  deletions?: number;
-  changedFiles?: number;
-}
+export type RemotePullItem = ChangeRequestSummary;
 
 export interface ReviewSkillItem {
   id: string;

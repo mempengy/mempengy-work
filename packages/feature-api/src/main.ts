@@ -9,15 +9,68 @@ export { implement, implementPart } from '@mempengy/core/contrib-host/types';
 export type {
   ControlContext,
   ControlHalf,
+  DesktopClientBridgeContext,
+  DesktopClientBridgeHandler,
+  DesktopClientBridgeHost,
+  FeatureClientBridge,
   FeatureContext,
-  FeatureGitAuth,
   FeatureHooks,
   FeatureIpc,
   FeatureRuntime,
   MainFeature,
   SandboxHandle
 } from '@mempengy/core/contrib-host/types';
-export type { GitCredential } from '@mempengy/core/git-credentials';
+
+// Bringing a git provider, and using the person's git hosting.
+export { defineGitProvider } from '@mempengy/core/git-hosting/contract';
+export type {
+  GitAuthSpec,
+  GitHttp,
+  GitIdentity,
+  GitOAuthEndpoints,
+  GitOAuthSpec,
+  GitProvider,
+  GitRemoteMatcher,
+  GitReviewApi,
+  GitServer,
+  GitTransport,
+  PublicServer
+} from '@mempengy/core/git-hosting/contract';
+export type { BoundReviewApi, FeatureGitHosting, GitCommandEnv } from '@mempengy/core/git-hosting/feature-port';
+export {
+  estimateDiffTokens,
+  extractHunkContext,
+  formatNumberedDiff,
+  parseSingleFilePatch,
+  parseUnifiedDiff,
+  resolveDiffAnchor
+} from '@mempengy/shared/git-hosting/diff-parser';
+export type {
+  ChangeRequest,
+  ChangeRequestMatch,
+  ChangeRequestQuery,
+  ChangeRequestRef,
+  ChangeRequestState,
+  ChangeRequestSummary,
+  CommentRef,
+  CommentThread,
+  CommitContext,
+  DiffFile,
+  DiffFileStatus,
+  DiffHunk,
+  DiffLine,
+  DiffRefs,
+  DiffSide,
+  LineRange,
+  NewThread,
+  RepoRef,
+  ReviewFilter,
+  ReviewRepo,
+  ThreadComment,
+  ThreadRef,
+  ThreadReply
+} from '@mempengy/shared/git-hosting/review';
+export type { GitAccountInfo, GitAuthMethod, GitRemoteRepo, GitServerInfo, GitServerOrigin } from '@mempengy/shared/git-hosting/types';
 // By the files that declare them, not the storage layer's index: a feature's working half must not bring a database with it.
 export {
   col,
@@ -38,8 +91,8 @@ export { read, write, type OperationTable } from '@mempengy/core/data/operation-
 export type { FeatureData, FeatureDataSide } from '@mempengy/core/data/database/feature-data';
 
 // Writing the agent's tools.
-export { safe, threadOf, workspaceOf } from '@mempengy/core/agent/tools/tool-helpers';
-export type { ToolConfig } from '@mempengy/core/agent/tools/tool-helpers';
+export { packToolResult, safe, threadOf, unpackToolResult, workspaceOf } from '@mempengy/core/agent/tools/tool-helpers';
+export type { PackedToolResult, ToolConfig } from '@mempengy/core/agent/tools/tool-helpers';
 export { authorArg, baseVersionArg, idArg, replaceArg, titleArg } from '@mempengy/core/agent/tools/artifact-args';
 export { assertWritable, foldersOf, rootFor, writableFoldersOf } from '@mempengy/core/agent/roots';
 export { inWorkspace, relativeTo } from '@mempengy/core/agent/workspace-path';

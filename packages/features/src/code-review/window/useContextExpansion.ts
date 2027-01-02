@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'preact/hooks';
+import { useCallback, useState } from 'react';
 import { ipcErrorMessage, notice } from '@mempengy/feature-api/renderer';
 import type { PreparedHunk } from './diffRows';
 import { growFill, NO_FILL, type ExpandDirection, type GapFill } from './contextLines';

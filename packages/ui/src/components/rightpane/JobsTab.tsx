@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 
 import { jobs, jobsOf, runningJobs } from '@/jobs';
 import { TasksPanel } from './TasksPanel';
@@ -39,9 +39,9 @@ export function JobsTab() {
 
   if (!id || (!list.length && !agents.length && !featureTasks.total)) {
     return (
-      <div class="flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
-        <div class="text-sm font-medium">{copy.pane.jobs.none}</div>
-        <div class="text-xs text-muted-foreground">{copy.pane.jobs.noneDetail}</div>
+      <div className="flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
+        <div className="text-sm font-medium">{copy.pane.jobs.none}</div>
+        <div className="text-xs text-muted-foreground">{copy.pane.jobs.noneDetail}</div>
       </div>
     );
   }

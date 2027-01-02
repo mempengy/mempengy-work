@@ -1,4 +1,4 @@
-import { Workflow } from 'lucide-preact';
+import { Workflow } from 'lucide-react';
 import type { RendererFeature } from '@mempengy/feature-api/renderer';
 
 import { copy as toolCopy } from '@mempengy/shared/features/flow/copy';

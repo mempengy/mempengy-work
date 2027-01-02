@@ -1,7 +1,7 @@
 // Connectors the agent adds or removes in a container. The list is the control plane's, so a change is made there; a key never passes
 // through here, so a connector that needs one is added in Settings.
 import type { McpServerInfo, McpServerInput } from '@mempengy/shared/ipc';
-import { McpManager, splitCommand } from '../../agent/mcp';
+import { McpManager, splitCommand } from '../../agent/mcp/mcp';
 import type { NewConnector } from '../protocol';
 
 type Options = NonNullable<ConstructorParameters<typeof McpManager>[1]>;

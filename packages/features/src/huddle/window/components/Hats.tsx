@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import { Plus, Search, UserPlus } from 'lucide-preact';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Search, UserPlus } from 'lucide-react';
 import { PRESET_HATS, type Hat } from '@mempengy/shared/features/huddle/common/hats';
 import { copy, type HatInput } from '@mempengy/shared/feature-api/shared';
 import { colorOf, ipcErrorMessage, MemberAvatar, notice, contribClient, useSettingsScope } from '@mempengy/feature-api/renderer';
@@ -64,7 +64,7 @@ function useHats(onDone: () => void) {
 }
 
 /** The experts: a gallery of cards (presets are read only, the user's own can be edited), and a page for the one picked. */
-export function Hats({ header }: { header?: preact.ComponentChildren }) {
+export function Hats({ header }: { header?: React.ReactNode }) {
   const modelName = useModelName();
   const [editing, setEditing] = useState<HatInput | null>(null);
   const [viewing, setViewing] = useState<Hat | null>(null);
@@ -99,7 +99,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
   const nothing = !presets.length && !custom.length;
 
   return (
-    <div class="space-y-9">
+    <div className="space-y-9">
       {header && (
         <Section title={huddleCopy.limits.title} note={huddleCopy.limits.detail}>
           {header}
@@ -115,9 +115,9 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
           </Button>
         }
       >
-        <div class="relative">
-          <Search size={15} class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input class="pl-9" placeholder={huddleCopy.hats.search} value={query} onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} />
+        <div className="relative">
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Input className="pl-9" placeholder={huddleCopy.hats.search} value={query} onChange={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} />
         </div>
         {!needle && custom.length === 0 && <NoExperts onCreate={() => setEditing(blank())} />}
         {custom.length > 0 && (
@@ -134,7 +134,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
             ))}
           </Group>
         )}
-        {nothing && <p class="mt-6 text-sm text-muted-foreground">{huddleCopy.hats.noMatch(query)}</p>}
+        {nothing && <p className="mt-6 text-sm text-muted-foreground">{huddleCopy.hats.noMatch(query)}</p>}
       </Section>
     </div>
   );
@@ -143,11 +143,11 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
 /** Shown until the user has made an expert of their own. */
 function NoExperts({ onCreate }: { onCreate: () => void }) {
   return (
-    <div class="mt-5 flex items-center gap-3 rounded-xl border border-dashed px-4 py-4">
-      <UserPlus size={22} class="shrink-0 text-muted-foreground" />
-      <div class="min-w-0 flex-1">
-        <div class="text-sm font-medium">{huddleCopy.hats.emptyTitle}</div>
-        <div class="text-[13px] text-muted-foreground">{huddleCopy.hats.emptyDetail}</div>
+    <div className="mt-5 flex items-center gap-3 rounded-xl border border-dashed px-4 py-4">
+      <UserPlus size={22} className="shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">{huddleCopy.hats.emptyTitle}</div>
+        <div className="text-[13px] text-muted-foreground">{huddleCopy.hats.emptyDetail}</div>
       </div>
       <Button variant="outline" size="sm" onClick={onCreate}>
         {copy.common.create}
@@ -157,13 +157,13 @@ function NoExperts({ onCreate }: { onCreate: () => void }) {
 }
 
 /** A titled block of the page: what it is, one line on why, and its main action on the right. */
-function Section({ title, note, action, children }: { title: string; note?: string; action?: preact.ComponentChildren; children: preact.ComponentChildren }) {
+function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section>
-      <div class="mb-3.5 flex items-end gap-3 border-b pb-3">
-        <div class="min-w-0 flex-1">
-          <h3 class="text-sm font-semibold">{title}</h3>
-          {note && <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{note}</p>}
+      <div className="mb-3.5 flex items-end gap-3 border-b pb-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          {note && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{note}</p>}
         </div>
         {action}
       </div>
@@ -172,32 +172,36 @@ function Section({ title, note, action, children }: { title: string; note?: stri
   );
 }
 
-const Group = ({ title, count, children }: { title: string; count: number; children: preact.ComponentChildren }) => (
-  <div class="mt-5">
-    <div class="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+const Group = ({ title, count, children }: { title: string; count: number; children: React.ReactNode }) => (
+  <div className="mt-5">
+    <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
       {title}
-      <span class="rounded-full bg-muted px-1.5 text-[11px] tabular-nums">{count}</span>
+      <span className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums">{count}</span>
     </div>
     <Grid>{children}</Grid>
   </div>
 );
 
-const Grid = ({ children }: { children: preact.ComponentChildren }) => (
-  <div class="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))]">{children}</div>
+const Grid = ({ children }: { children: React.ReactNode }) => (
+  <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))]">{children}</div>
 );
 
 function ExpertCard({ h, preset = false, model, onOpen }: { h: Hat; preset?: boolean; model: string; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} class="flex flex-col gap-2.5 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-foreground/25">
-      <span class="flex items-start justify-between">
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex flex-col gap-2.5 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-foreground/25"
+    >
+      <span className="flex items-start justify-between">
         <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={40} avatar={h.avatar} />
-        {preset && <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{huddleCopy.hats.preset}</span>}
+        {preset && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{huddleCopy.hats.preset}</span>}
       </span>
-      <span class="min-w-0">
-        <span class="block text-sm font-medium">{h.name}</span>
-        <span class="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-muted-foreground">{h.short}</span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{h.name}</span>
+        <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-muted-foreground">{h.short}</span>
       </span>
-      <span class="mt-auto truncate text-xs text-muted-foreground/80">{model}</span>
+      <span className="mt-auto truncate text-xs text-muted-foreground/80">{model}</span>
     </button>
   );
 }

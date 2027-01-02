@@ -1,19 +1,19 @@
 import { ArtifactLink, profileForName, ProfilePopover, usePaneThreadId } from '@mempengy/feature-api/renderer';
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 import { splitArtifactMarkers } from '@mempengy/shared/feature-api/shared';
 import { loadHats } from '../state';
 import { knownNames } from '../known-experts';
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-function renderMentions(text: string, experts: ReturnType<typeof knownNames>): ComponentChildren {
+function renderMentions(text: string, experts: ReturnType<typeof knownNames>): ReactNode {
   if (!text.includes('@')) {
     return text;
   }
 
   const names = [...experts].sort((left, right) => right.name.length - left.name.length).map((expert) => escape(expert.name));
   const re = new RegExp(`(?<![\\w-])@(${names.join('|')})(?![\\w-])`, 'gi');
-  const parts: ComponentChildren[] = [];
+  const parts: ReactNode[] = [];
   let at = 0;
   for (const match of text.matchAll(re)) {
     const expert = experts.find((candidate) => candidate.name.toLowerCase() === match[1].toLowerCase());
@@ -29,13 +29,13 @@ function renderMentions(text: string, experts: ReturnType<typeof knownNames>): C
     const profile = profileForName(expert.name);
     parts.push(
       profile ? (
-        <ProfilePopover key={match.index} profile={profile} class="inline font-semibold">
-          <span class="hover:underline" style={{ color: expert.color }}>
+        <ProfilePopover key={match.index} profile={profile} className="inline font-semibold">
+          <span className="hover:underline" style={{ color: expert.color }}>
             {label}
           </span>
         </ProfilePopover>
       ) : (
-        <span key={match.index} class="font-semibold" style={{ color: expert.color }}>
+        <span key={match.index} className="font-semibold" style={{ color: expert.color }}>
           {label}
         </span>
       )

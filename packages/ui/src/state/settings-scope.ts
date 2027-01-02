@@ -1,6 +1,5 @@
-import { signal } from '@preact/signals';
-import { createContext } from 'preact';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals-react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { PublicSettings, SettingsPatch } from '@mempengy/shared/ipc';
 import { apiAtPlace, currentPlace, invokeAtPlace } from '../api';
 import { guarded, notice } from './notice';

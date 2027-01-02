@@ -22,6 +22,10 @@ export interface ConnectionHandlers {
   stop(reason: Extract<ControlFrame, { type: 'stop' }>['reason'], deadlineAt: number): void;
   /** Opens a loopback tunnel leg to a job's listening port, when asked by the control plane. */
   tunnel?: (directive: Extract<ControlFrame, { type: 'tunnel' }>) => void;
+  /** Delivers an answer to an outbound `clientCall` from the container. */
+  clientAnswer?: (frame: Extract<ControlFrame, { type: 'clientAnswer' }>) => void;
+  /** Called when the event socket drops. */
+  disconnected?: () => void;
   /** Called after each welcome, before `ready` is said: copies are read (again) here. `isFirst` for the first time. */
   welcomed(isFirst: boolean): Promise<void>;
 }
@@ -117,6 +121,7 @@ export class ControlConnection {
     this.socket = undefined;
     this.isReady = false;
     this.disconnectedAt ??= Date.now();
+    this.handlers.disconnected?.();
     if (!this.isClosed) {
       this.reconnect = setTimeout(() => this.open(), pauseFor(this.attempt++));
     }
@@ -163,6 +168,9 @@ export class ControlConnection {
         break;
       case 'tunnel':
         this.handlers.tunnel?.(frame);
+        break;
+      case 'clientAnswer':
+        this.handlers.clientAnswer?.(frame);
         break;
     }
   }
@@ -252,6 +260,24 @@ export class ControlConnection {
     this.lastStatus = status;
     if (this.isReady) {
       this.write({ type: 'status', ...status });
+    }
+  }
+
+  /** Sends a reverse RPC call to the user's connected Desktop client through the control plane. */
+  sendClientCall(call: { id: string; feature: string; method: string; threadId: string; args: unknown[] }): boolean {
+    if (!this.isReady || this.socket?.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+
+    this.write({ type: 'clientCall', ...call });
+
+    return true;
+  }
+
+  /** Cancels an in-flight reverse RPC call on the user's connected Desktop client. */
+  sendClientCancel(id: string): void {
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.write({ type: 'clientCancel', id });
     }
   }
 

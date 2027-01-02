@@ -123,6 +123,7 @@ interface IndexedOutcome extends Outcome {
 function failureMetadata(detail: string): Pick<CheckRow, 'location' | 'diagnosticCode'> {
   const location = detail.match(/\bFAILED\s+([^\s]+)/)?.[1] ?? detail.match(/(?:^|\n)([\w./-]+(?:\([^\n)]*\)|:\d+(?::\d+)?))(?::|\s)/)?.[1];
   const diagnosticCode = detail.match(/\b(?:TS\d+|E\d{4}|[A-Z]+\d{3,})\b/)?.[0];
+
   return { ...(location ? { location } : {}), ...(diagnosticCode ? { diagnosticCode } : {}) };
 }
 
@@ -160,6 +161,7 @@ async function runAll(deps: CheckRunnerDeps, checks: Check[], options: RunOption
 
 function indexedOutcome(result: Outcome, check: Check, options: RunOptions, index: number, forcedStatus?: CheckRow['status']): IndexedOutcome {
   const status = forcedStatus ?? (result.ok ? 'passed' : result.exitCode === null ? 'incomplete' : 'failed');
+
   return {
     ...result,
     row: {

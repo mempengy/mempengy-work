@@ -1,5 +1,5 @@
-import { Puzzle, Search, Store } from 'lucide-preact';
-import { useMemo, useState } from 'preact/hooks';
+import { Puzzle, Search, Store } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { CatalogPlugin, InstalledPlugin, PluginsState } from '@mempengy/shared/ipc';
 import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
@@ -57,12 +57,12 @@ type CatalogFilter = ReturnType<typeof useCatalogFilter>;
 
 function Categories({ filter }: { filter: CatalogFilter }) {
   return (
-    <div class="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-1.5">
       {['', ...filter.categories].map((category) => (
         <button
           key={category}
           aria-pressed={filter.category === category}
-          class={cn(
+          className={cn(
             'h-6 rounded-full border px-2.5 text-[11px] transition-colors',
             filter.category === category ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent'
           )}
@@ -87,31 +87,31 @@ export function Catalog({ state, filter, onOpen, onMarketplaces }: CatalogProps)
 
   return (
     <>
-      <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div class="relative flex-1">
-          <Search size={14} class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
-            class="pl-9"
+            className="pl-9"
             placeholder={copy.settings.plugins.searchCount(state.catalog.length)}
             aria-label={copy.settings.plugins.search}
             value={query}
-            onInput={(e) => filter.search((e.target as HTMLInputElement).value)}
+            onChange={(e) => filter.search((e.target as HTMLInputElement).value)}
           />
         </div>
-        <Button variant="outline" class="h-9 shrink-0" onClick={onMarketplaces}>
+        <Button variant="outline" className="h-9 shrink-0" onClick={onMarketplaces}>
           <Store size={14} />
           {copy.settings.plugins.market.count(state.marketplaces.length)}
         </Button>
       </div>
       {filter.categories.length > 1 && <Categories filter={filter} />}
-      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
         {hits.slice(0, limit).map((entry) => (
           <PluginRow key={entry.key} p={entry} onOpen={() => onOpen(entry)} />
         ))}
       </div>
-      {hits.length === 0 && <div class="py-8 text-center text-xs text-muted-foreground">{copy.common.noMatch(query)}</div>}
+      {hits.length === 0 && <div className="py-8 text-center text-xs text-muted-foreground">{copy.common.noMatch(query)}</div>}
       {hits.length > limit && (
-        <Button variant="outline" class="mx-auto" onClick={filter.showMore}>
+        <Button variant="outline" className="mx-auto" onClick={filter.showMore}>
           {copy.common.showMore(hits.length - limit)}
         </Button>
       )}
@@ -138,11 +138,11 @@ function InstalledRow({ plugin, plugins, onOpen }: InstalledRowProps) {
   ];
 
   return (
-    <div class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
+    <div className="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
       <Mark name={title} />
-      <button class="min-w-0 flex-1 text-left" onClick={onOpen}>
-        <div class={cn('truncate text-[13px] font-medium', !plugin.enabled && 'text-muted-foreground')}>{title}</div>
-        <div class="truncate text-xs text-muted-foreground">{facts.filter(Boolean).join(' · ')}</div>
+      <button className="min-w-0 flex-1 text-left" onClick={onOpen}>
+        <div className={cn('truncate text-[13px] font-medium', !plugin.enabled && 'text-muted-foreground')}>{title}</div>
+        <div className="truncate text-xs text-muted-foreground">{facts.filter(Boolean).join(' · ')}</div>
       </button>
       {hasUpdate && (
         <Button size="sm" onClick={onOpen}>
@@ -175,11 +175,11 @@ export function InstalledList({ plugins, onOpen, onBrowse }: InstalledListProps)
   const { installed } = plugins.state!;
   if (installed.length === 0) {
     return (
-      <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
-        <Puzzle size={22} class="text-muted-foreground" />
+      <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
+        <Puzzle size={22} className="text-muted-foreground" />
         <div>
-          <div class="text-[13px] font-medium">{copy.settings.plugins.noneInstalled}</div>
-          <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">{copy.settings.plugins.noneInstalledDetail}</div>
+          <div className="text-[13px] font-medium">{copy.settings.plugins.noneInstalled}</div>
+          <div className="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">{copy.settings.plugins.noneInstalledDetail}</div>
         </div>
         <Button size="sm" variant="outline" onClick={onBrowse}>
           {copy.settings.plugins.browse}
@@ -189,11 +189,11 @@ export function InstalledList({ plugins, onOpen, onBrowse }: InstalledListProps)
   }
 
   return (
-    <div class="grid gap-2">
+    <div className="grid gap-2">
       {installed.map((plugin) => (
         <InstalledRow key={plugin.key} plugin={plugin} plugins={plugins} onOpen={() => onOpen(plugin)} />
       ))}
-      <p class="px-1 text-xs text-muted-foreground">{copy.settings.plugins.offNote(personaName())}</p>
+      <p className="px-1 text-xs text-muted-foreground">{copy.settings.plugins.offNote(personaName())}</p>
     </div>
   );
 }

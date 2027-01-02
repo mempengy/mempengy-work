@@ -1,9 +1,7 @@
 import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { test } from 'node:test';
-import { wrapTestDb } from '../support/db-fixture';
+import { wrapTestDb, createTestDb, migrateDatabase } from '../support/db-fixture';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../support/db-fixture';
 import { ClaimStore } from '@mempengy/core/claims';
 import type { Actor } from '@mempengy/shared/actor';
 import { artifactsOn } from '../support/stores';

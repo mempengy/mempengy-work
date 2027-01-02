@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useState } from 'react';
 import { History } from './history';
 import type { Snapshot } from './model';
 

@@ -6,21 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openFeatureDatabases, openFeatureFixture, dataSideOf } from '../support/db-fixture';
 import { codeReviewMain } from '@mempengy/features/code-review/main';
-import {
-  estimateDiffTokens,
-  formatNumberedDiff,
-  parseSingleFilePatch,
-  parseUnifiedDiff,
-  resolveDiffAnchor
-} from '@mempengy/shared/features/code-review/common/diff-parser';
+import { estimateDiffTokens, formatNumberedDiff, parseSingleFilePatch, parseUnifiedDiff, resolveDiffAnchor } from '@mempengy/shared/git-hosting/diff-parser';
 import { hasPersonaMention, stripPersonaMention } from '@mempengy/shared/features/code-review/common/mention-guard';
-import { parseGitRemoteUrl, parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
-import { createFeatureGitAuth, GitAuthService } from '@mempengy/core/git-auth';
-import type { GitCredential, GitCredentials } from '@mempengy/core/git-credentials';
-import { DEFAULT_EGRESS_POLICY } from '@mempengy/core/git-egress/egress';
-import { ReviewAuthManager } from '@mempengy/features/code-review/server/auth';
-import { GitHubProvider } from '@mempengy/features/code-review/server/github-provider';
-import { GitLabProvider } from '@mempengy/features/code-review/server/gitlab-provider';
+import { parseRemoteUrl } from '@mempengy/shared/git-hosting/urls';
+import { storageRegistry } from '@mempengy/core/storage';
+import { openAppDatabase } from '@mempengy/core/domains';
+import { GitHosting } from '@mempengy/core/git-hosting/hosting';
+import { createFeatureGitHosting } from '@mempengy/core/git-hosting/feature-port';
+import { githubProvider } from '@mempengy/features/github/provider';
+import { gitlabProvider } from '@mempengy/features/gitlab/provider';
 import {
   assertSafeRef,
   listGitRefs,
@@ -78,35 +72,43 @@ test('parseUnifiedDiff parses modified, added, renamed, and binary files with ex
   assert.equal(single.deletions, 1);
 });
 
-test('parseGitRemoteUrl and parseReviewUrl handle GitHub, gitlab.com, and self-hosted GitLab', () => {
-  assert.deepEqual(parseGitRemoteUrl('git@github.com:mempengy/pengy-harness.git'), {
-    source: 'github',
+test('parseRemoteUrl and FeatureGitHosting match GitHub, gitlab.com, and self-hosted GitLab URLs', async () => {
+  assert.deepEqual(parseRemoteUrl('git@github.com:mempengy/pengy-harness.git'), {
     host: 'github.com',
-    repoSlug: 'mempengy/pengy-harness'
+    path: 'mempengy/pengy-harness'
   });
 
-  assert.deepEqual(parseGitRemoteUrl('https://gitlab.acme.internal/platform/sub/auth.git', ['https://gitlab.acme.internal']), {
-    source: 'gitlab',
-    host: 'gitlab.acme.internal',
-    repoSlug: 'platform/sub/auth'
+  const db = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
+  const cipher = { available: () => true, encrypt: (plain: string) => `enc:${plain}`, decrypt: (text: string) => text.slice(4) };
+  const hosting = new GitHosting({
+    db,
+    cipher,
+    providers: [githubProvider, gitlabProvider],
+    redirect: { kind: 'loopback' },
+    appName: 'Pengy Test',
+    canKeepClientSecrets: false
   });
+  try {
+    const corp = await hosting.addServer('local', { providerId: 'gitlab', baseUrl: 'https://gitlab.acme.internal', label: 'Corp GitLab' });
+    const port = createFeatureGitHosting(hosting.sourceFor('local', async () => ({ env: {}, release: () => undefined })));
 
-  assert.deepEqual(parseReviewUrl('https://github.com/mempengy/pengy-harness/pull/142/files'), {
-    source: 'github',
-    owner: 'mempengy',
-    repo: 'pengy-harness',
-    number: 142
-  });
-
-  assert.deepEqual(parseReviewUrl('https://gitlab.acme.internal/platform/auth/-/merge_requests/88/diffs'), {
-    source: 'gitlab',
-    baseUrl: 'https://gitlab.acme.internal',
-    host: 'gitlab.acme.internal',
-    projectPath: 'platform/auth',
-    iid: 88
-  });
-
-  assert.equal(parseReviewUrl('not-a-url'), null);
+    assert.deepEqual(await port.matchRemote('git@github.com:mempengy/pengy-harness.git'), { serverId: 'github', slug: 'mempengy/pengy-harness' });
+    assert.deepEqual(await port.matchRemote('https://gitlab.acme.internal/platform/sub/auth.git'), { serverId: corp.id, slug: 'platform/sub/auth' });
+    assert.deepEqual(await port.parseChangeRequestUrl('https://github.com/mempengy/pengy-harness/pull/142/files'), {
+      serverId: 'github',
+      slug: 'mempengy/pengy-harness',
+      number: 142
+    });
+    assert.deepEqual(await port.parseChangeRequestUrl('https://gitlab.acme.internal/platform/auth/-/merge_requests/88/diffs'), {
+      serverId: corp.id,
+      slug: 'platform/auth',
+      number: 88
+    });
+    assert.equal(await port.parseChangeRequestUrl('not-a-url'), null);
+  } finally {
+    await hosting.dispose();
+    await db.destroy();
+  }
 });
 
 test('mention-guard detects and strips dynamic persona names cleanly', () => {
@@ -244,11 +246,11 @@ test('two people review the same pull request on one server, each with their own
     const kept = createCodeReviewData({ ...dataSideOf(db), ownerId });
     const open = () =>
       kept.sessions.open({
-        id: 'gh:team/app#7',
-        source: 'github',
+        id: 'remote:github:team/app#7',
+        source: 'remote',
         title: 'A change',
         repoPath: null,
-        hostId: 'github.com',
+        hostId: 'github',
         repoSlug: 'team/app',
         externalId: '7',
         baseRef: 'main',
@@ -390,14 +392,9 @@ test('codeReviewMain IPC host manages config, GitLab servers, and local git revi
   host.registerIpc((channel, listener) => void handlers.set(channel, listener));
   const call = <T>(method: string, ...args: unknown[]) => handlers.get(channelOf('code-review', method))!(null, ...args) as Promise<T> | T;
 
-  const config = await call<{ diffLayout: string; gitlabServers: { id: string }[] }>('getConfig');
+  const config = await call<{ diffLayout: string; servers: unknown[] }>('getConfig');
   assert.equal(config.diffLayout, 'unified');
-  assert.equal(config.gitlabServers[0].id, 'gitlab.com');
-
-  const servers = await call<{ id: string; baseUrl: string }[]>('saveGitLabServer', {
-    baseUrl: 'https://gitlab.acme.internal'
-  });
-  assert.ok(servers.some((server) => server.baseUrl === 'https://gitlab.acme.internal'));
+  assert.deepEqual(config.servers, []);
 
   const updated = await call<{ diffLayout: string; reviewModel: string | null; reviewSkillIds: string[] }>('setPreferences', {
     diffLayout: 'split',
@@ -411,43 +408,8 @@ test('codeReviewMain IPC host manages config, GitLab servers, and local git revi
   await host.dispose();
 });
 
-function createMockAuthContext() {
-  let settings: unknown = undefined;
-  const secrets = new Map<string, string>();
+test('GitHosting uses built-in GitHub client ID for Device Flow without user input', async () => {
   const opened: string[] = [];
-  const pushed: { event: string; payload: unknown }[] = [];
-
-  return {
-    opened,
-    pushed,
-    context: {
-      settings: {
-        read: <T>(fallback: T): T => (settings === undefined ? fallback : (settings as T)),
-        write: (value: unknown) => {
-          settings = value;
-        }
-      },
-      secrets: {
-        get: (key: string) => secrets.get(key),
-        set: (key: string, value: string) => {
-          secrets.set(key, value);
-        },
-        remove: (key: string) => {
-          secrets.delete(key);
-        }
-      },
-      openExternal: (url: string) => {
-        opened.push(url);
-      },
-      push: (_contract: unknown, event: string, payload: unknown) => {
-        pushed.push({ event, payload });
-      }
-    }
-  };
-}
-
-test('ReviewAuthManager uses built-in GitHub client ID for Device Flow without user input', async () => {
-  const { opened } = createMockAuthContext();
   let capturedBody = '';
   const fetchFn: typeof fetch = async (input, init) => {
     const url = String(input);
@@ -469,284 +431,140 @@ test('ReviewAuthManager uses built-in GitHub client ID for Device Flow without u
     return new Response(JSON.stringify({ error: 'authorization_pending' }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
 
-  const rows = new Map<string, { credential: GitCredential; secret: string; refreshToken: string; expiresAt: number | null }>();
-  let seq = 1;
-  const credentials = {
-    canStore: () => true,
-    setSecretResolver: () => {},
-    list: async () => [...rows.values()].map((entry) => ({ ...entry.credential })),
-    get: async (_ownerId: string, id: string) => rows.get(id)?.credential ?? null,
-    getDecrypted: async (_ownerId: string, id: string) => rows.get(id) ?? null,
-    add: async (_ownerId: string, input: Parameters<GitCredentials['add']>[1]) => {
-      const id = `c-${seq++}`;
-      const credential: GitCredential = {
-        id,
-        label: input.label,
-        kind: input.kind,
-        authMethod: input.authMethod ?? 'pat',
-        host: input.host,
-        baseUrl: input.baseUrl ?? '',
-        pathPrefix: input.pathPrefix ?? '',
-        username: input.username ?? '',
-        account: input.account ?? '',
-        scopes: input.scopes ?? '',
-        ...(input.clientId ? { clientId: input.clientId } : {}),
-        isAutoApproved: false,
-        needsSignIn: false,
-        createdAt: Date.now()
-      };
-      rows.set(id, { credential, secret: input.secret, refreshToken: input.refreshToken ?? '', expiresAt: input.expiresAt ?? null });
-
-      return credential;
-    },
-    update: async (_ownerId: string, id: string) => rows.get(id)?.credential ?? null,
-    markNeedsSignIn: async () => {},
-    find: async (_ownerId: string, host: string) =>
-      [...rows.values()].map((entry) => entry.credential).find((credential) => credential.host === host && !credential.needsSignIn) ?? null
-  } as unknown as GitCredentials;
-
-  const gitAuth = new GitAuthService({
-    credentials,
-    policy: DEFAULT_EGRESS_POLICY,
-    openExternal: (_ownerId, url) => void opened.push(url),
-    pushFlowEvent: () => {},
-    pushChanged: () => {},
-    changed: async () => {},
+  const db = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
+  const cipher = { available: () => true, encrypt: (plain: string) => `enc:${plain}`, decrypt: (text: string) => text.slice(4) };
+  const hosting = new GitHosting({
+    db,
+    cipher,
+    providers: [githubProvider, gitlabProvider],
+    redirect: { kind: 'loopback' },
+    appName: 'Pengy Test',
+    canKeepClientSecrets: false,
     fetchFn
   });
+  hosting.listen({ openExternal: (_ownerId, url) => void opened.push(url), flowEvent: () => {}, changed: () => {} });
   try {
-    const started = await gitAuth.startOAuth('local', { kind: 'github' });
+    const started = await hosting.startOAuth('local', { serverId: 'github' });
     assert.equal(started.kind, 'device');
     assert.equal(started.userCode, 'ABCD-1234');
     assert.match(capturedBody, /client_id=Ov23lirFU9DcBeEOZ71S/);
     assert.deepEqual(opened, ['https://github.com/login/device']);
   } finally {
-    await gitAuth.dispose();
+    await hosting.dispose();
+    await db.destroy();
   }
 });
 
-test('GitAuthService auto-registers self-hosted GitLab via DCR', async () => {
-  const opened: string[] = [];
+test('GitHosting auto-registers self-hosted GitLab via DCR, uses manual clientId without DCR, and falls back to token_required', async () => {
   let dcrCalls = 0;
+  let allowDcr = true;
   const fetchFn: typeof fetch = async (input) => {
     const url = String(input);
-    if (url === 'https://gitlab.acme.internal/.well-known/oauth-authorization-server') {
-      return new Response(JSON.stringify({ registration_endpoint: 'https://gitlab.acme.internal/oauth/register' }), {
+    if (url.endsWith('/oauth/register')) {
+      dcrCalls++;
+
+      return allowDcr
+        ? new Response(JSON.stringify({ client_id: 'dcr-client-99', scope: 'api read_user' }), { status: 201 })
+        : new Response('Forbidden', { status: 403 });
+    }
+
+    if (url.endsWith('/api/v4/user')) {
+      return new Response(JSON.stringify({ username: 'ada' }), { status: 200, headers: { 'x-oauth-scopes': 'api' } });
+    }
+
+    return new Response('not found', { status: 404 });
+  };
+
+  const db = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
+  const cipher = { available: () => true, encrypt: (plain: string) => `enc:${plain}`, decrypt: (text: string) => text.slice(4) };
+  const hosting = new GitHosting({
+    db,
+    cipher,
+    providers: [githubProvider, gitlabProvider],
+    redirect: { kind: 'hub', publicUrl: 'https://hub.example' },
+    appName: 'Pengy Test',
+    canKeepClientSecrets: true,
+    fetchFn
+  });
+  try {
+    const dcrServer = await hosting.addServer('local', { providerId: 'gitlab', baseUrl: 'https://gitlab.acme.internal', label: 'Acme' });
+    const startedDcr = await hosting.startOAuth('local', { serverId: dcrServer.id });
+    assert.equal(startedDcr.kind, 'pkce');
+    assert.equal(dcrCalls, 1);
+    assert.match(startedDcr.verificationUri ?? '', /client_id=dcr-client-99/);
+
+    const manualServer = await hosting.addServer('local', {
+      providerId: 'gitlab',
+      baseUrl: 'https://gitlab.custom.internal',
+      label: 'Custom',
+      clientId: 'manual-app-42'
+    });
+    const startedManual = await hosting.startOAuth('local', { serverId: manualServer.id });
+    assert.equal(startedManual.kind, 'pkce');
+    assert.equal(dcrCalls, 1, 'manual clientId skips DCR');
+    assert.match(startedManual.verificationUri ?? '', /client_id=manual-app-42/);
+
+    allowDcr = false;
+    const lockedServer = await hosting.addServer('local', { providerId: 'gitlab', baseUrl: 'https://gitlab.locked.internal', label: 'Locked' });
+    const fallback = await hosting.startOAuth('local', { serverId: lockedServer.id });
+    assert.equal(fallback.kind, 'token_required');
+
+    const saved = await hosting.addAccount('local', { serverId: lockedServer.id, method: 'token', secret: 'glpat-valid-123' });
+    assert.equal(saved.identity, '@ada');
+  } finally {
+    await hosting.dispose();
+    await db.destroy();
+  }
+});
+
+test('FeatureGitHosting routes review calls through bound http without exposing raw tokens', async () => {
+  const seen: { url: string; authHeader: string | null }[] = [];
+  const fetchFn: typeof fetch = async (input, init) => {
+    const url = String(input);
+    seen.push({ url, authHeader: new Headers(init?.headers).get('authorization') });
+    if (url.includes('api.github.com/user/repos')) {
+      return new Response(JSON.stringify([{ full_name: 'acme/app', default_branch: 'main' }]), {
         status: 200,
         headers: { 'content-type': 'application/json' }
       });
     }
 
-    if (url === 'https://gitlab.acme.internal/oauth/register') {
-      dcrCalls += 1;
-
-      return new Response(JSON.stringify({ client_id: 'dcr-client-999' }), {
-        status: 201,
+    if (url.includes('gitlab.com/api/v4/projects')) {
+      return new Response(JSON.stringify([{ path_with_namespace: 'team/repo', default_branch: 'main' }]), {
+        status: 200,
         headers: { 'content-type': 'application/json' }
       });
     }
 
-    return new Response('{}', { status: 404 });
+    return new Response('not found', { status: 404 });
   };
 
-  const credentials = {
-    canStore: () => true,
-    setSecretResolver: () => {},
-    list: async () => [],
-    get: async () => null
-  } as unknown as GitCredentials;
-  const gitAuth = new GitAuthService({
-    credentials,
-    policy: DEFAULT_EGRESS_POLICY,
-    openExternal: (_ownerId, url) => void opened.push(url),
-    pushFlowEvent: () => {},
-    pushChanged: () => {},
-    changed: async () => {},
+  const db = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
+  const cipher = { available: () => true, encrypt: (plain: string) => `enc:${plain}`, decrypt: (text: string) => text.slice(4) };
+  const hosting = new GitHosting({
+    db,
+    cipher,
+    providers: [githubProvider, gitlabProvider],
+    redirect: { kind: 'loopback' },
+    appName: 'Pengy Test',
+    canKeepClientSecrets: false,
     fetchFn
   });
   try {
-    const started = await gitAuth.startOAuth('local', { kind: 'gitlab', host: 'gitlab.acme.internal', baseUrl: 'https://gitlab.acme.internal' });
-    assert.equal(started.kind, 'pkce');
-    assert.equal(dcrCalls, 1);
-    assert.match(started.verificationUri ?? '', /client_id=dcr-client-999/);
-    assert.equal(opened.length, 1);
+    await hosting.accounts.add('local', { serverId: 'github', label: 'GH', method: 'token', secret: 'ghp_secret' });
+    await hosting.accounts.add('local', { serverId: 'gitlab', label: 'GL', method: 'token', secret: 'glpat_secret' });
+    const port = createFeatureGitHosting(hosting.sourceFor('local', async () => ({ env: {}, release: () => undefined })));
+
+    const ghApi = await port.review('github');
+    const glApi = await port.review('gitlab');
+    assert.ok(ghApi && glApi);
+    assert.deepEqual(await ghApi.listRepos(), [{ slug: 'acme/app', label: 'acme/app', defaultBranch: 'main' }]);
+    assert.deepEqual(await glApi.listRepos(), [{ slug: 'team/repo', label: 'team/repo', defaultBranch: 'main' }]);
+    assert.equal(seen.length, 2);
+    assert.equal(seen[0].authHeader, 'Bearer ghp_secret');
+    assert.equal(seen[1].authHeader, 'Bearer glpat_secret');
   } finally {
-    await gitAuth.dispose();
+    await hosting.dispose();
+    await db.destroy();
   }
-});
-
-test('GitAuthService falls back to pat_required when self-hosted GitLab disables DCR and verifies PAT sign-in', async () => {
-  const { context } = createMockAuthContext();
-  const rows = new Map<string, { credential: GitCredential; secret: string; refreshToken: string; expiresAt: number | null }>();
-  let seq = 1;
-  const credentials = {
-    canStore: () => true,
-    setSecretResolver: () => {},
-    list: async () => [...rows.values()].map((entry) => ({ ...entry.credential })),
-    get: async (_ownerId: string, id: string) => rows.get(id)?.credential ?? null,
-    getDecrypted: async (_ownerId: string, id: string) => rows.get(id) ?? null,
-    add: async (_ownerId: string, input: Parameters<GitCredentials['add']>[1]) => {
-      const id = `c-${seq++}`;
-      const credential: GitCredential = {
-        id,
-        label: input.label,
-        kind: input.kind,
-        authMethod: input.authMethod ?? 'pat',
-        host: input.host,
-        baseUrl: input.baseUrl ?? '',
-        pathPrefix: input.pathPrefix ?? '',
-        username: input.username ?? '',
-        account: input.account ?? '',
-        scopes: input.scopes ?? '',
-        isAutoApproved: false,
-        needsSignIn: false,
-        createdAt: Date.now()
-      };
-      rows.set(id, { credential, secret: input.secret, refreshToken: '', expiresAt: null });
-
-      return credential;
-    },
-    find: async (_ownerId: string, host: string) =>
-      [...rows.values()].map((entry) => entry.credential).find((credential) => credential.host === host && !credential.needsSignIn) ?? null
-  } as unknown as GitCredentials;
-
-  const fetchFn: typeof fetch = async (input, init) => {
-    const url = String(input);
-    if (url === 'https://gitlab.locked.internal/api/v4/user') {
-      const authHeader = (init?.headers as Record<string, string> | undefined)?.Authorization;
-      if (authHeader === 'Bearer glpat-valid-123') {
-        return new Response(JSON.stringify({ username: 'ada' }), { status: 200, headers: { 'content-type': 'application/json' } });
-      }
-
-      return new Response('Unauthorized', { status: 401 });
-    }
-
-    return new Response('Forbidden', { status: 403 });
-  };
-
-  const gitAuth = new GitAuthService({
-    credentials,
-    policy: DEFAULT_EGRESS_POLICY,
-    openExternal: () => {},
-    pushFlowEvent: () => {},
-    pushChanged: () => {},
-    changed: async () => {},
-    fetchFn
-  });
-  const auth = new ReviewAuthManager({ settings: context.settings, gitAuth: createFeatureGitAuth('local', credentials, gitAuth) });
-  try {
-    await auth.saveGitLabServer({ baseUrl: 'https://gitlab.locked.internal' });
-    const started = await gitAuth.startOAuth('local', { kind: 'gitlab', host: 'gitlab.locked.internal', baseUrl: 'https://gitlab.locked.internal' });
-    assert.equal(started.kind, 'pat_required');
-    assert.ok(started.reason);
-
-    const bad = await gitAuth.verifyRawToken('gitlab', 'gitlab.locked.internal', 'https://gitlab.locked.internal', 'glpat-bad');
-    assert.equal(bad.isValid, false);
-
-    const good = await gitAuth.verifyRawToken('gitlab', 'gitlab.locked.internal', 'https://gitlab.locked.internal', 'glpat-valid-123');
-    assert.equal(good.isValid, true);
-    assert.equal(good.account, '@ada');
-    await credentials.add('local', {
-      label: 'gitlab.locked.internal',
-      kind: 'gitlab',
-      host: 'gitlab.locked.internal',
-      baseUrl: 'https://gitlab.locked.internal',
-      secret: 'glpat-valid-123',
-      account: good.account
-    });
-
-    const config = await auth.getConfigView();
-    const target = config.gitlabServers.find((server) => server.id === 'gitlab.locked.internal');
-    assert.equal(target?.auth.isConnected, true);
-    assert.equal(target?.auth.account, '@ada');
-    assert.equal(await auth.requireGitLabToken('gitlab.locked.internal'), 'glpat-valid-123');
-  } finally {
-    await gitAuth.dispose();
-  }
-});
-
-test('GitAuthService uses manual Application ID on self-hosted GitLab without calling DCR', async () => {
-  const opened: string[] = [];
-  let fetchCalled = false;
-  const fetchFn: typeof fetch = async () => {
-    fetchCalled = true;
-
-    return new Response('Forbidden', { status: 403 });
-  };
-
-  const credentials = {
-    canStore: () => true,
-    setSecretResolver: () => {},
-    list: async () => [],
-    get: async () => null
-  } as unknown as GitCredentials;
-  const gitAuth = new GitAuthService({
-    credentials,
-    policy: DEFAULT_EGRESS_POLICY,
-    openExternal: (_ownerId, url) => void opened.push(url),
-    pushFlowEvent: () => {},
-    pushChanged: () => {},
-    changed: async () => {},
-    fetchFn
-  });
-  try {
-    const started = await gitAuth.startOAuth('local', {
-      kind: 'gitlab',
-      host: 'gitlab.custom.internal',
-      baseUrl: 'https://gitlab.custom.internal',
-      clientId: 'manual-app-42'
-    });
-    assert.equal(started.kind, 'pkce');
-    assert.equal(fetchCalled, false);
-    assert.match(started.verificationUri ?? '', /client_id=manual-app-42/);
-    assert.equal(opened.length, 1);
-  } finally {
-    await gitAuth.dispose();
-  }
-});
-
-test('GitHubProvider and GitLabProvider route API calls through gitAuth.fetchFor without raw tokens in containers', async () => {
-  const seen: { host: string; url: string; authHeader: string | null }[] = [];
-  const auth = new ReviewAuthManager({
-    settings: { read: (defaults) => defaults, write: () => {} },
-    gitAuth: {
-      list: async () => [],
-      tokenFor: async () => null,
-      tokenById: async () => null,
-      markNeedsSignIn: async () => {},
-      fetchFor: (host) => async (input, init) => {
-        const headers = new Headers(init?.headers);
-        seen.push({ host, url: String(input), authHeader: headers.get('authorization') });
-        if (host === 'github.com') {
-          return new Response(JSON.stringify([{ full_name: 'acme/app', default_branch: 'main' }]), {
-            status: 200,
-            headers: { 'content-type': 'application/json' }
-          });
-        }
-
-        return new Response(JSON.stringify([{ path_with_namespace: 'team/repo', default_branch: 'main' }]), {
-          status: 200,
-          headers: { 'content-type': 'application/json' }
-        });
-      }
-    }
-  });
-
-  const github = new GitHubProvider(auth);
-  const repos = await github.listRepos();
-  assert.deepEqual(repos, [{ slug: 'acme/app', label: 'acme/app', defaultBranch: 'main' }]);
-
-  const gitlab = new GitLabProvider(auth);
-  const projects = await gitlab.listProjects('gitlab.com');
-  assert.deepEqual(projects, [{ slug: 'team/repo', label: 'team/repo', defaultBranch: 'main' }]);
-
-  assert.equal(await auth.gitCloneAuthHeader('github'), undefined);
-  assert.equal(await auth.gitCloneAuthHeader('gitlab', 'gitlab.com'), undefined);
-  assert.equal(seen.length, 2);
-  assert.equal(seen[0].host, 'github.com');
-  assert.match(seen[0].url, /^https:\/\/api\.github\.com\/user\/repos/);
-  assert.equal(seen[0].authHeader, null);
-  assert.equal(seen[1].host, 'gitlab.com');
-  assert.match(seen[1].url, /^https:\/\/gitlab\.com\/api\/v4\/projects/);
-  assert.equal(seen[1].authHeader, null);
 });

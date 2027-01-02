@@ -1,6 +1,6 @@
-import { ChevronDown, ListTodo } from 'lucide-preact';
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { ChevronDown, ListTodo } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { viewedJobs } from '@/jobs';
 import { isActive, type Delegation } from '@/background';
 import { cn } from '@/lib/utils';
@@ -38,7 +38,7 @@ interface HeaderProps {
   isOpen: boolean;
   runningCount: number;
   hasFailure: boolean;
-  list: ComponentChildren;
+  list: ReactNode;
   onOpenChange: (isOpen: boolean) => void;
 }
 
@@ -47,7 +47,7 @@ function TaskName({ job, agent }: Pick<HeaderProps, 'job' | 'agent'>) {
   return (
     <>
       {job && <JobIcon status={job.status} />}
-      <span class="truncate">{job?.name ?? String(agent?.args.description ?? copy.pane.subagents.one)}</span>
+      <span className="truncate">{job?.name ?? String(agent?.args.description ?? copy.pane.subagents.one)}</span>
     </>
   );
 }
@@ -58,7 +58,7 @@ function TaskStatus({ job }: { job?: JobInfo }) {
     return null;
   }
 
-  return <span class={cn('block truncate text-[11px]', job.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{statusText(job)}</span>;
+  return <span className={cn('block truncate text-[11px]', job.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{statusText(job)}</span>;
 }
 
 /** In a narrow panel the title is the switcher: it opens the list of tasks in a popover. */
@@ -66,12 +66,12 @@ function TaskSwitcher({ job, agent, isOpen, runningCount, hasFailure, list, onOp
   return (
     <Popover open={isOpen} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <button class="block max-w-full text-left" aria-label={copy.pane.jobs.showList}>
-          <span class="flex items-center gap-2 text-[13px] font-medium">
+        <button className="block max-w-full text-left" aria-label={copy.pane.jobs.showList}>
+          <span className="flex items-center gap-2 text-[13px] font-medium">
             <TaskName job={job} agent={agent} />
-            <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+            <ChevronDown size={13} className="shrink-0 text-muted-foreground" />
             {runningCount > 1 && (
-              <span class={cn('shrink-0 text-[11px] font-normal', hasFailure ? 'text-destructive' : 'text-muted-foreground')}>
+              <span className={cn('shrink-0 text-[11px] font-normal', hasFailure ? 'text-destructive' : 'text-muted-foreground')}>
                 {copy.pane.jobs.runningCount(runningCount)}
               </span>
             )}
@@ -79,7 +79,7 @@ function TaskSwitcher({ job, agent, isOpen, runningCount, hasFailure, list, onOp
           <TaskStatus job={job} />
         </button>
       </PopoverTrigger>
-      <PopoverContent class="flex max-h-80 w-64 flex-col overflow-hidden p-0">{list}</PopoverContent>
+      <PopoverContent className="flex max-h-80 w-64 flex-col overflow-hidden p-0">{list}</PopoverContent>
     </Popover>
   );
 }
@@ -90,13 +90,13 @@ function TaskHeader(props: HeaderProps) {
   const toggleLabel = isOpen ? copy.pane.jobs.hideList : copy.pane.jobs.showList;
 
   return (
-    <div class="flex shrink-0 items-center gap-1 border-b py-1.5 pr-2 pl-3">
-      <div class="min-w-0 flex-1">
+    <div className="flex shrink-0 items-center gap-1 border-b py-1.5 pr-2 pl-3">
+      <div className="min-w-0 flex-1">
         {isNarrow ? (
           <TaskSwitcher {...props} />
         ) : (
           <>
-            <div class="flex items-center gap-2 text-[13px] font-medium">
+            <div className="flex items-center gap-2 text-[13px] font-medium">
               <TaskName job={job} agent={agent} />
             </div>
             <TaskStatus job={job} />
@@ -108,7 +108,7 @@ function TaskHeader(props: HeaderProps) {
         <Button
           variant="ghost"
           size="icon"
-          class={cn(hasFailure && 'text-destructive')}
+          className={cn(hasFailure && 'text-destructive')}
           title={toggleLabel}
           aria-label={toggleLabel}
           aria-expanded={isOpen}
@@ -155,7 +155,7 @@ export function TasksPanel({ threadId, jobs, agents, featureRunning, views }: Ta
   );
 
   return (
-    <div ref={root} class="flex h-full flex-col">
+    <div ref={root} className="flex h-full flex-col">
       {!selection ? (
         list // only workers: each is a chat of its own, so there is nothing to show beside the list
       ) : (
@@ -170,19 +170,19 @@ export function TasksPanel({ threadId, jobs, agents, featureRunning, views }: Ta
             list={list}
             onOpenChange={isNarrow ? setPopoverOpen : setListShown}
           />
-          <div class="flex min-h-0 flex-1 overflow-hidden">
-            <div key={selection.id} class="enter-soft flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <div key={selection.id} className="enter-soft flex min-h-0 min-w-0 flex-1 flex-col">
               {job && <JobOutput id={job.id} command={job.command} running={job.status === 'running'} startAtError={job.status === 'failed'} />}
               {agent && views.renderAgent(agent.callId)}
             </div>
             {!isNarrow && (
               <div
-                class={cn(
+                className={cn(
                   'flex shrink-0 flex-col overflow-hidden transition-[width,visibility] duration-200 motion-reduce:transition-none',
                   isListShown ? 'w-48 border-l' : 'invisible w-0'
                 )}
               >
-                <div class="flex min-h-0 w-48 flex-1 flex-col">{list}</div>
+                <div className="flex min-h-0 w-48 flex-1 flex-col">{list}</div>
               </div>
             )}
           </div>

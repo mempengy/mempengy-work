@@ -47,7 +47,7 @@ export interface HuddleApi {
 }
 
 /** The huddle's channels. The window calls them through `contribClient(huddleContract)`. */
-const scopeHuddle = (huddle: HuddleInfo | null, scope: (id: string) => string) => {
+export const scopeHuddle = (huddle: HuddleInfo | null, scope: (id: string) => string) => {
   if (!huddle) {
     return null;
   }

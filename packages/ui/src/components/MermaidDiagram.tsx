@@ -1,6 +1,6 @@
 import type mermaidLibrary from 'mermaid';
-import { useEffect, useState } from 'preact/hooks';
-import { Check, Code2, Copy, Eye } from 'lucide-preact';
+import { useEffect, useState } from 'react';
+import { Check, Code2, Copy, Eye } from 'lucide-react';
 import { errorMessage } from '@mempengy/shared/errors';
 import { Button } from './ui/button';
 import { copy } from '@mempengy/themes/active';
@@ -34,10 +34,10 @@ const loadMermaid = () => {
 
 function Rendered({ svg }: { svg: string | null }) {
   if (!svg) {
-    return <div class="flex h-24 items-center justify-center text-xs text-muted-foreground">{copy.editor.mermaid.rendering}</div>;
+    return <div className="flex h-24 items-center justify-center text-xs text-muted-foreground">{copy.editor.mermaid.rendering}</div>;
   }
 
-  return <div class="flex w-full justify-center overflow-x-auto p-4 [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <div className="flex w-full justify-center overflow-x-auto p-4 [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 async function renderDiagram(source: string, theme: 'dark' | 'default') {
@@ -134,10 +134,10 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
   };
 
   return (
-    <div class="my-2 w-full overflow-hidden rounded-lg border bg-card" contentEditable={false}>
-      <div class="flex items-center justify-between border-b bg-muted/40 px-3 py-1.5">
-        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.editor.mermaid.label}</span>
-        <div class="flex items-center gap-1">
+    <div className="my-2 w-full overflow-hidden rounded-lg border bg-card" contentEditable={false}>
+      <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-1.5">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.editor.mermaid.label}</span>
+        <div className="flex items-center gap-1">
           {svg && (
             <Button variant="ghost" size="xs" onClick={() => void copySvg()} title={copy.editor.mermaid.copySvg}>
               {copied ? <Check size={11} /> : <Copy size={11} />}
@@ -147,7 +147,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
           <Button
             variant="ghost"
             size="xs"
-            class={showSource ? 'bg-accent text-foreground' : ''}
+            className={showSource ? 'bg-accent text-foreground' : ''}
             onClick={() => setShowSource((isShown) => !isShown)}
             title={showSource ? copy.editor.mermaid.showDiagram : copy.editor.mermaid.showSource}
           >
@@ -157,9 +157,9 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
         </div>
       </div>
       {showSource || error ? (
-        <div class="p-3">
-          {error && <div class="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">{error}</div>}
-          <pre class="max-h-72 overflow-auto rounded-md bg-muted/50 p-2.5 font-mono text-[11px] leading-5 text-foreground select-text">
+        <div className="p-3">
+          {error && <div className="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">{error}</div>}
+          <pre className="max-h-72 overflow-auto rounded-md bg-muted/50 p-2.5 font-mono text-[11px] leading-5 text-foreground select-text">
             <code>{trimmed}</code>
           </pre>
         </div>

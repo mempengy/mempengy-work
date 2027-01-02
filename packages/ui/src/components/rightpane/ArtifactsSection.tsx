@@ -1,5 +1,5 @@
-import { MoreHorizontal, Pencil, Trash2 } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/api';
 import { markSeen, sortByUpdate, useDocs } from '@/docs';
 
@@ -20,7 +20,7 @@ const head = 'px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-mut
 
 interface ArtifactRowProps {
   doc: ArtifactSummary;
-  icon: preact.ComponentChildren;
+  icon: React.ReactNode;
   onOpen: () => void;
   onRename: () => void;
   onDelete: () => void;
@@ -28,19 +28,24 @@ interface ArtifactRowProps {
 
 function ArtifactRow({ doc, icon, onOpen, onRename, onDelete }: ArtifactRowProps) {
   return (
-    <div class="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
-      <button class="flex min-w-0 flex-1 items-center gap-2 text-left" title={copy.common.open} onClick={onOpen}>
+    <div className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
+      <button className="flex min-w-0 flex-1 items-center gap-2 text-left" title={copy.common.open} onClick={onOpen}>
         {icon}
-        <span class="min-w-0 flex-1 truncate">{doc.title}</span>
-        <span class="shrink-0 text-[11px] text-muted-foreground">{when(doc.updatedAt)}</span>
+        <span className="min-w-0 flex-1 truncate">{doc.title}</span>
+        <span className="shrink-0 text-[11px] text-muted-foreground">{when(doc.updatedAt)}</span>
       </button>
       <Menu>
         <MenuTrigger asChild>
-          <Button variant="ghost" size="icon" class="size-6 shrink-0 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100" title={copy.common.more}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-6 shrink-0 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
+            title={copy.common.more}
+          >
             <MoreHorizontal size={14} />
           </Button>
         </MenuTrigger>
-        <MenuContent align="end" class="w-40 min-w-0">
+        <MenuContent align="end" className="w-40 min-w-0">
           <MenuItem onSelect={onRename}>
             <Pencil size={13} />
             <span>{copy.common.rename}</span>
@@ -63,7 +68,7 @@ function ConfirmDelete({ open, title, onClose, onConfirm }: { open: boolean; tit
       title={copy.pane.artifacts.deleteNamed(title)}
       description={copy.pane.artifacts.deleteFile}
     >
-      <div class="flex justify-end gap-2">
+      <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
           {copy.common.cancel}
         </Button>
@@ -107,9 +112,9 @@ export function ArtifactsSection() {
   };
 
   return (
-    <div class="mb-3">
-      <div class={head}>{copy.pane.artifacts.title}</div>
-      {error && <div class="px-2 pb-1 text-xs text-destructive">{error}</div>}
+    <div className="mb-3">
+      <div className={head}>{copy.pane.artifacts.title}</div>
+      {error && <div className="px-2 pb-1 text-xs text-destructive">{error}</div>}
       <ConfirmDelete
         open={confirming !== null}
         title={(asked.current = list.find((doc) => doc.id === confirming)?.title ?? asked.current)}
@@ -124,7 +129,7 @@ export function ArtifactsSection() {
             <RenameRow
               key={doc.id}
               title={doc.title}
-              icon={<Icon size={14} class="shrink-0 text-muted-foreground" />}
+              icon={<Icon size={14} className="shrink-0 text-muted-foreground" />}
               onDone={(title) => void rename(doc.id, title)}
               onCancel={() => setRenaming(null)}
             />
@@ -135,7 +140,7 @@ export function ArtifactsSection() {
           <ArtifactRow
             key={doc.id}
             doc={doc}
-            icon={<Icon size={14} class="shrink-0 text-muted-foreground" />}
+            icon={<Icon size={14} className="shrink-0 text-muted-foreground" />}
             onOpen={() => openTab(id, tab)}
             onRename={() => setRenaming(doc.id)}
             onDelete={() => setConfirming(doc.id)}
@@ -147,17 +152,7 @@ export function ArtifactsSection() {
 }
 
 /** The name as a text box: Enter saves, Escape or clicking away keeps the old name. */
-function RenameRow({
-  title,
-  icon,
-  onDone,
-  onCancel
-}: {
-  title: string;
-  icon: preact.ComponentChildren;
-  onDone: (title: string) => void;
-  onCancel: () => void;
-}) {
+function RenameRow({ title, icon, onDone, onCancel }: { title: string; icon: React.ReactNode; onDone: (title: string) => void; onCancel: () => void }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -165,11 +160,11 @@ function RenameRow({
   }, []);
 
   return (
-    <div class="flex items-center gap-2 px-2 py-1">
+    <div className="flex items-center gap-2 px-2 py-1">
       {icon}
       <Input
         ref={ref}
-        class="h-7"
+        className="h-7"
         defaultValue={title}
         maxLength={120}
         onKeyDown={(e) => {

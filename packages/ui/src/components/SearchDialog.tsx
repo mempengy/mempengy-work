@@ -1,8 +1,6 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
-import { memo } from 'preact/compat';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Maximize2, File, FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings, Sparkles } from 'lucide-preact';
-import type { ComponentChildren } from 'preact';
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Maximize2, File, FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings, Sparkles } from 'lucide-react';
 import type { ArtifactHit, ContentHit, FileHit, ThreadRow } from '@mempengy/shared/ipc';
 import { matchesWords, splitSnippet } from '@mempengy/shared/search';
 import { ArtifactIcon } from './artifact-types';
@@ -27,12 +25,11 @@ import { switchPlace } from '../state/navigation';
 import { PlacePicker } from './sidebar/PlacePicker';
 import { overlays, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from '../layout';
 import { cn } from '@/lib/utils';
-import { UNMOUNT_ON_CLOSE } from './ui/motion';
 import { copy } from '@mempengy/themes/active';
 
-type Row = { key: string; group: string; icon: ComponentChildren; label: string; detail?: string; snippet?: string; run: () => void };
+type Row = { key: string; group: string; icon: ReactNode; label: string; detail?: string; snippet?: string; run: () => void };
 
-const ACTIONS: { id: string; label: string; icon: ComponentChildren; run: () => void }[] = [
+const ACTIONS: { id: string; label: string; icon: ReactNode; run: () => void }[] = [
   { id: 'new', label: copy.dialogs.search.newChat, icon: <Plus size={15} />, run: () => void newThread() },
   { id: 'plugins', label: copy.dialogs.search.plugins, icon: <Puzzle size={15} />, run: () => openPlugins() },
   { id: 'settings', label: copy.dialogs.search.settings, icon: <Settings size={15} />, run: () => (settingsOpen.value = true) },
@@ -55,7 +52,7 @@ const Snippet = memo(function Snippet({ text }: { text: string }) {
     <>
       {splitSnippet(text).map((part, i) =>
         part.hit ? (
-          <mark key={i} class="rounded-[3px] bg-primary/15 px-0.5 font-semibold text-foreground">
+          <mark key={i} className="rounded-[3px] bg-primary/15 px-0.5 font-semibold text-foreground">
             {part.text}
           </mark>
         ) : (
@@ -217,29 +214,29 @@ function Results({ rows, cursor, onCursor }: { rows: Row[]; cursor: number; onCu
 
         return (
           <div key={row.key}>
-            {header && <div class="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{header}</div>}
+            {header && <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{header}</div>}
             <div
               id={`sr-${i}`}
               role="option"
               aria-selected={isCurrent}
-              class={cn(
+              className={cn(
                 'flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors',
                 isCurrent ? 'bg-accent text-foreground' : 'text-foreground/90'
               )}
               onMouseMove={() => !isCurrent && onCursor(i)}
               onClick={row.run}
             >
-              <span class={cn('shrink-0 transition-colors', isCurrent ? 'text-primary' : 'text-muted-foreground')}>{row.icon}</span>
-              <div class="min-w-0 flex-1">
-                <div class="truncate">{row.label}</div>
+              <span className={cn('shrink-0 transition-colors', isCurrent ? 'text-primary' : 'text-muted-foreground')}>{row.icon}</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate">{row.label}</div>
                 {row.snippet && (
-                  <div class="truncate text-[12px] text-muted-foreground">
+                  <div className="truncate text-[12px] text-muted-foreground">
                     <Snippet text={row.snippet} />
                   </div>
                 )}
               </div>
-              {row.detail && <span class="shrink-0 text-[12px] text-muted-foreground">{row.detail}</span>}
-              {isCurrent && <kbd class="shrink-0 rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">↵</kbd>}
+              {row.detail && <span className="shrink-0 text-[12px] text-muted-foreground">{row.detail}</span>}
+              {isCurrent && <kbd className="shrink-0 rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">↵</kbd>}
             </div>
           </div>
         );
@@ -251,28 +248,28 @@ function Results({ rows, cursor, onCursor }: { rows: Row[]; cursor: number; onCu
 interface SearchFieldProps {
   query: string;
   onQuery: (query: string) => void;
-  onKeyDown: (e: KeyboardEvent) => void;
+  onKeyDown: (e: ReactKeyboardEvent) => void;
   activeRow: number | null;
 }
 
 function SearchField({ query, onQuery, onKeyDown, activeRow }: SearchFieldProps) {
   return (
-    <div class="flex items-center gap-3 border-b px-4">
-      <Search size={17} class={cn('shrink-0 transition-colors', query.trim() ? 'text-primary' : 'text-muted-foreground')} />
+    <div className="flex items-center gap-3 border-b px-4">
+      <Search size={17} className={cn('shrink-0 transition-colors', query.trim() ? 'text-primary' : 'text-muted-foreground')} />
       <input
         autoFocus
         role="combobox"
         aria-expanded
         aria-controls="search-results"
         aria-activedescendant={activeRow === null ? undefined : `sr-${activeRow}`}
-        class="h-14 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted-foreground"
+        className="h-14 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted-foreground"
         placeholder={copy.dialogs.search.placeholder}
         value={query}
-        onInput={(e) => onQuery(e.currentTarget.value)}
+        onChange={(e) => onQuery(e.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
-      {places.value.length > 0 && <PlacePicker managing selected={placeFilter.value} onPick={(id) => void switchPlace(id)} class="h-7 shrink-0 px-2" />}
-      <kbd class="rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">{copy.dialogs.search.esc}</kbd>
+      {places.value.length > 0 && <PlacePicker managing selected={placeFilter.value} onPick={(id) => void switchPlace(id)} className="h-7 shrink-0 px-2" />}
+      <kbd className="rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">{copy.dialogs.search.esc}</kbd>
     </div>
   );
 }
@@ -316,12 +313,12 @@ export function SearchDialog() {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [cursor, rows]);
 
-  const onKey = (e: KeyboardEvent) => {
+  const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) {
       setCursor((current) => (rows.length ? (current + 1) % rows.length : 0));
     } else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) {
       setCursor((current) => (rows.length ? (current - 1 + rows.length) % rows.length : 0));
-    } else if (e.key === 'Enter' && !e.isComposing) {
+    } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       rows[cursor]?.run();
     } else {
       return;
@@ -332,23 +329,19 @@ export function SearchDialog() {
 
   return (
     <RadixDialog.Root open={open} onOpenChange={(isOpen) => (searchOpen.value = isOpen)}>
-      <RadixDialog.Portal forceMount>
-        <RadixDialog.Overlay
-          forceMount={UNMOUNT_ON_CLOSE}
-          class="fixed inset-0 z-40 bg-scrim/35 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.16s_var(--ease)] data-[state=closed]:animate-[fade-out_0.12s_ease-in]"
-        />
+      <RadixDialog.Portal>
+        <RadixDialog.Overlay className="fixed inset-0 z-40 bg-scrim/35 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.16s_var(--ease)] data-[state=closed]:animate-[fade-out_0.12s_ease-in]" />
         <RadixDialog.Content
-          forceMount={UNMOUNT_ON_CLOSE}
           aria-describedby={undefined}
-          class="fixed left-1/2 top-[16vh] z-50 flex max-h-[min(520px,70vh)] w-[640px] max-w-[92vw] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.18s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.12s_ease-in]"
+          className="fixed left-1/2 top-[16vh] z-50 flex max-h-[min(520px,70vh)] w-[640px] max-w-[92vw] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.18s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.12s_ease-in]"
         >
-          <RadixDialog.Title class="sr-only">{copy.dialogs.search.title}</RadixDialog.Title>
+          <RadixDialog.Title className="sr-only">{copy.dialogs.search.title}</RadixDialog.Title>
           <SearchField query={query} onQuery={setQuery} onKeyDown={onKey} activeRow={rows[cursor] ? cursor : null} />
-          <div ref={list} id="search-results" role="listbox" class="scroll-y flex-1 p-2">
-            {rows.length === 0 && <div class="px-3 py-10 text-center text-[13px] text-muted-foreground">{copy.dialogs.search.noResults(query.trim())}</div>}
+          <div ref={list} id="search-results" role="listbox" className="scroll-y flex-1 p-2">
+            {rows.length === 0 && <div className="px-3 py-10 text-center text-[13px] text-muted-foreground">{copy.dialogs.search.noResults(query.trim())}</div>}
             <Results rows={rows} cursor={cursor} onCursor={setCursor} />
           </div>
-          <div class="flex gap-4 border-t px-4 py-2 text-[11px] text-muted-foreground">
+          <div className="flex gap-4 border-t px-4 py-2 text-[11px] text-muted-foreground">
             <span>{copy.dialogs.search.navigate}</span>
             <span>{copy.dialogs.search.open}</span>
             <span>{copy.dialogs.search.close}</span>

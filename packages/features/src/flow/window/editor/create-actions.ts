@@ -1,4 +1,4 @@
-import type { RefObject } from 'preact';
+import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import { addEdge, reconnectEdge, type Connection, type Edge, type Node, type useReactFlow } from '@xyflow/react';
 import type { FlowNodeKind } from '@mempengy/shared/features/flow/common/flow';
 import { findEdgeAtPoint } from './edge-at-point';
@@ -58,7 +58,7 @@ export function createPointerActions(context: Context, createNode: ReturnType<ty
     applyEdges(reconnectEdge(oldEdge, connection, edges));
   };
 
-  const onPaletteDragOver = (event: DragEvent) => {
+  const onPaletteDragOver = (event: ReactDragEvent) => {
     if (!event.dataTransfer?.types.includes(NODE_DRAG_TYPE)) {
       return;
     }
@@ -67,7 +67,7 @@ export function createPointerActions(context: Context, createNode: ReturnType<ty
     event.dataTransfer.dropEffect = 'copy';
   };
 
-  const onPaletteDrop = (event: DragEvent) => {
+  const onPaletteDrop = (event: ReactDragEvent) => {
     const kind = event.dataTransfer?.getData(NODE_DRAG_TYPE) as FlowNodeKind | undefined;
     if (!kind || !NODE_PALETTE.some((item) => item.kind === kind)) {
       return;
@@ -91,7 +91,7 @@ export function createPointerActions(context: Context, createNode: ReturnType<ty
     createNode('default', position, { from: { id: state.fromNode.id, handle: state.fromHandle.id } });
   };
 
-  const onDoubleClick = (e: MouseEvent) => {
+  const onDoubleClick = (e: ReactMouseEvent) => {
     if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) {
       return;
     }

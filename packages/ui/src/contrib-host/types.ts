@@ -1,12 +1,12 @@
 /** What a `contrib/<feature>/renderer.ts` can add to the window. */
-import type { ComponentType } from 'preact';
+import type { ComponentType } from 'react';
 import type { AgentEvent, Decision, ThreadMode } from '@mempengy/shared/events';
-import type { LucideIcon } from 'lucide-preact';
+import type { LucideIcon } from 'lucide-react';
 import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def';
 import type { ContribTab } from '@/tabs';
-import type { FeatureManifest } from '@mempengy/shared/contrib';
+import type { Contract, FeatureManifest } from '@mempengy/shared/contrib';
 import type { ArtifactKind } from '@mempengy/shared/artifact-kinds';
-import type { FileFormat } from '@mempengy/shared/ipc';
+import type { FileFormat, ThreadRow } from '@mempengy/shared/ipc';
 import type { RequestWords } from '@/components/chat/approval-words';
 
 export interface FeatureTab extends TabInfo<ContribTab> {
@@ -17,7 +17,7 @@ export interface FeatureTab extends TabInfo<ContribTab> {
   /** Buttons at the right of the pane's header while this tab is showing. */
   Actions?: ComponentType<{ tab: ContribTab; threadId: string | null }>;
   /** Present when the tab is offered in the … menu and the empty pane; return false to leave it out. */
-  inMenu?: () => boolean;
+  inMenu?: (thread?: ThreadRow, mode?: ThreadMode) => boolean;
   /** Called when a pane closes the tab and no other pane shows it. */
   onClose?: (tab: ContribTab) => void;
   /** The tab the menu and the empty pane open, when it needs more than its kind (an id of its own). */
@@ -31,6 +31,25 @@ export interface FeatureTab extends TabInfo<ContribTab> {
    * thaws it when the menu is gone.
    */
   nativeView?: { freeze: (tab: ContribTab) => Promise<void>; thaw: (tab: ContribTab) => void };
+}
+
+/** How a git provider looks and reads in the window: the sign-in dialog, settings, and code review take all their words from here. */
+export interface GitProviderView {
+  /** The provider's id, as its `gitProviders` entry on the main side. */
+  id: string;
+  /** What it is called: `GitHub`. */
+  name: string;
+  /** What a server of it at the company's own address is called, when that differs: `GitHub Enterprise`. */
+  selfHostedName?: string;
+  icon: ComponentType<{ size?: number; className?: string }>;
+  /** What its change requests are called, and how one is numbered: `pull request`, `PR`, `#12`. */
+  changeRequest?: { one: string; many: string; short: string; numbered: (number: number) => string };
+  /** What each of its review filters is called, by the filter's id. */
+  filterLabels?: Record<string, string>;
+  /** What a pasted token needs, in one line: `A classic token with the repo scope, or a fine-grained one with read access to code.` */
+  tokenHint?: string;
+  /** An example address of a server of it: `https://github.example.com`. */
+  baseUrlExample?: string;
 }
 
 /** How a claimed part of a feature's document reads: one part ("slide 3"), and how many of them ("2 slides"). */
@@ -112,8 +131,17 @@ export interface FeaturePage {
   isBusy?: () => boolean;
 }
 
+export interface FeatureCloudBridgeOption {
+  /** Capability name registered with the Desktop ClientBridge. */
+  capability: string;
+  label: string;
+  description: string;
+}
+
 export interface RendererFeature {
   manifest: FeatureManifest;
+  /** Optional Desktop-to-cloud bridge opt-in shown per connected cloud in Settings → Clouds. */
+  cloudBridge?: FeatureCloudBridgeOption;
   pages?: FeaturePage[];
   tabs?: FeatureTab[];
   /** How the kinds of artifact this feature owns look and open. */
@@ -129,6 +157,8 @@ export interface RendererFeature {
   approvalWords?: Record<string, ApprovalWords>;
   /** Components drawn in the chat under a tool's finished call. Each tool needs `view: true` in the manifest. */
   toolViews?: Record<string, ToolView>;
+  /** How the git providers this feature brings look in the window. */
+  gitProviders?: GitProviderView[];
   /** Runs once when the window loads. */
   start?: () => void;
   /** Stands in for the main process when the interface runs in a plain browser tab. */
@@ -141,4 +171,14 @@ export interface RendererFeature {
   onDemoEvent?: (threadId: string, event: AgentEvent) => void;
   /** What the stand-in agent plays when the user answers a card one of the feature's demos asked, or undefined when the answer is not for this feature. */
   answerDemo?: (threadId: string, decisions: Decision[]) => [number, AgentEvent][] | undefined;
+}
+
+/** Type-checks a `RendererFeature.preview` implementation against its declared `Contract<Api, Events>`. */
+export function previewFor<Api, Events>(
+  _contract: Contract<Api, Events>,
+  handlers: {
+    [Method in keyof Api]?: Api[Method] extends (...args: infer Args) => infer Result ? (...args: Args) => Result | Promise<Result> : never;
+  }
+): NonNullable<RendererFeature['preview']> {
+  return handlers as unknown as NonNullable<RendererFeature['preview']>;
 }

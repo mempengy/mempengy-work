@@ -1,7 +1,6 @@
-import { useSignalEffect } from '@preact/signals';
-import { Bug, ChevronDown, Copy } from 'lucide-preact';
-import { memo } from 'preact/compat';
-import { useCallback, useMemo, useRef, useState } from 'preact/hooks';
+import { useSignalEffect } from '@preact/signals-react';
+import { Bug, ChevronDown, Copy } from 'lucide-react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { cn } from '@mempengy/feature-api/renderer';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -39,9 +38,9 @@ function CopyPathButton({ path }: { path: string }) {
         type="button"
         aria-label={copy.diff.copyPath}
         onClick={copyPath}
-        class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
-        {isCopied ? <AnimatedCheck size={13} class="text-success" /> : <Copy size={13} />}
+        {isCopied ? <AnimatedCheck size={13} className="text-success" /> : <Copy size={13} />}
       </button>
     </Tip>
   );
@@ -50,14 +49,14 @@ function CopyPathButton({ path }: { path: string }) {
 function ViewedToggle({ isViewed, onToggle }: { isViewed: boolean; onToggle: (viewed: boolean) => void }) {
   return (
     <label
-      class={cn(
+      className={cn(
         'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[11.5px] font-medium transition-[background-color,border-color,color] duration-150 ease-[var(--ease)]',
         isViewed
           ? 'border-success/30 bg-success/12 text-success hover:bg-success/18'
           : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
       )}
     >
-      <Checkbox checked={isViewed} class="checked:border-success checked:bg-success" onChange={(e) => onToggle((e.target as HTMLInputElement).checked)} />
+      <Checkbox checked={isViewed} className="checked:border-success checked:bg-success" onChange={(e) => onToggle((e.target as HTMLInputElement).checked)} />
       <span>{copy.diff.viewed}</span>
     </label>
   );
@@ -86,33 +85,36 @@ function FileCardHeader({
 
   return (
     <div
-      class={cn(
+      className={cn(
         'sticky top-0 z-20 flex h-10 items-center gap-2 bg-card/95 px-3 text-[13px] backdrop-blur-sm transition-[box-shadow,border-color] duration-200',
         !isCollapsed && 'border-b',
         isStuck ? 'shadow-[0_4px_12px_-4px_oklch(0_0_0_/_0.12)]' : 'shadow-none'
       )}
     >
-      <button type="button" onClick={onToggleCollapsed} class="flex min-w-0 items-center gap-2 text-left">
-        <ChevronDown size={14} class={cn('shrink-0 text-muted-foreground transition-transform duration-200 ease-[var(--ease)]', isCollapsed && '-rotate-90')} />
-        <span class={cn('size-2 shrink-0 rounded-full', STATUS_DOT[file.status])} title={file.status} />
-        <span class="truncate text-[13px]">
-          {file.oldPath && <span class="text-muted-foreground">{`${file.oldPath} → `}</span>}
-          <span class="text-muted-foreground">{directory}</span>
-          <span class="font-semibold">{fileName}</span>
+      <button type="button" onClick={onToggleCollapsed} className="flex min-w-0 items-center gap-2 text-left">
+        <ChevronDown
+          size={14}
+          className={cn('shrink-0 text-muted-foreground transition-transform duration-200 ease-[var(--ease)]', isCollapsed && '-rotate-90')}
+        />
+        <span className={cn('size-2 shrink-0 rounded-full', STATUS_DOT[file.status])} title={file.status} />
+        <span className="truncate text-[13px]">
+          {file.oldPath && <span className="text-muted-foreground">{`${file.oldPath} → `}</span>}
+          <span className="text-muted-foreground">{directory}</span>
+          <span className="font-semibold">{fileName}</span>
         </span>
       </button>
       <CopyPathButton path={file.path} />
-      <span class="shrink-0 text-xs tabular-nums text-success">{`+${file.additions}`}</span>
-      <span class="shrink-0 text-xs tabular-nums text-danger">{`−${file.deletions}`}</span>
-      <span class="flex shrink-0 gap-0.5" aria-hidden="true">
+      <span className="shrink-0 text-xs tabular-nums text-success">{`+${file.additions}`}</span>
+      <span className="shrink-0 text-xs tabular-nums text-danger">{`−${file.deletions}`}</span>
+      <span className="flex shrink-0 gap-0.5" aria-hidden="true">
         {diffstatSquares(file.additions, file.deletions).map((square, i) => (
-          <i key={i} class={cn('size-2 rounded-[2px]', SQUARE_CLASS[square])} />
+          <i key={i} className={cn('size-2 rounded-[2px]', SQUARE_CLASS[square])} />
         ))}
       </span>
-      <span class="flex-1" />
+      <span className="flex-1" />
       {findingCount > 0 && (
         <Badge variant="danger" shape="pill">
-          <Bug size={11} class="mr-1" />
+          <Bug size={11} className="mr-1" />
           {findingCount}
         </Badge>
       )}
@@ -190,12 +192,12 @@ export const DiffFileCard = memo(function DiffFileCard({
 
   const renderBody = () => {
     if (file.isBinary) {
-      return <div class="px-4 py-6 text-center font-sans text-xs text-muted-foreground">{copy.diff.binaryFile}</div>;
+      return <div className="px-4 py-6 text-center font-sans text-xs text-muted-foreground">{copy.diff.binaryFile}</div>;
     }
 
     if (isLarge && !isLargeConfirmed) {
       return (
-        <div class="flex flex-col items-center gap-2 px-4 py-6 font-sans text-xs text-muted-foreground">
+        <div className="flex flex-col items-center gap-2 px-4 py-6 font-sans text-xs text-muted-foreground">
           <span>{copy.diff.largeDiff(lineCount)}</span>
           <Button variant="outline" size="sm" onClick={() => setIsLargeConfirmed(true)}>
             {copy.diff.showAnyway}
@@ -222,7 +224,7 @@ export const DiffFileCard = memo(function DiffFileCard({
     };
 
     return (
-      <div class={layout === 'unified' ? 'min-w-max' : undefined}>
+      <div className={layout === 'unified' ? 'min-w-max' : undefined}>
         <DiffBody hunks={getPrepared()} context={context} />
       </div>
     );
@@ -231,8 +233,8 @@ export const DiffFileCard = memo(function DiffFileCard({
   const estimatedHeight = lineCount * LINE_HEIGHT + file.hunks.length * SEPARATOR_HEIGHT;
 
   return (
-    <article id={`file-${file.path}`} ref={articleRef} class="relative overflow-clip rounded-xl border bg-card shadow-card">
-      <div ref={sentinelRef} class="pointer-events-none absolute inset-x-0 top-0 h-px" aria-hidden="true" />
+    <article id={`file-${file.path}`} ref={articleRef} className="relative overflow-clip rounded-xl border bg-card shadow-card">
+      <div ref={sentinelRef} className="pointer-events-none absolute inset-x-0 top-0 h-px" aria-hidden="true" />
       <FileCardHeader
         file={file}
         isCollapsed={isCollapsed}
@@ -250,7 +252,7 @@ export const DiffFileCard = memo(function DiffFileCard({
       <Collapse open={!isCollapsed} shouldUnmountClosed>
         <div
           ref={bodyRef}
-          class={cn('select-text font-mono text-[12.5px] leading-[24px]', layout === 'unified' && 'overflow-x-auto')}
+          className={cn('select-text font-mono text-[12.5px] leading-[24px]', layout === 'unified' && 'overflow-x-auto')}
           style={shouldDraw ? undefined : { height: `${bodyHeight.current || estimatedHeight}px` }}
         >
           {shouldDraw && renderBody()}

@@ -1,22 +1,18 @@
 import type { ProviderAuthState, ProviderUsage } from '../provider';
 import type { Connected } from './common';
 import type {
-  GitCredentialDraft,
-  GitCredentialInfo,
-  GitCredentialsView,
-  GitCredentialUpdate,
-  GitCredentialVerifyResult,
+  GitAccountDraft,
+  GitAccountInfo,
+  GitAccountUpdate,
+  GitHostingView,
   GitOAuthFlowStart,
   GitOAuthStartRequest,
   GitRemoteRepo,
-  InstructionScope,
-  Profile,
-  ProjectInstructions,
-  ProviderId,
-  PublicSettings,
-  SettingsPatch,
-  UsageReport
-} from './settings';
+  GitServerDraft,
+  GitServerInfo,
+  GitVerifyResult
+} from '../git-hosting/types';
+import type { InstructionScope, Profile, ProjectInstructions, ProviderId, PublicSettings, SettingsPatch, UsageReport } from './settings';
 
 export type InstructionsTarget = { kind: 'thread'; threadId: string } | { kind: 'project'; projectId: string };
 
@@ -50,23 +46,26 @@ export interface SettingsIpc {
   'usage:daily': (days: number) => UsageReport;
   /** One chat's tokens by model, its helpers' included. */
   'usage:chat': (threadId: string) => UsageReport['models'];
-  /** The signed-in person's saved git credentials (never their secrets), what may be added, and recent uses. */
-  'gitCredentials:list': () => GitCredentialsView;
-  /** Saves a credential for the signed-in person. The secret is encrypted on the server and never sent back. */
-  'gitCredentials:add': (draft: GitCredentialDraft) => GitCredentialInfo;
-  /** Updates a credential's label, scope, client ID, or rotates its secret in place. */
-  'gitCredentials:update': (credentialId: string, patch: GitCredentialUpdate) => GitCredentialInfo;
-  'gitCredentials:remove': (credentialId: string) => boolean;
-  /** Lets chats use the credential without asking first, or asks again. */
-  'gitCredentials:setAutoApproved': (credentialId: string, isAutoApproved: boolean) => boolean;
-  /** Verifies a saved credential against its host and refreshes its account/scope metadata. */
-  'gitCredentials:verify': (credentialId: string) => GitCredentialVerifyResult;
-  /** Starts a GitHub Device Flow or GitLab PKCE OAuth sign-in. Completion arrives via `gitCredentials:authFlow`. */
-  'gitCredentials:startOAuth': (request: GitOAuthStartRequest) => GitOAuthFlowStart;
-  /** Cancels an in-progress git OAuth sign-in flow. */
-  'gitCredentials:cancelOAuth': (flowId: string) => void;
-  /** Lists accessible repositories for a connected GitHub or GitLab credential. */
-  'gitCredentials:listRepos': (credentialId: string, query?: string) => GitRemoteRepo[];
+  /** The signed-in person's git servers and accounts (never their secrets), what may be added, and recent uses. */
+  'gitHosting:view': () => GitHostingView;
+  /** Adds a self-hosted server of a provider, where the administrator allows it. */
+  'gitHosting:addServer': (draft: GitServerDraft) => GitServerInfo;
+  /** Removes a server the person added, with their accounts on it. */
+  'gitHosting:removeServer': (serverId: string) => boolean;
+  /** Saves a token or password account. A token is checked with its host first. The secret is encrypted and never sent back. */
+  'gitHosting:addAccount': (draft: GitAccountDraft) => GitAccountInfo;
+  /** Renames an account, changes the paths it is for, or replaces its secret. */
+  'gitHosting:updateAccount': (accountId: string, update: GitAccountUpdate) => GitAccountInfo;
+  'gitHosting:removeAccount': (accountId: string) => boolean;
+  /** Lets chats use the account without asking first, or asks again. */
+  'gitHosting:setAutoApproved': (accountId: string, isAutoApproved: boolean) => boolean;
+  /** Asks the host whether a saved account still works, and keeps what it says. */
+  'gitHosting:verify': (accountId: string) => GitVerifyResult;
+  /** Starts an OAuth sign-in to a server. Completion arrives via `gitHosting:authFlow`. */
+  'gitHosting:startOAuth': (request: GitOAuthStartRequest) => GitOAuthFlowStart;
+  'gitHosting:cancelOAuth': (flowId: string) => void;
+  /** The repositories an account can reach, for picking one to clone. */
+  'gitHosting:listRepos': (accountId: string, query?: string) => GitRemoteRepo[];
   /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
   'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>;
   /** Starts an OAuth device-code sign-in flow for a provider. Progress arrives via `providers:authState`. */

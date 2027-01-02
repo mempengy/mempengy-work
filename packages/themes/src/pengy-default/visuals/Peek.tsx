@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'react';
 import { randomCostume } from './peek-costume';
 import { puppet, type Scene, type Step } from './peek-motion';
 import { SCENES, sceneDealer } from './peek-scenes';
@@ -76,12 +76,12 @@ export function Peek({ onDone }: { onDone: () => void }) {
       ref={root}
       height={HEIGHT}
       aria-hidden
-      class="pointer-events-none absolute bottom-full left-0 z-10 w-full overflow-hidden"
+      className="pointer-events-none absolute bottom-full left-0 z-10 w-full overflow-hidden"
       fill="var(--sidebar)"
       stroke="var(--foreground)"
-      stroke-width="1.35"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+      strokeWidth="1.35"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     />
   );
 }

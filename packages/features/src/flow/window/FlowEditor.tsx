@@ -1,6 +1,6 @@
 import '@xyflow/react/dist/style.css';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import { useRef, useState } from 'preact/hooks';
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import { copy } from '@mempengy/shared/feature-api/shared';
 import { copy as flowCopy } from '@mempengy/shared/features/flow/copy';
@@ -60,7 +60,7 @@ function useFlowEditor(docId: number) {
   const layout = createLayoutActions(graph, fitView);
   const nodeContext = useNodeContext(graph, panels, openActions);
 
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e: ReactKeyboardEvent) => {
     if (panels.nodeOpen || panels.edgeDraft || source.showSource) {
       return;
     }
@@ -130,11 +130,11 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   };
 
   return (
-    <div class="relative flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       {!graph.has && (
-        <div class="enter-soft absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-8 text-center">
-          <div class="text-sm font-medium">{flowCopy.editor.deleted}</div>
-          <div class="text-xs text-muted-foreground">{copy.common.closeTab}</div>
+        <div className="enter-soft absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-8 text-center">
+          <div className="text-sm font-medium">{flowCopy.editor.deleted}</div>
+          <div className="text-xs text-muted-foreground">{copy.common.closeTab}</div>
         </div>
       )}
       <FlowToolbar
@@ -150,9 +150,9 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
       <div
         ref={editor.canvasRef}
         tabIndex={-1}
-        class="relative min-h-0 flex-1 outline-none"
+        className="relative min-h-0 flex-1 outline-none"
         onKeyDown={editor.onKeyDown}
-        onDblClick={pointer.onDoubleClick}
+        onDoubleClick={pointer.onDoubleClick}
         onDragOver={pointer.onPaletteDragOver}
         onDrop={pointer.onPaletteDrop}
       >
@@ -174,7 +174,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           />
         )}
       </div>
-      <div class="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
+      <div className="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
         <ArtifactMeta docId={docId} align="end" side="top" />
       </div>
       <FlowHistoryMenu session={session} docId={docId} />

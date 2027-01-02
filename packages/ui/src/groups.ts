@@ -1,6 +1,7 @@
 import { STANDALONE_TOOLS, type Block } from '@mempengy/shared/transcript';
 import { copy } from '@mempengy/themes/active';
 import { chatSlots } from './chat-slots';
+import { featureToolWords } from './contrib-host/registry';
 import { duration } from './lib/format';
 import { isFileEdit, isShellTool } from './tool-kinds';
 
@@ -107,7 +108,7 @@ const kindsNow = (): Kind[] => [
 /** What the calls of no kind did: the words of a lone call when it has some, else how many there were. */
 function describeOthers(tools: Tool[]): string {
   const name = tools[0].name;
-  const words = (copy.chat.tools as Record<string, { done: string } | undefined>)[name]?.done ?? chatSlots.toolWords?.[name]?.[0];
+  const words = (copy.chat.tools as Record<string, { done: string } | undefined>)[name]?.done ?? featureToolWords(name)?.[0];
 
   return tools.length === 1 && words && !words.includes('{x}') ? words : copy.chat.groups.otherCalls(tools.length);
 }

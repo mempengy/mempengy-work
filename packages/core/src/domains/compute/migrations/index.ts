@@ -7,6 +7,7 @@ import * as m_0004_runtime_node from './0004_runtime_node';
 import * as m_0005_runtime_workspace_root from './0005_runtime_workspace_root';
 import * as m_0006_compute_identities from './0006_compute_identities';
 import * as m_0007_repo_credential_oauth from './0007_repo_credential_oauth';
+import * as m_0008_git_providers from './0008_git_providers';
 
 export const migrations: NamedMigrations = {
   '0001_initial': m_0001_initial,
@@ -15,5 +16,6 @@ export const migrations: NamedMigrations = {
   '0004_runtime_node': m_0004_runtime_node,
   '0005_runtime_workspace_root': m_0005_runtime_workspace_root,
   '0006_compute_identities': m_0006_compute_identities,
-  '0007_repo_credential_oauth': m_0007_repo_credential_oauth
+  '0007_repo_credential_oauth': m_0007_repo_credential_oauth,
+  '0008_git_providers': m_0008_git_providers
 };

@@ -1,6 +1,6 @@
 import { agentActor, copy, theme } from '@mempengy/shared/feature-api/shared';
-import { ChevronRight, Users } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { ChevronRight, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { Hat } from '@mempengy/shared/features/huddle/common/hats';
 import { PRESET_HATS } from '@mempengy/shared/features/huddle/common/hats';
 import type { HuddleMemberInfo } from '@mempengy/shared/features/huddle/common/types';
@@ -36,7 +36,7 @@ function Status({ text }: { text: string }) {
 
   return (
     <>
-      {cap(match[1])} <i class="not-italic text-primary">{match[2]}</i>
+      {cap(match[1])} <i className="not-italic text-primary">{match[2]}</i>
     </>
   );
 }
@@ -82,18 +82,18 @@ export function ExpertsList() {
     .join(' · ');
 
   return (
-    <div class="flex h-full flex-col">
-      <div class="px-4 pb-2 pt-3.5">
-        <div class="text-[15px] font-medium">{huddleCopy.experts.title}</div>
-        <div class="mt-0.5 text-xs text-muted-foreground">{sub || huddleCopy.experts.detail}</div>
+    <div className="flex h-full flex-col">
+      <div className="px-4 pb-2 pt-3.5">
+        <div className="text-[15px] font-medium">{huddleCopy.experts.title}</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">{sub || huddleCopy.experts.detail}</div>
       </div>
-      <div class="scroll-y flex-1 pb-3">
+      <div className="scroll-y flex-1 pb-3">
         {empty ? (
-          <div class="grid h-full place-items-center px-6 text-center">
+          <div className="grid h-full place-items-center px-6 text-center">
             <div>
-              <Users size={20} class="mx-auto mb-2 text-muted-foreground" />
-              <div class="text-sm font-medium">{huddleCopy.experts.none}</div>
-              <div class="mt-1 max-w-56 text-xs text-muted-foreground">{huddleCopy.experts.noneDetail}</div>
+              <Users size={20} className="mx-auto mb-2 text-muted-foreground" />
+              <div className="text-sm font-medium">{huddleCopy.experts.none}</div>
+              <div className="mt-1 max-w-56 text-xs text-muted-foreground">{huddleCopy.experts.noneDetail}</div>
             </div>
           </div>
         ) : (
@@ -201,7 +201,7 @@ function EarlierRow({ threadId, first, hats, onKeep }: ExpertRowProps & { thread
 }
 
 function Section({ label }: { label: string }) {
-  return <div class="px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/70">{label}</div>;
+  return <div className="px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/70">{label}</div>;
 }
 
 function Row({
@@ -220,42 +220,45 @@ function Row({
   onOpen: () => void;
   name: string;
   role: string;
-  line: preact.ComponentChildren;
+  line: React.ReactNode;
   color: string;
   dot: string;
-  avatar: preact.ComponentChildren;
+  avatar: React.ReactNode;
   first?: boolean;
   dim?: boolean;
 }) {
   return (
-    <div class="group/wrap relative">
+    <div className="group/wrap relative">
       <button
         type="button"
         onClick={onOpen}
         title={huddleCopy.openWorkLog(name)}
-        class={`group/row relative flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/60 ${first ? '' : 'before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border/70'} ${dim ? 'opacity-70 hover:opacity-100' : ''}`}
+        className={`group/row relative flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/60 ${first ? '' : 'before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border/70'} ${dim ? 'opacity-70 hover:opacity-100' : ''}`}
       >
-        <span class="relative flex shrink-0">
+        <span className="relative flex shrink-0">
           {avatar}
-          <span class="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-background transition-colors duration-300" style={{ background: dot }} />
+          <span
+            className="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-background transition-colors duration-300"
+            style={{ background: dot }}
+          />
         </span>
-        <span class="min-w-0 flex-1">
-          <span class="flex items-baseline gap-1.5 text-sm font-medium" style={{ color }}>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-1.5 text-sm font-medium" style={{ color }}>
             {name}
-            <span class="text-xs font-normal text-muted-foreground">{role}</span>
+            <span className="text-xs font-normal text-muted-foreground">{role}</span>
           </span>
-          <span class="mt-0.5 block truncate text-[12.5px] leading-snug text-muted-foreground">{line}</span>
+          <span className="mt-0.5 block truncate text-[12.5px] leading-snug text-muted-foreground">{line}</span>
         </span>
         <ChevronRight
           size={16}
-          class="mt-2 shrink-0 text-muted-foreground/50 transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-muted-foreground"
+          className="mt-2 shrink-0 text-muted-foreground/50 transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-muted-foreground"
         />
       </button>
       {action && (
         <button
           type="button"
           onClick={action.run}
-          class="absolute right-9 top-2.5 rounded-md border bg-card px-2 py-0.5 text-[11px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/wrap:opacity-100"
+          className="absolute right-9 top-2.5 rounded-md border bg-card px-2 py-0.5 text-[11px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/wrap:opacity-100"
         >
           {action.label}
         </button>

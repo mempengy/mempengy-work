@@ -44,10 +44,10 @@ export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTi
           open();
         }
       }}
-      class={cn('pengy-chip', missing && 'pengy-chip-missing')}
+      className={cn('pengy-chip', missing && 'pengy-chip-missing')}
     >
       {/* Holds the icon on the same line as the start of the title. */}
-      <span class="whitespace-nowrap">
+      <span className="whitespace-nowrap">
         {icon}
         {firstCharacter}
       </span>

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
 /** Slides the peek along when the label before it changes width, so it does not jump. */
@@ -40,22 +40,22 @@ export function GroupLine({ label, peek, summary, summaryEnter }: { label?: stri
   const peekRef = useSlidingPeek(label, peek);
 
   return (
-    <span class="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden">
+    <span className="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden">
       {label ? (
         <>
-          <span key={label} class="ticker-in shimmer shrink-0 truncate font-medium">
+          <span key={label} className="ticker-in shimmer shrink-0 truncate font-medium">
             {label}
           </span>
           {peek && (
-            <span ref={peekRef} class="min-w-0 flex-1 overflow-hidden">
-              <span key={peek} class="ticker-in block truncate text-foreground/80">
+            <span ref={peekRef} className="min-w-0 flex-1 overflow-hidden">
+              <span key={peek} className="ticker-in block truncate text-foreground/80">
                 {peek}
               </span>
             </span>
           )}
         </>
       ) : (
-        <span key={summary} class={cn(summaryEnter, 'truncate')}>
+        <span key={summary} className={cn(summaryEnter, 'truncate')}>
           {summary}
         </span>
       )}

@@ -1,5 +1,5 @@
-import { signal } from '@preact/signals';
-import { contribClient, currentPlace, ipcErrorMessage, notice, onContribEvent, onGitCredentialEvent } from '@mempengy/feature-api/renderer';
+import { signal } from '@preact/signals-react';
+import { contribClient, currentPlace, ipcErrorMessage, notice, onContribEvent, onGitHostingEvent } from '@mempengy/feature-api/renderer';
 import type {
   CodeReviewConfigView,
   CommentThread,
@@ -7,8 +7,7 @@ import type {
   LoadedReview,
   PrivateNote,
   ReviewRun,
-  ReviewSkillItem,
-  ReviewSource
+  ReviewSkillItem
 } from '@mempengy/shared/features/code-review/common/types';
 import { codeReviewContract } from '@mempengy/shared/features/code-review/shared';
 import { forgetAsyncLists } from './useAsyncList';
@@ -18,8 +17,8 @@ export const reviewApi = contribClient(codeReviewContract);
 export const reviewConfig = signal<CodeReviewConfigView | null>(null);
 export const activeReview = signal<LoadedReview | null>(null);
 export const reviewLoading = signal(false);
-/** The tabs on the home page: the merged inbox, then one per place a review can come from. */
-export type HomeTab = 'inbox' | ReviewSource;
+/** The tabs on the home page: the merged inbox, local git, or a review-capable server id. */
+export type HomeTab = 'inbox' | 'git' | (string & {});
 
 export const reviewSourceTab = signal<HomeTab>('inbox');
 /** The repository folder reviews are read from locally: picked on the Local tab, and passed along when a remote review opens. */
@@ -147,7 +146,7 @@ export function ensureReviewEventsConnected(): void {
 
   isConnected = true;
 
-  onGitCredentialEvent(currentPlace.peek(), {
+  onGitHostingEvent(currentPlace.peek(), {
     onChanged: () => {
       forgetAsyncLists();
       void refreshConfig();

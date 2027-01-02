@@ -3,11 +3,12 @@
 import { mkdirSync } from 'node:fs';
 import { createBuiltinProviders, ProviderRegistry } from '../../agent/providers/registry';
 import type { ModelProvider } from '../../agent/providers/types';
-import { DatabaseSaver } from '../../agent/checkpointer';
+import { DatabaseSaver } from '../../agent/checkpoints/checkpointer';
 import { NetworkApprovals } from '../../agent/network-approvals';
-import { connectSessions, createRuns, type Runs } from '../../boot/coordinator';
+import { connectSessions, createRunBridge, createRuns, type Runs } from '../../boot/coordinator';
 import { createAgent } from '../../boot/agent-core';
 import type { MainFeature } from '../../contrib-host/types';
+import type { ContainerClientBridge } from './client-bridge';
 import { FileSearch } from '../../file-search';
 import { JobManager } from '../../jobs';
 import type { AppPaths } from '../../paths';
@@ -48,12 +49,14 @@ export interface HostOptions {
   builtinSkillsDir: string;
   /** Providers beside the built-in ones and the features'. */
   providers?: ModelProvider[];
+  /** Reverse RPC bridge to the user's connected Desktop client(s). */
+  clientBridge?: ContainerClientBridge;
 }
 
 /** The settings, providers and chats, as this user has them. */
 async function openModels({ session, clients, notices, paths, mainFeatures, providers: more = [] }: HostOptions, setup: ContainerSetup, cleanup: Shutdown) {
   const contributed = mainFeatures.flatMap((feature) => feature.providers?.() ?? []);
-  const providerList = [...createBuiltinProviders(), ...contributed, ...createContainerModels(setup.providers), ...more];
+  const providerList = [...createBuiltinProviders(), ...contributed, ...createContainerModels(setup.providers, session.lends), ...more];
   const settings = ContainerSettings.open(paths.config, setup, () => providerList);
   const providers = new ProviderRegistry(settings, { providers: providerList, transport: providerTransport(session) });
   cleanup.add('providers', () => providers.dispose());
@@ -90,8 +93,7 @@ interface RunsParts {
 /** The agent, its features and the runs on the user's chats. */
 async function openRuns({ options, workspace, models, services, stores, extensions, sessions, cleanup, documents }: RunsParts) {
   const { session, clients, paths, mainFeatures } = options;
-  // oxlint-disable-next-line prefer-const -- referenced by agent callbacks before assignment
-  let runs: Runs | undefined;
+  const runBridge = createRunBridge();
   const agent = await createAgent({
     ownerId: session.ownerId,
     state: { workspace, checkpointer: new DatabaseSaver(clients.core.checkpoints), publishedOutputs: new Map() },
@@ -103,16 +105,22 @@ async function openRuns({ options, workspace, models, services, stores, extensio
     extensions,
     services,
     // The container is the computer: nothing else is started, and what is in it is saved by the keeper.
-    computers: { wire: () => undefined, unsavedWork: () => undefined, outputs: createOutputs({ artifacts: stores.artifacts, threads: models.threads }) },
+    computers: { outputs: createOutputs({ artifacts: stores.artifacts, threads: models.threads }) },
     featureData: (featureId, operations) => clients.featureClient(featureId, operations),
-    startRun: (id, text) => runs!.runs.start(id, text),
-    stopRun: (id) => runs!.runs.stop(id),
-    canWake: (id) => runs!.runs.canWake(id),
+    clientBridge: options.clientBridge,
+    startRun: runBridge.startRun,
+    stopRun: runBridge.stopRun,
+    canWake: runBridge.canWake,
     sessionStatus: (id) => sessions.statusOf(id),
     shutdown: cleanup
   });
   connectSessions({ models, stores, extensions, agent, sessions }, cleanup);
-  runs = createRuns({ paths, models, stores, services, agent, sessions, access: openChatLends(session.lends, models.settings, models.threads) });
+  cleanup.add(
+    'agent rebuilding',
+    documents.changed.on(() => agent.agent.invalidate())
+  );
+  const runs = createRuns({ paths, models, stores, services, agent, sessions, access: openChatLends(session.lends, models.settings, models.threads) });
+  runBridge.bind(runs);
   const { runs: coordinator } = runs;
   cleanup.add('runs', () => coordinator.close(), 10_000);
 
@@ -208,6 +216,7 @@ export async function openAgentHost(options: HostOptions) {
   const cleanup = new Shutdown();
   makeFolders(paths, workspaceRoot);
   let setup: ContainerSetup = await container.setup.read();
+  options.clientBridge?.applySnapshot(setup.clientBridge);
   const { settings, providers, threads, transcripts } = await openModels(options, setup, cleanup);
 
   const { sandbox, jobs, search, networkApprovals } = openServices(options.paths, cleanup);
@@ -232,7 +241,10 @@ export async function openAgentHost(options: HostOptions) {
   const { mcp } = extensions;
   const workspace = createLocalWorkspace({ sandbox, jobs, search, snapshots });
 
-  const git = openGitAccess(() => setup.gitCredentials, networkApprovals, session);
+  const git = openGitAccess(() => setup, networkApprovals, {
+    session,
+    providers: options.mainFeatures.flatMap((feature) => feature.gitProviders ?? [])
+  });
   const { agent, runs } = await openRuns({
     options,
     workspace,
@@ -248,6 +260,7 @@ export async function openAgentHost(options: HostOptions) {
   /** Reads the setup again and brings what was made from it up to date. */
   async function refreshSetup(): Promise<void> {
     setup = await container.setup.read();
+    options.clientBridge?.applySnapshot(setup.clientBridge);
     settings.apply(setup);
     documents.apply(setup.documents);
     await refreshExtensions();

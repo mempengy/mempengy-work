@@ -1,20 +1,13 @@
 import { LET_GO } from '../chat/reveal-row';
-import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'preact/hooks';
+import type { AnimationEvent as ReactAnimationEvent, ReactNode, RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { copy } from '@mempengy/themes/active';
 import { createFollower } from './follower';
 
 /**
- * Keeps Radix Content's own Presence in charge of unmounting while its Portal stays mounted (`forceMount`).
- * Under Preact, Context flushes shallowest-first so Portal's Presence runs its layout effect before Content writes
- * `data-state="closed"`, causing uncontrolled menus and popovers to unmount immediately without playing exit animations.
- */
-export const UNMOUNT_ON_CLOSE = false as unknown as true;
-
-/**
  * Keeps a non-Radix popover mounted while its CSS exit animation plays, unmounting on `animationend`.
- * Pair with `class="popover-motion"`, `data-state={state}`, and `data-side="..."`.
+ * Pair with `className="popover-motion"`, `data-state={state}`, and `data-side="..."`.
  */
 export function useAnimatedPresence(open: boolean, exitMs = 220) {
   const [mounted, setMounted] = useState(open);
@@ -37,7 +30,7 @@ export function useAnimatedPresence(open: boolean, exitMs = 220) {
 
     return () => window.clearTimeout(timer);
   }, [open, mounted, exitMs]);
-  const onAnimationEnd = (e: AnimationEvent) => {
+  const onAnimationEnd = (e: ReactAnimationEvent) => {
     if (!open && e.target === e.currentTarget) {
       setMounted(false);
     }
@@ -53,12 +46,12 @@ const COLLAPSE_MS = 300;
 export function Collapse({
   open,
   children,
-  class: cls,
+  className: cls,
   shouldUnmountClosed = false
 }: {
   open: boolean;
-  children: ComponentChildren;
-  class?: string;
+  children: ReactNode;
+  className?: string;
   /** Draws the children only while they can be seen, for content that is long or keeps changing. They lose their own state when it closes. */
   shouldUnmountClosed?: boolean;
 }) {
@@ -66,27 +59,27 @@ export function Collapse({
 
   return (
     <div
-      class={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease)]', cls)}
+      className={cn('grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease)]', cls)}
       style={{ gridTemplateRows: open ? '1fr' : '0fr', opacity: open ? 1 : 0 }}
       aria-hidden={!open}
     >
-      <div class="min-h-0 overflow-hidden">{(!shouldUnmountClosed || isShowing) && children}</div>
+      <div className="min-h-0 overflow-hidden">{(!shouldUnmountClosed || isShowing) && children}</div>
     </div>
   );
 }
 
-export function AnimatedCheck({ size = 14, animate = true, class: cls }: { size?: number; animate?: boolean; class?: string }) {
+export function AnimatedCheck({ size = 14, animate = true, className: cls }: { size?: number; animate?: boolean; className?: string }) {
   return (
     <svg
-      class={cn(animate && 'check pop', cls)}
+      className={cn(animate && 'check pop', cls)}
       width={size}
       height={size}
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     >
       <path d="M3 8.5l3.2 3.2L13 5" />
     </svg>
@@ -95,7 +88,7 @@ export function AnimatedCheck({ size = 14, animate = true, class: cls }: { size?
 
 export function Dots() {
   return (
-    <span class="dots inline-flex items-center align-middle" aria-hidden>
+    <span className="dots inline-flex items-center align-middle" aria-hidden>
       <span />
       <span />
       <span />
@@ -104,7 +97,7 @@ export function Dots() {
 }
 
 export function Caret() {
-  return <span class="caret" />;
+  return <span className="caret" />;
 }
 
 /** Streams text in, like tokens arriving. */

@@ -4,7 +4,7 @@ import { lentProviderOf } from '@mempengy/shared/model-lend';
 import type { ModelProvider } from '../../agent/providers/types';
 import type { MainFeature } from '../../contrib-host/types';
 import type { UsageCall } from '../../data/types';
-import type { GitCredentials } from '../../git-credentials';
+import type { GitHosting } from '../../git-hosting/hosting';
 import type { Cipher, Settings } from '../../settings';
 import type { AccessTokens } from './access-tokens';
 import { ConnectorSecrets } from './connector-secrets';
@@ -17,6 +17,9 @@ import type { Renewals } from './renewals';
 import type { StoredSecrets } from './stored-secrets';
 import type { TokenAccess } from './token-access';
 import { openSettingsFromRows } from './user-settings';
+
+/** An account's id, as opposed to a host name. */
+const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface GatewaySecretParts {
   documents: UserDocuments;
@@ -35,8 +38,8 @@ export interface GatewaySecretParts {
   access: Pick<TokenAccess, 'chatServed'>;
   /** The provider of that ID that the operator configured, if there is one. */
   managed?: (providerId: string) => ManagedRules | undefined;
-  /** Unified git credentials store for `git-account` gateway requests (with automatic OAuth refresh). */
-  gitCredentials?: Pick<GitCredentials, 'find' | 'use' | 'markNeedsSignIn'>;
+  /** The people's git accounts, for `git-account` requests: a feature's call to its host's API, or `gh` in the container. */
+  gitHosting?: Pick<GitHosting, 'find' | 'list' | 'use' | 'markNeedsSignIn' | 'apiOriginsOf'>;
 }
 
 class GatewaySecrets {
@@ -67,34 +70,32 @@ class GatewaySecrets {
     }
   }
 
-  /** Resolves a `git-account` gateway request from the unified Core git credentials store. */
-  private async gitAccountSecret({ identity, id: host, target }: GatewayRequest): Promise<GatewaySecret | undefined> {
-    if (!this.parts.gitCredentials) {
+  /**
+   * A `git-account` request: `id` is an account's id (a feature's call, which chose the account), or a host (`gh`, where the account for
+   * the path is found). The token goes only to that account's server and its provider's API origins.
+   */
+  private async gitAccountSecret({ identity, id, target }: GatewayRequest): Promise<GatewaySecret | undefined> {
+    const hosting = this.parts.gitHosting;
+    if (!hosting) {
       return undefined;
     }
 
-    const credential = await this.parts.gitCredentials.find(identity.ownerId, host, target.pathname);
-    if (!credential) {
+    const { ownerId } = identity;
+    const account = ACCOUNT_ID.test(id)
+      ? ((await hosting.list(ownerId)).find((candidate) => candidate.id === id && !candidate.needsSignIn) ?? null)
+      : await hosting.find(ownerId, id, target.pathname);
+    const resolved = account ? await hosting.use(ownerId, account.id) : null;
+    if (!account || !resolved) {
       return undefined;
     }
-
-    const resolved = await this.parts.gitCredentials.use(identity.ownerId, credential.id);
-    if (!resolved) {
-      return undefined;
-    }
-
-    const origins =
-      credential.kind === 'github' && credential.host === 'github.com'
-        ? ['https://api.github.com', 'https://uploads.github.com']
-        : [credential.baseUrl ? new URL(credential.baseUrl).origin : `https://${credential.host}`];
 
     return {
-      origins,
+      origins: await hosting.apiOriginsOf(ownerId, account),
       apply: (headers) => {
         headers.authorization = `Bearer ${resolved.secret}`;
       },
       renew: async () => {
-        await this.parts.gitCredentials?.markNeedsSignIn(identity.ownerId, credential.id);
+        await hosting.markNeedsSignIn(ownerId, account.id);
 
         return undefined;
       }

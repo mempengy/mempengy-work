@@ -1,5 +1,5 @@
-import { signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { signal } from '@preact/signals-react';
+import { useEffect, useRef } from 'react';
 import { usePaneThreadId } from '@/pane-context';
 import { artifactTick } from '@/components/editor-state';
 import { isPaneShown, setPane } from '@/layout';

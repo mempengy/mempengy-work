@@ -1,9 +1,8 @@
-import { ChevronRight } from 'lucide-preact';
-import { useMemo, useState } from 'preact/hooks';
+import { ChevronRight } from 'lucide-react';
+import { useMemo, useState, Suspense, lazy } from 'react';
 import type { FileChange } from '@mempengy/shared/ipc';
 import { lineDelta } from '@mempengy/shared/line-diff';
 import { cn } from '@/lib/utils';
-import { Suspense, lazy } from 'preact/compat';
 import { shortPath } from '@/state';
 
 // The diff viewer and its syntax highlighter are fetched when a change is first opened.
@@ -20,10 +19,10 @@ function statusClass(status: FileChange['status']): string {
 /** `+12 −3`, the lines a change adds and removes. */
 export function Delta({ added, removed }: { added: number; removed: number }) {
   return (
-    <span class="shrink-0 font-mono text-[11px]">
-      {added > 0 && <span class="text-success">+{added}</span>}
+    <span className="shrink-0 font-mono text-[11px]">
+      {added > 0 && <span className="text-success">+{added}</span>}
       {added > 0 && removed > 0 && ' '}
-      {removed > 0 && <span class="text-destructive">−{removed}</span>}
+      {removed > 0 && <span className="text-destructive">−{removed}</span>}
     </span>
   );
 }
@@ -52,9 +51,9 @@ export function ChangeList({
   const deltas = useMemo(() => changes.map((change) => lineDelta(change.before, change.after)), [changes]);
 
   return (
-    <div class="mb-3">
-      {title && <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</div>}
-      {changes.length === 0 && empty && <div class="px-2 py-1 text-xs text-muted-foreground">{empty}</div>}
+    <div className="mb-3">
+      {title && <div className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</div>}
+      {changes.length === 0 && empty && <div className="px-2 py-1 text-xs text-muted-foreground">{empty}</div>}
       {changes.map((change, i) => {
         const delta = deltas[i];
         const shown = openAll || open === change.path;
@@ -62,16 +61,16 @@ export function ChangeList({
         return (
           <div key={change.path}>
             <button
-              class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent"
               aria-expanded={shown}
               onClick={() => setOpen(open === change.path ? null : change.path)}
             >
-              <ChevronRight size={12} class={cn('text-muted-foreground transition-transform', shown && 'rotate-90')} />
-              <span class="flex-1 truncate" title={change.path}>
+              <ChevronRight size={12} className={cn('text-muted-foreground transition-transform', shown && 'rotate-90')} />
+              <span className="flex-1 truncate" title={change.path}>
                 {shortPath(change.path)}
               </span>
               <Delta {...delta} />
-              <span class={cn('w-3 text-center font-mono text-[11px]', statusClass(change.status))}>{change.status}</span>
+              <span className={cn('w-3 text-center font-mono text-[11px]', statusClass(change.status))}>{change.status}</span>
             </button>
             {shown && (
               <Suspense fallback={null}>

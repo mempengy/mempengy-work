@@ -1,4 +1,4 @@
-import type { ComponentType } from 'preact';
+import type { ComponentType } from 'react';
 import type { AvatarLook } from './avatar-ids';
 
 export type OnboardingStep = 'hello' | 'model' | 'ready';

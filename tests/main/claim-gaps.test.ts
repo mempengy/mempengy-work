@@ -1,11 +1,9 @@
 // Each way a claim used to let another member's change through, or failed to hold.
 import { DatabaseClaims } from '@mempengy/core/data/database/claims';
 import { replaceByTool } from './edit-text';
-import { wrapTestDb } from '../support/db-fixture';
+import { wrapTestDb, createTestDb, migrateDatabase } from '../support/db-fixture';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../support/db-fixture';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { CLAIM_TTL_MS, ClaimStore, locksOf } from '@mempengy/core/claims';
 import { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';

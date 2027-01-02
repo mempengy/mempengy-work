@@ -1,4 +1,4 @@
-import { FileText, SquareTerminal, Users, Wrench } from 'lucide-preact';
+import { FileText, SquareTerminal, Users, Wrench } from 'lucide-react';
 import { isFileEdit, isShellTool } from '@/tool-kinds';
 import { featureToolWords } from '@/contrib-host/registry';
 import { chatSlots } from '../../chat-slots';
@@ -148,7 +148,7 @@ export function toolIcon(name: string) {
 export function toolMeta(name: string, args: Record<string, unknown>, running = false) {
   const str = (key: string) => (typeof args[key] === 'string' ? (args[key] as string) : '');
   const icon = toolIcon(name);
-  const words = WORDS[name] ?? chatSlots.toolWords?.[name] ?? featureToolWords(name);
+  const words = WORDS[name] ?? featureToolWords(name);
   if (!words) {
     return { icon, label: humanize(name) };
   }

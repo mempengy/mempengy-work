@@ -1,5 +1,5 @@
 /** What search asks the main process for, and how a result it found is opened. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'react';
 import type { ArtifactHit, FileHit } from '@mempengy/shared/ipc';
 import { invokeAtPlace } from '../api';
 import { activeThread, appMode, projectById, refreshThreads, selectThread, threads } from '../state';

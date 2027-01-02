@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect } from 'react';
 
 /**
  * Closes a popover on Escape or on a press outside it. Mark the popover and the button that opens it with

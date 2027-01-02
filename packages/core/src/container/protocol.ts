@@ -1,5 +1,6 @@
 // What the control plane and a user's container say to each other (docs/container-contract.md). Both sides import this file and nothing
 // else of each other. Everything a container sends is untrusted: the agent runs as the same user and can say whatever the loop can.
+import type { GitAuthMethod, GitServerInfo } from '@mempengy/shared/git-hosting/types';
 import type { LentModel } from '../chat-lends';
 import { z } from 'zod';
 
@@ -90,9 +91,44 @@ export type ControlFrame =
   | { type: 'stop'; reason: 'idle' | 'upgrade' | 'shutdown' | 'replaced'; deadlineAt: number }
   /** Open an outbound WebSocket to `<serverUrl><CONTAINER_PATHS.tunnel>/<id>` and pipe it to `127.0.0.1:<port>` if owned by `threadId`. */
   | { type: 'tunnel'; id: string; threadId: string; port: number; serverUrl?: string }
+  /** Answer to a container's `clientCall` forwarded to the user's connected Desktop client. */
+  | { type: 'clientAnswer'; id: string; isOk: true; value?: unknown }
+  | { type: 'clientAnswer'; id: string; isOk: false; error: { name: string; message: string; details?: Record<string, unknown> } }
   | { type: 'ping' };
 
-export type NoticeTopic = 'chat' | 'setup';
+export type NoticeTopic = 'chat' | 'setup' | 'client';
+
+/** Hard server-side resource bounds for the Desktop client bridge. */
+export const CLIENT_BRIDGE_LIMITS = {
+  maxFrameBytes: 16 * 1024 * 1024,
+  maxSocketsPerUser: 8,
+  maxInFlightPerUser: 16,
+  callTimeoutMs: 120_000
+} as const;
+
+/** What a user's connected Desktop client(s) currently offer to their cloud container. */
+export interface ClientBridgeSnapshot {
+  capabilities: string[];
+  threadCapabilities: Record<string, string[]>;
+}
+
+/** Control plane to Desktop over `/api/client-bridge`. */
+export type BridgeServerFrame =
+  { type: 'call'; id: string; feature: string; method: string; threadId: string; args: unknown[] } | { type: 'cancel'; id: string };
+
+/** Desktop to control plane over `/api/client-bridge`. */
+export const bridgeClientFrame = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('register'),
+    capabilities: z.array(id).max(64),
+    threadCapabilities: z.record(id, z.array(id).max(64)).optional()
+  }),
+  z.discriminatedUnion('isOk', [
+    z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(true), value: z.unknown().optional() }),
+    z.strictObject({ type: z.literal('answer'), id, isOk: z.literal(false), error: failure })
+  ])
+]);
+export type BridgeClientFrame = z.infer<typeof bridgeClientFrame>;
 
 export const containerFrame = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('hello'), protocolVersion: z.number().int(), workspaceRoot: z.string().max(10_000) }),
@@ -112,6 +148,8 @@ export const containerFrame = z.discriminatedUnion('type', [
     /** Git projects whose work is not saved yet. */
     unsavedProjects: z.array(id).max(10_000)
   }),
+  z.strictObject({ type: z.literal('clientCall'), id, feature: id, method: id, threadId: id, args: z.array(z.unknown()).max(32) }),
+  z.strictObject({ type: z.literal('clientCancel'), id }),
   z.strictObject({ type: z.literal('pong') })
 ]);
 /** Container to control plane. Checked with `containerFrame` on arrival. */
@@ -151,6 +189,8 @@ export interface ManagedContainerModels {
   baseUrl: string;
   /** Each model's configured ID and the name the operator's service knows it by. */
   models: { id: string; model: string }[];
+  /** When true, the provider auto-populates models from `/models` and unlisted IDs pass through to the gateway for admission. */
+  isAutoPopulated?: boolean;
 }
 
 /** A connector the user set up. One that runs a command also brings the values it was given: it cannot work without them. */
@@ -170,9 +210,12 @@ export interface ContainerArchive {
   isEnabled: boolean;
 }
 
-/** A git credential as a container knows it, so the agent can ask for one. Never its secret. */
-export interface ContainerGitCredential {
+/** A git account as a container knows it, so the agent can ask for one and features can call its server. Never its secret. */
+export interface ContainerGitAccount {
   id: string;
+  serverId: string;
+  providerId: string;
+  method: GitAuthMethod;
   label: string;
   host: string;
   pathPrefix: string;
@@ -188,11 +231,15 @@ export interface ContainerSetup {
   archives: ContainerArchive[];
   /** The hosts served at `<git>/<host>/`, such as `github.com`: git in the container is pointed at the control plane for these. */
   gitHosts: string[];
-  gitCredentials: ContainerGitCredential[];
+  /** The servers the person can use, for the features' providers to call. */
+  gitServers: GitServerInfo[];
+  gitAccounts: ContainerGitAccount[];
   /** The built-in marketplaces that were added once, so one that the user removed does not come back. */
   addedBuiltins: string[];
   /** Features' own small files by name: each one's settings (`<feature>.json`) and what a feature keeps beside them. */
   documents: Record<string, string>;
+  /** What the user's connected Desktop client(s) currently bridge to this container. */
+  clientBridge?: ClientBridgeSnapshot;
 }
 
 /** An entry of a list in a feature's file, told apart from the others by its number. */

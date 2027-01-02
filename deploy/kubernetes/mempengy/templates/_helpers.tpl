@@ -176,15 +176,12 @@ true
 {{- if and (ne $provisioner "none") (not $isHub) -}}
 {{- fail "A provisioner needs hub.config.enabled: true, because agent pods are started for signed-in people." -}}
 {{- end -}}
-{{- if and (not (has $provisioner (list "none" "kubernetes"))) (not .Values.hub.config.rawConfig) -}}
-{{- fail (printf "hub.config.compute.provisioner is %q. In a cluster use kubernetes. The docker provisioner needs the Docker engine's socket." $provisioner) -}}
+{{- if and (not (has $provisioner (list "none" "kubernetes" "module"))) (not .Values.hub.config.rawConfig) -}}
+{{- fail (printf "hub.config.compute.provisioner is %q. In a cluster use kubernetes, module, or none. The docker provisioner needs the Docker engine's socket." $provisioner) -}}
 {{- end -}}
 {{- if gt $replicas 1 -}}
 {{- if not .Values.database.secretName -}}
 {{- fail "More than one replica needs a Postgres database: set database.secretName to a Secret that holds PENGY_DATABASE_URL." -}}
-{{- end -}}
-{{- if include "mempengy.usesModule" (dict "root" . "module" "@mempengy/authenticator-saml") -}}
-{{- fail "The SAML authenticator keeps its request and replay memory in one process. Run hub.replicaCount: 1 with SAML, or sign in through OIDC when you need several replicas." -}}
 {{- end -}}
 {{- end -}}
 {{- if and (include "mempengy.startsPods" .) (not .Values.rbac.create) (not .Values.serviceAccount.name) -}}

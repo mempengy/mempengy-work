@@ -2,15 +2,13 @@
  * Where a feature that works inside a chat joins the window. The chat, the composer, the editors and the settings ask here and do not
  * know the feature; the feature fills the slots once, before the first render (see `huddle/register.ts`). An empty slot adds nothing.
  */
-import type { ComponentChildren, ComponentType } from 'preact';
-import type { LucideIcon } from 'lucide-preact';
+import type { ReactNode, ComponentType } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import type { Actor } from '@mempengy/shared/actor';
 import type { AgentEvent, ThreadMode, ToolCall } from '@mempengy/shared/events';
 import type { ThreadRow } from '@mempengy/shared/ipc';
 import type { Block } from '@mempengy/shared/transcript';
-import type { ToolWords } from './contrib-host/types';
 import type { Item } from './groups';
-import type { ContribTab } from './tabs';
 import type { AvatarLook } from '@mempengy/themes/avatar-ids';
 
 /** How an agent beside the persona is shown. */
@@ -94,9 +92,9 @@ export interface TranscriptSlot {
   /** A first guess at the height of a row of the feature's, before it is measured. */
   rowHeight?: (block: Extract<Block, { kind: 'feature' }>) => number | undefined;
   /** Draws a row that is the feature's; undefined leaves it to the transcript. */
-  drawRow: (block: Block, marks: RowMarks, keepsLines: boolean) => ComponentChildren | undefined;
+  drawRow: (block: Block, marks: RowMarks, keepsLines: boolean) => ReactNode | undefined;
   /** Goes round the words of the chat's own agent. */
-  TextFrame: ComponentType<{ block: Extract<Block, { kind: 'text' }>; isContinued: boolean; children: ComponentChildren }>;
+  TextFrame: ComponentType<{ block: Extract<Block, { kind: 'text' }>; isContinued: boolean; children: ReactNode }>;
   /** The words of a user message. */
   UserText: ComponentType<{ text: string }>;
 }
@@ -121,31 +119,6 @@ export interface ModeSlot {
   isOffered: (thread: ThreadRow | undefined, mode: ThreadMode) => boolean;
   toggle: (thread: ThreadRow | undefined) => void;
   Toggle: ComponentType;
-}
-
-/** A right-pane tab of the feature's own, listed in the … menu and the empty pane while it is offered. */
-export interface PaneTabSlot {
-  kind: ContribTab['kind'];
-  /** `mode` is the pane's, for a new chat that has no thread yet. */
-  isOffered: (thread: ThreadRow | undefined, mode?: ThreadMode) => boolean;
-}
-
-export interface SettingsSlot {
-  id: `contrib:${string}`;
-  label: string;
-  blurb: (personaName: string) => string;
-  icon: LucideIcon;
-  isShown: (placeId: string | null) => boolean;
-  Component: ComponentType;
-}
-
-/** The feature's switch among the experimental ones. */
-export interface ExperimentalSlot {
-  icon: LucideIcon;
-  title: string;
-  body: (personaName: string) => string;
-  isEnabled: (placeId: string | null) => boolean;
-  setEnabled: (isOn: boolean, placeId: string | null) => void;
 }
 
 /** Calls of the feature's tools that the transcript folds into one line, named `label`: "Hatched 3 experts". */
@@ -213,11 +186,6 @@ export interface ChatSlots {
   /** Whom the @ word at the end of the draft may name. A hook, called on every render of the message box. */
   useMentions?: (draft: string, isSlashing: boolean, isSlashMenuOpen: boolean) => MentionEntry[];
   mode?: ModeSlot;
-  paneTab?: PaneTabSlot;
-  settings?: SettingsSlot;
-  experimental?: ExperimentalSlot;
-  /** How the transcript says each of the feature's tool calls, by tool. */
-  toolWords?: Readonly<Record<string, ToolWords>>;
   toolGroups?: readonly ToolGroupSlot[];
   /** Under the transcript's rows, where a feature shows what the run is doing live. */
   TranscriptTail?: ComponentType<{ threadId: string | null; blocks: Block[] }>;
@@ -285,13 +253,33 @@ function firstAnswer<Args extends unknown[]>(
   return first && second ? (...args) => first(...args) ?? second(...args) : (first ?? second);
 }
 
-/** Slots that more than one feature may fill are joined; the others are the one feature's, and a second filling them replaces the first. */
+const MERGED_SLOTS = new Set<keyof ChatSlots>([
+  'ChatStrip',
+  'TranscriptTail',
+  'approvalCards',
+  'draftLabels',
+  'toolGroups',
+  'approvalWarnings',
+  'holdsRoom',
+  'toolIcons',
+  'workedViews',
+  'wantsOf',
+  'approvalTitleOf',
+  'chatViews'
+]);
+
+/** Slots that more than one feature may fill are joined; single-slot fields fail fast if a second feature tries to claim them. */
 export function fillChatSlots(slots: ChatSlots) {
+  for (const key of Object.keys(slots) as (keyof ChatSlots)[]) {
+    if (!MERGED_SLOTS.has(key) && slots[key] !== undefined && chatSlots[key] !== undefined && chatSlots[key] !== slots[key]) {
+      throw new Error(`ChatSlot "${String(key)}" is already filled by another feature.`);
+    }
+  }
+
   const {
     ChatStrip,
     TranscriptTail,
     approvalCards,
-    toolWords,
     draftLabels,
     toolGroups,
     approvalWarnings,
@@ -322,13 +310,9 @@ export function fillChatSlots(slots: ChatSlots) {
   chatSlots.chatViews = { ...chatViews, ...slots.chatViews };
   chatSlots.workedViews = [...(workedViews ?? []), ...(slots.workedViews ?? [])];
   chatSlots.approvalCards = { ...approvalCards, ...slots.approvalCards };
-  chatSlots.toolWords = { ...toolWords, ...slots.toolWords };
   chatSlots.draftLabels = { ...draftLabels, ...slots.draftLabels };
   chatSlots.toolGroups = [...(toolGroups ?? []), ...(slots.toolGroups ?? [])];
   chatSlots.approvalWarnings = [...(approvalWarnings ?? []), ...(slots.approvalWarnings ?? [])];
 }
 
 export const isFeatureLive = (threadId: string | null) => chatSlots.isLive?.(threadId) ?? false;
-
-/** Whether the pane may list a tab of this kind. Only the feature's own tab can be withheld. */
-export const isTabOffered = (kind: string, thread: ThreadRow | undefined) => kind !== chatSlots.paneTab?.kind || chatSlots.paneTab.isOffered(thread);

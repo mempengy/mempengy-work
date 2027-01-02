@@ -91,9 +91,11 @@ function shellResponse(result: ExecResult, config: ToolConfig, unsandboxed: bool
   if (result.exitCode !== null) {
     parts.push(exitNote(result.exitCode));
   }
+
   if (result.truncated || shaped.truncated) {
     parts.push('\n[Output was truncated: showing head and tail]');
   }
+
   parts.push(blockedHintMessage(result.blockedHint));
 
   return [
@@ -117,9 +119,11 @@ async function runShell(deps: ShellToolDeps, input: ShellCommandArgs, config: To
   if (!cwd) {
     return shellFailure('Error: This chat has no working folder.');
   }
+
   if (!input.command || typeof input.command !== 'string') {
     return shellFailure('Error: Command must be a non-empty string.');
   }
+
   const chatId = threadId ? String(threadId) : undefined;
   const sandbox = deps.getSandboxSettings(chatId);
   const args = withChatNetwork(deps.networkApprovals.isAllowed(chatId), sandbox, input);

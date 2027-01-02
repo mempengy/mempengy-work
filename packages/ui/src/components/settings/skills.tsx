@@ -1,10 +1,11 @@
-import { FolderInput, FolderOpen, GitFork, Plus, Sparkles } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { FolderInput, FolderOpen, GitFork, Plus, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { SkillInfo } from '@mempengy/shared/ipc';
 import { baseName } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
+import { PanelSkeleton } from '../ui/loading';
 import { useSettingsScope } from '../../state/settings-scope';
 import { renderSurface } from '@/surface';
 import { Switch } from '../ui/switch';
@@ -28,34 +29,36 @@ export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: 
   };
 
   return (
-    <div class="rounded-lg border bg-card">
-      <div class="flex items-start gap-3 px-3.5 py-3">
+    <div className="rounded-lg border bg-card">
+      <div className="flex items-start gap-3 px-3.5 py-3">
         <div
-          class={cn(
+          className={cn(
             'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
             k.enabled ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
           )}
         >
           <Sparkles size={15} />
         </div>
-        <button class="min-w-0 flex-1 text-left" onClick={toggleOpen} aria-expanded={open}>
-          <div class={cn('truncate text-[13px] font-medium', !k.enabled && 'text-muted-foreground')}>{k.name}</div>
+        <button className="min-w-0 flex-1 text-left" onClick={toggleOpen} aria-expanded={open}>
+          <div className={cn('truncate text-[13px] font-medium', !k.enabled && 'text-muted-foreground')}>{k.name}</div>
           {k.error ? (
-            <div class="mt-0.5 text-xs text-danger">{k.error}</div>
+            <div className="mt-0.5 text-xs text-danger">{k.error}</div>
           ) : (
-            <div class={cn('mt-0.5 text-xs text-muted-foreground', !open && 'line-clamp-2')}>{k.description}</div>
+            <div className={cn('mt-0.5 text-xs text-muted-foreground', !open && 'line-clamp-2')}>{k.description}</div>
           )}
-          {k.source === 'github' && k.origin && <div class="mt-1 truncate font-mono text-[11px] text-muted-foreground/75">{k.origin}</div>}
+          {k.source === 'github' && k.origin && <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground/75">{k.origin}</div>}
         </button>
-        <div class="flex shrink-0 items-center gap-2 pt-0.5">
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
           {!k.error && <Switch on={k.enabled} onChange={onToggle} label={copy.settings.skills.use(k.name)} disabled={busy} />}
           {onRemove && <ConfirmRemove label={copy.settings.skills.delete(k.name)} disabled={busy} onConfirm={onRemove} />}
         </div>
       </div>
       {open && (
-        <div class="enter-soft border-t px-3.5 py-3">
-          <div class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">SKILL.md</div>
-          <pre class="max-h-64 select-text overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2.5 font-mono text-xs">{body ?? copy.common.loading}</pre>
+        <div className="enter-soft border-t px-3.5 py-3">
+          <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">SKILL.md</div>
+          <pre className="max-h-64 select-text overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2.5 font-mono text-xs">
+            {body ?? copy.common.loading}
+          </pre>
         </div>
       )}
     </div>
@@ -95,7 +98,7 @@ function Toolbar({ skills, onNew, onGithub }: { skills: SkillList; onNew: () => 
   const isWeb = renderSurface() === 'web' || !!placeId;
 
   return (
-    <div class="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" onClick={onNew}>
         <Plus size={13} />
         {copy.settings.skills.new}
@@ -129,10 +132,10 @@ function SkillGroup({ title, hint, source, skills }: { title: string; hint: stri
 
   return (
     <section>
-      <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        {title} {hint && <span class="block font-normal normal-case tracking-normal">{hint}</span>}
+      <h4 className="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        {title} {hint && <span className="block font-normal normal-case tracking-normal">{hint}</span>}
       </h4>
-      <div class="grid grid-cols-1 items-start gap-2.5 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-2.5 md:grid-cols-2">
         {items.map((skill) => (
           <SkillRow
             key={skill.id}
@@ -151,11 +154,11 @@ function NoSkills() {
   const { personaName } = useSettingsScope();
 
   return (
-    <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
-      <Sparkles size={22} class="text-muted-foreground" />
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
+      <Sparkles size={22} className="text-muted-foreground" />
       <div>
-        <div class="text-[13px] font-medium">{copy.settings.skills.empty}</div>
-        <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">{copy.settings.skills.emptyDetail(personaName())}</div>
+        <div className="text-[13px] font-medium">{copy.settings.skills.empty}</div>
+        <div className="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">{copy.settings.skills.emptyDetail(personaName())}</div>
       </div>
     </div>
   );
@@ -174,12 +177,12 @@ export function Skills() {
   };
 
   return (
-    <div class="grid gap-5">
+    <div className="grid gap-5">
       {list !== null && <Toolbar skills={skills} onNew={() => open(() => setMaking(true))} onGithub={() => open(() => setGithubOpen(true))} />}
       <GithubSkillDialog open={githubOpen} onClose={() => setGithubOpen(false)} onInstalled={skills.setList} />
       <NewSkillDialog open={making} onClose={() => setMaking(false)} onCreated={skills.setList} />
       {err && !making && !githubOpen && <Alert>{err}</Alert>}
-      {list === null && busy && <div class="py-6 text-center text-xs text-muted-foreground">{copy.settings.skills.loading}</div>}
+      {list === null && busy && <PanelSkeleton hasToolbar cards={4} />}
       {list?.length === 0 && !making && <NoSkills />}
       <SkillGroup
         title={copy.settings.skills.in(baseName(workspace) ?? copy.common.thisFolder)}
@@ -191,7 +194,7 @@ export function Skills() {
       <SkillGroup title={copy.settings.skills.github.source} hint={copy.settings.skills.github.installed} source="github" skills={skills} />
       <SkillGroup title={copy.settings.skills.plugins} hint={copy.settings.skills.pluginsHint} source="plugin" skills={skills} />
       <SkillGroup title={copy.settings.skills.builtIn} hint={copy.settings.skills.builtInHint} source="builtin" skills={skills} />
-      {!!list?.length && <p class="px-1 text-xs text-muted-foreground">{copy.settings.skills.offNote(personaName())}</p>}
+      {!!list?.length && <p className="px-1 text-xs text-muted-foreground">{copy.settings.skills.offNote(personaName())}</p>}
     </div>
   );
 }

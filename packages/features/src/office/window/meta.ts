@@ -1,4 +1,4 @@
-import { File, FileSpreadsheet, FileText, Presentation } from 'lucide-preact';
+import { File, FileSpreadsheet, FileText, Presentation } from 'lucide-react';
 import { copy } from '@mempengy/shared/feature-api/shared';
 import { copy as officeCopy } from '@mempengy/shared/features/office/copy';
 

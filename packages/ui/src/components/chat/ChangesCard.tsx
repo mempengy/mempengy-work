@@ -1,5 +1,5 @@
-import { FileCode } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { FileCode } from 'lucide-react';
+import { useState } from 'react';
 import { shortPath } from '@/state';
 import { setPane } from '@/layout';
 import { openTab } from '@/tabs';
@@ -18,15 +18,15 @@ function Bar({ additions, deletions }: { additions: number | null; deletions: nu
   const deleted = deletions ?? 0;
   const total = added + deleted;
   if (!total) {
-    return <span class="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />;
+    return <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />;
   }
 
   const width = Math.min(60, 6 + Math.log2(total + 1) * 6);
 
   return (
-    <span class="flex h-1.5 overflow-hidden rounded-full" style={{ width: `${width}px` }}>
-      {added > 0 && <span class="bg-success" style={{ width: `${(added / total) * 100}%` }} />}
-      {deleted > 0 && <span class="bg-destructive" style={{ width: `${(deleted / total) * 100}%` }} />}
+    <span className="flex h-1.5 overflow-hidden rounded-full" style={{ width: `${width}px` }}>
+      {added > 0 && <span className="bg-success" style={{ width: `${(added / total) * 100}%` }} />}
+      {deleted > 0 && <span className="bg-destructive" style={{ width: `${(deleted / total) * 100}%` }} />}
     </span>
   );
 }
@@ -47,37 +47,37 @@ export function ChangesCard({ b, threadId: given }: { b: Extract<Block, { kind: 
   };
 
   return (
-    <div class={cn(useEnter(b.id, 'enter-soft'), 'overflow-hidden rounded-lg border bg-card text-[13px] shadow-card')}>
-      <div class="flex items-baseline gap-2.5 border-b px-4 py-2.5">
-        <span class="font-medium">{copy.chat.changes.changed(b.files.length, b.truncated)}</span>
-        <span class="font-mono text-xs text-success">+{num(b.additions)}</span>
-        <span class="font-mono text-xs text-destructive">−{num(b.deletions)}</span>
+    <div className={cn(useEnter(b.id, 'enter-soft'), 'overflow-hidden rounded-lg border bg-card text-[13px] shadow-card')}>
+      <div className="flex items-baseline gap-2.5 border-b px-4 py-2.5">
+        <span className="font-medium">{copy.chat.changes.changed(b.files.length, b.truncated)}</span>
+        <span className="font-mono text-xs text-success">+{num(b.additions)}</span>
+        <span className="font-mono text-xs text-destructive">−{num(b.deletions)}</span>
         {b.files.length > SHOWN && (
-          <button class="text-xs text-muted-foreground hover:text-foreground" onClick={() => setAll(!all)}>
+          <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setAll(!all)}>
             {all ? copy.chat.changes.hide : copy.chat.changes.view}
           </button>
         )}
       </div>
-      <div class="py-1">
+      <div className="py-1">
         {files.map((file) => (
           <div key={file.path}>
             <button
-              class="flex w-full items-center gap-2.5 px-4 py-1.5 text-left transition-colors hover:bg-accent/60"
+              className="flex w-full items-center gap-2.5 px-4 py-1.5 text-left transition-colors hover:bg-accent/60"
               title={file.path}
               onClick={() => show(file)}
             >
-              <FileCode size={13} class="shrink-0 text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate">{shortPath(file.path)}</span>
+              <FileCode size={13} className="shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">{shortPath(file.path)}</span>
               <Bar additions={file.additions} deletions={file.deletions} />
             </button>
           </div>
         ))}
         {!all && b.files.length > SHOWN && (
-          <button class="w-full px-4 py-1.5 text-left text-muted-foreground hover:text-foreground" onClick={() => setAll(true)}>
+          <button className="w-full px-4 py-1.5 text-left text-muted-foreground hover:text-foreground" onClick={() => setAll(true)}>
             {copy.chat.changes.showMore(b.files.length - SHOWN)}
           </button>
         )}
-        {b.truncated && all && <div class="px-4 py-1.5 text-xs text-muted-foreground">{copy.chat.changes.partial}</div>}
+        {b.truncated && all && <div className="px-4 py-1.5 text-xs text-muted-foreground">{copy.chat.changes.partial}</div>}
       </div>
     </div>
   );

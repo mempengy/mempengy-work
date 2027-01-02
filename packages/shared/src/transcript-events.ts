@@ -323,7 +323,11 @@ const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
     state.status = 'running';
     state.runStartedAt = at;
   },
-  model_change: (state, ev, at) => addDivider(state, at, { kind: 'model_change', from: ev.from, to: ev.to }),
+  model_change: (state, ev, at) => {
+    if (state.blocks.some((block) => block.kind === 'user')) {
+      addDivider(state, at, { kind: 'model_change', from: ev.from, to: ev.to });
+    }
+  },
   build_fallback: (state, ev, at) => addDivider(state, at, { kind: 'build_fallback', model: ev.model, fallback: ev.fallback }),
   wake: (state, ev, at) => {
     closeText(state, at);

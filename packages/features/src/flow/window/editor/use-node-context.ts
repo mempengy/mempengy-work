@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'preact/hooks';
+import { useMemo, useRef } from 'react';
 import type { createOpenActions } from './edit-actions';
 import type { FlowGraph } from './use-flow-graph';
 import type { FlowPanels } from './use-flow-panels';

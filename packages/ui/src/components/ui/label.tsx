@@ -1,6 +1,6 @@
-import type { JSX } from 'preact';
+import type { JSX } from 'react';
 import { cn } from '@/lib/utils';
 
-export function Label({ class: cls, className, ...props }: JSX.IntrinsicElements['label']) {
-  return <label {...props} class={cn('block text-xs font-medium text-muted-foreground', cls as string, className as string)} />;
+export function Label({ className, ...props }: JSX.IntrinsicElements['label']) {
+  return <label {...props} className={cn('block text-xs font-medium text-muted-foreground', className)} />;
 }

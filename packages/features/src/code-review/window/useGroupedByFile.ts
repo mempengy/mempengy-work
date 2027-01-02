@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'preact/hooks';
+import { useMemo, useRef } from 'react';
 
 /**
  * Items grouped by their file. A file whose items did not change keeps the very same array, so the card for it is not redrawn

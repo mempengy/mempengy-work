@@ -103,8 +103,10 @@ export const groupOf = (tool: string): string | undefined => GROUP_OF.get(tool);
 export function deferredGroupsForTools(toolNames: readonly string[], deferred?: readonly string[]): string[] {
   const available = new Set(toolNames);
   const candidates = deferred ?? Object.keys(TOOL_GROUPS);
+
   return candidates.filter((group) => {
     const definition = TOOL_GROUPS[group];
+
     return !!definition && definition.tools.some((toolName) => available.has(toolName));
   });
 }

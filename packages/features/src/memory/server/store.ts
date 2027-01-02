@@ -16,10 +16,15 @@ export class MemoryStore {
   private notes: MemoryNote[] = [];
 
   constructor(private file: NoteFile) {
-    const raw = file.load();
-    if (Array.isArray(raw)) {
-      this.notes = raw.filter((note): note is MemoryNote => isRecord(note) && typeof note.id === 'number' && typeof note.text === 'string').slice(0, MAX_NOTES);
-    }
+    this.reload();
+  }
+
+  /** Re-reads notes from the backing file after an external update. */
+  reload(): void {
+    const raw = this.file.load();
+    this.notes = Array.isArray(raw)
+      ? raw.filter((note): note is MemoryNote => isRecord(note) && typeof note.id === 'number' && typeof note.text === 'string').slice(0, MAX_NOTES)
+      : [];
   }
 
   private save() {

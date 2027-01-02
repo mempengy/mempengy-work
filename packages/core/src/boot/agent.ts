@@ -1,6 +1,6 @@
 // The agent of Desktop: what `agent-core.ts` is given there.
 import { readEveryChat } from '../data/database/control-plane';
-import { DatabaseSaver } from '../agent/checkpointer';
+import { DatabaseSaver } from '../agent/checkpoints/checkpointer';
 import { createFeatureDatabases, registerFeatureStatics } from '../contrib-host/host';
 import type { MainFeature } from '../contrib-host/types';
 import type { Shutdown } from '../shutdown';
@@ -18,7 +18,7 @@ export type AgentParts = Omit<AgentCoreParts, 'computers' | 'featureData' | 'mod
 };
 
 export async function createAgent(parts: AgentParts) {
-  return createAgentCore({ ...parts, computers: { wire: () => undefined, unsavedWork: () => undefined, outputs: () => undefined } });
+  return createAgentCore({ ...parts, computers: { outputs: () => undefined } });
 }
 
 /**

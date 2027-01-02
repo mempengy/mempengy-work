@@ -1,6 +1,6 @@
 // The user's skills, plugins and connectors in the container, as the control plane lists them.
 import { join } from 'node:path';
-import type { McpServerConfig } from '../../agent/mcp';
+import type { McpServerConfig } from '../../agent/mcp/mcp';
 import type { AppPaths } from '../../paths';
 import { PluginManager } from '../../plugins';
 import type { ProjectStore } from '../../projects';

@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useState } from 'react';
 import type { SkillInfo } from '@mempengy/shared/ipc';
 import { baseName } from '@/state';
 import { useSettingsScope } from '../../state/settings-scope';
@@ -60,14 +60,14 @@ function ScopePicker({ where, onWhere }: { where: Where; onWhere: (where: Where)
   ] as const;
 
   return (
-    <div role="radiogroup" aria-label={copy.settings.skills.create.where} class="flex flex-wrap gap-1.5">
+    <div role="radiogroup" aria-label={copy.settings.skills.create.where} className="flex flex-wrap gap-1.5">
       {choices.map(([id, label]) => (
         <button
           key={id}
           role="radio"
           aria-checked={where === id}
           disabled={id === 'project' && !workspace}
-          class={cn(
+          className={cn(
             'h-7 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-40',
             where === id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent'
           )}
@@ -91,38 +91,38 @@ export function NewSkillDialog({ open, onClose, onCreated }: { open: boolean; on
       title={copy.settings.skills.newSkillTitle}
       description={copy.settings.skills.create.intro}
     >
-      <div class="grid gap-3">
+      <div className="grid gap-3">
         {draft.err && <Alert>{draft.err}</Alert>}
-        <div class="grid gap-3">
+        <div className="grid gap-3">
           <Field text={copy.common.name}>
             <Input
               placeholder="weekly-report"
-              spellcheck={false}
+              spellCheck={false}
               value={draft.name}
-              onInput={(e) => draft.setName((e.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '-'))}
+              onChange={(e) => draft.setName((e.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '-'))}
             />
           </Field>
           <Field text={copy.settings.skills.create.when(personaName())}>
             <Input
               placeholder={copy.settings.skills.create.whenExample}
               value={draft.desc}
-              onInput={(e) => draft.setDesc((e.target as HTMLInputElement).value)}
+              onChange={(e) => draft.setDesc((e.target as HTMLInputElement).value)}
             />
           </Field>
         </div>
         <Field text={copy.settings.skills.create.what} hint={copy.settings.skills.create.whatHint}>
           <Textarea
-            class="h-32"
+            className="h-32"
             placeholder={copy.settings.skills.create.whatExample}
             value={draft.text}
-            onInput={(e) => draft.setText((e.target as HTMLTextAreaElement).value)}
+            onChange={(e) => draft.setText((e.target as HTMLTextAreaElement).value)}
           />
         </Field>
-        <div class="grid gap-1.5">
-          <div class="text-xs font-medium">{copy.settings.skills.create.where}</div>
-          <div class="flex flex-wrap items-center gap-3">
+        <div className="grid gap-1.5">
+          <div className="text-xs font-medium">{copy.settings.skills.create.where}</div>
+          <div className="flex flex-wrap items-center gap-3">
             <ScopePicker where={draft.where} onWhere={draft.setWhere} />
-            <div class="ml-auto flex gap-2">
+            <div className="ml-auto flex gap-2">
               <Button variant="ghost" onClick={draft.close}>
                 {copy.common.cancel}
               </Button>
@@ -131,7 +131,7 @@ export function NewSkillDialog({ open, onClose, onCreated }: { open: boolean; on
               </Button>
             </div>
           </div>
-          {!settings.value!.workspace && <p class="text-[11px] text-muted-foreground">{copy.settings.skills.create.openProject}</p>}
+          {!settings.value!.workspace && <p className="text-[11px] text-muted-foreground">{copy.settings.skills.create.openProject}</p>}
         </div>
       </div>
     </Modal>

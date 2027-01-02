@@ -1,9 +1,10 @@
+import { parseGitServersConfig, type GitServersConfig } from '@mempengy/core/git-hosting/admin-config';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import type { StorageLimits } from '@mempengy/core/blob-quota';
 import { parseLocations, type LocationConfig } from '@mempengy/core/provisioning/locations';
-import { DEFAULT_POD_NAME_PREFIX, isValidPodNamePrefix } from '@mempengy/core/provisioning/kubernetes-provisioner';
+import { DEFAULT_POD_NAME_PREFIX, isValidPodNamePrefix } from '@mempengy/provisioner-kubernetes';
 import { parseBacking, type BackingConfig } from './backing';
 import { parseAttributeSpecs, type AttributeSpec } from './attributes';
 
@@ -40,8 +41,12 @@ export interface HubConfig {
 
 /** The Hub config's `compute` section. */
 export interface ComputeStartConfig {
-  /** What starts a computer. `none` (the default): people join their own. `process`: a child of this server, for one person or a trusted group. `docker`, `kubernetes`: a container or a pod each. */
-  provisioner: 'none' | 'process' | 'docker' | 'kubernetes';
+  /** What starts a computer. `none` (the default): none configured. `process`: a child of this server. `docker`, `kubernetes`: built-in container/pod provisioners. `module`: an external `@mempengy/hub-sdk` provisioner module named by `module`. */
+  provisioner: 'none' | 'process' | 'docker' | 'kubernetes' | 'module';
+  /** Module specifier (package name or relative path) when `provisioner` is `module`. */
+  module?: string;
+  /** Options passed to the external provisioner module factory when `provisioner` is `module`. Supports `{ env: NAME }` references. */
+  options?: unknown;
   /** For `docker` and `kubernetes`: the compute image, the address a started computer reaches this server at, and where it runs. */
   image?: string;
   hubUrl?: string;
@@ -80,7 +85,7 @@ export interface ComputeStartConfig {
   readyTimeoutSec: number;
 }
 
-/** The administrator's say over git credentials, as in the Hub config's `git` section. */
+/** The administrator's say over git accounts, as in the Hub config's `git` section. */
 export interface GitPolicy {
   /** False hides the feature: nobody can add a credential, and none is used. */
   allowUserCredentials: boolean;
@@ -90,6 +95,8 @@ export interface GitPolicy {
   requireApproval: boolean;
   /** When set, a push may only touch branches whose names start with this, such as `pengy/`. */
   pushBranchPrefix?: string;
+  /** The company's git servers, with the OAuth apps registered on them, and whether people may add their own. */
+  servers: GitServersConfig;
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -163,7 +170,8 @@ function parseGit(value: unknown): GitPolicy {
     allowUserCredentials: flag('allowUserCredentials', true),
     allowedHosts: (hosts as string[]).map((host) => host.trim().toLowerCase()),
     requireApproval: flag('requireApproval', true),
-    ...(pushBranchPrefix ? { pushBranchPrefix } : {})
+    ...(pushBranchPrefix ? { pushBranchPrefix } : {}),
+    servers: parseGitServersConfig(git)
   };
 }
 
@@ -218,8 +226,17 @@ function parseCompute(value: unknown): ComputeStartConfig {
   rejectRemovedComputeKeys(compute);
 
   const provisioner = compute.provisioner ?? 'none';
-  if (provisioner !== 'none' && provisioner !== 'process' && provisioner !== 'docker' && provisioner !== 'kubernetes') {
-    throw new Error('Invalid compute.provisioner: use none, process, docker or kubernetes.');
+  if (provisioner !== 'none' && provisioner !== 'process' && provisioner !== 'docker' && provisioner !== 'kubernetes' && provisioner !== 'module') {
+    throw new Error('Invalid compute.provisioner: use none, process, docker, kubernetes or module.');
+  }
+
+  const moduleSpecifier = compute.module;
+  if (provisioner === 'module' && (typeof moduleSpecifier !== 'string' || !moduleSpecifier.trim())) {
+    throw new Error('Invalid compute.module: set a module name or path when compute.provisioner is module.');
+  }
+
+  if (moduleSpecifier !== undefined && (typeof moduleSpecifier !== 'string' || !moduleSpecifier.trim())) {
+    throw new Error('Invalid compute.module');
   }
 
   const policy = compute.agentMayProvision ?? 'ask';
@@ -274,6 +291,8 @@ function parseCompute(value: unknown): ComputeStartConfig {
 
   return {
     provisioner,
+    ...(moduleSpecifier !== undefined ? { module: moduleSpecifier.trim() } : {}),
+    ...(compute.options !== undefined ? { options: compute.options } : {}),
     agentMayProvision: policy,
     maxRuntimesPerUser: count('maxRuntimesPerUser', 3),
     readyTimeoutSec: count('readyTimeoutSec', 60),

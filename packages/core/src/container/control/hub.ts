@@ -366,9 +366,10 @@ export class ContainerHub {
   }
 
   private async provision(ownerId: string, container: Held, joinToken: string, containerId: string): Promise<void> {
-    const { leases, server, provisioner, usernameOf } = this.parts;
-    const username = usernameOf?.(ownerId);
+    const { leases, server, provisioner, usernameOf, startContextOf } = this.parts;
     try {
+      const startContext = (await startContextOf?.(ownerId)) ?? {};
+      const username = startContext.username ?? usernameOf?.(ownerId);
       await leases.provision(container.identity, () =>
         provisioner.start({
           role: 'agent',
@@ -378,6 +379,10 @@ export class ContainerHub {
           label: 'Container',
           hubUrl: server.serverUrl,
           joinToken,
+          ...(startContext.identity ? { identity: startContext.identity } : {}),
+          ...(startContext.locations?.length ? { locations: startContext.locations } : {}),
+          ...(startContext.workspaceRoot ? { workspaceRoot: startContext.workspaceRoot } : {}),
+          ...(startContext.profile ? { profile: startContext.profile } : {}),
           ...(username ? { username } : {})
         })
       );
@@ -425,8 +430,46 @@ export class ContainerHub {
       case 'status':
         await this.takeStatus(container, frame, identity);
         break;
+      case 'clientCall':
+        void this.takeClientCall(container, frame, identity);
+        break;
+      case 'clientCancel':
+        this.parts.clientBridgeCancel?.(identity.ownerId, frame.id);
+        break;
       default:
         break;
+    }
+  }
+
+  private async takeClientCall(container: Held, frame: Extract<ContainerFrame, { type: 'clientCall' }>, identity: ContainerIdentity): Promise<void> {
+    const handler = this.parts.clientBridgeCall;
+    if (!handler) {
+      sendFrame(container, {
+        type: 'clientAnswer',
+        id: frame.id,
+        isOk: false,
+        error: { name: 'Error', message: 'Desktop client bridge is not available on this server.' }
+      });
+
+      return;
+    }
+
+    const answer = await handler(identity.ownerId, {
+      id: frame.id,
+      feature: frame.feature,
+      method: frame.method,
+      threadId: frame.threadId,
+      args: frame.args.map(decodeValue)
+    });
+    if (answer.isOk) {
+      sendFrame(container, {
+        type: 'clientAnswer',
+        id: frame.id,
+        isOk: true,
+        ...(answer.value === undefined ? {} : { value: encodeValue(answer.value) })
+      });
+    } else {
+      sendFrame(container, { type: 'clientAnswer', id: frame.id, isOk: false, error: answer.error });
     }
   }
 

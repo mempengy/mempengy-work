@@ -1,6 +1,6 @@
 import { placeOf } from '../../state/library';
-import { Folder } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Folder } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { api } from '@/api';
 import { baseName, pickProjectFolder, updateProject } from '@/state';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from '../ui/menu';
@@ -52,17 +52,17 @@ export function FolderMenu({ threadId, folder, isRunning, rowClass }: FolderMenu
   return (
     <Menu>
       <MenuTrigger asChild>
-        <button type="button" class={`${rowClass} transition-colors hover:bg-accent data-[state=open]:bg-accent`}>
-          <Folder size={15} class="shrink-0 text-muted-foreground" />
-          <span class="max-w-[50%] shrink-0 truncate">{baseName(folder)}</span>
-          <span class="min-w-0 flex-1 truncate text-muted-foreground">{folder}</span>
+        <button type="button" className={`${rowClass} transition-colors hover:bg-accent data-[state=open]:bg-accent`}>
+          <Folder size={15} className="shrink-0 text-muted-foreground" />
+          <span className="max-w-[50%] shrink-0 truncate">{baseName(folder)}</span>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">{folder}</span>
         </button>
       </MenuTrigger>
-      <MenuContent align="start" class="w-64">
+      <MenuContent align="start" className="w-64">
         {!isWeb && <MenuItem onSelect={() => void api.folder.reveal(threadId)}>{words.reveal}</MenuItem>}
         {url && (
           <MenuItem onSelect={() => (isWeb ? window.open(url, '_blank', 'noopener,noreferrer') : void api.folder.openRepository(threadId))}>
-            {new URL(url).hostname === 'github.com' ? words.openOnGitHub : words.openRepository}
+            {words.openRepository}
           </MenuItem>
         )}
         {(!isWeb || url) && <MenuSeparator />}

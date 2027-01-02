@@ -18,6 +18,7 @@ export interface ManagedRules {
 /** A provider the operator configured, with what a container is told of it. */
 export interface ManagedProvider extends ModelProvider, ManagedRules {
   readonly upstreamModels: readonly { id: string; model: string }[];
+  readonly isAutoPopulated?: boolean;
   /** Asked as the signed-in user, with no key of theirs. */
   listModels(): Promise<ProviderModelEntry[]>;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { StreamNormalizer, ThreadStream } from '@mempengy/core/agent/stream-normalizer';
+import { StreamNormalizer, ThreadStream } from '@mempengy/core/agent/streaming/stream-normalizer';
 import type { AgentEvent } from '@mempengy/shared/events';
 import { NOT_SAVED, TRANSIENT } from '@mempengy/core/session-events';
 

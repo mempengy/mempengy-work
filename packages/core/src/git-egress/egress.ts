@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { isIP } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { TLSSocket, createSecureContext } from 'node:tls';
-import type { GitCredential, GitCredentials } from '../git-credentials';
+import type { GitUse } from '../git-hosting/accounts';
+import type { GitHosting } from '../git-hosting/hosting';
 import type { CertificateAuthority } from './ca';
 import type { GitApprovals } from './approvals';
 import { pushRefusal, readPushCommands } from './push-refs';
@@ -20,28 +21,24 @@ export interface EgressPolicy {
 
 export const DEFAULT_EGRESS_POLICY: EgressPolicy = { allowUserCredentials: true, allowedHosts: [], requireApproval: true };
 
+export type { GitUse } from '../git-hosting/accounts';
+
 export interface TunnelRequest {
   ownerId: string;
-  chatId: string;
+  /**
+   * The chat whose command opened it, or null for the core's own git commands on the person's behalf (a feature's cache of clones). Those
+   * need no running chat and no approval, and may only read: a push is refused.
+   */
+  chatId: string | null;
   host: string;
   port: number;
 }
 
-/** One request that went to a git host with a credential, or was stopped before. Never holds the secret or the query string. */
-export interface GitUse {
-  ownerId: string;
-  credentialId: string | null;
-  chatId: string;
-  host: string;
-  method: string;
-  path: string;
-  /** `sent`: went upstream with the credential. `anonymous`: no credential applies. Otherwise why it was stopped. */
-  outcome: 'sent' | 'anonymous' | 'needs-approval' | 'rate-limited' | 'rejected' | 'failed';
-  status: number | null;
-}
+/** What the egress asks of git hosting. */
+export type EgressAccounts = Pick<GitHosting, 'find' | 'use' | 'authorizationFor' | 'markNeedsSignIn' | 'hostsOf'>;
 
 export interface GitEgressOptions {
-  credentials: GitCredentials;
+  accounts: EgressAccounts;
   authority: Pick<CertificateAuthority, 'leafFor'>;
   approvals: GitApprovals;
   policy?: EgressPolicy;
@@ -67,16 +64,6 @@ const HOP_BY_HOP = new Set([
   'authorization'
 ]);
 
-/** Git over HTTPS wants Basic; the hosts' own APIs (`gh`, `glab`) want a bearer token. */
-export function authorizationFor(kind: GitCredential['kind'], path: string, secret: { username: string; secret: string }): string {
-  const isApi = path.startsWith('/api/') || path.startsWith('/graphql');
-  if (isApi && kind !== 'password') {
-    return `Bearer ${secret.secret}`;
-  }
-
-  return `Basic ${Buffer.from(`${secret.username}:${secret.secret}`).toString('base64')}`;
-}
-
 /**
  * The part of the server that answers a git host's HTTPS for a computer. A computer's connection to a host with a credential ends here
  * rather than there: this answers with a certificate its computer trusts, reads each request, adds the credential that applies (if the
@@ -98,21 +85,24 @@ export class GitEgress {
       return 'This server does not let chats use personal git credentials.';
     }
 
-    if (this.policy.allowedHosts.length && !this.policy.allowedHosts.includes(request.host.toLowerCase())) {
-      return `This server does not let credentials be used with ${request.host}.`;
-    }
-
-    if (!(await this.options.ownsChat(request.chatId, request.ownerId))) {
+    if (request.chatId !== null && !(await this.options.ownsChat(request.chatId, request.ownerId))) {
       return 'That chat is not yours.';
     }
 
-    if (!this.options.isRunning(request.chatId)) {
+    if (request.chatId !== null && !this.options.isRunning(request.chatId)) {
       return 'No run of that chat is going.';
     }
 
-    const hosts = await this.options.credentials.hostsOf(request.ownerId);
+    const hosts = await this.options.accounts.hostsOf(request.ownerId);
+    if (!hosts.includes(request.host.toLowerCase())) {
+      if (this.policy.allowedHosts.length && !this.policy.allowedHosts.includes(request.host.toLowerCase())) {
+        return `This server does not let credentials be used with ${request.host}.`;
+      }
 
-    return hosts.includes(request.host.toLowerCase()) ? null : 'You have no credential for that host.';
+      return 'You have no account for that host.';
+    }
+
+    return null;
   }
 
   /** Serves one connection a computer opened to `request.host`. Call after `refusal` returned null. */
@@ -142,48 +132,52 @@ export class GitEgress {
     const path = incoming.url ?? '/';
     const pathOnly = path.split('?')[0];
     const method = incoming.method ?? 'GET';
-    const recordOutcome = (outcome: GitUse['outcome'], credentialId: string | null, status: number | null) =>
-      this.options.record?.({ ownerId: tunnel.ownerId, credentialId, chatId: tunnel.chatId, host: tunnel.host, method, path: pathOnly, outcome, status });
-    const stop = (status: number, outcome: GitUse['outcome'], credentialId: string | null, message: string) => {
-      recordOutcome(outcome, credentialId, status);
+    const recordOutcome = (outcome: GitUse['outcome'], accountId: string | null, status: number | null) =>
+      this.options.record?.({ ownerId: tunnel.ownerId, accountId, chatId: tunnel.chatId, host: tunnel.host, method, path: pathOnly, outcome, status });
+    const stop = (status: number, outcome: GitUse['outcome'], accountId: string | null, message: string) => {
+      recordOutcome(outcome, accountId, status);
       response.writeHead(status, { 'content-type': 'text/plain', 'content-length': Buffer.byteLength(message) });
       response.end(message);
       incoming.resume();
     };
 
     try {
-      const credential = await this.options.credentials.find(tunnel.ownerId, tunnel.host, pathOnly);
-      const held = credential ? this.heldBack(tunnel, credential) : null;
-      if (credential && held) {
-        return stop(held.status, held.outcome, credential.id, held.message);
+      const account = await this.options.accounts.find(tunnel.ownerId, tunnel.host, pathOnly);
+      if (tunnel.chatId === null && isWrite(method, pathOnly)) {
+        return stop(403, 'rejected', account?.id ?? null, 'Only reading is allowed here.\n');
+      }
+
+      const held = account ? this.heldBack(tunnel, account) : null;
+      if (account && held) {
+        return stop(held.status, held.outcome, account.id, held.message);
       }
 
       // A push is read as far as its commands, and stopped before the credential is used when it changes a branch it may not.
       const push = await this.readPush(incoming, method, pathOnly);
       if (push?.refusal) {
-        return stop(403, 'rejected', credential?.id ?? null, `${push.refusal}\n`);
+        return stop(403, 'rejected', account?.id ?? null, `${push.refusal}\n`);
       }
 
-      const secret = credential ? await this.options.credentials.use(tunnel.ownerId, credential.id) : null;
+      const secret = account ? await this.options.accounts.use(tunnel.ownerId, account.id) : null;
       const headers = Object.fromEntries(Object.entries(incoming.headers).filter(([name]) => !HOP_BY_HOP.has(name)));
-      if (credential && secret) {
-        headers.authorization = authorizationFor(credential.kind, pathOnly, secret);
+      if (account && secret) {
+        headers.authorization = this.options.accounts.authorizationFor(account, pathOnly, secret, tunnel.host);
       }
 
       const upstream = this.upstreamRequest(tunnel, { method, path, headers });
       upstream.on('response', (answer) => {
-        if (credential && answer.statusCode === 401) {
-          void this.options.credentials.markNeedsSignIn(tunnel.ownerId, credential.id);
-          recordOutcome('rejected', credential.id, 401);
+        if (account && answer.statusCode === 401) {
+          void this.options.accounts.markNeedsSignIn(tunnel.ownerId, account.id);
+          recordOutcome('rejected', account.id, 401);
         } else {
-          recordOutcome(credential ? 'sent' : 'anonymous', credential?.id ?? null, answer.statusCode ?? null);
+          recordOutcome(account ? 'sent' : 'anonymous', account?.id ?? null, answer.statusCode ?? null);
         }
 
         response.writeHead(answer.statusCode ?? 502, withoutHopByHop(answer.headers));
         answer.pipe(response);
       });
       upstream.on('error', (failure) => {
-        recordOutcome('failed', credential?.id ?? null, null);
+        recordOutcome('failed', account?.id ?? null, null);
         if (!response.headersSent) {
           response.writeHead(502, { 'content-type': 'text/plain' });
         }
@@ -213,20 +207,22 @@ export class GitEgress {
     return { buffered, refusal: incoming.headers['content-encoding'] ? 'A push cannot be checked when it is compressed.' : pushRefusal(refs, prefix) };
   }
 
-  /** Why a request with this credential may not go yet, if so: too many of them, or this chat was not allowed to use it. */
+  /** Why a request with this account may not go yet, if so: too many of them, or this chat was not allowed to use it. */
   private heldBack(
     tunnel: TunnelRequest,
-    credential: { id: string; label: string; host: string; isAutoApproved: boolean }
+    account: { id: string; label: string; host: string; isAutoApproved: boolean }
   ): { status: number; outcome: GitUse['outcome']; message: string } | null {
     if (this.isOverLimit(tunnel.ownerId)) {
-      return { status: 429, outcome: 'rate-limited', message: 'Too many requests with your git credential. Wait a minute.\n' };
+      return { status: 429, outcome: 'rate-limited', message: 'Too many requests with your git account. Wait a minute.\n' };
     }
 
-    if (this.policy.requireApproval && !credential.isAutoApproved && !this.options.approvals.isAllowed(tunnel.chatId, credential.id)) {
+    // The core's own commands for the person need no chat's yes: the person asked for them.
+    const isAsked = tunnel.chatId !== null && this.policy.requireApproval && !account.isAutoApproved;
+    if (isAsked && !this.options.approvals.isAllowed(tunnel.chatId ?? undefined, account.id)) {
       return {
         status: 403,
         outcome: 'needs-approval',
-        message: `This chat may not use your ${credential.label} credential for ${credential.host} yet. Ask the user with the credential_access tool, then try again.\n`
+        message: `This chat may not use your ${account.label} account for ${account.host} yet. Ask the user with the credential_access tool, then try again.\n`
       };
     }
 
@@ -250,6 +246,11 @@ export class GitEgress {
   close(): void {
     this.server.close();
   }
+}
+
+/** Whether a request changes something on the host: a push, or any API call that is not a read. */
+function isWrite(method: string, path: string): boolean {
+  return path.endsWith('/git-receive-pack') || (method !== 'GET' && method !== 'HEAD' && !path.endsWith('/git-upload-pack'));
 }
 
 const withoutHopByHop = (headers: IncomingMessage['headers']) =>

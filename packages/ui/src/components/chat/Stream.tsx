@@ -1,6 +1,6 @@
-import { Sparkles } from 'lucide-preact';
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { Sparkles } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { FadeText } from '../Markdown';
 import { Caret, Collapse } from '../ui/motion';
 import { RowArrow } from './RowArrow';
@@ -24,11 +24,11 @@ export function Stream({
   label: string;
   doneLabel: string;
   /** Shown at the end of the line, such as how long it has run. */
-  meta?: ComponentChildren;
+  meta?: ReactNode;
   id: number;
   /** Stays the same for this text, so that it is still open when its row is drawn again. */
   openKey: string;
-  children?: ComponentChildren;
+  children?: ReactNode;
 }) {
   const [open, toggleOpen] = useRememberedOpen(openKey);
   const body = useRef<HTMLDivElement>(null);
@@ -50,23 +50,26 @@ export function Stream({
   }, [streaming, open]);
 
   return (
-    <div class={useEnter(id)}>
+    <div className={useEnter(id)}>
       <button
         type="button"
         aria-expanded={open}
         onClick={toggleOpen}
-        class="activity-row group flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
+        className="activity-row group flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
       >
-        <span class="activity-icon shrink-0 opacity-70">
+        <span className="activity-icon shrink-0 opacity-70">
           <Sparkles size={14} />
         </span>
-        <span class="min-w-0 flex-1 truncate">{streaming ? label : doneLabel}</span>
+        <span className="min-w-0 flex-1 truncate">{streaming ? label : doneLabel}</span>
         {meta}
         {streaming && <StepSpinner />}
         <RowArrow open={open} />
       </button>
       <Collapse open={open} shouldUnmountClosed>
-        <div ref={body} class="mt-1.5 max-h-56 select-text overflow-y-auto whitespace-pre-wrap border-l-2 pl-3 text-xs leading-relaxed text-muted-foreground">
+        <div
+          ref={body}
+          className="mt-1.5 max-h-56 select-text overflow-y-auto whitespace-pre-wrap border-l-2 pl-3 text-xs leading-relaxed text-muted-foreground"
+        >
           <div ref={content}>
             <FadeText text={text} streaming={streaming} />
             {streaming && <Caret />}

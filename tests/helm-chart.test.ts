@@ -164,6 +164,28 @@ test('structured modules and workspace settings reach the hub and workspace conf
   assert.match(render([...values, '--set', 'hub.config.compute.podNamePrefix=INVALID']).error, /podNamePrefix/);
 });
 
+test('models.config.providers supports autoPopulateModels with allowedModels and partial overrides', { skip }, () => {
+  const providerJson = JSON.stringify([
+    {
+      id: 'company',
+      name: 'Company models',
+      protocol: 'openai-compatible',
+      baseUrl: 'https://models.example.org/v1',
+      autoPopulateModels: true,
+      allowedModels: ['gpt-4o', 'o3-mini'],
+      models: [{ id: 'o3-mini', capabilities: { tools: false } }]
+    }
+  ]);
+  const { manifests, error } = render(['-f', join(chart, 'examples/auth-oidc.yaml'), '--set-json', `models.config.providers=${providerJson}`]);
+  assert.equal(error, '');
+  const configMap = manifests.find((manifest) => manifest.kind === 'ConfigMap');
+  const files = field<Record<string, string>>(configMap, 'data');
+  const rendered = parse(files['providers.yaml']);
+  assert.equal(rendered.providers[0].autoPopulateModels, true);
+  assert.deepEqual(rendered.providers[0].allowedModels, ['gpt-4o', 'o3-mini']);
+  assert.deepEqual(rendered.providers[0].models, [{ id: 'o3-mini', capabilities: { tools: false } }]);
+});
+
 test('the provisioner example fills in what the server needs to start a computer', { skip }, () => {
   const { manifests } = render(['-f', join(chart, 'examples/topology-hub-provisioned.yaml')]);
   const compute = parse(hubConfigOf(manifests) ?? '').compute;
@@ -334,14 +356,32 @@ const REFUSED: [string, string[], RegExp][] = [
     ],
     /preset/
   ],
-  [
-    'SAML on several servers',
-    ['-f', join(chart, 'examples/auth-saml.yaml'), '--set', 'hub.replicaCount=2', '--set', 'database.secretName=db'],
-    /SAML authenticator keeps/
-  ],
   ['Hub settings without a Hub', ['--set', 'hub.config.storage.quota=1GB'], /only apply with hub.config.enabled/],
   ['no keys for the server', ['--set', 'secrets.create=false', '--set', 'secrets.existingSecret='], /secrets.existingSecret/]
 ];
+
+test('multi-replica SAML and proxy.allowedPorts render cleanly', { skip }, () => {
+  const saml = render(['-f', join(chart, 'examples/auth-saml.yaml'), '--set', 'hub.replicaCount=2', '--set', 'database.secretName=db']);
+  assert.equal(saml.error, '');
+
+  const proxy = render([
+    '-f',
+    join(chart, 'examples/provisioner.yaml'),
+    '--set',
+    'database.secretName=db',
+    '--set',
+    'networkPolicy.enabled=true',
+    '--set',
+    'proxy.enabled=true',
+    '--set',
+    'proxy.allowedPorts={443,8443}'
+  ]);
+  assert.equal(proxy.error, '');
+  const proxyDeployment = proxy.manifests.find((manifest) => manifest.kind === 'Deployment' && manifest.metadata.name.endsWith('-proxy'));
+  const containers = field<{ template: { spec: { containers: { env?: { name: string; value?: string }[] }[] } } }>(proxyDeployment, 'spec').template.spec
+    .containers;
+  assert.equal(containers[0].env?.find((entry) => entry.name === 'PENGY_PROXY_ALLOWED_PORTS')?.value, '443,8443');
+});
 
 for (const [name, valueArguments, reason] of REFUSED) {
   test(`the chart refuses ${name}`, { skip }, () => {

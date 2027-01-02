@@ -9,8 +9,7 @@ import { createDatabaseData, createDatabaseFiles, type DatabaseData } from '../.
 import type { OperationReader } from '../../data/dispatcher';
 import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
-import type { GitCredentials } from '../../git-credentials';
-import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '../../git-egress/egress';
+import type { GitHosting } from '../../git-hosting/hosting';
 import { runAsOwner } from '../../ownership';
 import type { ComputeProvisioner } from '../../provisioning/types';
 import type { Cipher } from '../../settings';
@@ -18,6 +17,7 @@ import type { BlobStore } from '../../storage';
 import { AccessTokens } from './access-tokens';
 import { UserArchives } from './archives';
 import { CallTokens } from './call-tokens';
+import { ClientBridgeBroker } from './client-bridge';
 import { CONTAINER_OPERATIONS } from '../operations';
 import { createContainerData } from './container-data';
 import { UserDocuments } from './documents';
@@ -70,8 +70,8 @@ export interface ControlPlaneParts {
   addresses: AddressPolicy;
   /** How long a service may take to begin its answer, and how large a request is read whole. Each has a default. */
   gatewayLimits?: Pick<GatewayParts, 'headerTimeoutMs' | 'maxBufferedBytes'>;
-  gitCredentials: GitCredentials;
-  gitPolicy?: EgressPolicy;
+  /** The people's git servers and accounts, and what the administrator allows of them. */
+  git: GitHosting;
   gitUpstreamOf?: GitAddressParts['upstreamOf'];
   /** The models the operator configured, where the server has some. */
   managedProviders?: readonly ManagedProvider[];
@@ -87,33 +87,47 @@ export interface ControlPlaneParts {
   builtinSkillsDir?: string;
   /** Human-readable identifier (username, email, or subject) exposed in a provisioned container's environment. */
   usernameOf?: ContainerHubParts['usernameOf'];
+  /** Resolves per-user identity, mounted locations, workspace root, and profile for container provisioning. */
+  startContextOf?: ContainerHubParts['startContextOf'];
   /** This replica's own reachable address for containers when another replica holds the user's container (multi-replica tunnels). */
   peerUrl?: string;
 }
 
-/** The public hosts anyone may clone from, and those the user keeps a credential for, within what the server allows. */
-async function gitHostsOf({ gitCredentials, gitPolicy }: Pick<ControlPlaneParts, 'gitCredentials' | 'gitPolicy'>, ownerId: string): Promise<string[]> {
-  const hosts = new Set(['github.com', 'gitlab.com', ...(await gitCredentials.hostsOf(ownerId))]);
-  const allowed = gitPolicy?.allowedHosts ?? [];
+/** The servers the user can use, in the setup of their container, for its features' providers. */
+async function gitServersOf({ git }: Pick<ControlPlaneParts, 'git'>, ownerId: string) {
+  const view = await git.view(ownerId);
 
-  return [...hosts].filter((host) => !allowed.length || allowed.includes(host));
+  return view.servers;
 }
 
-/** The credentials a chat may be asked to use, without their secrets: none where the server takes no personal ones. */
-async function gitCredentialsOf({ gitCredentials, gitPolicy = DEFAULT_EGRESS_POLICY }: ControlPlaneParts, ownerId: string) {
-  const all = gitPolicy.allowUserCredentials ? await gitCredentials.list(ownerId) : [];
+/** The accounts a chat may be asked to use, without their secrets: none where the server takes no personal ones. */
+async function gitAccountsOf({ git }: Pick<ControlPlaneParts, 'git'>, ownerId: string) {
+  const all = await git.list(ownerId);
 
   return all
-    .filter((credential) => !credential.needsSignIn)
-    .map(({ id, label, host, pathPrefix, isAutoApproved }) => ({ id, label, host, pathPrefix, isAsked: gitPolicy.requireApproval && !isAutoApproved }));
+    .filter((account) => !account.needsSignIn)
+    .map(({ id, serverId, providerId, method, label, host, pathPrefix, isAutoApproved }) => ({
+      id,
+      serverId,
+      providerId,
+      method,
+      label,
+      host,
+      pathPrefix,
+      isAsked: git.policy.requireApproval && !isAutoApproved
+    }));
 }
 
 /** A window's call, answered by whoever the contract says. A key it brings is for the chat it is about. */
-function answerWithLend(control: ControlSideHost, hub: ContainerHub) {
+function answerWithLend(control: ControlSideHost, hub: ContainerHub, clientBridge: ClientBridgeBroker) {
   return async (request: WindowCall) => {
     const { lend, channel, args } = request;
     const routing = routingOf(channel);
     const chatId = routing?.ids?.length ? args[routing.ids[0]] : undefined;
+    if (typeof chatId === 'string' && chatId) {
+      clientBridge.noteWindowSender(request.ownerId, chatId, request.senderId);
+    }
+
     const lentChatId = lend && routing?.usesModel && typeof chatId === 'string' ? chatId : undefined;
 
     return answerWindowCall(control, hub, { ...request, ...(lentChatId ? { lentChatId } : {}) });
@@ -123,7 +137,13 @@ function answerWithLend(control: ControlSideHost, hub: ContainerHub) {
 /** Who answers windows: one startup-built control side and the containers. */
 function openWindowSide(
   parts: ControlPlaneParts,
-  { documents, archives, hub, oauthStates }: { documents: UserDocuments; archives: UserArchives; hub: ContainerHub; oauthStates: OAuthPendingStates }
+  {
+    documents,
+    archives,
+    hub,
+    oauthStates,
+    clientBridge
+  }: { documents: UserDocuments; archives: UserArchives; hub: ContainerHub; oauthStates: OAuthPendingStates; clientBridge: ClientBridgeBroker }
 ) {
   const { appDb, features, featureDatabases, rootBlobs, cipher } = parts;
   const { records, core } = createWindowRecords(
@@ -147,12 +167,7 @@ function openWindowSide(
     cipher,
     addresses: parts.addresses,
     fetch: parts.fetch,
-    git: {
-      credentials: parts.gitCredentials,
-      policy: parts.gitPolicy,
-      // The hosts and credentials a container sees are part of its setup.
-      changed: (user) => hub.notify(user, 'setup')
-    },
+    git: parts.git,
     runningChats: (user) => hub.runningChats(user),
     sendToWindows: parts.sendToWindows,
     oauthCallback: parts.oauthCallback,
@@ -161,7 +176,7 @@ function openWindowSide(
   });
 
   const answer = prepareSubmissions({
-    answer: answerWithLend(control, hub),
+    answer: answerWithLend(control, hub, clientBridge),
     hub,
     threads: records.threads,
     submissions: new Submissions(appDb),
@@ -236,13 +251,13 @@ function openOutwardAddresses(
       cipher,
       features,
       ownsChat,
-      gitCredentials: parts.gitCredentials,
+      gitHosting: parts.git,
       recordUsage: (ownerId, call) => runAsOwner(ownerId, () => stores.usage.record(call))
     })
   });
   const git = createGitAddress({
-    credentials: parts.gitCredentials,
-    policy: parts.gitPolicy,
+    accounts: parts.git,
+    policy: parts.git.policy,
     upstreamOf: parts.gitUpstreamOf,
     serverUrl: server.serverUrl,
     headerTimeoutMs: parts.gatewayLimits?.headerTimeoutMs,
@@ -287,6 +302,11 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   const tokens = new AccessTokens(parts.secretKey);
   const leases = openLeases(parts, stores, (ownerId, epoch) => hub.refuseImage(ownerId, epoch));
   const access = new TokenAccess({ leases, chatOf, waitMs: parts.runningWaitMs });
+  const clientBridge = new ClientBridgeBroker({
+    cluster: parts.cluster,
+    now: parts.timing?.now,
+    onCapabilitiesChanged: (ownerId, snapshot) => hub.notify(ownerId, 'client', snapshot)
+  });
   const hub = new ContainerHub({
     callTokens: new CallTokens(tokens),
     leases,
@@ -295,10 +315,22 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     cluster: parts.cluster,
     sendToWindows: parts.sendToWindows,
     usernameOf: parts.usernameOf,
+    startContextOf: parts.startContextOf,
+    clientBridgeCall: (ownerId, request) => clientBridge.call(ownerId, request),
+    clientBridgeCancel: (ownerId, callId) => clientBridge.cancel(ownerId, callId),
     ...parts.timing
   });
 
   const { documents, archives } = openUserFiles(parts, hub);
+  parts.git.listen({
+    openExternal: (ownerId, url) => parts.sendToWindows(ownerId, null, 'app:openExternal', url),
+    flowEvent: (ownerId, event) => parts.sendToWindows(ownerId, null, 'gitHosting:authFlow', event),
+    changed: (ownerId) => {
+      parts.sendToWindows(ownerId, null, 'gitHosting:changed', null);
+      // The servers and accounts a container sees are part of its setup.
+      hub.notify(ownerId, 'setup');
+    }
+  });
   const oauthStates = new OAuthPendingStates({
     appDb,
     documents,
@@ -322,8 +354,10 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
       savedWork,
       projects: stores.projects,
       cipher,
-      gitHosts: (ownerId) => gitHostsOf(parts, ownerId),
-      gitCredentials: (ownerId) => gitCredentialsOf(parts, ownerId)
+      gitHosts: (ownerId) => parts.git.serverHostsOf(ownerId),
+      gitServers: (ownerId) => gitServersOf(parts, ownerId),
+      gitAccounts: (ownerId) => gitAccountsOf(parts, ownerId),
+      clientBridgeSnapshot: (ownerId) => clientBridge.snapshot(ownerId)
     })
   };
   const readers = readersOf(parts, core, own);
@@ -346,7 +380,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     tunnels
   });
 
-  const windowSide = openWindowSide(parts, { documents, archives, hub, oauthStates });
+  const windowSide = openWindowSide(parts, { documents, archives, hub, oauthStates, clientBridge });
   const sweep = async () => {
     await hub.sweep();
     await oauthStates.sweep();
@@ -356,6 +390,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
   };
 
   const close = async () => {
+    clientBridge.close();
     tunnels.close();
     oauthStates.close();
     await windowSide.close();
@@ -366,6 +401,7 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     leases,
     hub,
     tunnels,
+    clientBridge,
     routes,
     documents,
     archives,
@@ -378,6 +414,8 @@ export function createContainerControlPlane(parts: ControlPlaneParts) {
     answer: windowSide.answer,
     frame: windowSide.frame,
     finishSignIn: windowSide.finishSignIn,
+    /** The page a browser is shown when it comes back from a git server's sign-in. */
+    finishGitSignIn: (address: URL) => parts.git.authenticator.finishCallback(address),
     close
   };
 }

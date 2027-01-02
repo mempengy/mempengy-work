@@ -1,7 +1,6 @@
 import * as RadixPopover from '@radix-ui/react-popover';
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { UNMOUNT_ON_CLOSE } from './motion';
 
 export const Popover = RadixPopover.Root;
 export const PopoverTrigger = RadixPopover.Trigger;
@@ -9,7 +8,7 @@ export const PopoverAnchor = RadixPopover.Anchor;
 
 export function PopoverContent({
   children,
-  class: cls,
+  className: cls,
   align = 'start',
   side,
   avoidCollisions,
@@ -18,8 +17,8 @@ export function PopoverContent({
   collisionPadding,
   collisionBoundary
 }: {
-  children: ComponentChildren;
-  class?: string;
+  children: ReactNode;
+  className?: string;
   align?: 'start' | 'center' | 'end';
   side?: 'top' | 'bottom' | 'left' | 'right';
   /** False keeps the side asked for, however little room it has. */
@@ -31,9 +30,8 @@ export function PopoverContent({
   collisionBoundary?: Element | null;
 }) {
   return (
-    <RadixPopover.Portal forceMount>
+    <RadixPopover.Portal>
       <RadixPopover.Content
-        forceMount={UNMOUNT_ON_CLOSE}
         align={align}
         side={side}
         avoidCollisions={avoidCollisions}
@@ -42,7 +40,7 @@ export function PopoverContent({
         {...(collisionBoundary ? ({ collisionBoundary } as object) : {})}
         {...(onOpenAutoFocus ? ({ onOpenAutoFocus } as object) : {})}
         {...(onInteractOutside ? ({ onInteractOutside } as object) : {})}
-        class={cn(
+        className={cn(
           'popover-motion z-50 w-72 origin-[var(--radix-popover-content-transform-origin)] rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover outline-none',
           cls
         )}

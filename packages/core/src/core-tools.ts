@@ -10,7 +10,6 @@ import { documentTools } from './agent/tools/doc-tools';
 import { editTools } from './agent/tools/edit-tools';
 import { instructionTools } from './agent/tools/instruction-tools';
 import { gitTools, type GitAccess } from './agent/tools/git-tools';
-import { provisionTools, type ProvisionAccess } from './agent/tools/provision-tools';
 import { jobTools } from './agent/tools/job-tools';
 import { planTools } from './agent/plan-mode';
 import { searchTools } from './agent/tools/search-tools';
@@ -59,8 +58,6 @@ export interface CoreToolDeps {
   canWake: (threadId: string) => boolean;
   /** The person's git credentials, for the tool that asks to use one. */
   git?: GitAccess;
-  /** Starts the project's computer, where the server can. The tool is offered only then. */
-  provisioning?: ProvisionAccess;
   extensions: Omit<SettingsToolDeps, 'worksAlone'>;
 }
 
@@ -92,7 +89,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...planTools({ isPlanning: (id) => !!threads.cached(id)?.plan, setPlanning: (id, on) => void threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
     ...(deps.git ? gitTools(deps.git) : []),
-    ...(deps.provisioning?.isAvailable() ? provisionTools(deps.provisioning) : []),
     ...jobTools(deps.workspace.jobs, rootOf, { getSandboxSettings, networkApprovals, canWake: deps.canWake })
   ];
 }

@@ -1,5 +1,5 @@
 import type { ModelEntry } from '@mempengy/shared/ipc';
-import { LENT_PROVIDER_PREFIX } from '@mempengy/shared/model-lend';
+import { LENT_PROVIDER_PREFIX, type ModelLend } from '@mempengy/shared/model-lend';
 import { AnthropicProvider } from './anthropic';
 import { GoogleProvider } from './google';
 import { OpenAIProvider } from './openai';
@@ -39,12 +39,16 @@ const LENT_PLACEHOLDER_KEY = 'lent-for-the-turn';
 /** How requests for a lent provider's models are sent, from what the registry would have sent them with. */
 export type LentContext = (sourceProviderId: string, context: ProviderRequestContext) => Partial<ProviderRequestContext>;
 
+/** Capabilities Desktop reported for the active chat's lent model, when the server has no model list for it. */
+export type LentModelInfo = (fullModelId: string) => Pick<ModelLend, 'modalities' | 'contextWindow'> | undefined;
+
 class DesktopProviderAdapter implements ModelProvider {
   readonly meta;
 
   constructor(
     private readonly base: ModelProvider,
-    private readonly contextOf: LentContext
+    private readonly contextOf: LentContext,
+    private readonly lentModelOf?: LentModelInfo
   ) {
     this.meta = { ...base.meta, id: desktopProviderId(base.meta.id), source: 'byok' as const, supportsUsageLimits: false };
   }
@@ -60,10 +64,26 @@ class DesktopProviderAdapter implements ModelProvider {
   }
 
   supportsModality(...args: Parameters<ModelProvider['supportsModality']>) {
+    const [model, modelId, modality] = args;
+    if (!model) {
+      const lent = this.lentModelOf?.(`${this.meta.id}:${modelId}`);
+      if (lent?.modalities?.input) {
+        return modality === 'text' || lent.modalities.input.includes(modality);
+      }
+    }
+
     return this.base.supportsModality(...args);
   }
 
   getContextWindow(...args: Parameters<ModelProvider['getContextWindow']>) {
+    const [model, modelId] = args;
+    if (!model) {
+      const lent = this.lentModelOf?.(`${this.meta.id}:${modelId}`);
+      if (lent?.contextWindow && lent.contextWindow > 0) {
+        return lent.contextWindow;
+      }
+    }
+
     return this.base.getContextWindow(...args);
   }
 
@@ -77,8 +97,8 @@ class DesktopProviderAdapter implements ModelProvider {
 }
 
 /** Each provider a person can lend a key to, under the name its lent models have. */
-export function createDesktopProviders(contextOf: LentContext): { sourceId: string; provider: ModelProvider }[] {
-  return createLentSourceProviders().map((base) => ({ sourceId: base.meta.id, provider: new DesktopProviderAdapter(base, contextOf) }));
+export function createDesktopProviders(contextOf: LentContext, lentModelOf?: LentModelInfo): { sourceId: string; provider: ModelProvider }[] {
+  return createLentSourceProviders().map((base) => ({ sourceId: base.meta.id, provider: new DesktopProviderAdapter(base, contextOf, lentModelOf) }));
 }
 
 export interface LentCredential {

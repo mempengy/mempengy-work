@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 import { huddleBlockOf } from '@mempengy/shared/features/huddle/common/blocks';
 import type { Block } from '@mempengy/shared/feature-api/shared';
 import { HUDDLE_FEATURE } from '@mempengy/shared/features/huddle/common/events';
@@ -8,7 +8,7 @@ import { HuddleMarker, HuddleMessage, HuddleRosterLine, MESSAGE_BODY, MODERATOR_
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
 
 /** The rows of a transcript that are the huddle's. */
-export function drawHuddleRow(row: Block, marks: RowMarks): ComponentChildren | undefined {
+export function drawHuddleRow(row: Block, marks: RowMarks): ReactNode | undefined {
   const block = huddleBlockOf(row);
   if (block?.kind === 'huddle_post') {
     return <HuddleMessage b={block} continued={marks.isContinued} replyQuote={marks.replyQuote} />;
@@ -19,7 +19,7 @@ export function drawHuddleRow(row: Block, marks: RowMarks): ComponentChildren | 
   }
 
   if (block?.kind === 'huddle_stopped') {
-    return <div class="py-1 text-[13px] text-muted-foreground">{huddleCopy.replying.stopped(block.names)}</div>;
+    return <div className="py-1 text-[13px] text-muted-foreground">{huddleCopy.replying.stopped(block.names)}</div>;
   }
 
   if (block?.kind === 'huddle_marker') {
@@ -30,25 +30,17 @@ export function drawHuddleRow(row: Block, marks: RowMarks): ComponentChildren | 
 }
 
 /** During a huddle the facilitator's words are a message like any member's. */
-export function ModeratorFrame({
-  block,
-  isContinued,
-  children
-}: {
-  block: Extract<Block, { kind: 'text' }>;
-  isContinued: boolean;
-  children: ComponentChildren;
-}) {
+export function ModeratorFrame({ block, isContinued, children }: { block: Extract<Block, { kind: 'text' }>; isContinued: boolean; children: ReactNode }) {
   if (block.inFeature !== HUDDLE_FEATURE) {
     return <>{children}</>;
   }
 
   return (
-    <div class={MODERATOR_ROW}>
-      {isContinued ? <span class="w-8 shrink-0" /> : <ModeratorAvatar size={32} />}
-      <div class="min-w-0 flex-1">
+    <div className={MODERATOR_ROW}>
+      {isContinued ? <span className="w-8 shrink-0" /> : <ModeratorAvatar size={32} />}
+      <div className="min-w-0 flex-1">
         {!isContinued && <ModeratorName />}
-        <div class={MESSAGE_BODY}>{children}</div>
+        <div className={MESSAGE_BODY}>{children}</div>
       </div>
     </div>
   );

@@ -5,20 +5,32 @@ import type { ReviewSkillItem } from '@mempengy/shared/features/code-review/comm
 import { codeReviewContract } from '@mempengy/shared/features/code-review/shared';
 import { codeReviewData } from '../data';
 import type { CodeReviewData } from '../data/operations';
-import { ReviewAuthManager } from './auth';
-import { GitHubProvider } from './github-provider';
-import { GitLabProvider } from './gitlab-provider';
+import { buildConfigView, writePreferences } from './preferences';
 
-/** Sign-ins and what is listed with them. */
-export const accountHandlers = (auth: ReviewAuthManager, github: GitHubProvider, gitlab: GitLabProvider) => ({
-  getConfig: () => auth.getConfigView(),
-  setPreferences: (patch: Parameters<ReviewAuthManager['setPreferences']>[0]) => auth.setPreferences(patch),
-  saveGitLabServer: (input: Parameters<ReviewAuthManager['saveGitLabServer']>[0]) => auth.saveGitLabServer(input),
-  removeGitLabServer: (serverId: string) => auth.removeGitLabServer(serverId),
-  listGitHubRepos: () => github.listRepos(),
-  listGitHubPrs: (query: Parameters<GitHubProvider['listPullRequests']>[0]) => github.listPullRequests(query),
-  listGitLabProjects: (serverId: string) => gitlab.listProjects(serverId),
-  listGitLabMrs: (query: Parameters<GitLabProvider['listMergeRequests']>[0]) => gitlab.listMergeRequests(query)
+/** Preferences and remote listing via Core's `gitHosting`. */
+export const accountHandlers = (context: Pick<FeatureContext, 'settings' | 'gitHosting'>) => ({
+  getConfig: () => buildConfigView(context.settings, context.gitHosting),
+  setPreferences: async (patch: Parameters<typeof writePreferences>[1]) => {
+    writePreferences(context.settings, patch);
+
+    return buildConfigView(context.settings, context.gitHosting);
+  },
+  listRepos: async (serverId: string) => {
+    const api = await context.gitHosting?.review(serverId);
+    if (!api) {
+      throw new Error('Sign in to this server first.');
+    }
+
+    return api.listRepos();
+  },
+  listChangeRequests: async (query: { serverId: string; repo?: string; filter: string; search?: string }) => {
+    const api = await context.gitHosting?.review(query.serverId);
+    if (!api) {
+      throw new Error('Sign in to this server first.');
+    }
+
+    return api.listChangeRequests({ repo: query.repo, filter: query.filter, search: query.search });
+  }
 });
 
 /** What is kept of earlier reviews, and the skills a review may be given. */
@@ -46,13 +58,12 @@ export const recordHandlers = (skills: FeatureContext['skills'], kept: CodeRevie
 
 export function codeReviewControl(context: ControlContext): ControlHalf {
   const kept = context.dataClient(codeReviewData.operations);
-  const auth = new ReviewAuthManager(context);
 
   return {
     ipc: implementPart(codeReviewContract, {
-      ...accountHandlers(auth, new GitHubProvider(auth, context.fetch), new GitLabProvider(auth, context.fetch)),
+      ...accountHandlers(context),
       ...recordHandlers(context.skills, kept)
     }),
-    dispose: () => auth.dispose()
+    dispose: () => undefined
   };
 }

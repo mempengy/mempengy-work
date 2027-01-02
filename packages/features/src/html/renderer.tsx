@@ -1,4 +1,4 @@
-import { Monitor } from 'lucide-preact';
+import { Monitor } from 'lucide-react';
 import type { RendererFeature } from '@mempengy/feature-api/renderer';
 
 import { copy as toolCopy } from '@mempengy/shared/features/html/copy';

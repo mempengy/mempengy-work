@@ -1,5 +1,5 @@
-import { Check, ChevronDown, Cloud, Monitor } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Check, ChevronDown, Cloud, Monitor } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { WorkspaceInfo } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
 import { notice, noticeText } from '../state/notice';
@@ -17,27 +17,27 @@ function WorkspaceLocation({ targetPlace, onPick, isAvailable }: { targetPlace: 
   const currentLabel = !isAvailable ? copy.dialogs.workspace.hostUnavailable : (selectedHost?.name ?? copy.sidebar.footer.computer);
 
   return (
-    <div class="enter space-y-1.5">
+    <div className="enter space-y-1.5">
       <Label>{copy.dialogs.workspace.location}</Label>
       <Menu>
         <MenuTrigger asChild>
-          <Button variant="outline" size="sm" class="h-9 w-full justify-start gap-2 rounded-md border bg-background px-3 text-xs font-medium shadow-none">
-            {targetPlace ? <Cloud size={14} class="shrink-0 text-primary" /> : <Monitor size={14} class="shrink-0 text-primary" />}
-            <span class="min-w-0 flex-1 truncate text-left">{currentLabel}</span>
-            <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+          <Button variant="outline" size="sm" className="h-9 w-full justify-start gap-2 rounded-md border bg-background px-3 text-xs font-medium shadow-none">
+            {targetPlace ? <Cloud size={14} className="shrink-0 text-primary" /> : <Monitor size={14} className="shrink-0 text-primary" />}
+            <span className="min-w-0 flex-1 truncate text-left">{currentLabel}</span>
+            <ChevronDown size={13} className="shrink-0 text-muted-foreground" />
           </Button>
         </MenuTrigger>
-        <MenuContent align="start" class="w-[var(--radix-dropdown-menu-trigger-width)]">
+        <MenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)]">
           <MenuItem onSelect={() => onPick('')}>
-            <Monitor size={13} class="shrink-0 text-muted-foreground" />
-            <span class="flex-1 truncate">{copy.sidebar.footer.computer}</span>
-            {targetPlace === '' && <Check size={14} class="shrink-0 text-primary" />}
+            <Monitor size={13} className="shrink-0 text-muted-foreground" />
+            <span className="flex-1 truncate">{copy.sidebar.footer.computer}</span>
+            {targetPlace === '' && <Check size={14} className="shrink-0 text-primary" />}
           </MenuItem>
           {hosts.map((host) => (
             <MenuItem key={host.id} onSelect={() => onPick(host.id)}>
-              <Cloud size={13} class="shrink-0 text-muted-foreground" />
-              <span class="flex-1 truncate">{host.name}</span>
-              {targetPlace === host.id && <Check size={14} class="shrink-0 text-primary" />}
+              <Cloud size={13} className="shrink-0 text-muted-foreground" />
+              <span className="flex-1 truncate">{host.name}</span>
+              {targetPlace === host.id && <Check size={14} className="shrink-0 text-primary" />}
             </MenuItem>
           ))}
         </MenuContent>
@@ -74,7 +74,7 @@ function useWorkspaceForm(open: boolean, workspace: WorkspaceInfo | null, onOpen
   }, [open, workspace]);
 
   const canSubmit = isAvailable && !busy && !!name.trim();
-  const submit = async (e: Event) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!canSubmit) {
       return;
@@ -120,7 +120,7 @@ export function WorkspaceDialog({
       title={workspace ? copy.dialogs.workspace.rename : copy.dialogs.workspace.new}
       description={copy.dialogs.workspace.detail}
       footer={
-        <div class="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {copy.common.cancel}
           </Button>
@@ -130,16 +130,16 @@ export function WorkspaceDialog({
         </div>
       }
     >
-      <form id="workspace-dialog-form" onSubmit={submit} class="space-y-4">
+      <form id="workspace-dialog-form" onSubmit={submit} className="space-y-4">
         {showLocation && <WorkspaceLocation targetPlace={targetPlace} onPick={setTargetPlace} isAvailable={isAvailable} />}
         {(!isAvailable || error) && (
-          <p role="alert" class="enter text-xs text-danger">
+          <p role="alert" className="enter text-xs text-danger">
             {isAvailable ? error : copy.dialogs.workspace.hostUnavailable}
           </p>
         )}
         <div>
-          <Label class="mb-1.5">{copy.common.name}</Label>
-          <Input autoFocus placeholder={copy.dialogs.workspace.example} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <Label className="mb-1.5">{copy.common.name}</Label>
+          <Input autoFocus placeholder={copy.dialogs.workspace.example} value={name} onChange={(e) => setName((e.target as HTMLInputElement).value)} />
         </div>
       </form>
     </Modal>

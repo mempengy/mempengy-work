@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import type { PluginsState } from '@mempengy/shared/ipc';
 import { useSettingsScope } from '../../state/settings-scope';
 import { errText } from './shared';

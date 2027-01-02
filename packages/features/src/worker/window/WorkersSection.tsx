@@ -1,5 +1,5 @@
-import { GitBranch, Loader2, ShieldAlert } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { GitBranch, Loader2, ShieldAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { cn, refreshThreads, selectThread, TaskGroup, TaskListRow, usePaneThreadId } from '@mempengy/feature-api/renderer';
 import type { WorkerInfo, WorkerStatus } from '@mempengy/shared/features/worker/common/types';
 import { workerCopy } from '@mempengy/shared/features/worker/copy';
@@ -82,23 +82,23 @@ export function WorkersWaiting({ threadId }: { threadId: string }) {
       type="button"
       onClick={() => void selectThread(first.threadId)}
       title={workerCopy.oneWaiting(first.name)}
-      class="enter-soft flex h-6 max-w-44 min-w-0 shrink items-center gap-1.5 rounded-full bg-warning/15 px-2.5 text-[11px] font-medium text-warning transition-colors hover:brightness-95 @max-md:max-w-28"
+      className="enter-soft flex h-6 max-w-44 min-w-0 shrink items-center gap-1.5 rounded-full bg-warning/15 px-2.5 text-[11px] font-medium text-warning transition-colors hover:brightness-95 @max-md:max-w-28"
     >
-      <ShieldAlert size={11} class="shrink-0" />
-      <span class="truncate">{waiting.length > 1 ? workerCopy.many(waiting.length) : workerCopy.needsYou(first.name)}</span>
+      <ShieldAlert size={11} className="shrink-0" />
+      <span className="truncate">{waiting.length > 1 ? workerCopy.many(waiting.length) : workerCopy.needsYou(first.name)}</span>
     </button>
   );
 }
 
 function WorkerIcon({ worker }: { worker: WorkerInfo }) {
   if (worker.waiting) {
-    return <ShieldAlert size={12} class="shrink-0 text-warning" />;
+    return <ShieldAlert size={12} className="shrink-0 text-warning" />;
   }
 
   return worker.status === 'running' ? (
-    <Loader2 size={12} class="shrink-0 animate-spin text-primary" />
+    <Loader2 size={12} className="shrink-0 animate-spin text-primary" />
   ) : (
-    <GitBranch size={12} class="shrink-0 text-muted-foreground" />
+    <GitBranch size={12} className="shrink-0 text-muted-foreground" />
   );
 }
 
@@ -118,7 +118,7 @@ export function WorkersSection() {
           name={worker.name}
           title={worker.summary || worker.branch}
           detail={
-            <span class={cn('shrink-0 text-xs', worker.waiting ? 'text-warning' : (TONE[worker.status] ?? 'text-muted-foreground'))}>
+            <span className={cn('shrink-0 text-xs', worker.waiting ? 'text-warning' : (TONE[worker.status] ?? 'text-muted-foreground'))}>
               {worker.waiting ? workerCopy.needsOk : LABEL[worker.status]}
             </span>
           }

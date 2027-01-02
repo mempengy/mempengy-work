@@ -13,7 +13,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { StateFile } from '@mempengy/core/plugins/records';
 import { runWithCallSignal } from '@mempengy/core/call-signal';
-import { McpManager } from '@mempengy/core/agent/mcp';
+import { McpManager } from '@mempengy/core/agent/mcp/mcp';
 import { connectorServers } from '@mempengy/core/container/runtime/extensions';
 import { ArchiveSync, packFolder, unpackArchive } from '@mempengy/core/container/runtime/archives';
 import { createClients } from '@mempengy/core/container/runtime/data';

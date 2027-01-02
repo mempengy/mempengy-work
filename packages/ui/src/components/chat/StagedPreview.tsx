@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import type { GithubSkillPreview, PluginPreview } from '@mempengy/shared/ipc';
 import { api } from '@/api';
 import { copy } from '@mempengy/themes/active';
@@ -29,23 +29,23 @@ export function StagedPreview({ preview }: { preview: Extract<Preview, { kind: '
   }, [source, key, fingerprint]);
 
   if (!staged) {
-    return <p class="mt-2 text-xs text-muted-foreground">{staged === null ? copy.chat.approval.previewGone : copy.chat.approval.previewLoading}</p>;
+    return <p className="mt-2 text-xs text-muted-foreground">{staged === null ? copy.chat.approval.previewGone : copy.chat.approval.previewLoading}</p>;
   }
 
   if (staged.kind === 'plugin') {
     return (
-      <div class="mt-2 grid max-h-72 gap-2 overflow-auto">
-        <p class="text-[13px]">{staged.plugin.description}</p>
+      <div className="mt-2 grid max-h-72 gap-2 overflow-auto">
+        <p className="text-[13px]">{staged.plugin.description}</p>
         <Contents preview={staged.plugin} />
       </div>
     );
   }
 
   return (
-    <div class="mt-2 grid gap-1">
-      <p class="text-[13px] font-medium">{staged.skill.name}</p>
-      <p class="text-xs text-muted-foreground">{copy.chat.approval.fromRepository(staged.skill.repo, staged.skill.files)}</p>
-      <pre class="max-h-48 select-text overflow-auto whitespace-pre-wrap rounded-md border border-border/70 bg-muted/50 px-3 py-2 font-mono text-xs">
+    <div className="mt-2 grid gap-1">
+      <p className="text-[13px] font-medium">{staged.skill.name}</p>
+      <p className="text-xs text-muted-foreground">{copy.chat.approval.fromRepository(staged.skill.repo, staged.skill.files)}</p>
+      <pre className="max-h-48 select-text overflow-auto whitespace-pre-wrap rounded-md border border-border/70 bg-muted/50 px-3 py-2 font-mono text-xs">
         {staged.text}
       </pre>
     </div>

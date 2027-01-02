@@ -10,7 +10,7 @@ export function ReviewWithAiButton({ hasRun = false, onClick }: { hasRun?: boole
       variant={hasRun ? 'outline' : 'default'}
       disabled={liveProgress.value !== null}
       onClick={onClick}
-      class={cn('group/mark gap-1.5', hasRun && 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/18 hover:text-primary')}
+      className={cn('group/mark gap-1.5', hasRun && 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/18 hover:text-primary')}
     >
       <Mark size={14} blink={false} />
       {copy.diff.reviewWithAi}

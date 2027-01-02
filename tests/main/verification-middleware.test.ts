@@ -9,9 +9,9 @@ import { join } from 'node:path';
 import { AgentService } from '@mempengy/core/agent/service';
 import { openTestDb } from '../support/db-fixture';
 import { editTools } from '@mempengy/core/agent/tools/edit-tools';
-import { verificationForCurrentFiles, verificationMiddleware, verificationRequestId } from '@mempengy/core/agent/verification-middleware';
-import type { VerificationEvent } from '@mempengy/core/agent/verification';
-import { verificationFor } from '@mempengy/core/agent/verification';
+import { verificationForCurrentFiles, verificationMiddleware, verificationRequestId } from '@mempengy/core/agent/verification/verification-middleware';
+import type { VerificationEvent } from '@mempengy/core/agent/verification/verification';
+import { verificationFor } from '@mempengy/core/agent/verification/verification';
 import { planGuard } from '@mempengy/core/agent/plan-mode';
 import { saverOn, addChats, forkState, rewindState } from '../support/stores';
 
@@ -27,18 +27,23 @@ class Scripted extends BaseChatModel {
   ) {
     super({});
   }
+
   _llmType() {
     return 'verification-test';
   }
+
   bindTools() {
     return this;
   }
+
   async _generate(): Promise<ChatResult> {
     const step = this.step++;
     this.beforeStep?.(step);
     const message = new AIMessageChunk(this.chunks[Math.min(step, this.chunks.length - 1)][0]);
+
     return { generations: [{ message, text: message.text }] };
   }
+
   async *_streamResponseChunks(_messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
     const step = this.step++;
     this.beforeStep?.(step);
@@ -55,6 +60,7 @@ function fixture() {
   const snapshots = {
     async track(root: string) {
       tracks.push(root);
+
       return revision;
     },
     async diff(_root: string, _before: string, _after: string) {
@@ -68,6 +74,7 @@ function fixture() {
     messages: allMessages,
     runtime: { configurable: { workspace: '/work', folders: ['/added'], checkpoint_ns: 'lead', thread_id: 'T' } }
   });
+
   return { middleware, request, snapshots, messages, setRevision: (next: string | null) => (revision = next), tracks };
 }
 
@@ -78,6 +85,7 @@ test('successful edits record only their post-edit revision, preserving user cha
   testCase.setRevision('user-baseline-A');
   const result = (await testCase.middleware.wrapToolCall(testCase.request('edit_file', { file_path: '/src/file.ts' }), async () => {
     testCase.setRevision('model-edit-B');
+
     return new ToolMessage({ content: 'edited', tool_call_id: 'call-1', name: 'edit_file', additional_kwargs: { kept: true } });
   })) as ToolMessage;
   const [event] = eventsOf(result);
@@ -87,6 +95,7 @@ test('successful edits record only their post-edit revision, preserving user cha
     assert.deepEqual(event.paths, ['src/file.ts']);
     assert.equal(event.root, '/work');
   }
+
   assert.equal(result.additional_kwargs.kept, true);
   assert.equal(result.tool_call_id, 'call-1');
   assert.equal(result.content, 'edited');
@@ -98,6 +107,7 @@ test('stable check revisions are recorded and a changed revision is uncertain', 
   const passed = (await stable.middleware.wrapToolCall(stable.request('run_checks'), async () => {
     const message = new ToolMessage({ content: 'Checks passed.', tool_call_id: 'call-1', name: 'run_checks', additional_kwargs: { preserved: 7 } });
     Object.assign(message, { artifact: { checkReport: report } });
+
     return message;
   })) as ToolMessage;
   const checkedEvent = eventsOf(passed)[0];
@@ -105,6 +115,7 @@ test('stable check revisions are recorded and a changed revision is uncertain', 
   if (checkedEvent.kind === 'checked') {
     assert.equal(checkedEvent.revision, 'A');
   }
+
   assert.equal(passed.additional_kwargs.preserved, 7);
 
   const changed = fixture();
@@ -112,6 +123,7 @@ test('stable check revisions are recorded and a changed revision is uncertain', 
     changed.setRevision('B');
     const message = new ToolMessage({ content: 'Check completed, then files changed.', tool_call_id: 'call-1', name: 'run_checks' });
     Object.assign(message, { artifact: { checkReport: report } });
+
     return message;
   })) as ToolMessage;
   const recorded = eventsOf(stale);
@@ -125,6 +137,7 @@ test('failed writes earn no edit evidence and a denied write never reaches the t
   let executionCount = 0;
   const error = (await failed.middleware.wrapToolCall(failed.request('write_file'), async () => {
     executionCount++;
+
     return new ToolMessage({ content: 'denied', tool_call_id: 'call-1', status: 'error' });
   })) as ToolMessage;
   assert.equal(executionCount, 1);
@@ -136,6 +149,7 @@ test('failed writes earn no edit evidence and a denied write never reaches the t
   const request = failed.request('write_file', { file_path: 'src/file.ts' });
   const denied = await guard.wrapToolCall(request, async () => {
     executionCount++;
+
     return (await failed.middleware.wrapToolCall(request, async () => new ToolMessage({ content: 'unreachable', tool_call_id: 'call-1' }))) as ToolMessage;
   });
   assert.equal(denied.status, 'error');
@@ -145,6 +159,7 @@ test('failed writes earn no edit evidence and a denied write never reaches the t
   noSnapshot.setRevision(null);
   const result = (await noSnapshot.middleware.wrapToolCall(noSnapshot.request('write_file', { file_path: 'src/file.ts' }), async () => {
     noSnapshot.setRevision('B');
+
     return new ToolMessage({ content: 'written', tool_call_id: 'call-1' });
   })) as ToolMessage;
   assert.equal(eventsOf(result)[0].kind, 'uncertain');
@@ -154,6 +169,7 @@ test('added-root writes and checks use the exact runtime root', async () => {
   const testCase = fixture();
   const edited = (await testCase.middleware.wrapToolCall(testCase.request('edit_file', { file_path: '/added/src/file.ts' }), async () => {
     testCase.setRevision('B');
+
     return new ToolMessage({ content: 'edited', tool_call_id: 'call-1' });
   })) as ToolMessage;
   const editEvent = eventsOf(edited)[0];
@@ -168,6 +184,7 @@ test('added-root writes and checks use the exact runtime root', async () => {
     Object.assign(message, {
       artifact: { checkReport: { root: '/added', scope: 'all', unmatched: [], rows: [{ id: 'detected:0', name: 'test', status: 'passed', exitCode: 0 }] } }
     });
+
     return message;
   })) as ToolMessage;
   const checkEvent = eventsOf(checked)[0];
@@ -185,6 +202,7 @@ test('event metadata works inside Command-style updates and request ids skip ste
   assert.equal(verificationRequestId([...testCase.messages, steered, compact]), 'user-1');
   const wrapped = await testCase.middleware.wrapToolCall(testCase.request('edit_file', { file_path: 'src/file.ts' }), async () => {
     testCase.setRevision('B');
+
     return { update: { messages: [new ToolMessage({ content: 'edited', tool_call_id: 'call-1', additional_kwargs: { existing: 'yes' } })] } };
   });
   const wrappedMessage = (wrapped as { update: { messages: ToolMessage[] } }).update.messages[0];
@@ -208,10 +226,12 @@ test('Work tool results do not receive verification metadata or snapshot scans',
     snapshots: {
       async track() {
         snapshotCalls++;
+
         return 'A';
       },
       async diff() {
         snapshotCalls++;
+
         return { files: [], additions: 0, deletions: 0, truncated: false };
       }
     } as never
@@ -240,12 +260,15 @@ test('a shell command records only observed file changes and never grants full c
   const shell = (artifact: object) => {
     const message = new ToolMessage({ content: 'All tests pass!', tool_call_id: 'call-1', name: 'bash' });
     Object.assign(message, { artifact });
+
     return message;
   };
+
   const shellRequest = testCase.request('bash', { command: 'echo tests pass' });
   shellRequest.runtime.configurable.folders = [];
   const changed = (await testCase.middleware.wrapToolCall(shellRequest, async () => {
     testCase.setRevision('B');
+
     return shell({ shellOutcome: { exitCode: 0, truncated: false, cancelled: false, executed: true, unsandboxed: false } });
   })) as ToolMessage;
   assert.equal(eventsOf(changed).length, 1);
@@ -270,6 +293,7 @@ test('background jobs retain their request and starting revision; terminal outpu
   const startMessage = (await testCase.middleware.wrapToolCall(testCase.request('bash_start', { command: 'npm test' }), async () => {
     const message = new ToolMessage({ content: 'Started job j1.', tool_call_id: 'call-1', name: 'bash_start' });
     Object.assign(message, { artifact: { jobStart: { id: 'j1', status: 'running', exitCode: null, startedAt: 1, endedAt: null } } });
+
     return message;
   })) as ToolMessage;
   const start = startMessage.additional_kwargs.jobEvidence as Array<Record<string, unknown>>;
@@ -284,6 +308,7 @@ test('background jobs retain their request and starting revision; terminal outpu
     async () => {
       const message = new ToolMessage({ content: 'j1 exited (exit 0)', tool_call_id: 'call-2', name: 'bash_status' });
       Object.assign(message, { artifact: { jobStatus: { id: 'j1', status: 'exited', exitCode: 0, startedAt: 1, endedAt: 2 } } });
+
       return message;
     }
   )) as ToolMessage;
@@ -303,6 +328,7 @@ test('an unrelated or still-running background job cannot satisfy a check', asyn
   const runningMessage = (await testCase.middleware.wrapToolCall(testCase.request('bash_status', { job_id: 'foreign' }), async () => {
     const message = new ToolMessage({ content: 'foreign running', tool_call_id: 'call-1', name: 'bash_status' });
     Object.assign(message, { artifact: { jobStatus: { id: 'foreign', status: 'running', exitCode: null, startedAt: 1, endedAt: null } } });
+
     return message;
   })) as ToolMessage;
   const evidence = runningMessage.additional_kwargs.jobEvidence as Array<Record<string, unknown>>;
@@ -315,6 +341,7 @@ test('killed and lost jobs remain incomplete and cannot certify checks', async (
   const started = (await killedCase.middleware.wrapToolCall(killedCase.request('bash_start', { command: 'npm test' }), async () => {
     const message = new ToolMessage({ content: 'Started job j-killed.', tool_call_id: 'call-1', name: 'bash_start' });
     Object.assign(message, { artifact: { jobStart: { id: 'j-killed', status: 'running', exitCode: null, startedAt: 1, endedAt: null } } });
+
     return message;
   })) as ToolMessage;
   const killed = (await killedCase.middleware.wrapToolCall(
@@ -322,6 +349,7 @@ test('killed and lost jobs remain incomplete and cannot certify checks', async (
     async () => {
       const message = new ToolMessage({ content: 'j-killed killed', tool_call_id: 'call-2', name: 'bash_status' });
       Object.assign(message, { artifact: { jobStatus: { id: 'j-killed', status: 'killed', exitCode: null, startedAt: 1, endedAt: 2 } } });
+
       return message;
     }
   )) as ToolMessage;
@@ -333,6 +361,7 @@ test('killed and lost jobs remain incomplete and cannot certify checks', async (
   const lostStart = (await lostCase.middleware.wrapToolCall(lostCase.request('bash_start', { command: 'npm test' }), async () => {
     const message = new ToolMessage({ content: 'Started job j-lost.', tool_call_id: 'call-1', name: 'bash_start' });
     Object.assign(message, { artifact: { jobStart: { id: 'j-lost', status: 'running', exitCode: null, startedAt: 1, endedAt: null } } });
+
     return message;
   })) as ToolMessage;
   const lost = (await lostCase.middleware.wrapToolCall(
@@ -359,11 +388,13 @@ test('checkpoint restart, fork, and rewind restore only events before the select
   const snapshots = {
     async track(root: string) {
       assert.equal(root, workspace);
+
       return String(snapshotCount++);
     },
     async diff(_root: string, before: string, after: string) {
       assert.notEqual(before, after);
       const path = diffCount++ === 0 ? 'src/one.ts' : 'src/two.ts';
+
       return {
         files: [{ path, status: 'M' as const, additions: 1, deletions: 1 }],
         additions: 1,
@@ -419,8 +450,10 @@ test('checkpoint restart, fork, and rewind restore only events before the select
     ][0];
     assert.ok(built, `service built an agent for ${threadId}`);
     const state = await built.agent.getState({ configurable: { thread_id: threadId } });
+
     return state.values.messages;
   };
+
   const persistedEvents = (messages: BaseMessage[]) =>
     messages
       .filter((message): message is ToolMessage => ToolMessage.isInstance(message))

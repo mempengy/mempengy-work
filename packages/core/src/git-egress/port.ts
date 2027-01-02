@@ -10,13 +10,21 @@ export interface EgressPort {
   isActive(): boolean;
   /** A file with the CA bundle plus the egress authority, for tools to trust. Undefined until the server has sent its certificate. */
   caBundlePath(): string | undefined;
+  /** Dummy CLI environment variables contributed by registered git providers so CLIs start without a local login. */
+  cliEnv?(): Record<string, string>;
   /** A connection to `host`, answered by the server, or null when the server has nothing to do for that host. */
-  open(request: { chatId: string; host: string; port: number }): Promise<Duplex | null>;
+  open(request: { scope: GrantScope; host: string; port: number }): Promise<Duplex | null>;
 }
+
+/**
+ * Who a command runs for. A chat's command is checked against that chat: whose it is, whether it runs, whether it may use an account.
+ * A service command is the core's own, run for a person outside any chat (a feature's cache of clones): it may only read.
+ */
+export type GrantScope = { kind: 'chat'; chatId: string } | { kind: 'service'; ownerId: string };
 
 /** What a running command may do through the proxy, found by the token in its proxy address. */
 export interface ExecGrant {
-  chatId: string;
+  scope: GrantScope;
   /** The command has network access: a connection the server does not serve may go straight out. */
   hasNetwork: boolean;
   /** The command may reach package registries through the proxy. */
@@ -59,8 +67,14 @@ export function writeCaBundle(folder: string, authorityPem: string): string {
   return file;
 }
 
-/** The environment that makes a command's tools use the proxy and trust the authority. The dummy tokens make `gh` and `glab` start without a login. */
-export function egressEnv(port: number, token: string, caBundle: string | undefined, caCertificatePath?: string): Record<string, string> {
+/** The environment that makes a command's tools use the proxy and trust the authority. */
+export function egressEnv(
+  port: number,
+  token: string,
+  caBundle: string | undefined,
+  caCertificatePath?: string,
+  cliEnv?: Record<string, string>
+): Record<string, string> {
   const url = `http://${token}:x@127.0.0.1:${port}`;
 
   return {
@@ -68,8 +82,7 @@ export function egressEnv(port: number, token: string, caBundle: string | undefi
     https_proxy: url,
     NO_PROXY: 'localhost,127.0.0.1',
     no_proxy: 'localhost,127.0.0.1',
-    GH_TOKEN: 'proxy-injected',
-    GITLAB_TOKEN: 'proxy-injected',
+    ...cliEnv,
     ...(caBundle
       ? {
           GIT_SSL_CAINFO: caBundle,

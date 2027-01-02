@@ -18,7 +18,7 @@ import { HELD_OUT_TASKS } from '../../tools/evals/code/held-out';
 import { applyCandidate, pairedCases, selectCandidate, type EvalCandidate } from '../../tools/evals/code/candidates';
 import { costOf, type Prices } from '../../tools/evals/code/prices';
 import type { ChatResult } from '@langchain/core/outputs';
-import type { VerificationEvent, VerificationObservation } from '@mempengy/core/agent/verification';
+import type { VerificationEvent, VerificationObservation } from '@mempengy/core/agent/verification/verification';
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
 

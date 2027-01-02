@@ -3,9 +3,23 @@ import { AIMessage, HumanMessage, type BaseMessage } from '@langchain/core/messa
 import { getConfig } from '@langchain/langgraph';
 import { freshComputerNote, outputsProblemsNote, type OutputsPublisher } from '../outputs-sync';
 import { writableFoldersOf } from './roots';
-import { remindersSince } from './unsaved-work-guard';
 
 const MARK = 'mempengy_outputs';
+
+/** How many reminders went out since the user last spoke: they follow the last message that was not one. */
+function remindersSince(messages: BaseMessage[], mark = MARK): number {
+  let count = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message.additional_kwargs?.[mark]) {
+      count++;
+    } else if (HumanMessage.isInstance(message) && message.additional_kwargs?.steered !== true) {
+      break;
+    }
+  }
+
+  return count;
+}
 
 /** How many times in one turn a model that is about to finish is told that some files could not be kept. */
 export const MAX_OUTPUT_REMINDERS = 1;

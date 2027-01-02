@@ -9,7 +9,7 @@ export function OpenCommentCount() {
   }
 
   return (
-    <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">
+    <span className="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">
       {openCount.value}
     </span>
   );

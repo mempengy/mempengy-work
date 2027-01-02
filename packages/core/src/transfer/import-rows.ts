@@ -68,6 +68,7 @@ async function makeInsert(db: Kysely<AppDatabase>): Promise<RowImport['insert']>
     if (!have) {
       throw new Error(`Missing table: ${table}`);
     }
+
     const values = Object.fromEntries(
       Object.entries(row)
         .filter(([key]) => have.has(key))
@@ -162,6 +163,7 @@ async function startRowImport(db: Kysely<AppDatabase>, options: ImportOptions, m
       offsets.set(table, Number(row.rows[0]?.n ?? 0));
     }
   }
+
   const setPerTable = () => new Map(TABLES.map((table) => [table, new Set<unknown>()]));
 
   return {
@@ -201,9 +203,11 @@ export async function insertRows(options: ImportOptions, manifest: Manifest, tem
       for (const table of inFile) {
         await insertTable(pending, table, temporaryDir);
       }
+
       for (const table of ['artifacts', 'comments'] as const) {
         await options.db.primitives.syncSequence?.(tx, table, 'id');
       }
+
       return pending;
     });
   } catch (e) {

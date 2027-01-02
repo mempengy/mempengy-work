@@ -104,7 +104,7 @@
         "exceptions": ["i", "j", "e", "_"]
       }
     ],
-    "id-denylist": ["warn", "data", "tmp", "temp", "obj", "val", "arr", "res", "ret", "info", "stuff", "thing"],
+    "id-denylist": ["warn", "tmp", "temp", "obj", "val", "arr", "res", "ret", "stuff", "thing"],
     "no-else-return": "error",
     "no-lonely-if": "error",
     "no-unneeded-ternary": "error",
@@ -114,7 +114,6 @@
     "no-sequences": "warn",
     "no-multi-assign": "warn",
     "prefer-template": "warn",
-    "unicorn/no-await-expression-member": "warn",
     "complexity": [
       "warn",
       {

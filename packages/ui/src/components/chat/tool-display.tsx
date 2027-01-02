@@ -1,5 +1,5 @@
-import { PanelRight, Square, TriangleAlert, Users } from 'lucide-preact';
-import { useContext, useMemo, useState } from 'preact/hooks';
+import { PanelRight, Square, TriangleAlert, Users } from 'lucide-react';
+import { useContext, useMemo, useState } from 'react';
 import { stateOf } from '@/agent';
 import { settings } from '@/state';
 import { modelLabel } from '@mempengy/shared/model-ref';
@@ -43,12 +43,12 @@ export function Screenshot({ src, label }: { src: string; label: string }) {
   return (
     <button
       type="button"
-      class="ml-[22px] mt-1 block"
+      className="ml-[22px] mt-1 block"
       aria-label={large ? copy.chat.screenshot.smaller : copy.chat.screenshot.larger}
       aria-pressed={large}
       onClick={() => setLarge((isLarge) => !isLarge)}
     >
-      <img src={src} alt={label} class={cn('rounded-md border object-contain', large ? 'max-h-[32rem]' : 'max-h-32')} />
+      <img src={src} alt={label} className={cn('rounded-md border object-contain', large ? 'max-h-[32rem]' : 'max-h-32')} />
     </button>
   );
 }
@@ -72,7 +72,7 @@ function ChecksNote({ checks }: { checks?: ChecksResult }) {
   }
 
   return (
-    <span class={cn('shrink-0', checks.state === 'failed' ? 'text-danger' : 'opacity-70')} title={checks.summary}>
+    <span className={cn('shrink-0', checks.state === 'failed' ? 'text-danger' : 'opacity-70')} title={checks.summary}>
       · {copy.chat.subagent.checks[checks.state]}
     </span>
   );
@@ -101,9 +101,9 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
   const canAnimate = useCanAnimate(b.id);
 
   return (
-    <div class={canAnimate ? 'enter' : ''}>
+    <div className={canAnimate ? 'enter' : ''}>
       <button
-        class={cn(
+        className={cn(
           'activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:text-foreground',
           on ? 'text-foreground' : 'text-muted-foreground'
         )}
@@ -111,16 +111,16 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
         disabled={!canOpen}
         onClick={open}
       >
-        <span class="activity-icon shrink-0 opacity-70">
+        <span className="activity-icon shrink-0 opacity-70">
           <Users size={14} />
         </span>
-        <span class="min-w-0 truncate">{line}</span>
+        <span className="min-w-0 truncate">{line}</span>
         <ChecksNote checks={sub?.checks} />
         {/* Outside the cut-off part: the model is the last thing to lose when the task is long. */}
-        <span class="min-w-16 max-w-40 truncate opacity-70">{model ? `· ${modelLabel(settings.value?.models ?? [], model)}` : ''}</span>
-        <span class="flex-1" />
+        <span className="min-w-16 max-w-40 truncate opacity-70">{model ? `· ${modelLabel(settings.value?.models ?? [], model)}` : ''}</span>
+        <span className="flex-1" />
         <CallState state={b.state} />
-        <PanelRight size={12} class="shrink-0 opacity-0 transition-opacity group-hover:opacity-70" />
+        <PanelRight size={12} className="shrink-0 opacity-0 transition-opacity group-hover:opacity-70" />
       </button>
     </div>
   );
@@ -205,10 +205,10 @@ function ArtifactCards({ b }: { b: ToolBlock }) {
 function CallState({ state }: { state: ToolBlock['state'] }) {
   return (
     <>
-      {state === 'error' && <TriangleAlert size={13} role="img" aria-label={copy.common.failed} class="shrink-0 text-danger" />}
-      {state === 'stopped' && <Square size={11} role="img" aria-label={copy.common.stopped} class="shrink-0 opacity-60" />}
+      {state === 'error' && <TriangleAlert size={13} role="img" aria-label={copy.common.failed} className="shrink-0 text-danger" />}
+      {state === 'stopped' && <Square size={11} role="img" aria-label={copy.common.stopped} className="shrink-0 opacity-60" />}
       {state === 'running' && <StepSpinner />}
-      {state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
+      {state === 'waiting' && <span className="ring-attn size-2 rounded-full bg-warning" />}
     </>
   );
 }
@@ -227,22 +227,22 @@ function CallTime({ b }: { b: ToolBlock }) {
 function CallBody({ input, output, isShell }: { input: string; output: string; isShell: boolean }) {
   if (isShell) {
     return (
-      <div class="ml-[11px] mt-1.5 select-text overflow-auto rounded-md border border-highlight/10 bg-terminal px-3.5 py-2.5 font-mono text-xs leading-5 text-terminal-foreground shadow-card">
+      <div className="ml-[11px] mt-1.5 select-text overflow-auto rounded-md border border-highlight/10 bg-terminal px-3.5 py-2.5 font-mono text-xs leading-5 text-terminal-foreground shadow-card">
         {input && (
-          <pre class="whitespace-pre-wrap text-terminal-strong">
-            <span class="select-none text-terminal-prompt">$ </span>
+          <pre className="whitespace-pre-wrap text-terminal-strong">
+            <span className="select-none text-terminal-prompt">$ </span>
             {input}
           </pre>
         )}
-        {output && <pre class="mt-1.5 whitespace-pre-wrap text-terminal-muted">{output}</pre>}
+        {output && <pre className="mt-1.5 whitespace-pre-wrap text-terminal-muted">{output}</pre>}
       </div>
     );
   }
 
   return (
-    <div class="ml-[11px] mt-0.5 flex select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
-      {input && <pre class="whitespace-pre-wrap">{input}</pre>}
-      {output && <pre class="whitespace-pre-wrap border-t border-dashed pt-2">{output}</pre>}
+    <div className="ml-[11px] mt-0.5 flex select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
+      {input && <pre className="whitespace-pre-wrap">{input}</pre>}
+      {output && <pre className="whitespace-pre-wrap border-t border-dashed pt-2">{output}</pre>}
     </div>
   );
 }
@@ -259,17 +259,17 @@ function ToolRow({ b, threadId, isTakingOver = false }: ToolCardProps) {
   const cardedShots = useContext(CardedShots);
 
   return (
-    <div class={cn(isEntering && 'enter', b.sub && 'ml-5')}>
+    <div className={cn(isEntering && 'enter', b.sub && 'ml-5')}>
       <button
-        class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
+        className="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
         aria-expanded={hasBody ? open : undefined}
         onClick={() => hasBody && toggleOpen()}
       >
-        <span class="activity-icon shrink-0 opacity-70">{meta.icon}</span>
-        <span class="min-w-0 flex-1 truncate">{meta.label}</span>
+        <span className="activity-icon shrink-0 opacity-70">{meta.icon}</span>
+        <span className="min-w-0 flex-1 truncate">{meta.label}</span>
         <CallTime b={b} />
         <CallState state={b.state} />
-        {hasBody ? <RowArrow open={open} /> : <span class="w-3 shrink-0" />}
+        {hasBody ? <RowArrow open={open} /> : <span className="w-3 shrink-0" />}
       </button>
       <ArtifactCards b={b} />
       <AddedConnectorCard b={b} />

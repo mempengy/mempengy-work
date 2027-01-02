@@ -25,6 +25,7 @@ test('a new database gets every table including FTS5 indexes, and running again 
   ]) {
     assert.ok(names(db).includes(table), table);
   }
+
   assert.ok(columns(db, 'artifacts').includes('blob_key'));
   assert.ok(columns(db, 'artifact_versions').includes('blob_key'));
 });

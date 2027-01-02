@@ -1,13 +1,12 @@
-import { Trash2 } from 'lucide-preact';
-import { type ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Trash2 } from 'lucide-react';
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Card as Surface } from '../ui/card';
 import { copy } from '@mempengy/themes/active';
 
 /** Radix closes the whole dialog on Esc; inside an inline editor Esc should only close the editor. */
-export const escapeOnly = (fn: () => void) => (e: KeyboardEvent) => {
+export const escapeOnly = (fn: () => void) => (e: ReactKeyboardEvent) => {
   if (e.key === 'Escape') {
     e.stopPropagation();
     fn();
@@ -25,7 +24,10 @@ function toneOf(on: boolean, isFaulty: boolean, tones: { faulty: string; on: str
 
 export const Dot = ({ on, isFaulty = false }: { on: boolean; isFaulty?: boolean }) => (
   <span
-    class={cn('inline-block h-1.5 w-1.5 shrink-0 rounded-full', toneOf(on, isFaulty, { faulty: 'bg-danger', on: 'bg-success', off: 'bg-muted-foreground/40' }))}
+    className={cn(
+      'inline-block h-1.5 w-1.5 shrink-0 rounded-full',
+      toneOf(on, isFaulty, { faulty: 'bg-danger', on: 'bg-success', off: 'bg-muted-foreground/40' })
+    )}
   />
 );
 
@@ -39,35 +41,35 @@ export function Card({
   actions,
   children
 }: {
-  avatar: ComponentChildren;
-  title: ComponentChildren;
-  status: ComponentChildren;
+  avatar: ReactNode;
+  title: ReactNode;
+  status: ReactNode;
   on: boolean;
   isFaulty?: boolean;
-  actions?: ComponentChildren;
-  children?: ComponentChildren;
+  actions?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
-    <Surface class="min-w-0 overflow-hidden">
-      <div class="flex min-w-0 items-center gap-3 px-3.5 py-3">
+    <Surface className="min-w-0 overflow-hidden">
+      <div className="flex min-w-0 items-center gap-3 px-3.5 py-3">
         <div
-          class={cn(
+          className={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[12px] font-semibold',
             toneOf(on, isFaulty, { faulty: 'bg-danger/10 text-danger', on: 'bg-success/15 text-success', off: 'bg-muted text-muted-foreground' })
           )}
         >
           {avatar}
         </div>
-        <div class="min-w-0 flex-1">
-          <div class="truncate text-[13px] font-medium">{title}</div>
-          <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-medium">{title}</div>
+          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <Dot on={on} isFaulty={isFaulty} />
-            <div class="min-w-0 flex-1">{status}</div>
+            <div className="min-w-0 flex-1">{status}</div>
           </div>
         </div>
-        <div class="flex shrink-0 items-center gap-1">{actions}</div>
+        <div className="flex shrink-0 items-center gap-1">{actions}</div>
       </div>
-      {children && <div class="border-t px-3.5 py-3">{children}</div>}
+      {children && <div className="border-t px-3.5 py-3">{children}</div>}
     </Surface>
   );
 }
@@ -95,7 +97,7 @@ export function ConfirmRemove({ label, onConfirm, disabled }: { label: string; o
         return onConfirm();
       }}
       onBlur={() => setArmed(false)}
-      autofocus
+      autoFocus
     >
       {copy.common.confirm}
     </Button>
@@ -108,10 +110,10 @@ export function ConfirmRemove({ label, onConfirm, disabled }: { label: string; o
 
 export const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
-export const Field = ({ text, hint, children }: { text: string; hint?: string; children: ComponentChildren }) => (
-  <label class="grid gap-1 text-xs font-medium">
+export const Field = ({ text, hint, children }: { text: string; hint?: string; children: ReactNode }) => (
+  <label className="grid gap-1 text-xs font-medium">
     <span>
-      {text} {hint && <span class="font-normal text-muted-foreground">{hint}</span>}
+      {text} {hint && <span className="font-normal text-muted-foreground">{hint}</span>}
     </span>
     {children}
   </label>

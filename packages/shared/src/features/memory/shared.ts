@@ -2,8 +2,24 @@
 import { defineContract, type ContribTool, type FeatureManifest } from '../../feature-api/contract';
 import type { MemoryNote } from './common/note';
 
+/** What the Memory page in Settings asks of the notes. */
+export interface MemoryApi {
+  list: () => MemoryNote[];
+  remove: (id: number) => MemoryNote[];
+  clear: () => MemoryNote[];
+}
+
+export const memoryContract = defineContract<MemoryApi, Record<string, never>>('memory', {
+  placement: {
+    list: 'control',
+    remove: 'control',
+    clear: 'control'
+  }
+});
+
 export const memory: FeatureManifest = {
   id: 'memory',
+  ipc: memoryContract,
   // The notes join every chat's prompt through the agent extension.
   capabilities: ['agent-extension'],
   tools: {
@@ -12,18 +28,3 @@ export const memory: FeatureManifest = {
     memory_forget: { effect: 'internal', limits: { repeat: 'free' } } satisfies ContribTool
   }
 };
-
-/** What the Memory page in Settings asks of the notes. */
-export interface MemoryApi {
-  list: () => MemoryNote[];
-  remove: (id: number) => MemoryNote[];
-  clear: () => MemoryNote[];
-}
-
-export const memoryContract = defineContract<MemoryApi, Record<string, never>>(memory.id, {
-  placement: {
-    list: 'control',
-    remove: 'control',
-    clear: 'control'
-  }
-});

@@ -100,3 +100,24 @@ export function createRuns({ models, stores, services, agent: { agent, features,
 }
 
 export type Runs = ReturnType<typeof createRuns>;
+
+/** Explicit late-bound bridge between agent callbacks and the RunCoordinator constructed after it. */
+export function createRunBridge() {
+  let target: Runs['runs'] | undefined;
+  const requireRuns = (): Runs['runs'] => {
+    if (!target) {
+      throw new Error('RunCoordinator is not bound yet.');
+    }
+
+    return target;
+  };
+
+  return {
+    bind(runs: Runs): void {
+      target = runs.runs;
+    },
+    startRun: (id: string, text: string) => requireRuns().start(id, text),
+    stopRun: (id: string) => requireRuns().stop(id),
+    canWake: (id: string) => requireRuns().canWake(id)
+  };
+}

@@ -1,6 +1,6 @@
-import { effect, signal, type Signal } from '@preact/signals';
+import { effect, signal, type Signal } from '@preact/signals-react';
 import type { EventOrigin } from '@mempengy/shared/ipc';
-import { placeForCall } from '@mempengy/shared/place-rpc';
+import { placeForCall, routingOf } from '@mempengy/shared/place-rpc';
 import { currentPlace } from '../api';
 import { settingsPlace } from '../state/settings-scope';
 import { guarded } from '../state/notice';
@@ -27,6 +27,10 @@ function invokeFeature<Api, Events>(contract: Contract<Api, Events>, method: str
   }
 
   const channel = channelOf(contract.id, method);
+  if (routingOf(channel)?.destination === 'localOnly') {
+    return window.pengy.invokeContrib(channel, ...args);
+  }
+
   const place = placeForCall(channel, args, destination);
   if (!place) {
     return window.pengy.invokeContrib(channel, ...args);
@@ -81,6 +85,27 @@ export function contribClient<Api, Events>(contract: Contract<Api, Events>, plac
         (_t, method: string) =>
         (...args: unknown[]) =>
           invokeFeature(contract, method, args, placeId === undefined ? currentPlace.peek() : placeId)
+    }
+  ) as Client<Api>;
+}
+
+/**
+ * Always invokes the feature's handler on the local Electron main process, even when arguments carry a scoped cloud chat ID
+ * (e.g. opening a local Desktop browser tab for a cloud chat).
+ */
+export function localContribClient<Api, Events>(contract: Contract<Api, Events>): Client<Api> {
+  return new Proxy(
+    {},
+    {
+      get:
+        (_t, method: string) =>
+        (...args: unknown[]) => {
+          if (!window.pengy) {
+            return preview(contract.id, method, args);
+          }
+
+          return window.pengy.invokeContrib(channelOf(contract.id, method), ...args);
+        }
     }
   ) as Client<Api>;
 }

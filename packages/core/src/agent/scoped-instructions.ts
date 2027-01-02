@@ -35,7 +35,9 @@ function markerOf(message: unknown): ScopedMarkerEntry[] {
   if (candidate?.version !== 1 || !Array.isArray(candidate.entries)) {
     return [];
   }
+
   const content = textOf((message as { content?: unknown } | null)?.content);
+
   return candidate.entries.filter(
     (entry): entry is ScopedMarkerEntry =>
       !!entry &&
@@ -54,6 +56,7 @@ function targetPath(name: string, args: Record<string, unknown> | undefined): { 
   if (typeof value !== 'string' || !value) {
     return undefined;
   }
+
   return { path: value, kind: name === 'ls' ? 'directory' : 'file' };
 }
 
@@ -65,7 +68,9 @@ async function rulesFor(context: WorkspaceContext, runtime: unknown, path: strin
   if (typeof options.workspace !== 'string') {
     return [];
   }
+
   const folders = Array.isArray(options.folders) ? options.folders.filter((folder): folder is string => typeof folder === 'string') : [];
+
   return context.scopedInstructions(options.workspace, folders, path, kind);
 }
 
@@ -75,12 +80,14 @@ function appendGuidance<Result>(result: Result, entries: ScopedMarkerEntry[], vi
     if (message.status !== 'success') {
       continue;
     }
+
     const fromResult = markerOf(message);
     const previouslyVisible = [...visible, ...fromResult];
     const unseen = entries.filter((entry) => !previouslyVisible.some((prior) => prior.path === entry.path && prior.version === entry.version));
     if (!unseen.length) {
       continue;
     }
+
     const block = unseen.map((entry) => entry.block).join('\n\n');
     message.content =
       typeof message.content === 'string'
@@ -91,6 +98,7 @@ function appendGuidance<Result>(result: Result, entries: ScopedMarkerEntry[], vi
       [MARKER_KEY]: { version: 1, entries: [...fromResult, ...unseen] } satisfies ScopedMarker
     };
   }
+
   return result;
 }
 
@@ -100,6 +108,7 @@ function instructionResult(name: string, callId: string, entries: ScopedMarkerEn
   const prompt = deferred
     ? '\n\nReview these instructions and make a fresh decision before retrying the file change. This call did not write anything.'
     : '\n\nThe instructions were already provided, but the original write was deferred. Reconsider the change and issue a new file tool call.';
+
   return new ToolMessage({
     content: `${text}${prompt}`,
     tool_call_id: callId || randomUUID(),
@@ -128,6 +137,7 @@ export function scopedInstructionsMiddleware(isPlanning?: (threadId: string) => 
       if (!readTarget && threadId && isPlanning?.(String(threadId))) {
         return handler(request);
       }
+
       const configurable = runtime?.configurable;
       if (!readTarget && configurable?.readOnlyFolders && typeof configurable.workspace === 'string') {
         const folders = configurable.folders ?? [];
@@ -140,6 +150,7 @@ export function scopedInstructionsMiddleware(isPlanning?: (threadId: string) => 
       if (!rules.length) {
         return handler(request);
       }
+
       const entries = rules.map((instruction) => ({
         root: instruction.root,
         path: instruction.path,
@@ -152,6 +163,7 @@ export function scopedInstructionsMiddleware(isPlanning?: (threadId: string) => 
       if (readTarget) {
         const result = await handler(request);
         const messages = (request.state as { messages?: unknown[] } | undefined)?.messages ?? [];
+
         return appendGuidance(result, entries, messages.flatMap(markerOf));
       }
 
@@ -159,6 +171,7 @@ export function scopedInstructionsMiddleware(isPlanning?: (threadId: string) => 
       const visible = messages.flatMap(markerOf);
       const missing = entries.filter((entry) => {
         const match = visible.find((prior) => prior.path === entry.path && prior.version === entry.version);
+
         return !match || (entry.truncated && !match.deferred);
       });
       if (missing.length) {

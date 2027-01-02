@@ -1,5 +1,5 @@
-import { signal } from '@preact/signals';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals-react';
+import { useEffect, useRef, useState } from 'react';
 
 const MAX_AGE_MS = 60_000;
 const answers = new Map<string, { items: unknown[]; at: number }>();

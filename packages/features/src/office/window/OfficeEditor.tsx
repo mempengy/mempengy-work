@@ -1,6 +1,5 @@
-import { Suspense, lazy } from 'preact/compat';
+import { Suspense, lazy, useEffect } from 'react';
 import type { OfficeFormat } from '@mempengy/shared/features/office/common/format';
-import { useEffect } from 'preact/hooks';
 import { personaName, useDocs, api, ArtifactMeta, artifactTick, usePaneThreadId, useCommentsStore, flushEditors, save } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { PaneStage } from './PaneStage';
@@ -59,7 +58,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   const panes = incoming ? [shown, incoming] : [shown];
 
   return (
-    <div class="flex h-full flex-col">
+    <div className="flex h-full flex-col">
       {meta.format === 'pptx' && <PptxHeader docId={docId} />}
       <Banners
         isStale={isOutdated && (dirty || isLoadFailed)}
@@ -75,7 +74,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
             key={`${meta.format}:${docId}:${file.epoch}`}
             // Not the editor's read-only mode, which greys out its toolbar for the length of the load.
             inert={file === shown && isFrozen}
-            class={file === shown ? 'h-full' : 'pointer-events-none invisible absolute inset-0 opacity-0'}
+            className={file === shown ? 'h-full' : 'pointer-events-none invisible absolute inset-0 opacity-0'}
           >
             <Suspense fallback={<Centered title={copy.common.opening} />}>
               <Pane
@@ -90,7 +89,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
           </div>
         ))}
       </PaneStage>
-      <div class="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
+      <div className="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
         <ArtifactMeta docId={docId} align="end" side="top" />
       </div>
     </div>
@@ -108,14 +107,14 @@ function StoredFile({ tid, docId, title, format, bytes }: { tid: string | null; 
   };
 
   return (
-    <div class="flex h-full flex-col">
+    <div className="flex h-full flex-col">
       <Centered icon={<Icon size={28} />} title={title} text={officeCopy.editor.storedFile(format, size)} />
-      <div class="flex justify-center pb-6">
+      <div className="flex justify-center pb-6">
         <Button variant="outline" onClick={() => void download()}>
           {officeCopy.editor.downloadFile}
         </Button>
       </div>
-      <div class="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
+      <div className="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
         <ArtifactMeta docId={docId} align="end" side="top" />
       </div>
     </div>
@@ -152,15 +151,15 @@ function Banners({ isStale, isSavedElsewhere, isEmptyDeck, saveError, onReload, 
       {isStale && <Banner text={officeCopy.editor.changed(personaName())} action={officeCopy.editor.reload} onAction={onReload} />}
       {isSavedElsewhere && !isStale && <Banner text={officeCopy.editor.savedElsewhere} action={officeCopy.editor.reload} onAction={onReload} />}
       {isEmptyDeck && <Banner text={officeCopy.editor.noSlides} action={officeCopy.editor.blankSlide} onAction={onBlankSlide} />}
-      {saveError && <div class="border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive">{officeCopy.editor.saveError(saveError)}</div>}
+      {saveError && <div className="border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive">{officeCopy.editor.saveError(saveError)}</div>}
     </>
   );
 }
 
 function Banner({ text, action, onAction }: { text: string; action: string; onAction: () => void }) {
   return (
-    <div class="flex items-center gap-2 border-b bg-notice/10 px-3 py-1.5 text-xs">
-      <span class="flex-1">{text}</span>
+    <div className="flex items-center gap-2 border-b bg-notice/10 px-3 py-1.5 text-xs">
+      <span className="flex-1">{text}</span>
       <Button size="sm" variant="outline" onClick={onAction}>
         {action}
       </Button>
@@ -168,11 +167,11 @@ function Banner({ text, action, onAction }: { text: string; action: string; onAc
   );
 }
 
-function Centered({ icon, title, text }: { icon?: preact.ComponentChildren; title: string; text?: string }) {
+function Centered({ icon, title, text }: { icon?: React.ReactNode; title: string; text?: string }) {
   return (
-    <div class="flex h-full flex-col items-center justify-center gap-2 px-8 text-center text-sm text-muted-foreground">
+    <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center text-sm text-muted-foreground">
       {icon}
-      <div class="font-medium text-foreground">{title}</div>
+      <div className="font-medium text-foreground">{title}</div>
       {text && <div>{text}</div>}
     </div>
   );

@@ -4,10 +4,23 @@ import { currentPlace, hostCapabilities } from '../api';
 import type { ContribTab } from '@/tabs';
 import { renderSurface } from '@/surface';
 import type { AgentEvent, Decision, ThreadMode } from '@mempengy/shared/events';
+import type { ThreadRow } from '@mempengy/shared/ipc';
 import type { HostCapability } from '@mempengy/shared/places';
 import { setPreviews } from './client';
 import { setFeatureArtifactTypes } from './artifact-types';
-import type { ApprovalWords, ClaimPartWords, FeaturePage, FeatureSettings, FeatureTab, FeatureToggle, RendererFeature, ToolView, ToolWords } from './types';
+import type {
+  ApprovalWords,
+  ClaimPartWords,
+  FeatureCloudBridgeOption,
+  FeaturePage,
+  FeatureSettings,
+  FeatureTab,
+  FeatureToggle,
+  GitProviderView,
+  RendererFeature,
+  ToolView,
+  ToolWords
+} from './types';
 
 let rendererFeatures: RendererFeature[] = [];
 
@@ -27,9 +40,11 @@ function availableFeatures(capabilities = hostCapabilities.value) {
     return rendererFeatures;
   }
 
+  const isElectron = renderSurface() === 'electron';
+
   return rendererFeatures.filter(
     ({ manifest }) =>
-      !manifest.requiresWindow &&
+      (!manifest.requiresWindow || (isElectron && Boolean(manifest.clientBridge) && capabilities.includes('clientBridge'))) &&
       supportsHostEnvironment(manifest.environments, true) &&
       (!manifest.hostCapabilities || manifest.hostCapabilities.some((capability) => capabilities.includes(capability)))
   );
@@ -51,7 +66,14 @@ export const tabForAddress = (url: string, threadId: string): ContribTab | undef
     .find((tab) => tab.forAddress)
     ?.forAddress?.(url, threadId);
 
-export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
+export const menuTabs = (thread?: ThreadRow, mode?: ThreadMode): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.(thread, mode));
+
+/** Whether the pane may list or reopen a tab of this kind. Only a feature tab whose `inMenu` predicate returns false can be withheld. */
+export const isTabOffered = (kind: string, thread?: ThreadRow, mode?: ThreadMode): boolean => {
+  const tab = featureTab(kind as ContribTab['kind']);
+
+  return !tab?.inMenu || tab.inMenu(thread, mode);
+};
 
 export const experimentalFeatures = (capabilities: HostCapability[] | null): (FeatureToggle & { id: string })[] =>
   availableFeatures(capabilities).flatMap((feature) => (feature.experimental ? [{ ...feature.experimental, id: feature.manifest.id }] : []));
@@ -62,6 +84,15 @@ export const settingsSections = (placeId = currentPlace.value, capabilities = ho
       ? [{ ...feature.settings, id: `contrib:${feature.manifest.id}` as const }]
       : []
   );
+
+/** Desktop-to-cloud bridge capabilities offered by installed features (shown per connected cloud in Settings → Clouds). */
+/** Every git provider's view, in the order the features are listed. */
+export const gitProviderViews = (): GitProviderView[] => rendererFeatures.flatMap((feature) => feature.gitProviders ?? []);
+
+/** The view of one git provider, or undefined for one no feature here brings (a server of a provider only the host has). */
+export const gitProviderView = (providerId: string): GitProviderView | undefined => gitProviderViews().find((view) => view.id === providerId);
+
+export const cloudBridgeOptions = (): FeatureCloudBridgeOption[] => rendererFeatures.flatMap((feature) => (feature.cloudBridge ? [feature.cloudBridge] : []));
 
 /** The words for a claimed part with this prefix, from the feature whose documents have such parts. */
 export const featureClaimPart = (prefix: string): ClaimPartWords | undefined =>

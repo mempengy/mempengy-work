@@ -1,5 +1,4 @@
-import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState, type AnimationEvent as ReactAnimationEvent, type ReactNode, type RefObject } from 'react';
 import { cn } from '@/lib/utils';
 import { copy } from '@mempengy/themes/active';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -19,7 +18,7 @@ type Props = {
   doc: number;
   root: RefObject<HTMLElement | null>;
   state?: 'open' | 'closed';
-  onAnimationEnd?: (e: AnimationEvent) => void;
+  onAnimationEnd?: (e: ReactAnimationEvent) => void;
 };
 
 /** A click on commented words selects their thread, a click elsewhere in the text or Escape lets it go. */
@@ -51,7 +50,7 @@ function useSelectFromText(root: RefObject<HTMLElement | null>) {
   }, [root, comments, selectComment, isFocused]);
 }
 
-type CardProps = { threadId: number; top: number | undefined; children: ComponentChildren };
+type CardProps = { threadId: number; top: number | undefined; children: ReactNode };
 
 /**
  * Where one card sits. Every card is drawn so that it can be measured; one without a place yet stays out of sight. It fades in
@@ -77,7 +76,7 @@ function ColumnCard({ threadId, top, children }: CardProps) {
     <div
       ref={card}
       data-card={threadId}
-      class={cn('absolute left-2 right-3', isPlaced ? 'enter-soft' : 'invisible', isSettled && 'transition-[top] duration-200 ease-[var(--ease)]')}
+      className={cn('absolute left-2 right-3', isPlaced ? 'enter-soft' : 'invisible', isSettled && 'transition-[top] duration-200 ease-[var(--ease)]')}
       style={{ top: top ?? 0 }}
     >
       {children}
@@ -111,11 +110,11 @@ export function CommentColumn({ id, doc, root, state, onAnimationEnd }: Props) {
       data-comments
       data-state={state}
       onAnimationEnd={onAnimationEnd}
-      class="side-panel absolute right-0 top-0 w-80"
+      className="side-panel absolute right-0 top-0 w-80"
       style={{ height: height && height + EDGE_GAP }}
     >
       {orphans.length > 0 && (
-        <div data-orphans class={cn('absolute left-2 right-3', orphanTop === undefined ? 'invisible' : 'enter-soft')} style={{ top: orphanTop ?? 0 }}>
+        <div data-orphans className={cn('absolute left-2 right-3', orphanTop === undefined ? 'invisible' : 'enter-soft')} style={{ top: orphanTop ?? 0 }}>
           <OrphanGroup id={id} doc={doc} threads={orphans} repliesByParent={repliesByParent} selected={selected} />
         </div>
       )}
@@ -151,12 +150,12 @@ export function ResolvedPill({ id, doc, root }: Props) {
       <PopoverTrigger asChild>
         <button
           type="button"
-          class="absolute bottom-2 right-3 z-20 rounded-full border bg-popover px-3 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+          className="absolute bottom-2 right-3 z-20 rounded-full border bg-popover px-3 py-1 text-[11px] text-muted-foreground hover:text-foreground"
         >
           {copy.editor.comments.resolvedCount(resolvedThreads.length)}
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" class="max-h-[60vh] w-80 space-y-3 overflow-y-auto p-2">
+      <PopoverContent side="top" align="end" className="max-h-[60vh] w-80 space-y-3 overflow-y-auto p-2">
         {resolvedThreads.map((thread) => (
           <CommentThread
             key={thread.id}

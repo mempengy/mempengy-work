@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import { store } from '@/lib/store';
 
 // What the editors share with the rest of the app. It lives apart from them so the app does not load an editor just to read it.

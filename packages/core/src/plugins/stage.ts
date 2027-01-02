@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { PluginPreview } from '@mempengy/shared/ipc';
-import type { McpServerConfig } from '../agent/mcp';
+import type { McpServerConfig } from '../agent/mcp/mcp';
 import { copy } from '@mempengy/themes/active';
 import { authorOf, homepageOf, type CatalogEntry } from './catalog';
 import type { pluginContents } from './contents';

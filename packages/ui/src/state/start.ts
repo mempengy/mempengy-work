@@ -1,5 +1,5 @@
 /** What the window opens on. */
-import { api } from '../api';
+import { api, apiAtPlace, currentPlace } from '../api';
 import { store } from '@/lib/store';
 import { resetNav } from '../history';
 import { changeNewChat, focusedNewChat, lastPicked, setDraftProject } from './drafts';
@@ -9,6 +9,7 @@ import {
   allThreads,
   appMode,
   beginPaging,
+  cloudCondition,
   fullTree,
   projectById,
   placeFilter,
@@ -25,8 +26,8 @@ import { enterPane, newThread, openCodeFolder, selectThread } from './navigation
 import { isChatGone } from './chats';
 import { guarded } from './notice';
 import { syncWorkspaceSelection } from './projects';
-import { batch } from '@preact/signals';
-import { settings, applySettings } from './settings';
+import { batch } from '@preact/signals-react';
+import { lastSettingsOf, settings, applySettings } from './settings';
 import { arePanesRestored, closePanesOf, getBootOptions, openPanes } from './pane-workspace';
 import { renderSurface } from '../surface';
 import { listenWebUrl, parseWebPath } from '../transport/web-url';
@@ -44,15 +45,33 @@ export async function resumePanes() {
   await enterPane(openId && !isChatGone(openId) ? openId : null);
 }
 
+/** A cloud that is offline and has neither cached workspaces nor settings yet cannot host a new-chat draft on boot. */
+function isUnusableOfflinePlace(placeId: string | null): boolean {
+  if (!placeId || renderSurface() !== 'electron') {
+    return false;
+  }
+
+  const condition = cloudCondition(placeId);
+  if (condition !== 'offline' && condition !== 'sign-in-required') {
+    return false;
+  }
+
+  const hasWorkspaces = fullTree.peek().workspaces.some((workspace) => placeOf(workspace.id) === placeId);
+
+  return !hasWorkspaces && !lastSettingsOf(placeId);
+}
+
 function restoreDraft() {
   setActiveThread(null);
   const { projectId, folderPath, workspaceId, placeId: savedPlace } = lastPicked();
   const project = projectById(projectId);
   const selected = !folderPath && project?.mode === appMode.value ? project.id : null;
-  const placeId = selected || folderPath ? placeOf(selected) : (savedPlace ?? placeFilter.peek());
+  const candidatePlace = selected || folderPath ? placeOf(selected) : (savedPlace ?? placeFilter.peek());
+  const placeId = isUnusableOfflinePlace(candidatePlace) ? null : candidatePlace;
+  const nextProject = placeId === candidatePlace ? selected : null;
   const target = workspaceTarget(placeId, project?.workspaceId ?? (workspaceId && placeOf(workspaceId) === placeId ? workspaceId : undefined));
-  changeNewChat({ folderPath, projectId: selected, ...target });
-  resetNav({ kind: 'draft', mode: appMode.value, projectId: selected, ...target });
+  changeNewChat({ folderPath: placeId === candidatePlace ? folderPath : null, projectId: nextProject, ...target });
+  resetNav({ kind: 'draft', mode: appMode.value, projectId: nextProject, ...target });
 
   return setOpenProject(focusedNewChat().projectId, target);
 }
@@ -82,6 +101,16 @@ async function startDraft(onDraftReady: () => void) {
       return;
     }
 
+    // Booting into an unreachable cloud with no cached workspaces or settings falls back to this computer so local work is never blocked.
+    if (isUnusableOfflinePlace(placeFilter.peek())) {
+      const target = workspaceTarget(null);
+      changeNewChat({ folderPath: null, projectId: null, ...target });
+      resetNav({ kind: 'draft', mode: appMode.value, projectId: null, ...target });
+      void setOpenProject(null, target);
+
+      return;
+    }
+
     if (savedProject && placeOf(savedProject) !== null && projectById(savedProject) && !focusedNewChat().projectId) {
       changeNewChat({ projectId: savedProject, placeId: placeOf(savedProject) });
       void setOpenProject(savedProject);
@@ -103,8 +132,8 @@ async function startDraft(onDraftReady: () => void) {
   });
   onDraftReady();
   await activated;
-  if (!settings.peek()) {
-    await applySettings(api.settings.get());
+  if (!settings.peek() && !isUnusableOfflinePlace(currentPlace.peek())) {
+    await guarded(applySettings(api.settings.get()));
   }
 
   return true;
@@ -122,7 +151,9 @@ export async function initState(onDraftReady: () => void) {
     return;
   }
 
-  const [initialSettings, tree, rows] = await Promise.all([api.settings.get(), api.workspaces.list(), api.threads.list()]);
+  // Always bootstrap Desktop's local library and settings from this machine so an offline cloud never blocks local use.
+  const bootstrapApi = renderSurface() === 'electron' ? apiAtPlace(null) : api;
+  const [initialSettings, tree, rows] = await Promise.all([bootstrapApi.settings.get(), bootstrapApi.workspaces.list(), bootstrapApi.threads.list()]);
   batch(() => {
     settings.value = initialSettings;
     // syncWorkspaceSelection applies the active mode to both the tree and the thread list.

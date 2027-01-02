@@ -1,5 +1,5 @@
 /** What is known about each connected cloud: how it is doing, whether its library has arrived, and who wants to hear it was removed. */
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import type { PlaceLibrary } from '@mempengy/shared/places';
 
 /** Keyed by cloud id only: this computer has no status. */

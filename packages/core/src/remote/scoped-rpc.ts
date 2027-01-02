@@ -1,5 +1,6 @@
 import type { EventChannel, IpcEvents } from '@mempengy/shared/ipc';
-import { scopedEvents } from '@mempengy/shared/features/registry';
+import type { ScopeChatBody } from '@mempengy/shared/ipc/routing';
+import { manifests, scopedEvents } from '@mempengy/shared/features/registry';
 import { channelOf } from '@mempengy/shared/contrib';
 import { decodePlaceId, encodePlaceId } from '@mempengy/shared/place-id';
 import { eventRouting, type EventRouting } from '@mempengy/shared/ipc/event-routing';
@@ -31,6 +32,10 @@ export function remoteArguments(placeId: string, channel: string, args: unknown[
   return mapIdArguments(channel, args, (value) => unwrap(placeId, value));
 }
 
+const chatScopes = new Map(manifests.flatMap((manifest) => (manifest.scopeChatBody ? [[manifest.id, manifest.scopeChatBody] as const] : [])));
+
+const scopeChatBody: ScopeChatBody = (feature, name, body, scope) => chatScopes.get(feature)?.(name, body, scope) ?? body;
+
 /** Scope only the library objects a channel declares, leaving messages, paths and provider IDs untouched. */
 export function remoteResult(placeId: string, channel: string, value: unknown): unknown {
   if (value === null || value === undefined) {
@@ -39,7 +44,7 @@ export function remoteResult(placeId: string, channel: string, value: unknown): 
 
   const transform = routingOf(channel)?.result;
 
-  return transform ? transform(value, (id) => encodePlaceId({ placeId, id })) : value;
+  return transform ? transform(value, (id) => encodePlaceId({ placeId, id }), scopeChatBody) : value;
 }
 
 /** Scope the IDs in an event from a cloud while leaving the message contents untouched. */
@@ -54,5 +59,5 @@ export function scopeRemoteEvent(placeId: string, channel: EventChannel, payload
 
   const { scopeEvent } = eventRouting[channel] as EventRouting<EventChannel>;
 
-  return scopeEvent ? scopeEvent(payload as never, scope) : payload;
+  return scopeEvent ? scopeEvent(payload as never, scope, scopeChatBody) : payload;
 }

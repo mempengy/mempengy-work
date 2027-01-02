@@ -1,7 +1,7 @@
 import type { SnapshotStore } from '../snapshots';
 import type { CheckReport } from '../checks/run';
 import { toolMessagesOf } from './messages';
-import { requestIdForMessages, type VerificationCheckRow, type VerificationEvent } from './verification';
+import { requestIdForMessages, type VerificationCheckRow, type VerificationEvent } from './verification/verification';
 
 export type FolderSnapshots = Pick<SnapshotStore, 'track' | 'diff'>;
 

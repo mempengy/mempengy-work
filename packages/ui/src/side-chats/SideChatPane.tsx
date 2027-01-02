@@ -1,5 +1,5 @@
-import { ArrowRight, Square } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { ArrowRight, Square } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { threads } from '@/state';
 import { ensureLoaded, loadedStateOf, sendThreadMessage, stateOf, stopThread } from '@/agent';
 import type { SideChatInfo } from '@mempengy/shared/ipc';
@@ -95,26 +95,26 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
   };
 
   if (!sourceLoaded) {
-    return <div class="grid h-full place-items-center text-xs text-muted-foreground">{copy.sideChats.loading}</div>;
+    return <div className="grid h-full place-items-center text-xs text-muted-foreground">{copy.sideChats.loading}</div>;
   }
 
   if (!detail?.thread) {
-    return <div class="grid h-full place-items-center text-xs text-muted-foreground">{copy.sideChats.gone}</div>;
+    return <div className="grid h-full place-items-center text-xs text-muted-foreground">{copy.sideChats.gone}</div>;
   }
 
   return (
-    <div class="flex h-full flex-col">
+    <div className="flex h-full flex-col">
       {source && (
-        <div class="shrink-0 border-b px-3 py-2.5">
-          <div class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{source.label}</div>
-          {source.quote && <div class="mt-1 line-clamp-3 border-l-2 border-primary/40 pl-2 text-xs text-muted-foreground">{source.quote}</div>}
+        <div className="shrink-0 border-b px-3 py-2.5">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{source.label}</div>
+          {source.quote && <div className="mt-1 line-clamp-3 border-l-2 border-primary/40 pl-2 text-xs text-muted-foreground">{source.quote}</div>}
         </div>
       )}
-      <div ref={scrollRef} class="scroll-y min-h-0 flex-1">
+      <div ref={scrollRef} className="scroll-y min-h-0 flex-1">
         <SideChatLog threadId={threadId} st={st} calmSeq={calmSeq} />
       </div>
       {pendingAsk && !isPlanApproval(pendingAsk) && (
-        <div class="shrink-0 px-3">
+        <div className="shrink-0 px-3">
           <AskPanel b={pendingAsk} threadId={threadId} />
         </div>
       )}
@@ -130,15 +130,15 @@ function SideChatLog({ threadId, st, calmSeq }: { threadId: string; st: TState; 
   const isDrafting = st.status === 'running' && !!draft && st.blocks.at(-1)?.kind === 'text';
   if (st.blocks.length === 0 && !thinking) {
     return (
-      <div class="grid h-full place-items-center px-6 text-center">
-        <div class="text-sm text-muted-foreground">{copy.sideChats.ask}</div>
+      <div className="grid h-full place-items-center px-6 text-center">
+        <div className="text-sm text-muted-foreground">{copy.sideChats.ask}</div>
       </div>
     );
   }
 
   return (
     <Calm.Provider value={calmSeq}>
-      <div class="flex flex-col gap-3 px-3 py-4">
+      <div className="flex flex-col gap-3 px-3 py-4">
         {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
         {(thinking || isDrafting) && (
           <WorkingRow
@@ -167,17 +167,17 @@ function SideChatComposer({
   onSubmit: () => void;
 }) {
   return (
-    <div class="shrink-0 border-t p-2.5">
-      <div class="flex items-end gap-2 rounded-lg border bg-background p-2 transition-colors focus-within:border-foreground/25 dark:focus-within:border-highlight/20">
+    <div className="shrink-0 border-t p-2.5">
+      <div className="flex items-end gap-2 rounded-lg border bg-background p-2 transition-colors focus-within:border-foreground/25 dark:focus-within:border-highlight/20">
         <textarea
           rows={2}
           value={draft}
           placeholder={busy ? copy.sideChats.working : copy.sideChats.followUp}
           disabled={busy}
-          class="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
-          onInput={(e) => onInput((e.target as HTMLTextAreaElement).value)}
+          className="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
+          onChange={(e) => onInput((e.target as HTMLTextAreaElement).value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               onSubmit();
             }
@@ -193,7 +193,7 @@ function SideChatComposer({
           </Button>
         )}
       </div>
-      <div class="mt-1 px-1 text-[11px] text-muted-foreground">{copy.sideChats.keys}</div>
+      <div className="mt-1 px-1 text-[11px] text-muted-foreground">{copy.sideChats.keys}</div>
     </div>
   );
 }

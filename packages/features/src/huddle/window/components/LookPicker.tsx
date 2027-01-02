@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import { Sparkles } from 'lucide-preact';
+import { useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import {
   Avatar,
   EYEWEAR_IDS,
@@ -36,25 +36,25 @@ export function LookPicker({ editing, onChange }: { editing: HatInput; onChange:
   };
 
   return (
-    <div class="space-y-2">
+    <div className="space-y-2">
       <Button variant="outline" size="sm" type="button" onClick={suggest}>
         <Sparkles size={14} />
         {huddleCopy.hats.suggestLook}
       </Button>
-      <div class="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1">
         {SLOTS.map((entry) => (
           <button
             key={entry.slot}
             type="button"
             aria-pressed={open === entry.slot}
-            class={cn('rounded-md px-2 py-1 text-xs', open === entry.slot ? 'bg-muted text-foreground' : 'text-muted-foreground')}
+            className={cn('rounded-md px-2 py-1 text-xs', open === entry.slot ? 'bg-muted text-foreground' : 'text-muted-foreground')}
             onClick={() => setOpen(entry.slot)}
           >
             {entry.label}
           </button>
         ))}
       </div>
-      <div class="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {ids.map((id) => (
           <button
             key={`${open}-${id}`}
@@ -62,7 +62,7 @@ export function LookPicker({ editing, onChange }: { editing: HatInput; onChange:
             title={id.replaceAll('-', ' ')}
             aria-label={id.replaceAll('-', ' ')}
             aria-pressed={look[open] === id}
-            class={cn('rounded-full p-0.5', look[open] === id && 'ring-2 ring-foreground')}
+            className={cn('rounded-full p-0.5', look[open] === id && 'ring-2 ring-foreground')}
             onClick={() => onChange({ ...editing, avatar: { ...look, [open]: id } })}
           >
             <Avatar color={colorOf(editing.color)} look={{ ...look, [open]: id }} size={40} />

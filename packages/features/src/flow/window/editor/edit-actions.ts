@@ -1,4 +1,4 @@
-import type { RefObject } from 'preact';
+import type { RefObject } from 'react';
 import type { Edge } from '@xyflow/react';
 
 import { copy as flowCopy } from '@mempengy/shared/features/flow/copy';

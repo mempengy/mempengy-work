@@ -3,13 +3,18 @@ import type { RendererFeature } from '@mempengy/feature-api/renderer';
 import { computer } from '@mempengy/shared/features/computer/shared';
 import { copy as computerCopy } from '@mempengy/shared/features/computer/copy';
 import { answerComputerDemo, computerDemos, endComputerDemo } from './dev/demos';
-import { MonitorSmartphone } from 'lucide-preact';
+import { MonitorSmartphone } from 'lucide-react';
 import { ComputerUseSettings } from './window/ComputerUseSettings';
 import { connectComputer } from './window/state';
 import { appNameOf as appName, registerComputer } from './window/register';
 
 export const computerRenderer: RendererFeature = {
   manifest: computer,
+  cloudBridge: {
+    capability: 'computer',
+    label: computerCopy.cloudBridge.label,
+    description: computerCopy.cloudBridge.description
+  },
   start() {
     registerComputer();
     connectComputer();

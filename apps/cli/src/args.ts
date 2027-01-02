@@ -218,6 +218,7 @@ export function parseCliArgs(argv: string[], env: NodeJS.ProcessEnv = process.en
 
         break;
       }
+
       default:
         throw new CliUsageError(`Unknown option "${flag}". Use --help for usage.`);
     }

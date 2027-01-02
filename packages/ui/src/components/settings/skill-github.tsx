@@ -1,5 +1,5 @@
-import { Sparkles } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { Sparkles } from 'lucide-react';
+import { useState } from 'react';
 import type { GithubSkillPreview, SkillInfo } from '@mempengy/shared/ipc';
 import { useSettingsScope } from '../../state/settings-scope';
 import { Alert } from '../ui/alert';
@@ -69,19 +69,19 @@ type GithubImport = ReturnType<typeof useGithubImport>;
 function Review({ form, preview }: { form: GithubImport; preview: GithubSkillPreview }) {
   return (
     <>
-      <div class="flex items-start gap-3 rounded-lg border border-primary/30 bg-card p-3.5">
-        <div class="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
+      <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-card p-3.5">
+        <div className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
           <Sparkles size={15} />
         </div>
-        <div class="min-w-0 flex-1">
-          <div class="text-[13px] font-medium">{preview.name}</div>
-          <div class="mt-0.5 text-xs text-muted-foreground">{preview.description}</div>
-          <div class="mt-1 break-all font-mono text-[11px] text-muted-foreground">
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-medium">{preview.name}</div>
+          <div className="mt-0.5 text-xs text-muted-foreground">{preview.description}</div>
+          <div className="mt-1 break-all font-mono text-[11px] text-muted-foreground">
             {copy.settings.skills.github.summary(preview.repo, preview.path, preview.ref, preview.files)}
           </div>
         </div>
       </div>
-      <div class="flex justify-end gap-2">
+      <div className="flex justify-end gap-2">
         <Button variant="ghost" disabled={form.busy} onClick={form.discard}>
           {copy.common.back}
         </Button>
@@ -99,21 +99,21 @@ function Source({ form }: { form: GithubImport }) {
       <Field text={copy.settings.skills.github.repository}>
         <Input
           placeholder={copy.settings.skills.github.repositoryExample}
-          spellcheck={false}
+          spellCheck={false}
           value={form.repo}
-          onInput={(e) => form.setRepo((e.target as HTMLInputElement).value)}
+          onChange={(e) => form.setRepo((e.target as HTMLInputElement).value)}
           onKeyDown={(e) => e.key === 'Enter' && form.repo.trim() && void form.review()}
         />
       </Field>
-      <div class="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Field text={copy.settings.skills.github.ref} hint={copy.common.optional}>
-          <Input placeholder="main" spellcheck={false} value={form.ref} onInput={(e) => form.setRef((e.target as HTMLInputElement).value)} />
+          <Input placeholder="main" spellCheck={false} value={form.ref} onChange={(e) => form.setRef((e.target as HTMLInputElement).value)} />
         </Field>
         <Field text={copy.settings.skills.github.folder} hint={copy.common.optional}>
-          <Input placeholder="skills/my-skill" spellcheck={false} value={form.path} onInput={(e) => form.setPath((e.target as HTMLInputElement).value)} />
+          <Input placeholder="skills/my-skill" spellCheck={false} value={form.path} onChange={(e) => form.setPath((e.target as HTMLInputElement).value)} />
         </Field>
       </div>
-      <div class="flex justify-end gap-2">
+      <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={form.close}>
           {copy.common.cancel}
         </Button>
@@ -136,7 +136,7 @@ export function GithubSkillDialog({ open, onClose, onInstalled }: { open: boolea
       title={preview ? copy.settings.skills.review(preview.name) : copy.settings.skills.github.title}
       description={preview ? copy.settings.skills.github.reviewHint : copy.settings.skills.github.intro}
     >
-      <div class="grid gap-3">
+      <div className="grid gap-3">
         {form.err && <Alert>{form.err}</Alert>}
         {preview ? <Review form={form} preview={preview} /> : <Source form={form} />}
       </div>

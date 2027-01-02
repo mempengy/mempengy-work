@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
-import { Check, List, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-preact';
+import { useEffect, useState, type DragEvent as ReactDragEvent } from 'react';
+import { Check, List, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
 import { runCommand } from './run-command';
 import { useXlsxCommand, useXlsxCommands } from '@betteroffice/xlsx-react';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -70,12 +70,12 @@ export function XlsxSnackbar() {
     <>
       <style>{`${REFUSAL} { display: none !important; }`}</style>
       {msg && (
-        <div class="pointer-events-none absolute inset-x-0 bottom-[112px] z-50 flex justify-center px-3">
+        <div className="pointer-events-none absolute inset-x-0 bottom-[112px] z-50 flex justify-center px-3">
           <div
             role="status"
-            class="pointer-events-auto flex max-w-full animate-[fade-up_0.22s_var(--ease)] items-center gap-2 rounded-lg border border-notice/50 bg-notice-surface py-1.5 pl-3 pr-1.5 text-[13px] text-notice-foreground shadow-lg"
+            className="pointer-events-auto flex max-w-full animate-[fade-up_0.22s_var(--ease)] items-center gap-2 rounded-lg border border-notice/50 bg-notice-surface py-1.5 pl-3 pr-1.5 text-[13px] text-notice-foreground shadow-lg"
           >
-            <TriangleAlert size={16} class="shrink-0 text-notice-icon" />
+            <TriangleAlert size={16} className="shrink-0 text-notice-icon" />
             <span>{msg}</span>
             <Button
               variant="ghost"
@@ -83,7 +83,7 @@ export function XlsxSnackbar() {
               aria-label={copy.common.dismiss}
               onMouseDown={keepFocus}
               onClick={() => setMsg(null)}
-              class="size-7 shrink-0 hover:bg-notice/20"
+              className="size-7 shrink-0 hover:bg-notice/20"
             >
               <X size={14} />
             </Button>
@@ -154,13 +154,13 @@ export function SheetList({ sheets }: { sheets: Sheet[] }) {
     <Popover>
       <Tip label={officeCopy.sheet.allSheets}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={officeCopy.sheet.allSheets} onMouseDown={keepFocus} class="size-9">
+          <Button variant="ghost" size="icon" aria-label={officeCopy.sheet.allSheets} onMouseDown={keepFocus} className="size-9">
             <List size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent class="w-52 p-1" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="grid max-h-72 gap-0.5 overflow-auto">
+      <PopoverContent className="w-52 p-1" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="grid max-h-72 gap-0.5 overflow-auto">
           {sheets.map((sheet) => (
             <Button
               key={sheet.index}
@@ -168,9 +168,9 @@ export function SheetList({ sheets }: { sheets: Sheet[] }) {
               size="sm"
               onMouseDown={keepFocus}
               onClick={() => goToSheet(paneDom(), sheet.index)}
-              class={cn('justify-start gap-2', sheet.active && 'bg-accent text-foreground')}
+              className={cn('justify-start gap-2', sheet.active && 'bg-accent text-foreground')}
             >
-              <Check size={14} class={sheet.active ? 'opacity-100' : 'opacity-0'} />
+              <Check size={14} className={sheet.active ? 'opacity-100' : 'opacity-0'} />
               {sheet.name}
             </Button>
           ))}
@@ -197,7 +197,7 @@ export function RenameField({ name, onRename, onCancel }: { name: string; onRena
           onCancel();
         }
       }}
-      class="h-8 w-32 shrink-0 rounded-md border bg-card px-2 text-[13px] outline-none ring-2 ring-ring"
+      className="h-8 w-32 shrink-0 rounded-md border bg-card px-2 text-[13px] outline-none ring-2 ring-ring"
     />
   );
 }
@@ -213,11 +213,11 @@ export function useTabDrag(onMove: (from: number, to: number) => void) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragProps = (index: number) => ({
     draggable: true,
-    onDragStart: (e: DragEvent) => {
+    onDragStart: (e: ReactDragEvent) => {
       e.dataTransfer!.effectAllowed = 'move';
       setDrag({ from: index, over: null });
     },
-    onDragOver: (e: DragEvent) => {
+    onDragOver: (e: ReactDragEvent) => {
       if (drag) {
         e.preventDefault();
         if (drag.over !== index) {
@@ -225,7 +225,7 @@ export function useTabDrag(onMove: (from: number, to: number) => void) {
         }
       }
     },
-    onDrop: (e: DragEvent) => {
+    onDrop: (e: ReactDragEvent) => {
       e.preventDefault();
       const from = drag?.from;
       setDrag(null);
@@ -266,11 +266,11 @@ export function SheetTab({ sheet, drag, dragProps, onSelect, onRename, onMenu }:
         goToSheet(paneDom(), sheet.index);
         onMenu(e.clientX, e.clientY);
       }}
-      onDblClick={() => {
+      onDoubleClick={() => {
         goToSheet(paneDom(), sheet.index);
         onRename();
       }}
-      class={cn(
+      className={cn(
         'shrink-0 cursor-pointer rounded-md px-3 py-1.5 text-[13px] text-foreground transition-colors hover:bg-accent/60',
         sheet.active && 'bg-accent font-semibold',
         isDragged && 'opacity-40',
@@ -295,12 +295,12 @@ export function TabMenu({ menu, onClose, onRename, onRemove }: TabMenuProps) {
       <MenuTrigger asChild>
         <span aria-hidden style={{ position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1, pointerEvents: 'none' }} />
       </MenuTrigger>
-      <MenuContent class="min-w-40" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <MenuContent className="min-w-40" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <MenuItem onSelect={() => menu && onRename(menu.index)}>
           <Pencil size={14} />
           {copy.common.rename}
         </MenuItem>
-        <MenuItem onSelect={() => menu && onRemove(menu.index)} class="text-destructive">
+        <MenuItem onSelect={() => menu && onRemove(menu.index)} className="text-destructive">
           <Trash2 size={14} />
           {copy.common.deleteAction}
         </MenuItem>
@@ -320,13 +320,13 @@ export function XlsxSheetControls() {
   const [menu, setMenu] = useState<TabMenuProps['menu']>(null);
 
   return (
-    <div class="absolute bottom-0 left-0 right-0 z-40 flex h-10 items-center gap-0.5 border-t border-border bg-card pl-1.5 pr-2">
+    <div className="absolute bottom-0 left-0 right-0 z-40 flex h-10 items-center gap-0.5 border-t border-border bg-card pl-1.5 pr-2">
       <style>{SHEET_CSS}</style>
       <IconButton label={officeCopy.sheet.newSheet} disabled={!add.state.enabled} onClick={() => void runCommand(add.execute(null as never))}>
         <Plus size={18} />
       </IconButton>
       <SheetList sheets={sheets} />
-      <div class="ml-1 flex min-w-0 items-center gap-0.5 overflow-x-auto" role="presentation">
+      <div className="ml-1 flex min-w-0 items-center gap-0.5 overflow-x-auto" role="presentation">
         {sheets.map((sheet) =>
           renaming === sheet.index ? (
             <RenameField

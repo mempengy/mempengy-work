@@ -12,16 +12,16 @@ export function FindingReplies({ findingId, replies }: { findingId: string; repl
   const persona = personaName();
 
   return (
-    <div class="border-t">
+    <div className="border-t">
       {replies.map((reply) => {
         const isAgent = reply.role === 'assistant';
 
         return (
-          <div key={reply.id} class={`flex items-start gap-2.5 px-3 py-2.5 pl-11 ${isFresh(reply.createdAt) ? 'cr-unfold-in' : ''}`}>
+          <div key={reply.id} className={`flex items-start gap-2.5 px-3 py-2.5 pl-11 ${isFresh(reply.createdAt) ? 'cr-unfold-in' : ''}`}>
             {isAgent ? <PengyMarkAvatar size="sm" /> : <Avatar size="sm" name={copy.thread.you} tone="neutral" />}
-            <div class="min-w-0 flex-1">
-              <div class="text-[13px] font-semibold">{isAgent ? persona : copy.thread.you}</div>
-              <div class="mt-0.5">
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-semibold">{isAgent ? persona : copy.thread.you}</div>
+              <div className="mt-0.5">
                 <CollapsibleMarkdown text={reply.body} collapsedHeight={160} />
               </div>
             </div>

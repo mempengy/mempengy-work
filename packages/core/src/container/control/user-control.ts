@@ -6,17 +6,16 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { basename } from 'node:path';
 import type { ContribEvent } from '@mempengy/shared/contrib';
 import { createBuiltinProviders, ProviderAuthManager, ProviderRegistry } from '../../agent/providers';
-import { McpManager, parseMcpConfig, type McpServerConfig } from '../../agent/mcp';
-import { OAuthStore, type OAuthCallbackHub } from '../../agent/mcp-auth';
+import { McpManager, parseMcpConfig, type McpServerConfig } from '../../agent/mcp/mcp';
+import { OAuthStore, type OAuthCallbackHub } from '../../agent/mcp/mcp-auth';
 import { createUserStores, type ProcessStores } from '../../boot/stores';
 import type { FeatureDatabases } from '../../contrib-host/feature-databases';
 import type { ControlContext, MainFeature } from '../../contrib-host/types';
 import type { DatabaseData } from '../../data/database';
 import type { CoreData } from '../../data/types';
 import type { AppDb } from '../../domains';
-import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '../../git-egress/egress';
-import { createFeatureGitAuth, GitAuthService } from '../../git-auth';
-import type { GitCredentials } from '../../git-credentials';
+import { createFeatureGitHosting } from '../../git-hosting/feature-port';
+import type { GitHosting } from '../../git-hosting/hosting';
 import { createHeadlessFrameServer } from '../../frame-scheme';
 import { createControlHandlers, type ControlDeps, type ControlHandlers } from '../../ipc/control';
 import type { TextFiles } from '../../json-file';
@@ -67,7 +66,7 @@ export interface UserControlParts {
   addresses: AddressPolicy;
   /** How vendors and connectors are asked, when not by the checked `fetch`. */
   fetch?: typeof fetch;
-  git: { credentials: GitCredentials; policy?: EgressPolicy; changed: (ownerId: string) => void };
+  git: GitHosting;
   runningChats: (ownerId: string) => Promise<readonly string[]>;
   sendToWindows: (ownerId: string, senderId: string | null, channel: string, payload: unknown) => void;
   /** Where a connector's sign-in comes back to, on a server that has a public address. */
@@ -193,14 +192,12 @@ function buildStartupHandlers(
     startup,
     requireScope,
     mutateSettings,
-    featuresOf,
-    gitAuth
+    featuresOf
   }: {
     startup: StartupStores;
     requireScope: () => RequestScope;
     mutateSettings: SettingsMutator;
     featuresOf: (ownerId: string) => Promise<UserFeatureSide>;
-    gitAuth: GitAuthService;
   }
 ): ControlHandlers {
   const { records, rootBlobs } = parts;
@@ -233,15 +230,7 @@ function buildStartupHandlers(
 
       return running.includes(threadId);
     },
-    gitCredentials: {
-      credentials: parts.git.credentials,
-      auth: gitAuth,
-      policy: parts.git.policy ?? DEFAULT_EGRESS_POLICY,
-      changed: async (user) => {
-        parts.git.changed(user);
-        parts.sendToWindows(user, null, 'gitCredentials:changed', null);
-      }
-    },
+    gitHosting: { hosting: parts.git },
     transfer: {
       usage: async () => {
         const chats = await startup.threads.list();
@@ -408,15 +397,13 @@ async function openUserFeatureSide(
     contributed,
     fetchFn,
     requestScope,
-    requireScope,
-    gitAuth
+    requireScope
   }: {
     startup: StartupStores;
     contributed: readonly ReturnType<typeof createBuiltinProviders>[number][];
     fetchFn: typeof fetch;
     requestScope: AsyncLocalStorage<RequestScope>;
     requireScope: () => RequestScope;
-    gitAuth: GitAuthService;
   }
 ): Promise<UserFeatureSide> {
   const { rootBlobs, cipher, documents } = parts;
@@ -489,7 +476,8 @@ async function openUserFeatureSide(
             mutateUserSettings({ documents, ownerId, cipher, contributed, localRows: rowsOf() }, (locked) => locked.featureSecrets(feature).remove(name))
           )
       }),
-      gitAuth: createFeatureGitAuth(ownerId, parts.git.credentials, gitAuth, () => parts.sendToWindows(ownerId, null, 'gitCredentials:changed', null)),
+      // The control plane runs no git commands of a feature's: its clones are in the user's container.
+      gitHosting: createFeatureGitHosting(parts.git.sourceFor(ownerId, async () => ({ env: {}, release: () => undefined }))),
       send: (event: ContribEvent) => {
         parts.sendToWindows(ownerId, null, 'contrib:event', event);
 
@@ -541,20 +529,10 @@ export function openControlSide(parts: UserControlParts) {
     return result;
   };
 
-  const gitAuth = new GitAuthService({
-    credentials: parts.git.credentials,
-    policy: parts.git.policy ?? DEFAULT_EGRESS_POLICY,
-    openExternal: (ownerId, url) => parts.sendToWindows(ownerId, null, 'app:openExternal', url),
-    pushFlowEvent: (ownerId, event) => parts.sendToWindows(ownerId, null, 'gitCredentials:authFlow', event),
-    pushChanged: (ownerId) => parts.sendToWindows(ownerId, null, 'gitCredentials:changed', null),
-    changed: async (ownerId) => parts.git.changed(ownerId),
-    fetchFn
-  });
-
   const featureCache = new IdleCache<UserFeatureSide>({ now: parts.now, dispose: (side) => side.host.dispose() });
   const featuresOf = (ownerId: string) =>
-    featureCache.get(ownerId, () => openUserFeatureSide(parts, ownerId, { startup, contributed, fetchFn, requestScope, requireScope, gitAuth }));
-  const handlers = buildStartupHandlers(parts, { startup, requireScope, mutateSettings, featuresOf, gitAuth });
+    featureCache.get(ownerId, () => openUserFeatureSide(parts, ownerId, { startup, contributed, fetchFn, requestScope, requireScope }));
+  const handlers = buildStartupHandlers(parts, { startup, requireScope, mutateSettings, featuresOf });
 
   async function ensureSeeded(ownerId: string): Promise<void> {
     if (seeded.has(ownerId)) {
@@ -617,7 +595,7 @@ export function openControlSide(parts: UserControlParts) {
 
     sweep: () => featureCache.sweep(),
     close: async () => {
-      await gitAuth.dispose();
+      await parts.git.dispose();
       await featureCache.close();
     }
   };

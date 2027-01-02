@@ -3,7 +3,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import type { Channel, IpcInvoke } from '@mempengy/shared/ipc';
 import type { AgentService } from '../agent/service';
 import type { ProviderAuthManager, ProviderRegistry } from '../agent/providers';
-import type { McpManager } from '../agent/mcp';
+import type { McpManager } from '../agent/mcp/mcp';
 import type { ArtifactStore } from '../artifacts';
 import type { AttachmentStore } from '../attachments';
 import type { CommentData, UsageData } from '../data/types';
@@ -44,8 +44,8 @@ export interface Deps {
   threads: ThreadStore;
   transcripts: TranscriptStore;
   usage: UsageData;
-  /** The signed-in person's git credentials and how they are used. */
-  gitCredentials: GitServices;
+  /** The signed-in person's git servers and accounts, and how they are used. */
+  gitHosting: GitServices;
   artifacts: ArtifactStore;
   comments: CommentData;
   attachments: AttachmentStore;

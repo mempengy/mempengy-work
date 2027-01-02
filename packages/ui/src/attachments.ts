@@ -1,4 +1,4 @@
-import { effect, signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals-react';
 import { classify, MAX_PER_MESSAGE, type Attachment } from '@mempengy/shared/attachments';
 import { notice } from './state';
 import { invokeAtPlace } from './api';
@@ -114,12 +114,21 @@ effect(() => {
 });
 
 const thumbs = new Map<string, Promise<string | null>>();
+const resolvedThumbs = new Map<string, string | null>();
+
+/** A picture already fetched for a sent message, so remounted bubbles do not flash a loading placeholder. */
+export const cachedThumbOf = (id: string) => resolvedThumbs.get(id) ?? null;
 
 /** A picture for a sent message, loaded once from the main process. */
 export const thumbOf = (id: string) => {
   let thumbnail = thumbs.get(id);
   if (!thumbnail) {
-    thumbs.set(id, (thumbnail = invokeAtPlace(placeOf(id), 'attachments:data', id)));
+    thumbnail = invokeAtPlace(placeOf(id), 'attachments:data', id).then((url) => {
+      resolvedThumbs.set(id, url);
+
+      return url;
+    });
+    thumbs.set(id, thumbnail);
   }
 
   return thumbnail;

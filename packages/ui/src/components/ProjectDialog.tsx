@@ -1,9 +1,9 @@
-import { Check, ChevronDown, Cloud, GitBranch, Loader2, Monitor, Search } from 'lucide-preact';
-import type { GitCredentialInfo, GitCredentialsView, GitRemoteRepo } from '@mempengy/shared/ipc/settings';
+import { Check, ChevronDown, Cloud, GitBranch, Loader2, Monitor, Search } from 'lucide-react';
+import type { GitAccountInfo, GitHostingView, GitRemoteRepo } from '@mempengy/shared/git-hosting/types';
 import type { Place } from '@mempengy/shared/places';
 import { places, placeOf } from '../state/library';
 import { hasRepositoryProjects } from '../state/project-source';
-import { useCallback, useEffect, useId, useState } from 'preact/hooks';
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import type { ProjectInfo } from '@mempengy/shared/ipc';
 import { appMode, baseName, createProject, sourceOf, updateProject, workspaceTree } from '@/state';
 import { Modal } from './ui/dialog';
@@ -19,8 +19,8 @@ import { api, apiAtPlace } from '@/api';
 import { copy } from '@mempengy/themes/active';
 import { renderSurface } from '../surface';
 import { useProjectFolders, FolderField, AllowedCommands } from './project-folders';
-import { GitAuthModal, type GitProviderKind } from './git/GitAuthModal';
-import { matchCredentialForSource, onGitCredentialEvent, parseGitSourceUrl } from './git/git-events';
+import { GitAuthModal } from './git/GitAuthModal';
+import { matchAccountForSource, onGitHostingEvent, parseGitSourceUrl } from './git/git-events';
 
 interface ProjectDraft {
   name: string;
@@ -55,13 +55,13 @@ function NameFields({ name, onName, workspaceId, onWorkspace }: NameFieldsProps)
   return (
     <>
       <div>
-        <Label class="mb-1.5">{copy.dialogs.project.name}</Label>
-        <Input autoFocus placeholder={copy.dialogs.project.nameExample} value={name} onInput={(e) => onName((e.target as HTMLInputElement).value)} />
+        <Label className="mb-1.5">{copy.dialogs.project.name}</Label>
+        <Input autoFocus placeholder={copy.dialogs.project.nameExample} value={name} onChange={(e) => onName((e.target as HTMLInputElement).value)} />
       </div>
 
       {workspaces.length > 1 && (
         <div>
-          <Label class="mb-1.5">{copy.dialogs.project.workspace}</Label>
+          <Label className="mb-1.5">{copy.dialogs.project.workspace}</Label>
           <Select value={workspaceId} onChange={(e) => onWorkspace((e.target as HTMLSelectElement).value)}>
             {workspaces.map((workspace) => (
               <option key={workspace.id} value={workspace.id}>
@@ -131,27 +131,27 @@ function ProjectTarget({ hosts, target, onPick }: { hosts: Place[]; target: stri
   const currentLabel = selectedHost?.name ?? words.computer;
 
   return (
-    <div class="space-y-1.5">
+    <div className="space-y-1.5">
       <Label>{words.runsOnLabel}</Label>
       <Menu>
         <MenuTrigger asChild>
-          <Button variant="outline" size="sm" class="h-9 w-full justify-start gap-2 rounded-md border bg-background px-3 text-xs font-medium shadow-none">
-            {selectedHost ? <Cloud size={14} class="shrink-0 text-primary" /> : <Monitor size={14} class="shrink-0 text-primary" />}
-            <span class="min-w-0 flex-1 truncate text-left">{currentLabel}</span>
-            <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+          <Button variant="outline" size="sm" className="h-9 w-full justify-start gap-2 rounded-md border bg-background px-3 text-xs font-medium shadow-none">
+            {selectedHost ? <Cloud size={14} className="shrink-0 text-primary" /> : <Monitor size={14} className="shrink-0 text-primary" />}
+            <span className="min-w-0 flex-1 truncate text-left">{currentLabel}</span>
+            <ChevronDown size={13} className="shrink-0 text-muted-foreground" />
           </Button>
         </MenuTrigger>
-        <MenuContent align="start" class="w-[var(--radix-dropdown-menu-trigger-width)]">
+        <MenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)]">
           <MenuItem onSelect={() => onPick('')}>
-            <Monitor size={13} class="shrink-0 text-muted-foreground" />
-            <span class="flex-1 truncate">{words.computer}</span>
-            {currentId === '' && <Check size={14} class="shrink-0 text-primary" />}
+            <Monitor size={13} className="shrink-0 text-muted-foreground" />
+            <span className="flex-1 truncate">{words.computer}</span>
+            {currentId === '' && <Check size={14} className="shrink-0 text-primary" />}
           </MenuItem>
           {hosts.map((host) => (
             <MenuItem key={host.id} onSelect={() => onPick(host.id)}>
-              <Cloud size={13} class="shrink-0 text-muted-foreground" />
-              <span class="flex-1 truncate">{host.name}</span>
-              {currentId === host.id && <Check size={14} class="shrink-0 text-primary" />}
+              <Cloud size={13} className="shrink-0 text-muted-foreground" />
+              <span className="flex-1 truncate">{host.name}</span>
+              {currentId === host.id && <Check size={14} className="shrink-0 text-primary" />}
             </MenuItem>
           ))}
         </MenuContent>
@@ -171,34 +171,19 @@ interface CloudSourceProps {
   onBlockedChange: (isBlocked: boolean) => void;
 }
 
-function guessKindForHost(host: string): GitProviderKind {
-  if (host === 'github.com' || host.includes('github')) {
-    return 'github';
-  }
-
-  if (host === 'gitlab.com' || host.includes('gitlab')) {
-    return 'gitlab';
-  }
-
-  return 'password';
-}
-
 /** What a code project on a server works on, with live Git credential matching and repo browsing. */
 function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBrowse, onBlockedChange }: CloudSourceProps) {
   const words = copy.dialogs.project;
   const inputId = useId();
-  const [gitView, setGitView] = useState<GitCredentialsView | null>(null);
+  const [gitView, setGitView] = useState<GitHostingView | null>(null);
   const [isPickerOpen, setPickerOpen] = useState(false);
   const [repos, setRepos] = useState<GitRemoteRepo[]>([]);
   const [isLoadingRepos, setLoadingRepos] = useState(false);
-  const [authModal, setAuthModal] = useState<{ open: boolean; kind: GitProviderKind; host?: string; reconnect?: GitCredentialInfo | null }>({
-    open: false,
-    kind: 'github'
-  });
+  const [authModal, setAuthModal] = useState<{ open: boolean; serverId?: string; reconnect?: GitAccountInfo | null }>({ open: false });
 
   const loadGitView = useCallback(async () => {
     try {
-      setGitView(await apiAtPlace(placeId).gitCredentials.list());
+      setGitView(await apiAtPlace(placeId).gitHosting.view());
     } catch {
       setGitView(null);
     }
@@ -211,11 +196,10 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
 
     void loadGitView();
 
-    return onGitCredentialEvent(placeId, { onChanged: () => void loadGitView() });
+    return onGitHostingEvent(placeId, { onChanged: () => void loadGitView() });
   }, [isRepository, placeId, loadGitView]);
 
-  const browsableCred =
-    gitView?.credentials.find((credential) => !credential.needsSignIn && (credential.kind === 'github' || credential.kind === 'gitlab')) ?? null;
+  const browsableCred = gitView?.accounts.find((account) => !account.needsSignIn && account.method !== 'password') ?? null;
 
   useEffect(() => {
     if (!isPickerOpen || !browsableCred) {
@@ -224,41 +208,41 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
 
     setLoadingRepos(true);
     void apiAtPlace(placeId)
-      .gitCredentials.listRepos(browsableCred.id)
+      .gitHosting.listRepos(browsableCred.id)
       .then(setRepos, () => setRepos([]))
       .finally(() => setLoadingRepos(false));
   }, [isPickerOpen, browsableCred?.id, placeId]);
 
   const parsed = isRepository && source ? parseGitSourceUrl(source) : null;
   const isBlockedHost = Boolean(parsed && gitView && gitView.allowedHosts.length > 0 && !gitView.allowedHosts.includes(parsed.host));
-  const match = parsed && gitView ? matchCredentialForSource(gitView.credentials, parsed) : { matched: null, expiredMatch: null };
+  const match = parsed && gitView ? matchAccountForSource(gitView.accounts, parsed) : { matched: null, expiredMatch: null };
 
   useEffect(() => {
     onBlockedChange(isBlockedHost);
   }, [isBlockedHost, onBlockedChange]);
 
-  const scopeLabel = (credential: GitCredentialInfo) =>
+  const scopeLabel = (credential: GitAccountInfo) =>
     credential.pathPrefix ? `${credential.host}/${credential.pathPrefix.replace(/\/+$/, '')}/*` : credential.host;
 
   return (
-    <div class="space-y-2">
-      <div class="flex items-center justify-between gap-2">
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
         <Label htmlFor={inputId}>{isRepository ? words.repository : words.cloudCodeFolder}</Label>
         {isRepository && browsableCred && (
           <Popover open={isPickerOpen} onOpenChange={setPickerOpen}>
             <PopoverTrigger asChild>
-              <button type="button" class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+              <button type="button" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
                 <Search size={11} />
                 {words.browseRepos}
               </button>
             </PopoverTrigger>
-            <PopoverContent align="end" class="w-80 p-1">
+            <PopoverContent align="end" className="w-80 p-1">
               <Command>
                 <CommandInput placeholder={words.browseRepos} />
-                <CommandList class="max-h-60">
+                <CommandList className="max-h-60">
                   {isLoadingRepos ? (
-                    <div class="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
-                      <Loader2 size={13} class="animate-spin" />
+                    <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
+                      <Loader2 size={13} className="animate-spin" />
                       {words.loadingRepos}
                     </div>
                   ) : (
@@ -273,9 +257,9 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
                             setPickerOpen(false);
                           }}
                         >
-                          <GitBranch size={12} class="shrink-0 text-muted-foreground" />
-                          <span class="min-w-0 flex-1 truncate text-xs">{repo.fullName}</span>
-                          {repo.language && <span class="shrink-0 text-[11px] text-muted-foreground">{repo.language}</span>}
+                          <GitBranch size={12} className="shrink-0 text-muted-foreground" />
+                          <span className="min-w-0 flex-1 truncate text-xs">{repo.fullName}</span>
+                          {repo.language && <span className="shrink-0 text-[11px] text-muted-foreground">{repo.language}</span>}
                         </CommandItem>
                       ))}
                     </>
@@ -287,12 +271,12 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
         )}
       </div>
 
-      <div class="flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <Input
           id={inputId}
           placeholder={isRepository ? words.repositoryPlaceholder : words.cloudCodePlaceholder}
           value={source ?? ''}
-          onInput={(event) => onSource((event.target as HTMLInputElement).value)}
+          onChange={(event) => onSource((event.target as HTMLInputElement).value)}
         />
         {!isRepository && (
           <Button type="button" variant="outline" onClick={onBrowse}>
@@ -303,48 +287,44 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
 
       {isRepository && parsed && gitView ? (
         isBlockedHost ? (
-          <div class="rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 text-xs text-danger">
+          <div className="rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 text-xs text-danger">
             {words.repoAuthBlocked(gitView.allowedHosts.join(', '))}
           </div>
         ) : match.matched ? (
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/35 bg-success/10 px-3 py-2 text-xs">
-            <span class="text-success">{words.repoAuthMatched(match.matched.label, scopeLabel(match.matched))}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/35 bg-success/10 px-3 py-2 text-xs">
+            <span className="text-success">{words.repoAuthMatched(match.matched.label, scopeLabel(match.matched))}</span>
             <button
               type="button"
-              class="font-medium text-foreground hover:underline"
-              onClick={() => setAuthModal({ open: true, kind: match.matched!.kind, host: match.matched!.host, reconnect: match.matched })}
+              className="font-medium text-foreground hover:underline"
+              onClick={() => setAuthModal({ open: true, reconnect: match.matched })}
             >
               {words.changeConnection}
             </button>
           </div>
         ) : match.expiredMatch ? (
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
-            <span class="text-warning">{words.repoAuthExpired(match.expiredMatch.label)}</span>
-            <Button
-              type="button"
-              size="xs"
-              onClick={() => setAuthModal({ open: true, kind: match.expiredMatch!.kind, host: match.expiredMatch!.host, reconnect: match.expiredMatch })}
-            >
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
+            <span className="text-warning">{words.repoAuthExpired(match.expiredMatch.label)}</span>
+            <Button type="button" size="xs" onClick={() => setAuthModal({ open: true, reconnect: match.expiredMatch })}>
               {words.reconnect}
             </Button>
           </div>
         ) : gitView.canAdd ? (
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs">
-            <span class="text-muted-foreground">{words.repoAuthPublicHint(parsed.host)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-xs">
+            <span className="text-muted-foreground">{words.repoAuthPublicHint(parsed.host)}</span>
             <Button
               type="button"
               size="xs"
               variant="outline"
-              onClick={() => setAuthModal({ open: true, kind: guessKindForHost(parsed.host), host: parsed.host, reconnect: null })}
+              onClick={() => setAuthModal({ open: true, serverId: gitView.servers.find((server) => server.host === parsed.host)?.id, reconnect: null })}
             >
               {words.connectHost(parsed.host)}
             </Button>
           </div>
         ) : (
-          <p class="text-xs text-muted-foreground">{words.repositoryHint}</p>
+          <p className="text-xs text-muted-foreground">{words.repositoryHint}</p>
         )
       ) : (
-        <p class="text-xs text-muted-foreground">{isRepository ? words.repositoryHint : words.cloudCodeHint}</p>
+        <p className="text-xs text-muted-foreground">{isRepository ? words.repositoryHint : words.cloudCodeHint}</p>
       )}
 
       {isRepository && (
@@ -352,12 +332,8 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
           open={authModal.open}
           onOpenChange={(open) => setAuthModal((prev) => ({ ...prev, open }))}
           placeId={placeId}
-          initialKind={authModal.kind}
-          initialHost={authModal.host}
-          reconnectCredential={authModal.reconnect}
-          allowedHosts={gitView?.allowedHosts}
-          gitlabRedirectUri={gitView?.gitlabRedirectUri}
-          isApprovalRequired={gitView?.isApprovalRequired}
+          serverId={authModal.serverId}
+          reconnectAccount={authModal.reconnect}
           onConnected={() => void loadGitView()}
         />
       )}
@@ -367,7 +343,7 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
 
 function CloudWorkNote({ host }: { host: Place | undefined }) {
   return (
-    <p class="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+    <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
       {host ? copy.sidebar.footer.cloudProjectNote(host.name, host.capabilities.includes('livestreamBrowser')) : copy.dialogs.project.cloudWorkNote}
     </p>
   );
@@ -406,7 +382,7 @@ export function ProjectDialog({
     setFolders([]);
   };
 
-  const submit = async (e: Event) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!wsId || !name.trim() || busy || (code && !folderPath)) {
       return;
@@ -431,7 +407,7 @@ export function ProjectDialog({
       title={project ? copy.dialogs.project.settings : copy.dialogs.project.new}
       description={code ? codeDetail : copy.dialogs.project.workDetail}
     >
-      <form onSubmit={submit} class="space-y-4">
+      <form onSubmit={submit} className="space-y-4">
         <NameFields name={name} onName={setName} workspaceId={wsId} onWorkspace={setWsId} />
         {!project && hosts.length > 0 && <ProjectTarget hosts={hosts} target={target} onPick={selectPlace} />}
 
@@ -461,16 +437,16 @@ export function ProjectDialog({
         {project && allowed.length > 0 && <AllowedCommands allowed={allowed} onAllowed={setAllowed} />}
 
         <div>
-          <Label class="mb-1.5">{copy.dialogs.project.instructions}</Label>
+          <Label className="mb-1.5">{copy.dialogs.project.instructions}</Label>
           <Textarea
-            class="h-28"
+            className="h-28"
             placeholder={copy.dialogs.project.instructionsExample}
             value={instructions}
-            onInput={(e) => setInstructions((e.target as HTMLTextAreaElement).value)}
+            onChange={(e) => setInstructions((e.target as HTMLTextAreaElement).value)}
           />
         </div>
 
-        <div class="flex justify-end gap-2 pt-1">
+        <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {copy.common.cancel}
           </Button>

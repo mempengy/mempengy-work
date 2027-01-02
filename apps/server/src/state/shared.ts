@@ -2,6 +2,8 @@ import { OverflowChannel } from '@mempengy/core/cluster';
 import type { AppDb } from '@mempengy/core/domains';
 import type { Notifications } from '@mempengy/core/storage';
 import { runUnscoped } from '@mempengy/core/ownership';
+import type { SharedCache } from '@mempengy/hub-sdk/authenticator';
+import type { LoginAttempt, LoginStateStore } from '../hub/login-state';
 import type { BusEnvelope, EventBus } from './event-bus';
 import type { PairingEntry, PairingStore } from './pairing-store';
 import type { SessionRecord, SessionStore } from './session-store';
@@ -70,6 +72,77 @@ export class DatabasePairingStore implements PairingStore {
     const row = await runUnscoped(() => this.db.deleteFrom('server_pairing_codes').where('code', '=', code).returning('entry').executeTakeFirst());
 
     return row ? (JSON.parse(row.entry) as PairingEntry) : undefined;
+  }
+}
+
+/** Redirect sign-in states in the database, so a callback landing on any replica finishes the login atomically and once. */
+export class DatabaseLoginStateStore implements LoginStateStore {
+  constructor(private readonly db: AppDb) {}
+
+  async put(key: string, attempt: LoginAttempt): Promise<void> {
+    const values = { state_key: key, attempt: JSON.stringify(attempt), expires_at: attempt.expiresAt };
+    await runUnscoped(() =>
+      this.db
+        .insertInto('server_login_states')
+        .values(values)
+        .onConflict((conflict) => conflict.column('state_key').doUpdateSet({ attempt: values.attempt, expires_at: values.expires_at }))
+        .execute()
+    );
+    if (Math.random() < 0.05) {
+      await runUnscoped(() => this.db.deleteFrom('server_login_states').where('expires_at', '<=', Date.now()).execute());
+    }
+  }
+
+  async take(key: string): Promise<LoginAttempt | undefined> {
+    const row = await runUnscoped(() => this.db.deleteFrom('server_login_states').where('state_key', '=', key).returning('attempt').executeTakeFirst());
+
+    return row ? (JSON.parse(row.attempt) as LoginAttempt) : undefined;
+  }
+}
+
+/** Short-lived key-value cache in the database for authenticators (such as SAML replay caches) across replicas. */
+export class DatabaseSharedCache implements SharedCache {
+  constructor(
+    private readonly db: AppDb,
+    private readonly prefix = ''
+  ) {}
+
+  private scoped(key: string): string {
+    return this.prefix ? `${this.prefix}:${key}` : key;
+  }
+
+  async get(key: string): Promise<string | null> {
+    const row = await runUnscoped(() =>
+      this.db.selectFrom('server_auth_cache').select(['value', 'expires_at']).where('cache_key', '=', this.scoped(key)).executeTakeFirst()
+    );
+    if (!row || Number(row.expires_at) <= Date.now()) {
+      return null;
+    }
+
+    return row.value;
+  }
+
+  async set(key: string, value: string, ttlMs: number): Promise<void> {
+    const expiresAt = Date.now() + Math.max(0, ttlMs);
+    const cacheKey = this.scoped(key);
+    await runUnscoped(() =>
+      this.db
+        .insertInto('server_auth_cache')
+        .values({ cache_key: cacheKey, value, expires_at: expiresAt })
+        .onConflict((conflict) => conflict.column('cache_key').doUpdateSet({ value, expires_at: expiresAt }))
+        .execute()
+    );
+    if (Math.random() < 0.05) {
+      await runUnscoped(() => this.db.deleteFrom('server_auth_cache').where('expires_at', '<=', Date.now()).execute());
+    }
+  }
+
+  async delete(key: string): Promise<string | null> {
+    const row = await runUnscoped(() =>
+      this.db.deleteFrom('server_auth_cache').where('cache_key', '=', this.scoped(key)).returning('value').executeTakeFirst()
+    );
+
+    return row ? row.value : null;
   }
 }
 

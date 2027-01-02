@@ -1,5 +1,5 @@
-import { ChevronRight } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { ChevronRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { TokenTotals, UsageReport } from '@mempengy/shared/ipc';
 import { useSettingsScope } from '../../state/settings-scope';
 import { cn } from '@/lib/utils';
@@ -69,13 +69,13 @@ function sumDays(days: UsageReport['days']) {
 function UsageDetails({ report, sum }: { report: UsageReport; sum: TokenTotals }) {
   const { settings, providerLabel } = useSettingsScope();
   if (sum.calls === 0) {
-    return <div class="rounded-lg border border-dashed px-4 py-10 text-center text-xs text-muted-foreground">{copy.settings.usage.empty}</div>;
+    return <div className="rounded-lg border border-dashed px-4 py-10 text-center text-xs text-muted-foreground">{copy.settings.usage.empty}</div>;
   }
 
   return (
     <>
       <Chart days={report.days} />
-      {sum.unreported > 0 && <p class="text-xs text-muted-foreground">{copy.settings.usage.unreported(exact(sum.unreported), exact(sum.calls))}</p>}
+      {sum.unreported > 0 && <p className="text-xs text-muted-foreground">{copy.settings.usage.unreported(exact(sum.unreported), exact(sum.calls))}</p>}
       <Totals
         title={copy.settings.usage.byModel}
         head={copy.settings.usage.model}
@@ -87,11 +87,11 @@ function UsageDetails({ report, sum }: { report: UsageReport; sum: TokenTotals }
         }))}
       />
       <Collapsible>
-        <CollapsibleTrigger class="group flex items-center gap-1 text-[13px] font-medium outline-none">
-          <ChevronRight size={14} class="transition-transform group-data-[state=open]:rotate-90" />
+        <CollapsibleTrigger className="group flex items-center gap-1 text-[13px] font-medium outline-none">
+          <ChevronRight size={14} className="transition-transform group-data-[state=open]:rotate-90" />
           {copy.settings.usage.daily}
         </CollapsibleTrigger>
-        <CollapsibleContent class="mt-2">
+        <CollapsibleContent className="mt-2">
           <Totals
             head={copy.settings.usage.day}
             rows={[...report.days]
@@ -110,34 +110,34 @@ export function Usage() {
   const { report, error } = useUsageReport(range);
   if (error) {
     return (
-      <p role="alert" class="text-xs text-danger">
+      <p role="alert" className="text-xs text-danger">
         {error}
       </p>
     );
   }
 
   if (!report) {
-    return <p class="text-xs text-muted-foreground">{copy.common.loading}</p>;
+    return <p className="text-xs text-muted-foreground">{copy.common.loading}</p>;
   }
 
   const sum = sumDays(report.days);
 
   return (
-    <div class="space-y-6">
-      <div class="flex items-end justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex items-end justify-between gap-3">
         <div>
-          <div class="text-2xl font-semibold tracking-tight" title={exact(total(sum))}>
+          <div className="text-2xl font-semibold tracking-tight" title={exact(total(sum))}>
             {short(total(sum))}
           </div>
-          <div class="text-xs text-muted-foreground">{copy.settings.usage.totalFor(report.days.length)}</div>
+          <div className="text-xs text-muted-foreground">{copy.settings.usage.totalFor(report.days.length)}</div>
         </div>
-        <div role="group" aria-label={copy.settings.usage.range} class="flex gap-0.5 rounded-lg bg-muted p-0.5">
+        <div role="group" aria-label={copy.settings.usage.range} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
           {RANGES.map((rangeOption) => (
             <button
               key={rangeOption}
               aria-pressed={rangeOption === range}
               onClick={() => setRange(rangeOption)}
-              class={cn('rounded-md px-2.5 py-1 text-xs text-muted-foreground', rangeOption === range && 'bg-card font-medium text-foreground shadow-card')}
+              className={cn('rounded-md px-2.5 py-1 text-xs text-muted-foreground', rangeOption === range && 'bg-card font-medium text-foreground shadow-card')}
             >
               {copy.settings.usage.days(rangeOption)}
             </button>
@@ -155,20 +155,20 @@ function DayTooltip({ shown, index, count }: { shown: UsageReport['days'][number
   return (
     <div
       role="status"
-      class="pointer-events-none absolute top-0 z-10 w-40 rounded-md border bg-popover px-2.5 py-2 text-xs shadow-popover"
+      className="pointer-events-none absolute top-0 z-10 w-40 rounded-md border bg-popover px-2.5 py-2 text-xs shadow-popover"
       style={index < count / 2 ? { left: `${((index + 1) / count) * 100}%` } : { right: `${((count - index) / count) * 100}%` }}
     >
-      <div class="font-medium">{dayLabel(shown.day)}</div>
+      <div className="font-medium">{dayLabel(shown.day)}</div>
       {SERIES.map((series) => (
-        <div key={series.key} class="mt-1 flex items-center gap-1.5">
-          <span class="size-2 rounded-sm" style={{ background: series.color }} />
-          <span class="flex-1 text-muted-foreground">{series.label}</span>
-          <span class="tabular-nums">{exact(shown[series.key])}</span>
+        <div key={series.key} className="mt-1 flex items-center gap-1.5">
+          <span className="size-2 rounded-sm" style={{ background: series.color }} />
+          <span className="flex-1 text-muted-foreground">{series.label}</span>
+          <span className="tabular-nums">{exact(shown[series.key])}</span>
         </div>
       ))}
-      <div class="mt-1.5 flex justify-between border-t pt-1.5 font-medium">
+      <div className="mt-1.5 flex justify-between border-t pt-1.5 font-medium">
         <span>{copy.settings.usage.total}</span>
-        <span class="tabular-nums">{exact(total(shown))}</span>
+        <span className="tabular-nums">{exact(total(shown))}</span>
       </div>
     </div>
   );
@@ -182,29 +182,29 @@ function Chart({ days }: { days: UsageReport['days'] }) {
 
   return (
     <figure aria-label={copy.settings.usage.perDay}>
-      <ul class="mb-3 flex gap-4 text-xs text-muted-foreground">
+      <ul className="mb-3 flex gap-4 text-xs text-muted-foreground">
         {SERIES.map((series) => (
-          <li key={series.key} class="flex items-center gap-1.5">
-            <span class="size-2 rounded-sm" style={{ background: series.color }} />
+          <li key={series.key} className="flex items-center gap-1.5">
+            <span className="size-2 rounded-sm" style={{ background: series.color }} />
             {series.label}
           </li>
         ))}
       </ul>
-      <div class="flex gap-2">
-        <div class="flex h-44 w-10 shrink-0 flex-col justify-between text-right text-[11px] leading-none text-muted-foreground">
-          <span class="-translate-y-1/2">{short(top)}</span>
+      <div className="flex gap-2">
+        <div className="flex h-44 w-10 shrink-0 flex-col justify-between text-right text-[11px] leading-none text-muted-foreground">
+          <span className="-translate-y-1/2">{short(top)}</span>
           <span>{short(top / 2)}</span>
-          <span class="translate-y-1/2">0</span>
+          <span className="translate-y-1/2">0</span>
         </div>
-        <div class="relative min-w-0 flex-1" onMouseLeave={() => setActive(null)}>
-          <div class="pointer-events-none absolute inset-x-0 top-0 h-44 border-y">
-            <div class="h-1/2 border-b" />
+        <div className="relative min-w-0 flex-1" onMouseLeave={() => setActive(null)}>
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-44 border-y">
+            <div className="h-1/2 border-b" />
           </div>
-          <div class="relative flex h-44">
+          <div className="relative flex h-44">
             {days.map((day, i) => (
               <button
                 key={day.day}
-                class={cn('flex min-w-0 flex-1 flex-col-reverse items-center gap-0.5 outline-none', active === i && 'bg-accent/60')}
+                className={cn('flex min-w-0 flex-1 flex-col-reverse items-center gap-0.5 outline-none', active === i && 'bg-accent/60')}
                 aria-label={`${dayLabel(day.day)}: ${SERIES.map((series) => `${series.label} ${exact(day[series.key])}`).join(', ')}`}
                 onMouseEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}
@@ -213,20 +213,20 @@ function Chart({ days }: { days: UsageReport['days'] }) {
                 {SERIES.filter((series) => day[series.key] > 0).map((segment, series, all) => (
                   <span
                     key={segment.key}
-                    class={cn('min-h-px w-[70%] max-w-6 shrink-0', series === all.length - 1 && 'rounded-t')}
+                    className={cn('min-h-px w-[70%] max-w-6 shrink-0', series === all.length - 1 && 'rounded-t')}
                     style={{ height: `${(day[segment.key] / top) * 100}%`, background: segment.color }}
                   />
                 ))}
               </button>
             ))}
           </div>
-          <div class="relative mt-1.5 h-4 text-[11px] text-muted-foreground">
+          <div className="relative mt-1.5 h-4 text-[11px] text-muted-foreground">
             {days.map((day, i) =>
               // Counted back from today, so the last day is always named.
               (days.length - 1 - i) % every === 0 ? (
                 <span
                   key={day.day}
-                  class="absolute -translate-x-1/2 whitespace-nowrap"
+                  className="absolute -translate-x-1/2 whitespace-nowrap"
                   style={{ left: `clamp(1.25rem, ${((i + 0.5) / days.length) * 100}%, calc(100% - 1.25rem))` }}
                 >
                   {dayLabel(day.day)}
@@ -244,13 +244,13 @@ function Chart({ days }: { days: UsageReport['days'] }) {
 function Totals({ title, head, rows }: { title?: string; head: string; rows: (TokenTotals & { key: string; name: string; note?: string })[] }) {
   return (
     <section>
-      {title && <h4 class="mb-2 text-[13px] font-medium">{title}</h4>}
-      <table class="w-full rounded-lg text-xs">
-        <thead class="text-muted-foreground">
-          <tr class="border-b">
-            <th class="py-1.5 text-left font-medium">{head}</th>
+      {title && <h4 className="mb-2 text-[13px] font-medium">{title}</h4>}
+      <table className="w-full rounded-lg text-xs">
+        <thead className="text-muted-foreground">
+          <tr className="border-b">
+            <th className="py-1.5 text-left font-medium">{head}</th>
             {[...SERIES.map((series) => series.label), copy.settings.usage.total].map((heading) => (
-              <th key={heading} class="w-20 py-1.5 text-right font-medium">
+              <th key={heading} className="w-20 py-1.5 text-right font-medium">
                 {heading}
               </th>
             ))}
@@ -258,13 +258,13 @@ function Totals({ title, head, rows }: { title?: string; head: string; rows: (To
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.key} class="border-b last:border-0">
-              <td class="max-w-0 truncate py-1.5 pr-2" title={row.name}>
-                {row.name} {row.note && <span class="text-muted-foreground">{row.note}</span>}
+            <tr key={row.key} className="border-b last:border-0">
+              <td className="max-w-0 truncate py-1.5 pr-2" title={row.name}>
+                {row.name} {row.note && <span className="text-muted-foreground">{row.note}</span>}
               </td>
               {[...SERIES.map((series) => row[series.key]), total(row)].map((count, i) => (
-                <td key={i} class="py-1.5 text-right tabular-nums" title={exact(count)}>
-                  {row.unreported === row.calls ? <span class="text-muted-foreground">{copy.settings.usage.notReported}</span> : short(count)}
+                <td key={i} className="py-1.5 text-right tabular-nums" title={exact(count)}>
+                  {row.unreported === row.calls ? <span className="text-muted-foreground">{copy.settings.usage.notReported}</span> : short(count)}
                 </td>
               ))}
             </tr>

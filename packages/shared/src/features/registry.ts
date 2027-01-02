@@ -1,25 +1,25 @@
-/** Every feature's manifest. The core's tool tables are built from this list: add a feature's line here. */
+/** Every feature's manifest. The core's tool tables and IPC contracts are derived from this list: add a feature's line here. */
 import { channelOf, type FeatureManifest, type ContractRouting } from '../contrib';
 import { a2ui } from './a2ui/shared';
-import { browser, browserContract } from './browser/shared';
-import { web, webContract } from './web/shared';
+import { browser } from './browser/shared';
+import { web } from './web/shared';
 import { visuals } from './visuals/shared';
-import { memory, memoryContract } from './memory/shared';
+import { memory } from './memory/shared';
 import { html } from './html/shared';
 import { flow } from './flow/shared';
-import { office, officeContract } from './office/shared';
+import { office } from './office/shared';
 import { git } from './git/shared';
 import { computer } from './computer/shared';
-import { computerContract } from './computer/common/rules';
 import { huddle } from './huddle/shared';
-import { huddleContract } from './huddle/common/ipc';
-import { codegraph, codegraphContract } from './codegraph/shared';
+import { codegraph } from './codegraph/shared';
 import { lsp } from './lsp/shared';
 import { meeting } from './meeting/shared';
 import { worker } from './worker/shared';
-import { workerContract } from './worker/common/ipc';
-import { scratchpad, scratchpadContract } from './scratchpad/shared';
-import { codeReview, codeReviewContract } from './code-review/shared';
+import { scratchpad } from './scratchpad/shared';
+import { codeReview } from './code-review/shared';
+import { github } from './github/shared';
+import { gitlab } from './gitlab/shared';
+import { plainGit } from './plain-git/shared';
 
 export const manifests: FeatureManifest[] = [
   scratchpad,
@@ -38,26 +38,19 @@ export const manifests: FeatureManifest[] = [
   web,
   visuals,
   memory,
-  codeReview
+  codeReview,
+  github,
+  gitlab,
+  plainGit
 ];
 
-/** Every feature's window calls, whether or not its manifest needs them for routing. */
-export const contracts: ContractRouting[] = [
-  browserContract,
-  codegraphContract,
-  codeReviewContract,
-  computerContract,
-  huddleContract,
-  memoryContract,
-  officeContract,
-  scratchpadContract,
-  webContract,
-  workerContract
-];
+/** Every feature's window calls, derived automatically from `manifests`. */
+export const contracts: ContractRouting[] = manifests.flatMap((manifest) => (manifest.ipc ? [manifest.ipc] : []));
 
 // Derive routing from the same manifests that register the features.
 export const scopedChannels = new Map<string, readonly number[]>();
 export const modelChannels = new Set<string>();
+export const desktopChannels = new Set<string>();
 export const scopedResults = new Map<string, NonNullable<ContractRouting['results']>[string]>();
 export const scopedEvents = new Map<string, NonNullable<ContractRouting['events']>[string]>();
 for (const { id, ipc } of manifests) {
@@ -77,6 +70,12 @@ for (const { id, ipc } of manifests) {
 
   for (const method of ipc.usesModel ?? []) {
     modelChannels.add(channelOf(id, method));
+  }
+
+  for (const [method, placement] of Object.entries(ipc.placement)) {
+    if (placement === 'desktop') {
+      desktopChannels.add(channelOf(id, method));
+    }
   }
 
   for (const [method, transform] of Object.entries(ipc.results ?? {})) {

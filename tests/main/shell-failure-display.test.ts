@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AIMessage, ToolMessage } from '@langchain/core/messages';
-import { StreamNormalizer, ThreadStream } from '@mempengy/core/agent/stream-normalizer';
+import { StreamNormalizer, ThreadStream } from '@mempengy/core/agent/streaming/stream-normalizer';
 import type { AgentEvent } from '@mempengy/shared/events';
 
 /** Runs one `bash` call that ends with `artifact` and `status`, and returns what the chat is told about its end. */

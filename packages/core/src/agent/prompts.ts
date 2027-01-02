@@ -94,6 +94,7 @@ export function renderCodeGuidance(visibleNames: readonly string[], availableHel
   const names = [...new Set(visibleNames)].sort();
   const lines = names.flatMap((toolName) => {
     const hint = TOOLS[toolName]?.codeHint ?? CORE_CODE_HINTS[toolName];
+
     return hint ? [`- ${toolName}: ${hint}`] : [];
   });
   const helpers = new Set(availableHelpers);

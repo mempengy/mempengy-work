@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '@mempengy/shared/features/huddle/common/hats';
 import type { HuddleTeam } from '@mempengy/shared/features/huddle/common/types';
 import {
@@ -197,14 +197,14 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
     >
       {!current && <GoalField goal={goal} onGoal={setGoal} />}
       {!current && teams.length > 0 && <TeamList teams={teams} onPick={setPicked} onRemove={(id) => void removeTeam(id)} />}
-      <div class="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid grid-cols-2 gap-2">
         {hats.map((hat) => (
           <HatOption key={hat.id} hat={hat} isPresent={present.has(hat.id)} isPicked={picked.includes(hat.id)} onToggle={() => toggle(hat.id)} />
         ))}
       </div>
       {!current && picked.length > 0 && <SaveTeamForm name={teamName} onName={setTeamName} onSave={() => void saveTeam()} />}
-      <div class="mt-4 flex items-center gap-2">
-        <span class="mr-auto text-xs text-muted-foreground">{costLine(total)}</span>
+      <div className="mt-4 flex items-center gap-2">
+        <span className="mr-auto text-xs text-muted-foreground">{costLine(total)}</span>
         <Button variant="ghost" onClick={onClose}>
           {copy.common.cancel}
         </Button>
@@ -218,27 +218,27 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
 
 function GoalField({ goal, onGoal }: { goal: string; onGoal: (goal: string) => void }) {
   return (
-    <label class="mt-3 block text-sm">
-      <span class="mb-1 block text-muted-foreground">{huddleCopy.dialog.goal}</span>
-      <Input value={goal} placeholder={huddleCopy.dialog.goalHint} onInput={(e) => onGoal((e.currentTarget as HTMLInputElement).value)} />
+    <label className="mt-3 block text-sm">
+      <span className="mb-1 block text-muted-foreground">{huddleCopy.dialog.goal}</span>
+      <Input value={goal} placeholder={huddleCopy.dialog.goalHint} onChange={(e) => onGoal((e.currentTarget as HTMLInputElement).value)} />
     </label>
   );
 }
 
 function TeamList({ teams, onPick, onRemove }: { teams: HuddleTeam[]; onPick: (hatIds: string[]) => void; onRemove: (id: string) => void }) {
   return (
-    <div class="mt-3">
-      <div class="mb-1 text-xs text-muted-foreground">{huddleCopy.dialog.teams}</div>
-      <div class="flex flex-wrap gap-1.5">
+    <div className="mt-3">
+      <div className="mb-1 text-xs text-muted-foreground">{huddleCopy.dialog.teams}</div>
+      <div className="flex flex-wrap gap-1.5">
         {teams.map((team) => (
-          <span key={team.id} class="inline-flex items-center rounded-full border text-xs">
-            <button type="button" class="px-2.5 py-1 hover:bg-accent/60" onClick={() => onPick(team.hatIds)}>
+          <span key={team.id} className="inline-flex items-center rounded-full border text-xs">
+            <button type="button" className="px-2.5 py-1 hover:bg-accent/60" onClick={() => onPick(team.hatIds)}>
               {team.name}
             </button>
             <button
               type="button"
               aria-label={huddleCopy.dialog.deleteTeam(team.name)}
-              class="px-1.5 py-1 text-muted-foreground hover:text-foreground"
+              className="px-1.5 py-1 text-muted-foreground hover:text-foreground"
               onClick={() => onRemove(team.id)}
             >
               ×
@@ -260,16 +260,16 @@ function HatOption({ hat, isPresent, isPicked, onToggle }: { hat: Hat; isPresent
       disabled={isPresent}
       onClick={onToggle}
       aria-pressed={on}
-      class="flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-60"
+      className="flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-60"
       style={on ? { borderColor: colorOf(hat.color) } : undefined}
     >
       <MemberAvatar initials={hat.initials} color={colorOf(hat.color)} size={28} avatar={hat.avatar} />
-      <span class="min-w-0 flex-1">
-        <span class="block text-sm font-medium">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">
           {hat.name}
-          {isPresent && <span class="ml-1 text-xs text-muted-foreground">{huddleCopy.dialog.inHuddle}</span>}
+          {isPresent && <span className="ml-1 text-xs text-muted-foreground">{huddleCopy.dialog.inHuddle}</span>}
         </span>
-        <span class="block truncate text-xs text-muted-foreground">{hat.short}</span>
+        <span className="block truncate text-xs text-muted-foreground">{hat.short}</span>
       </span>
       <Checkbox checked={on} disabled tabIndex={-1} aria-hidden />
     </button>
@@ -279,14 +279,19 @@ function HatOption({ hat, isPresent, isPicked, onToggle }: { hat: Hat; isPresent
 function SaveTeamForm({ name, onName, onSave }: { name: string; onName: (name: string) => void; onSave: () => void }) {
   return (
     <form
-      class="mt-3 flex items-center gap-2"
+      className="mt-3 flex items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
 
         return onSave();
       }}
     >
-      <Input class="h-8 text-sm" value={name} placeholder={huddleCopy.dialog.saveAs} onInput={(e) => onName((e.currentTarget as HTMLInputElement).value)} />
+      <Input
+        className="h-8 text-sm"
+        value={name}
+        placeholder={huddleCopy.dialog.saveAs}
+        onChange={(e) => onName((e.currentTarget as HTMLInputElement).value)}
+      />
       <Button variant="ghost" size="sm" type="submit" disabled={!name.trim()}>
         {huddleCopy.dialog.saveTeam}
       </Button>

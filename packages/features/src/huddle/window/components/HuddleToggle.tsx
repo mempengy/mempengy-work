@@ -1,4 +1,4 @@
-import { Users } from 'lucide-preact';
+import { Users } from 'lucide-react';
 import { cn, usePaneMode, usePaneNewChat, usePaneThread } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { Tip } from '@mempengy/ui/components/ui/tooltip';
@@ -28,11 +28,11 @@ export function HuddleToggle() {
         aria-pressed={on}
         aria-label={huddleCopy.mode.title}
         disabled={live}
-        class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')}
+        className={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')}
         onClick={() => toggleHuddle(thread)}
       >
-        <Users size={12} class="shrink-0" />
-        <span class="@max-md:hidden">{huddleCopy.mode.title}</span>
+        <Users size={12} className="shrink-0" />
+        <span className="@max-md:hidden">{huddleCopy.mode.title}</span>
       </Button>
     </Tip>
   );

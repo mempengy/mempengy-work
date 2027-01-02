@@ -1,6 +1,6 @@
 import { useCreateBlockNote } from '@blocknote/react';
 import '@blocknote/shadcn/style.css';
-import { useEffect } from 'preact/hooks';
+import { useEffect } from 'react';
 
 import { statusOf } from '@/agent';
 import { api } from '@/api';
@@ -85,9 +85,9 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const columnPresence = useAnimatedPresence(has && isColumnShown);
 
   return (
-    <div class="flex h-full flex-col">
+    <div className="flex h-full flex-col">
       <DocHeader docId={docId} onJumpToClaim={(claim) => scrollToClaim(layout, claim)} />
-      <div ref={layout.wrap} class="relative min-h-0 flex-1">
+      <div ref={layout.wrap} className="relative min-h-0 flex-1">
         <DocBanners
           has={has}
           saveError={content.saveError}

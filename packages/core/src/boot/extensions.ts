@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { ownerDirectory } from '../owned-stores';
 import { LOCAL_OWNER_ID } from '../ownership';
-import { McpManager } from '../agent/mcp';
-import type { OAuthCallbackHub } from '../agent/mcp-auth';
+import { McpManager } from '../agent/mcp/mcp';
+import type { OAuthCallbackHub } from '../agent/mcp/mcp-auth';
 import { tryElectron } from '../ipc/electron-ui';
 import type { AppPaths } from '../paths';
 import { PluginManager } from '../plugins';
@@ -35,7 +35,7 @@ function defaultExtensionsPlatform(): ExtensionsPlatform {
 }
 
 /** What is installed on disk for everyone: plugins and skills, and the copy of the skills that shell commands read. */
-export function createProcessExtensions(paths: AppPaths, _models: unknown, shutdown: Shutdown, platform: ExtensionsPlatform = defaultExtensionsPlatform()) {
+export function createProcessExtensions(paths: AppPaths, shutdown: Shutdown, platform: ExtensionsPlatform = defaultExtensionsPlatform()) {
   const plugins = new PluginManager(join(paths.user, 'plugins'));
   shutdown.add('plugins', () => plugins.dispose());
   shutdown.add(

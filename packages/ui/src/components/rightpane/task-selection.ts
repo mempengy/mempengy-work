@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { markJobViewed, requestedJobId } from '@/jobs';
 import { isActive, type Delegation } from '@/background';
 import type { JobInfo } from '@mempengy/shared/ipc';
@@ -13,8 +13,8 @@ export interface Selection {
 
 /** What the features that run things in the background draw: their groups in the list, and a sub-agent's activity. */
 export interface FeatureViews {
-  renderSections: (selectedAgentId: string | null, onSelectAgent: (callId: string) => void) => ComponentChildren;
-  renderAgent: (callId: string) => ComponentChildren;
+  renderSections: (selectedAgentId: string | null, onSelectAgent: (callId: string) => void) => ReactNode;
+  renderAgent: (callId: string) => ReactNode;
 }
 
 /** What to show before the user picks: something running, else the job that ended last, else the latest sub-agent. */

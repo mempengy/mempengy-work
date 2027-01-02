@@ -1,11 +1,11 @@
 import { ConnectorSignIn } from './chat/ConnectorSignIn';
-import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import type { ReactNode, RefObject } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { stateOf } from '@/agent';
 import { hasPendingBubbles, isBeingSent } from '@/session-progress';
 import { workspaceStarting } from '@/tool-drafts';
 import { composerDraftOf, createdThreadIds, draftText, setComposerDraft, setDraftText } from '@/state';
-import { usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
+import { useComposerKey, usePaneContext, usePaneThread, usePaneThreadId } from '@/pane-context';
 import { isPlanApproval, type Block, type TState } from '@mempengy/shared/transcript';
 import { cn } from '@/lib/utils';
 import { useStickToBottom } from './ui/motion';
@@ -68,7 +68,8 @@ function useDraft(paneId: string, id: string | null, shouldPersist: boolean) {
 
   /** A message that was taken is no longer a draft, unless the user has typed on. One that was not stays, also in a chat made for it. */
   const clearSentDraft = (threadId: string | null, submitted: string) => {
-    if (composerDraftOf(paneId, threadId) === submitted) {
+    const current = composerDraftOf(paneId, threadId) ?? (threadId === null && shouldPersist ? draftText.peek() : '');
+    if (current === submitted) {
       setDraftOf(threadId, '');
     }
   };
@@ -94,8 +95,15 @@ function findJumpLabel(st: TState, heldId: number | null): string | undefined {
 }
 
 /** The chat's scroller: it follows new messages, and holds at the start of a long reply. */
-function useChatScroll(id: string | null, isLoaded: boolean, st: TState) {
-  const { ref, follow, jump, atBottom, heldId } = useStickToBottom<HTMLDivElement>(id, !id || isLoaded, {
+function useChatScroll(id: string | null, bubbleKey: string, isLoaded: boolean, st: TState) {
+  const scrollKey = useRef<{ id: string | null; key: string }>({ id, key: id ?? bubbleKey });
+  if (scrollKey.current.id !== id) {
+    const isMaterializing = scrollKey.current.id === null && id !== null;
+    scrollKey.current = { id, key: isMaterializing ? scrollKey.current.key : (id ?? bubbleKey) };
+  }
+
+  const isReady = !id || isLoaded || createdThreadIds.value.has(id);
+  const { ref, follow, jump, atBottom, heldId } = useStickToBottom<HTMLDivElement>(scrollKey.current.key, isReady, {
     getNewestId: () => stateOf(id).blocks.at(-1)?.id ?? 0
   });
 
@@ -108,7 +116,7 @@ interface ChatFooterProps {
   jumpLabel: string | undefined;
   jump: () => void;
   pendingAsk: AskBlock | undefined;
-  children: ComponentChildren;
+  children: ReactNode;
 }
 
 /** The composer under the messages, with what waits for an answer above it: the agent's question, or else a feature's card. */
@@ -117,17 +125,17 @@ function ChatFooter({ threadId, atBottom, jumpLabel, jump, pendingAsk, children 
   const FeatureCard = !pendingAsk && composerCard?.isShown(threadId) ? composerCard.Component : undefined;
 
   return (
-    <div class="relative shrink-0 px-6 pb-5 pt-1">
-      <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
+    <div className="relative shrink-0 px-6 pb-5 pt-1">
+      <div className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
       <JumpToLatest atBottom={atBottom} label={jumpLabel} onJump={jump} />
       {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
       {FeatureCard && <FeatureCard threadId={threadId} />}
       {/* One line for what is going on now: who is replying on the left, background jobs on the right. */}
-      <div class="@container mx-auto flex w-full max-w-3xl items-end gap-3">
-        <div class="min-w-0 flex-1">{ComposerNote && <ComposerNote threadId={threadId} />}</div>
+      <div className="@container mx-auto flex w-full max-w-3xl items-end gap-3">
+        <div className="min-w-0 flex-1">{ComposerNote && <ComposerNote threadId={threadId} />}</div>
         {threadId && <BackgroundStatus key={threadId} threadId={threadId} />}
       </div>
-      <div class={cn((pendingAsk || FeatureCard) && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>{children}</div>
+      <div className={cn((pendingAsk || FeatureCard) && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>{children}</div>
     </div>
   );
 }
@@ -159,21 +167,27 @@ function compact(id: string | null, status: TState['status'], follow: () => void
  * Whether a chat without messages is a new one. One whose messages are still being read is not, and keeps the chat's layout until they
  * arrive; nor is one whose first message is on its way, which says how far its session is.
  */
-function isNewChat(id: string | null, isLoaded: boolean): boolean {
+function isNewChat(id: string | null, isLoaded: boolean, bubbleKey: string): boolean {
+  if (hasPendingBubbles(bubbleKey)) {
+    return false;
+  }
+
   if (id === null) {
     return true;
   }
 
-  return !isBeingSent(id) && !hasPendingBubbles(id) && !workspaceStarting.value[id]?.phase && (createdThreadIds.value.has(id) || isLoaded);
+  return !isBeingSent(id) && !workspaceStarting.value[id]?.phase && (createdThreadIds.value.has(id) || isLoaded);
 }
 
 /** `isCovered`: a right pane floats over the chat in a narrow split pane. `obscured`: a full-width right pane hides it. */
 export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOpen: boolean; paneOpen: boolean; obscured?: boolean; isCovered?: boolean }) {
   const pane = usePaneContext();
   const id = usePaneThreadId();
+  const composerKey = useComposerKey();
+  const bubbleKey = id ?? composerKey;
   const st = stateOf(id);
   const { calmSeq, isLoaded } = useCalmSeq(id);
-  const { scroller, follow, jump, atBottom, jumpLabel } = useChatScroll(id, isLoaded, st);
+  const { scroller, follow, jump, atBottom, jumpLabel } = useChatScroll(id, bubbleKey, isLoaded, st);
   const shouldPersistDraft = !pane || pane.isTopLeft;
   const { draft, setDraft, setThreadDraft, clearSentDraft } = useDraft(pane?.paneId ?? '', id, shouldPersistDraft);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -182,7 +196,7 @@ export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOp
   const { hasAssistant, pendingAsk } = useMemo(() => scanBlocks(st.blocks), [st.blocks]);
   const compactNow = () => compact(id, st.status, follow);
   const hasBlocks = st.blocks.length > 0;
-  const isNewChatView = !hasBlocks && isNewChat(id, isLoaded);
+  const isNewChatView = !hasBlocks && isNewChat(id, isLoaded, bubbleKey);
   // Once its first message is in, a chat made here no longer needs to be waited for.
   useEffect(() => {
     if (id && hasBlocks && createdThreadIds.peek().has(id)) {
@@ -214,7 +228,7 @@ export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOp
   return (
     <main
       aria-hidden={obscured}
-      class={cn(
+      className={cn(
         'relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[opacity,transform] duration-[320ms] ease-[var(--ease)] motion-reduce:transition-none',
         obscured && 'pointer-events-none -translate-x-2 opacity-0'
       )}
@@ -244,7 +258,7 @@ export function Chat({ sidebarOpen, paneOpen, obscured, isCovered }: { sidebarOp
         </>
       ) : (
         <>
-          <Transcript id={id} st={st} scroller={scroller} calmSeq={calmSeq} onRewind={handleRewind} onFork={handleFork} header={strip} />
+          <Transcript id={id} bubbleKey={bubbleKey} st={st} scroller={scroller} calmSeq={calmSeq} onRewind={handleRewind} onFork={handleFork} header={strip} />
 
           <ConnectorSignIn id={id} />
           <ChatFooter

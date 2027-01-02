@@ -1,6 +1,6 @@
-import { Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-preact';
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { answerThreadQuestions } from '@/agent';
 import type { AskQuestion } from '@mempengy/shared/events';
 import type { Block } from '@mempengy/shared/transcript';
@@ -51,7 +51,7 @@ export interface PanelOptions {
   /** Who asks the question at this step. */
   from: (step: number) => string;
   /** Shown between the question and the choices. */
-  renderDetail: (step: number) => ComponentChildren;
+  renderDetail: (step: number) => ReactNode;
   skipLabel: string;
   sendLabel: string;
 }
@@ -159,24 +159,24 @@ function actionFor(e: KeyboardEvent, answers: Answers): (() => void) | undefined
 
 function Stepper({ step, count, onStep }: { step: number; count: number; onStep: (step: number) => void }) {
   return (
-    <div class="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+    <div className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
       <Button
         variant="ghost"
         size="icon-xs"
-        class="text-muted-foreground hover:text-foreground disabled:opacity-30"
+        className="text-muted-foreground hover:text-foreground disabled:opacity-30"
         disabled={step === 0}
         onClick={() => onStep(step - 1)}
         aria-label={copy.chat.ask.previous}
       >
         <ChevronLeft size={14} />
       </Button>
-      <span class="px-0.5 tabular-nums">
+      <span className="px-0.5 tabular-nums">
         {step + 1} / {count}
       </span>
       <Button
         variant="ghost"
         size="icon-xs"
-        class="text-muted-foreground hover:text-foreground disabled:opacity-30"
+        className="text-muted-foreground hover:text-foreground disabled:opacity-30"
         disabled={step === count - 1}
         onClick={() => onStep(step + 1)}
         aria-label={copy.chat.ask.next}
@@ -196,7 +196,7 @@ interface OptionProps {
 }
 
 function Option({ option, index, isMultiSelect, isChosen, onChoose }: OptionProps) {
-  const mark = isMultiSelect ? <Check size={10} strokeWidth={3} /> : <span class="size-1.5 rounded-full bg-primary-foreground" />;
+  const mark = isMultiSelect ? <Check size={10} strokeWidth={3} /> : <span className="size-1.5 rounded-full bg-primary-foreground" />;
 
   return (
     <button
@@ -204,10 +204,10 @@ function Option({ option, index, isMultiSelect, isChosen, onChoose }: OptionProp
       role={isMultiSelect ? 'checkbox' : 'radio'}
       aria-checked={isChosen}
       onClick={onChoose}
-      class={cn('group flex items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors', isChosen ? 'bg-primary/[0.08]' : 'hover:bg-muted/55')}
+      className={cn('group flex items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors', isChosen ? 'bg-primary/[0.08]' : 'hover:bg-muted/55')}
     >
       <span
-        class={cn(
+        className={cn(
           'grid size-4 shrink-0 place-items-center border transition-colors',
           isMultiSelect ? 'rounded-[5px]' : 'rounded-full',
           isChosen ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/35 group-hover:border-muted-foreground/60'
@@ -215,13 +215,13 @@ function Option({ option, index, isMultiSelect, isChosen, onChoose }: OptionProp
       >
         {isChosen && mark}
       </span>
-      <span class="min-w-0 flex-1">
-        <span class="block text-[13px] font-medium leading-snug text-foreground">{option.label}</span>
-        {option.description && <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">{option.description}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-medium leading-snug text-foreground">{option.label}</span>
+        {option.description && <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{option.description}</span>}
       </span>
       {index < 9 && (
         <span
-          class={cn(
+          className={cn(
             'hidden shrink-0 font-mono text-[11px] tabular-nums transition-colors sm:inline',
             isChosen ? 'text-primary' : 'text-muted-foreground/40 group-hover:text-muted-foreground/80'
           )}
@@ -239,24 +239,24 @@ function OwnAnswer({ answers }: { answers: Answers }) {
 
   return (
     <label
-      class={cn(
+      className={cn(
         'flex cursor-text items-center gap-3 rounded-lg px-2.5 py-2 transition-colors',
         hasText ? 'bg-primary/[0.08]' : 'hover:bg-muted/55 focus-within:bg-muted/55'
       )}
     >
-      <span class="grid size-4 shrink-0 place-items-center">
-        <Pencil size={13} class={cn('transition-colors', hasText ? 'text-primary' : 'text-muted-foreground/60')} />
+      <span className="grid size-4 shrink-0 place-items-center">
+        <Pencil size={13} className={cn('transition-colors', hasText ? 'text-primary' : 'text-muted-foreground/60')} />
       </span>
       <input
         value={answers.own}
-        onInput={(e) => answers.typeOwn((e.target as HTMLInputElement).value)}
+        onChange={(e) => answers.typeOwn((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.isComposing && answers.canSubmit) {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && answers.canSubmit) {
             answers.next();
           }
         }}
         placeholder={copy.chat.ask.ownAnswer}
-        class="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/70"
+        className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/70"
       />
     </label>
   );
@@ -268,23 +268,23 @@ function Choices({ answers }: { answers: Answers }) {
     return (
       <textarea
         rows={2}
-        autofocus
+        autoFocus
         value={answers.own}
-        onInput={(e) => answers.typeOwn((e.target as HTMLTextAreaElement).value)}
+        onChange={(e) => answers.typeOwn((e.target as HTMLTextAreaElement).value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && answers.canSubmit) {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && answers.canSubmit) {
             e.preventDefault();
             answers.next();
           }
         }}
         placeholder={question.placeholder || copy.chat.ask.typeAnswer}
-        class="mt-3 block w-full resize-y rounded-xl border bg-muted/35 px-3.5 py-2.5 text-[13px] outline-none transition-[border-color,background-color] placeholder:text-muted-foreground/70 focus:border-primary/40 focus:bg-card"
+        className="mt-3 block w-full resize-y rounded-xl border bg-muted/35 px-3.5 py-2.5 text-[13px] outline-none transition-[border-color,background-color] placeholder:text-muted-foreground/70 focus:border-primary/40 focus:bg-card"
       />
     );
   }
 
   return (
-    <div class="-mx-1.5 mt-2.5 grid gap-0.5">
+    <div className="-mx-1.5 mt-2.5 grid gap-0.5">
       {question.options.map((option, i) => (
         <Option
           key={option.label}
@@ -304,20 +304,20 @@ function Actions({ answers, options }: { answers: Answers; options?: PanelOption
   const { step, question, isFreeText } = answers;
 
   return (
-    <div class="flex items-center gap-2 px-4 pb-3 pt-0.5">
-      <span class="hidden text-[11px] text-muted-foreground/80 sm:inline">
+    <div className="flex items-center gap-2 px-4 pb-3 pt-0.5">
+      <span className="hidden text-[11px] text-muted-foreground/80 sm:inline">
         {!isFreeText ? copy.chat.ask.keys(Math.min(9, question.options.length)) : copy.chat.ask.continue}
       </span>
-      <div class="ml-auto flex items-center gap-1.5">
-        <Button size="sm" variant="ghost" class="h-8 rounded-lg" onClick={answers.skip}>
+      <div className="ml-auto flex items-center gap-1.5">
+        <Button size="sm" variant="ghost" className="h-8 rounded-lg" onClick={answers.skip}>
           {options?.skipLabel ?? copy.common.skip}
         </Button>
         {step > 0 && (
-          <Button size="sm" variant="outline" class="h-8 rounded-lg" onClick={() => answers.setStep(step - 1)}>
+          <Button size="sm" variant="outline" className="h-8 rounded-lg" onClick={() => answers.setStep(step - 1)}>
             {copy.common.back}
           </Button>
         )}
-        <Button size="sm" class="h-8 rounded-lg px-3.5" disabled={!answers.canSubmit} onClick={answers.next}>
+        <Button size="sm" className="h-8 rounded-lg px-3.5" disabled={!answers.canSubmit} onClick={answers.next}>
           {answers.isLast ? (options?.sendLabel ?? copy.chat.ask.send) : copy.common.next}
         </Button>
       </div>
@@ -357,29 +357,29 @@ export function AskPanel({ b, threadId, options }: { b: AskBlock; threadId?: str
 
   return (
     <div
-      class="enter mx-auto mb-2.5 max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-composer"
+      className="enter mx-auto mb-2.5 max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-composer"
       role="group"
       aria-label={copy.chat.ask.from(options?.from(step) ?? personaName())}
     >
       {count > 1 && (
-        <div class="h-[2px] w-full bg-muted/70">
-          <div class="h-full bg-primary transition-[width] duration-300 ease-[var(--ease)]" style={{ width: `${((step + 1) / count) * 100}%` }} />
+        <div className="h-[2px] w-full bg-muted/70">
+          <div className="h-full bg-primary transition-[width] duration-300 ease-[var(--ease)]" style={{ width: `${((step + 1) / count) * 100}%` }} />
         </div>
       )}
-      <div class="flex items-center gap-2 px-4 pt-3.5 pb-1">
-        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{question.header || copy.chat.ask.question}</span>
-        {question.multiSelect && <span class="text-[11px] text-muted-foreground/75">{copy.chat.ask.selectAny}</span>}
+      <div className="flex items-center gap-2 px-4 pt-3.5 pb-1">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{question.header || copy.chat.ask.question}</span>
+        {question.multiSelect && <span className="text-[11px] text-muted-foreground/75">{copy.chat.ask.selectAny}</span>}
         {count > 1 && <Stepper step={step} count={count} onStep={answers.setStep} />}
       </div>
       <div
         key={step}
-        class={cn(
+        className={cn(
           'px-4 pb-3.5 pt-1',
           direction === 'next' && 'animate-[step-next_0.18s_var(--ease)]',
           direction === 'prev' && 'animate-[step-prev_0.18s_var(--ease)]'
         )}
       >
-        <p class="select-text text-[15px] font-semibold leading-snug tracking-[-0.015em] text-foreground">{question.question}</p>
+        <p className="select-text text-[15px] font-semibold leading-snug tracking-[-0.015em] text-foreground">{question.question}</p>
         {options?.renderDetail(step)}
         <Choices answers={answers} />
       </div>

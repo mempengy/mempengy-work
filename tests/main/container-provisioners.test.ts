@@ -5,8 +5,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { DockerProvisioner } from '@mempengy/core/provisioning/docker-provisioner';
-import { inClusterOptions, KubernetesProvisioner } from '@mempengy/core/provisioning/kubernetes-provisioner';
+import { DockerProvisioner } from '@mempengy/provisioner-docker';
+import { inClusterOptions, KubernetesProvisioner } from '@mempengy/provisioner-kubernetes';
 import { AGENT_COMMAND, computeEnvironment } from '@mempengy/core/provisioning/compute-profiles';
 import type { ProvisionStart } from '@mempengy/core/provisioning/types';
 

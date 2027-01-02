@@ -10,7 +10,7 @@ import { AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { InMemoryCheckpointer } from '@mempengy/core/agent/checkpointer';
+import { InMemoryCheckpointer } from '@mempengy/core/agent/checkpoints/checkpointer';
 import { AgentService } from '@mempengy/core/agent/service';
 
 /** Holds back the saves of one graph's steps once it is told to, as slow data would. */

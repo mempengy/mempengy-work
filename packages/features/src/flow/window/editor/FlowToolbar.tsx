@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Code2, Copy, Eye, LayoutGrid, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Undo2 } from 'lucide-preact';
+import { ArrowRightLeft, Code2, Copy, Eye, LayoutGrid, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Undo2 } from 'lucide-react';
 import type { FlowDirection } from '@mempengy/shared/features/flow/common/flow';
 import { cn } from '@mempengy/feature-api/renderer';
 
@@ -17,7 +17,7 @@ function ToolButton({
   onClick: () => void;
   disabled?: boolean;
   active?: boolean;
-  children: preact.ComponentChildren;
+  children: React.ReactNode;
 }) {
   return (
     <Tip label={title}>
@@ -27,7 +27,7 @@ function ToolButton({
         aria-pressed={active === undefined ? undefined : active}
         disabled={disabled}
         onClick={onClick}
-        class={cn(
+        className={cn(
           'flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40',
           active && 'bg-accent text-foreground'
         )}
@@ -66,7 +66,7 @@ function CanvasButtons(props: CanvasControls) {
       <ToolButton title={flowCopy.editor.redo} onClick={props.onRedo} disabled={!has || !history.redo}>
         <Redo2 size={14} />
       </ToolButton>
-      <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+      <span className="mx-0.5 h-4 w-px shrink-0 bg-border" />
       <ToolButton title={flowCopy.editor.addStep} onClick={props.onAddStep} disabled={!has}>
         <Plus size={14} />
       </ToolButton>
@@ -74,7 +74,7 @@ function CanvasButtons(props: CanvasControls) {
         <LayoutGrid size={14} />
       </ToolButton>
       <ToolButton title={flowCopy.editor.layoutDirection(DIRECTION_NAME[direction])} onClick={props.onToggleDirection} disabled={!has}>
-        <ArrowRightLeft size={14} class={direction === 'TB' || direction === 'BT' ? 'rotate-90' : ''} />
+        <ArrowRightLeft size={14} className={direction === 'TB' || direction === 'BT' ? 'rotate-90' : ''} />
       </ToolButton>
       <ToolButton title={flowCopy.editor.snap} onClick={props.onToggleSnap} active={snap}>
         <Magnet size={14} />
@@ -108,9 +108,9 @@ export function FlowToolbar({
   onToggleSource: () => void;
 }) {
   return (
-    <div class="flex shrink-0 items-center gap-1 border-b bg-muted/30 px-3 py-1.5">
+    <div className="flex shrink-0 items-center gap-1 border-b bg-muted/30 px-3 py-1.5">
       <Tip label={status}>
-        <span class={cn('min-w-0 flex-1 truncate text-[11px] text-muted-foreground', isInvalid && 'text-destructive')} aria-live="polite">
+        <span className={cn('min-w-0 flex-1 truncate text-[11px] text-muted-foreground', isInvalid && 'text-destructive')} aria-live="polite">
           {status}
         </span>
       </Tip>

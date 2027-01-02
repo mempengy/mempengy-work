@@ -7,7 +7,7 @@ How the Desktop app talks to a Mempengy server (a "cloud" in the interface, a **
 The window never talks to a server. It calls the Desktop main process, and the main process holds every connection, credential and retry. A cloud is another place that runs the same handlers the local app runs, so one typed channel contract serves both:
 
 ```
-window (Preact)                Desktop main process                      Server
+window (React)                 Desktop main process                      Server
 api.threads.list()  ──►  places:invoke(placeId, channel, args)  ──►  POST /api/rpc  ──►  the same handler as local
         ▲                        RemoteManager / RemoteTransport              │
         └── places:event ◄── scoped events ◄── WebSocket /api/events ◄───────┘
@@ -42,6 +42,8 @@ The server runs the agent and owns the data (chats, artifacts, files, connectors
 
 A server asks for a token in `Authorization: Bearer …`. Desktop sends it only in headers, never in a URL or to the window, and every request uses `redirect: 'error'`.
 
+Feature manifests can scope identifiers inside their chat events and saved transcript blocks. The existing channel and event routing rules apply these transforms alongside core identifier scoping, so live updates and restored history refer to the same cloud-owned entities as feature API results. The routing rules receive the transforms from the main process, keeping the preload independent of feature manifests.
+
 ## Talking to a cloud
 
 `RemoteTransport` has two paths to one server.
@@ -71,7 +73,7 @@ The library (project and chat lists) of every cloud is read with `places:librari
 
 ## Capabilities
 
-A server advertises what it can do (`byok`, `byokHttp`, `livestreamBrowser`, `nativeBrowser`, `localFolders`, `windowTearOut`, `portTunnel`, plus those a feature declares with `hostCapabilities`). The interface shows only what the place supports. For example, `places:shareKey` needs `byok`, `tunnels:open` needs `portTunnel` (a Desktop-only loopback TCP tunnel over `/api/tunnels/:threadId/:port` to a running job's port on the cloud), and a Desktop-only action such as opening a local folder stays `localOnly`. The server adds `byok` only when the administrator sets `PENGY_ALLOW_BYOK=true` and `byokHttp` only with `PENGY_ALLOW_BYOK_HTTP=true`. `app:environment` tells the window whether it runs as `electron` or `web`, which is how the same UI works in both.
+A server advertises what it can do (`byok`, `byokHttp`, `livestreamBrowser`, `nativeBrowser`, `localFolders`, `windowTearOut`, `portTunnel`, `clientBridge`, plus those a feature declares with `hostCapabilities`). The interface shows only what the place supports. For example, `places:shareKey` needs `byok`, `tunnels:open` needs `portTunnel` (a Desktop-only loopback TCP tunnel over `/api/tunnels/:threadId/:port` to a running job's port on the cloud), `clientBridge` lets Desktop opt in per cloud to expose local device capabilities (such as Computer Use and per-chat Local Browser Use) over `/api/client-bridge`, and a Desktop-only action such as opening a local folder stays `localOnly`. The server adds `byok` only when the administrator sets `PENGY_ALLOW_BYOK=true` and `byokHttp` only with `PENGY_ALLOW_BYOK_HTTP=true`. `app:environment` tells the window whether it runs as `electron` or `web`, which is how the same UI works in both.
 
 ## Sharing a model key (BYOK)
 
@@ -121,6 +123,15 @@ A cloud can offer models through `PENGY_PROVIDERS_FILE` (see [self-hosting.md](.
 | Send a large payload                            | Use the blob path (`PUT /api/blobs`) or `BINARY_RETURN_CHANNELS`, not a bigger JSON body.                                                                  |
 
 Do not add a second route from the window to the network, a credential to a window, or a special case for one cloud. Tests: `tests/main/pairing.test.ts`, `remote-hosts.test.ts` and `remote-transport.test.ts`.
+
+## Client device bridge (Computer Use and Local Browser)
+
+A server always exposes `GET /api/client-bridge?clientId=<id>` (capability `clientBridge`), authenticated with the user's Bearer token and strictly scoped to the user's own container. Desktop opens this WebSocket only when the user opts in for a cloud in Settings → Clouds (`bridgeCapabilities` in `remote-hosts.json`, off by default).
+
+- **Multi-device routing**: The control plane (`ClientBridgeBroker`) tracks which Desktop `clientId` submitted or resumed each chat turn and routes reverse `clientCall` frames to that device (falling back to the user's most recently active connected Desktop), including across HA replicas via `Cluster`.
+- **Resource bounds**: The control plane caps bridge connections (8 per user), in-flight calls (16 per user), frame size (16 MB), and call duration (120 s).
+- **Computer Use**: The container runs an Electron-free proxy that exposes `computer_*` tools only while Desktop advertises `computer`. Desktop verifies user approvals from its own observed `interrupt` / `agent:resume` calls, enforces `ControlLock`, off-limits/high-risk app guards, the floating overlay, `⌃⌥⌘⎋` global Stop, and native `getDisplayMedia` preview locally.
+- **Local Browser**: Once Local Browser is enabled for a cloud, cloud chats use Desktop's native `WebContentsView` by default, while the agent (via `browser: "cloud"` on `browser_open_tab` / `browser_navigate`) or the user (via the `Cloud` / `Local` switch in the Browser tab) can choose the cloud container's headless browser for any tab or chat. Desktop blocks local filesystem reads (`file://` / `pengy-file://`) for cloud chats and automatically tunnels container `localhost:<port>` addresses through `PortTunnelManager`.
 
 ## Not covered here
 

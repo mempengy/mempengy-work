@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
+
+/** Derives a deterministic 32-byte Hub session encryption key from `PENGY_SECRET_KEY` when `PENGY_SESSION_KEY` is omitted. */
+export function deriveSessionKey(secretKey: string): Buffer {
+  return Buffer.from(hkdfSync('sha256', secretKey, '', 'mempengy-session-v1', 32));
+}
 
 /** Encrypts small JSON values with AES-256-GCM, so session secrets such as refresh tokens never sit in a store in the clear. */
 export class SecretBox {

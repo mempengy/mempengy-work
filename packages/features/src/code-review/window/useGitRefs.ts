@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { ipcErrorMessage } from '@mempengy/feature-api/renderer';
 import type { GitRefsResult } from '@mempengy/shared/features/code-review/common/types';
 import { folderName } from './codeFolders';

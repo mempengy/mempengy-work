@@ -1,5 +1,5 @@
-import { ArrowLeft, Check, ChevronRight, Workflow } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { ArrowLeft, Check, ChevronRight, Workflow } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { defaultFilter } from 'cmdk';
 import { updateSettings } from '@/state';
 import { Badge } from './ui/badge';
@@ -66,33 +66,33 @@ export function OrchestratorRows({ view, settings }: { view: OrchestratorView; s
     <>
       <CommandGroup>
         <CommandItem value={text.name} onSelect={() => void updateSettings({ orchestrator: { isOn: true } })}>
-          <Workflow size={14} class="shrink-0 text-muted-foreground" />
-          <span class="min-w-0 flex-1">
-            <span class="flex items-center gap-1.5 text-xs font-medium">
+          <Workflow size={14} className="shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 text-xs font-medium">
               {text.name}
               <Badge>{text.tag}</Badge>
             </span>
-            <span class="block text-[11px] text-muted-foreground">{text.about}</span>
+            <span className="block text-[11px] text-muted-foreground">{text.about}</span>
           </span>
-          {orchestrator.isOn && <Check size={13} class="text-primary" />}
+          {orchestrator.isOn && <Check size={13} className="text-primary" />}
         </CommandItem>
         {orchestrator.isOn &&
           ORCHESTRATOR_ROLES.map((role) => (
-            <CommandItem key={role} value={`${text.name} ${role}`} class="pl-7" onSelect={() => open(role)}>
-              <span class="min-w-0 flex-1">
-                <span class="block text-xs">{text.roles[role].name}</span>
-                <span class="block text-[11px] text-muted-foreground">{text.roles[role].does}</span>
+            <CommandItem key={role} value={`${text.name} ${role}`} className="pl-7" onSelect={() => open(role)}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs">{text.roles[role].name}</span>
+                <span className="block text-[11px] text-muted-foreground">{text.roles[role].does}</span>
               </span>
-              <span class={`max-w-32 truncate text-[11px] ${orchestrator[role] ? '' : 'text-muted-foreground'}`}>
+              <span className={`max-w-32 truncate text-[11px] ${orchestrator[role] ? '' : 'text-muted-foreground'}`}>
                 {roleModel(settings, orchestrator[role])}
               </span>
-              <ChevronRight size={12} class="shrink-0 text-muted-foreground" />
+              <ChevronRight size={12} className="shrink-0 text-muted-foreground" />
             </CommandItem>
           ))}
       </CommandGroup>
       {/* Until Build has a model of its own, there is no one to hand the edits to. */}
       {orchestrator.isOn && matchesName(search) && (!orchestrator.build || orchestrator.build === orchestrator.design) && (
-        <p class="px-2 py-1 text-[11px] text-muted-foreground">{text.pickBuild}</p>
+        <p className="px-2 py-1 text-[11px] text-muted-foreground">{text.pickBuild}</p>
       )}
       {settings.models.length > 0 && <CommandSeparator />}
     </>
@@ -104,21 +104,21 @@ export function RoleHeader({ view, role }: { view: OrchestratorView; role: Orche
   const text = copy.model.orchestrator;
 
   return (
-    <div class="px-1 pb-1.5">
-      <div class="flex items-center gap-1.5">
+    <div className="px-1 pb-1.5">
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
           aria-label={text.back}
-          class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+          className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent"
           // The list takes Enter for its highlighted row unless the key stops here.
           onKeyDown={(e) => e.key === 'Enter' && e.stopPropagation()}
           onClick={() => view.open(null)}
         >
           <ArrowLeft size={13} />
         </button>
-        <span class="text-xs font-medium">{text.roles[role].title}</span>
+        <span className="text-xs font-medium">{text.roles[role].title}</span>
       </div>
-      <p class="px-1 pt-0.5 text-[11px] text-muted-foreground">{text.roles[role].advice}</p>
+      <p className="px-1 pt-0.5 text-[11px] text-muted-foreground">{text.roles[role].advice}</p>
     </div>
   );
 }
@@ -127,8 +127,8 @@ export function RoleHeader({ view, role }: { view: OrchestratorView; role: Orche
 export function SameAsDesignItem({ view, role }: { view: OrchestratorView; role: OrchestratorRole }) {
   return (
     <CommandItem forceMount value={copy.model.orchestrator.sameAsDesign} onSelect={() => pickRoleModel(view, role, '')}>
-      <span class="flex-1">{copy.model.orchestrator.sameAsDesign}</span>
-      {!view.orchestrator[role] && <Check size={13} class="text-primary" />}
+      <span className="flex-1">{copy.model.orchestrator.sameAsDesign}</span>
+      {!view.orchestrator[role] && <Check size={13} className="text-primary" />}
     </CommandItem>
   );
 }

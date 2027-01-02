@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import type { CliStatus } from '@mempengy/shared/ipc';
 import { errorMessage } from '@mempengy/shared/errors';
 import { api } from '@/api';
@@ -49,11 +49,11 @@ export function CommandLineSection() {
 
   return (
     <section>
-      <h4 class="text-[13px] font-medium">{text.title}</h4>
-      <p class="mt-0.5 text-xs text-muted-foreground">{text.detail(theme.brand.appName)}</p>
-      <div class="mt-3 flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
+      <h4 className="text-[13px] font-medium">{text.title}</h4>
+      <p className="mt-0.5 text-xs text-muted-foreground">{text.detail(theme.brand.appName)}</p>
+      <div className="mt-3 flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
         <Dot on={status.state === 'installed'} />
-        <span class="min-w-0 flex-1 break-words text-xs text-muted-foreground">{describe(status)}</span>
+        <span className="min-w-0 flex-1 break-words text-xs text-muted-foreground">{describe(status)}</span>
         {status.state === 'installed' && (
           <Button size="sm" variant="outline" disabled={isBusy} onClick={() => void run(api.cli.uninstall())}>
             {text.remove}

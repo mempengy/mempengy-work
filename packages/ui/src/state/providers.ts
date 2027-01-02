@@ -1,7 +1,7 @@
 /** Connecting to model providers, and what is left of their usage limits. */
 import { renderSurface } from '../surface';
-import { useMemo } from 'preact/hooks';
-import { computed, signal } from '@preact/signals';
+import { useMemo } from 'react';
+import { computed, signal } from '@preact/signals-react';
 import type { Connected, ProviderAuthState, ProviderId, ProviderUsage } from '@mempengy/shared/ipc';
 import { apiAtPlace, currentPlace } from '../api';
 import { guarded, notice } from './notice';

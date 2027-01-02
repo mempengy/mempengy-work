@@ -1,7 +1,7 @@
 import { FormattingToolbar, useBlockNoteEditor, useSelectedBlocks, type FormattingToolbarProps } from '@blocknote/react';
-import { Bold, Check, ChevronDown, Code, Italic, Link, Strikethrough, Unlink } from 'lucide-preact';
-import type { RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { Bold, Check, ChevronDown, Code, Italic, Link, Strikethrough, Unlink } from 'lucide-react';
+import type { RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import type { Room } from './doc-comments';
 import { useDismiss } from './ui/use-dismiss';
@@ -55,7 +55,7 @@ type BlockType = (typeof TYPES)[number];
 
 /** Where a menu hangs off the bar. */
 interface Placement {
-  class: string;
+  className: string;
   'data-state': string;
   'data-side': string;
 }
@@ -68,7 +68,7 @@ function StyleButtons({ editor, onChange }: { editor: FormatEditor; onChange: ()
       {STYLES.map(({ style, label, icon: Icon }) => (
         <button
           key={style}
-          class={cn(button, !!active[style] && 'bg-accent text-primary')}
+          className={cn(button, !!active[style] && 'bg-accent text-primary')}
           title={label}
           aria-label={label}
           aria-pressed={!!active[style]}
@@ -87,9 +87,9 @@ function StyleButtons({ editor, onChange }: { editor: FormatEditor; onChange: ()
 function TypeMenu({ placement, current, onPick }: { placement: Placement; current: BlockType | undefined; onPick: (type: BlockType) => void }) {
   return (
     <div data-popover="block-type" {...placement}>
-      <div class="grid grid-cols-2 gap-0.5">
+      <div className="grid grid-cols-2 gap-0.5">
         {TYPES.map((type) => (
-          <button key={type.label} class={cn(button, 'justify-between gap-2 px-2')} onClick={() => onPick(type)}>
+          <button key={type.label} className={cn(button, 'justify-between gap-2 px-2')} onClick={() => onPick(type)}>
             {type.label} {type === current && <Check size={12} />}
           </button>
         ))}
@@ -128,15 +128,15 @@ function LinkField({ placement, editor, url, field, onUrl, onClose, onDone }: Li
 
   return (
     <div {...placement}>
-      <div class="flex h-8 items-center gap-2 rounded-md border border-transparent bg-muted pl-2.5 pr-[3px] transition-colors focus-within:border-foreground/20 focus-within:bg-background">
-        <Link size={13} class="shrink-0 text-muted-foreground" aria-hidden />
+      <div className="flex h-8 items-center gap-2 rounded-md border border-transparent bg-muted pl-2.5 pr-[3px] transition-colors focus-within:border-foreground/20 focus-within:bg-background">
+        <Link size={13} className="shrink-0 text-muted-foreground" aria-hidden />
         <input
           ref={field}
           value={url}
           placeholder={copy.editor.format.pasteLink}
           aria-label={copy.editor.format.linkAddress}
-          class="h-full min-w-0 flex-1 bg-transparent text-[13px] font-normal caret-primary outline-none placeholder:text-muted-foreground"
-          onInput={(e) => onUrl((e.target as HTMLInputElement).value)}
+          className="h-full min-w-0 flex-1 bg-transparent text-[13px] font-normal caret-primary outline-none placeholder:text-muted-foreground"
+          onChange={(e) => onUrl((e.target as HTMLInputElement).value)}
           onBlur={onClose}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' && e.key !== 'Escape') {
@@ -155,7 +155,7 @@ function LinkField({ placement, editor, url, field, onUrl, onClose, onDone }: Li
         />
         {editor.getSelectedLinkUrl() && (
           <button
-            class="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
             title={copy.editor.format.removeLink}
             aria-label={copy.editor.format.removeLink}
             onClick={unlink}
@@ -164,7 +164,7 @@ function LinkField({ placement, editor, url, field, onUrl, onClose, onDone }: Li
           </button>
         )}
         <button
-          class="h-6 shrink-0 rounded-sm bg-primary px-2.5 text-primary-foreground hover:opacity-90 disabled:bg-transparent disabled:text-muted-foreground/60"
+          className="h-6 shrink-0 rounded-sm bg-primary px-2.5 text-primary-foreground hover:opacity-90 disabled:bg-transparent disabled:text-muted-foreground/60"
           disabled={!url.trim()}
           onClick={link}
         >
@@ -187,20 +187,21 @@ interface BarRowProps {
 /** The buttons: block type, text styles, link. */
 function BarRow({ editor, current, menu, onType, onLink, onStyle }: BarRowProps) {
   return (
-    <div class="-mx-1 mb-1 flex items-center justify-center gap-0.5 border-b px-1 pb-1">
+    <div className="-mx-1 mb-1 flex items-center justify-center gap-0.5 border-b px-1 pb-1">
       {current && (
         <button
           data-popover="block-type"
-          class={cn(button, 'w-[116px] justify-between gap-1 px-2', menu === 'type' && 'bg-accent')}
+          className={cn(button, 'w-[116px] justify-between gap-1 px-2', menu === 'type' && 'bg-accent')}
           aria-expanded={menu === 'type'}
           onClick={onType}
         >
-          <span class="truncate">{current.label}</span> <ChevronDown size={12} class={cn('shrink-0 transition-transform', menu === 'type' && 'rotate-180')} />
+          <span className="truncate">{current.label}</span>{' '}
+          <ChevronDown size={12} className={cn('shrink-0 transition-transform', menu === 'type' && 'rotate-180')} />
         </button>
       )}
       <StyleButtons editor={editor} onChange={onStyle} />
       <button
-        class={cn(button, (menu === 'link' || editor.getSelectedLinkUrl()) && 'bg-accent text-primary')}
+        className={cn(button, (menu === 'link' || editor.getSelectedLinkUrl()) && 'bg-accent text-primary')}
         title={copy.editor.format.link}
         aria-label={copy.editor.format.link}
         aria-expanded={menu === 'link'}
@@ -217,7 +218,7 @@ function hangMenu(height: number, room: Room): Placement {
   const up = room.below < height && room.above > room.below;
 
   return {
-    class: cn('popover-motion absolute inset-x-0 rounded-lg border bg-popover p-1 shadow-popover', up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'),
+    className: cn('popover-motion absolute inset-x-0 rounded-lg border bg-popover p-1 shadow-popover', up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'),
     'data-state': 'open',
     'data-side': up ? 'top' : 'bottom'
   };

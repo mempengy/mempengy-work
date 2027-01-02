@@ -70,6 +70,8 @@ export interface PkceFlowConfig {
   callbackPath?: string;
   /** Added to the authorize URL as they are. */
   extraAuthorizeParams?: Record<string, string>;
+  /** Added to the code exchange as they are, such as a confidential client's `client_secret`. */
+  extraTokenParams?: Record<string, string>;
   /** Replaces the client id, the extra authorize parameters and the code exchange. */
   hooks?: PkceFlowHooks;
   /** Optional override for parsing the exchange response. */
@@ -263,7 +265,8 @@ export async function exchangePkceCode(
     code_verifier: verifier,
     code_challenge_method: 'S256',
     ...(cfg.clientId ? { client_id: cfg.clientId } : {}),
-    ...((cfg.callbackParam ?? 'redirect_uri') === 'redirect_uri' ? { grant_type: 'authorization_code', redirect_uri: callbackUrl } : {})
+    ...((cfg.callbackParam ?? 'redirect_uri') === 'redirect_uri' ? { grant_type: 'authorization_code', redirect_uri: callbackUrl } : {}),
+    ...(cfg.extraTokenParams ?? {})
   };
   const body = encoding === 'json' ? JSON.stringify(params) : new URLSearchParams(params).toString();
   const contentType = encoding === 'json' ? 'application/json' : 'application/x-www-form-urlencoded';

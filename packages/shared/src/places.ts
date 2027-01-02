@@ -14,7 +14,8 @@ export const HOST_CAPABILITIES = [
   'localFolders',
   'windowTearOut',
   'repositoryProjects',
-  'portTunnel'
+  'portTunnel',
+  'clientBridge'
 ] as const;
 
 /** Name a capability a feature declares in `hostCapabilities` here too, so the compiler knows it (see `FeatureArtifactKinds`). */
@@ -32,6 +33,8 @@ export interface Place {
   mode: HostDiscovery['mode'];
   auth: HostDiscovery['auth'];
   capabilities: HostCapability[];
+  /** Local Desktop capabilities the user opted to bridge to this cloud (stored locally on Desktop). */
+  bridgeCapabilities?: string[];
 }
 
 export type PlaceLibrary = { placeId: string; tree: WorkspaceTree; threads: ThreadRow[] } | { placeId: string; error: string };

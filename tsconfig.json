@@ -4,14 +4,11 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "jsxImportSource": "preact",
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
     "paths": {
       "@/*": ["./packages/ui/src/*"],
-      "react": ["./node_modules/preact/compat"],
-      "react-dom": ["./node_modules/preact/compat"],
       "@mempengy/hub-sdk": ["./packages/hub-sdk/src/index.ts"],
       "@mempengy/hub-sdk/*": ["./packages/hub-sdk/src/*"],
       "@mempengy/model-authorizer-groups": ["./modules/model-authorizer-groups/src/index.ts"],
@@ -24,6 +21,12 @@
       "@mempengy/authenticator-oauth2/package.json": ["./modules/authenticator-oauth2/package.json"],
       "@mempengy/authenticator-saml": ["./modules/authenticator-saml/src/index.ts"],
       "@mempengy/authenticator-saml/package.json": ["./modules/authenticator-saml/package.json"],
+      "@mempengy/provisioner-process": ["./modules/provisioner-process/src/index.ts"],
+      "@mempengy/provisioner-process/package.json": ["./modules/provisioner-process/package.json"],
+      "@mempengy/provisioner-docker": ["./modules/provisioner-docker/src/index.ts"],
+      "@mempengy/provisioner-docker/package.json": ["./modules/provisioner-docker/package.json"],
+      "@mempengy/provisioner-kubernetes": ["./modules/provisioner-kubernetes/src/index.ts"],
+      "@mempengy/provisioner-kubernetes/package.json": ["./modules/provisioner-kubernetes/package.json"],
       "@mempengy/shared/*": ["./packages/shared/src/*"],
       "@mempengy/themes/*": ["./packages/themes/src/*"],
       "@mempengy/core/*": ["./packages/core/src/*"],
@@ -36,5 +39,5 @@
       "@mempengy/web/*": ["./apps/web/src/*"]
     }
   },
-  "include": ["apps", "packages", "tools/build", "tests", "tools/evals"]
+  "include": ["apps", "packages", "modules", "tools/build", "tests", "tools/evals"]
 }

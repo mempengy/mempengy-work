@@ -1,5 +1,4 @@
-import { createContext } from 'preact';
-import { useContext } from 'preact/hooks';
+import { createContext, useContext } from 'react';
 import { activeId, appMode, focusedNewChat, newChatIn, projectById, threadById } from '@/state';
 import type { ThreadMode } from '@mempengy/shared/events';
 import type { ThreadRow } from '@mempengy/shared/ipc';

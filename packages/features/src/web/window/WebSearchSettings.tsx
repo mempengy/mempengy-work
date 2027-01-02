@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'react';
 import { cn, contribClient, useSettingsScope, Dot, notice } from '@mempengy/feature-api/renderer';
 import { copy as sharedCopy, errorMessage } from '@mempengy/shared/feature-api/shared';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -19,25 +19,25 @@ interface SearchKeyFieldsProps {
 
 function SearchKeyFields({ provider, isSaved, draft, onDraft, isBusy, onSave, onClear }: SearchKeyFieldsProps) {
   return (
-    <div class="space-y-2">
-      <div class="flex items-center gap-2 text-xs text-muted-foreground">
+    <div className="space-y-2">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <Dot on={isSaved} />
         <span>{isSaved ? copy.settings.keySaved : copy.settings.noKey}</span>
         {isSaved && (
-          <Button size="sm" variant="ghost" class="ml-auto h-6 px-2 text-xs" onClick={onClear}>
+          <Button size="sm" variant="ghost" className="ml-auto h-6 px-2 text-xs" onClick={onClear}>
             {copy.settings.removeKey}
           </Button>
         )}
       </div>
-      <div class="flex gap-2">
+      <div className="flex gap-2">
         <Input
-          class="h-8 text-xs"
+          className="h-8 text-xs"
           type="password"
-          autocomplete="off"
-          spellcheck={false}
+          autoComplete="off"
+          spellCheck={false}
           placeholder={copy.settings.keyHint(provider.hint)}
           value={draft}
-          onInput={(e) => onDraft((e.target as HTMLInputElement).value)}
+          onChange={(e) => onDraft((e.target as HTMLInputElement).value)}
           onKeyDown={(e) => e.key === 'Enter' && onSave()}
         />
         <Button size="sm" disabled={!draft.trim() || isBusy} onClick={onSave}>
@@ -50,14 +50,14 @@ function SearchKeyFields({ provider, isSaved, draft, onDraft, isBusy, onSave, on
 
 function SearchUrlFields({ hint, draft, onDraft, onSave }: { hint: string; draft: string; onDraft: (draft: string) => void; onSave: () => void }) {
   return (
-    <div class="flex gap-2">
+    <div className="flex gap-2">
       <Input
-        class="h-8 text-xs"
+        className="h-8 text-xs"
         type="url"
-        spellcheck={false}
+        spellCheck={false}
         placeholder={hint}
         value={draft}
-        onInput={(e) => onDraft((e.target as HTMLInputElement).value)}
+        onChange={(e) => onDraft((e.target as HTMLInputElement).value)}
         onBlur={onSave}
         onKeyDown={(e) => e.key === 'Enter' && onSave()}
       />
@@ -81,7 +81,7 @@ export function WebSearchSettings() {
   }, [webClient]);
   useEffect(() => setUrlDraft(current?.searxngUrl ?? ''), [current?.searxngUrl]);
   if (!current) {
-    return <div class="py-6 text-center text-xs text-muted-foreground">{sharedCopy.common.loading}</div>;
+    return <div className="py-6 text-center text-xs text-muted-foreground">{sharedCopy.common.loading}</div>;
   }
 
   const chosen = SEARCH_PROVIDERS.find((provider) => provider.id === current.provider) ?? SEARCH_PROVIDERS[0];
@@ -113,13 +113,13 @@ export function WebSearchSettings() {
 
   return (
     <section>
-      <p class="text-xs text-muted-foreground">{copy.settings.detail(personaName())}</p>
-      <div class="mt-3 space-y-3 rounded-lg border bg-card p-3.5">
-        <div class="flex flex-wrap gap-1.5">
+      <p className="text-xs text-muted-foreground">{copy.settings.detail(personaName())}</p>
+      <div className="mt-3 space-y-3 rounded-lg border bg-card p-3.5">
+        <div className="flex flex-wrap gap-1.5">
           {SEARCH_PROVIDERS.map((provider) => (
             <button
               key={provider.id}
-              class={cn(
+              className={cn(
                 'h-7 rounded-md border px-2.5 text-xs transition-colors',
                 chosen.id === provider.id ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent'
               )}
@@ -130,7 +130,7 @@ export function WebSearchSettings() {
             </button>
           ))}
         </div>
-        <p class="text-xs text-muted-foreground">{chosen.docs}</p>
+        <p className="text-xs text-muted-foreground">{chosen.docs}</p>
         {chosen.needsKey && (
           <SearchKeyFields
             provider={chosen}

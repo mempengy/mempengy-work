@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useState } from 'react';
 import { BUDGET_STEP_TOKENS } from '@mempengy/shared/features/huddle/common/hats';
 import { ipcErrorMessage, notice, usePaneThreadId } from '@mempengy/feature-api/renderer';
 import { isHuddleLive } from '../members';
@@ -42,22 +42,24 @@ export function BudgetCard() {
   };
 
   return (
-    <div class="enter mx-auto mb-2.5 max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-composer" role="group" aria-label={words.title}>
-      <div class="px-4 pb-3 pt-3.5">
-        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{words.header}</span>
-        <p class="mt-1 text-[15px] font-semibold leading-snug tracking-[-0.015em] text-foreground">{words.title}</p>
-        <p class="mt-1 text-xs tabular-nums text-muted-foreground">{words.used(formatUsedTokens(running.usedTokens), formatBudget(running.budgetTokens))}</p>
-        <div class="-mx-1.5 mt-2.5 grid gap-0.5">
+    <div className="enter mx-auto mb-2.5 max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-composer" role="group" aria-label={words.title}>
+      <div className="px-4 pb-3 pt-3.5">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{words.header}</span>
+        <p className="mt-1 text-[15px] font-semibold leading-snug tracking-[-0.015em] text-foreground">{words.title}</p>
+        <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+          {words.used(formatUsedTokens(running.usedTokens), formatBudget(running.budgetTokens))}
+        </p>
+        <div className="-mx-1.5 mt-2.5 grid gap-0.5">
           {choices.map((choice) => (
             <button
               key={choice.label}
               type="button"
-              class="rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted/55 disabled:opacity-50"
+              className="rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted/55 disabled:opacity-50"
               disabled={isBusy}
               onClick={() => void choose(choice.act)}
             >
-              <span class="block text-[13px] font-medium leading-snug text-foreground">{choice.label}</span>
-              <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">{choice.detail}</span>
+              <span className="block text-[13px] font-medium leading-snug text-foreground">{choice.label}</span>
+              <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{choice.detail}</span>
             </button>
           ))}
         </div>

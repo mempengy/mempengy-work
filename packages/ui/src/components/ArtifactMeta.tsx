@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { useDocs } from '@/docs';
 import { actorName } from '@/state';
 import { ago, when } from '@/lib/format';
@@ -22,12 +22,12 @@ function useMinute() {
 /** Who an artifact is by and when it was made and last changed, in one line. Clicking it shows the details. */
 export function ArtifactMeta({
   docId,
-  class: cls,
+  className: cls,
   align = 'start',
   side
 }: {
   docId: number;
-  class?: string;
+  className?: string;
   align?: 'start' | 'end';
   side?: 'top' | 'bottom';
 }) {
@@ -58,23 +58,23 @@ export function ArtifactMeta({
         <button
           type="button"
           aria-label={copy.editor.meta.details}
-          class={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-xs text-muted-foreground transition-colors hover:text-foreground', cls)}
+          className={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-xs text-muted-foreground transition-colors hover:text-foreground', cls)}
         >
           {/* A member the chat no longer has (a fork) has a name but no avatar. */}
           {author && isAgentHere(author) && <ActorMark actor={author} size={14} />}
-          <span class="truncate">
+          <span className="truncate">
             {[authorText, doc.createdAt ? copy.editor.meta.createdAt(when(doc.createdAt, false)) : null, edited].filter(Boolean).join(' · ')}
           </span>
         </button>
       </PopoverTrigger>
-      <PopoverContent class="w-60 p-3" align={align} side={side} collisionPadding={8}>
-        <dl class="grid grid-cols-[76px_1fr] gap-x-2 gap-y-1.5 text-xs">
+      <PopoverContent className="w-60 p-3" align={align} side={side} collisionPadding={8}>
+        <dl className="grid grid-cols-[76px_1fr] gap-x-2 gap-y-1.5 text-xs">
           {rows.map(
             ([label, value]) =>
               value && (
                 <>
-                  <dt class="text-muted-foreground">{label}</dt>
-                  <dd class="min-w-0 break-words">{value}</dd>
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="min-w-0 break-words">{value}</dd>
                 </>
               )
           )}

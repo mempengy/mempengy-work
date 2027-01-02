@@ -1,6 +1,6 @@
-import { ArrowLeftRight, Folder, FolderOpen, GitBranch, GitMerge, GitPullRequest, Loader2 } from 'lucide-preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import { cn, pickProjectFolder, renderSurface } from '@mempengy/feature-api/renderer';
+import { ArrowLeftRight, Folder, FolderOpen, GitBranch, GitMerge, GitPullRequest, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { cn, gitProviderView, pickProjectFolder, renderSurface } from '@mempengy/feature-api/renderer';
 import { Alert } from '@mempengy/ui/components/ui/alert';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -12,7 +12,7 @@ import { copy } from '@mempengy/shared/features/code-review/copy';
 import { folderName, listCodeFolders } from './codeFolders';
 import { ComboPicker, type ComboGroup } from './ComboPicker';
 import { openReview } from './openReview';
-import { openingReviewKey, reviewApi, reviewRepoFolder } from './state';
+import { openingReviewKey, reviewApi, reviewConfig, reviewRepoFolder } from './state';
 import { useGitRefs } from './useGitRefs';
 
 export const WORKING_TREE_REF = '__WORKING_TREE__';
@@ -47,11 +47,11 @@ function RepositoryRow({ folder, folders }: { folder: string; folders: string[] 
   };
 
   return (
-    <div class="space-y-1.5">
-      <div class="text-xs font-medium text-muted-foreground">{copy.home.repository}</div>
-      <div class="flex gap-2">
+    <div className="space-y-1.5">
+      <div className="text-xs font-medium text-muted-foreground">{copy.home.repository}</div>
+      <div className="flex gap-2">
         <ComboPicker
-          class="h-9 flex-1"
+          className="h-9 flex-1"
           icon={<Folder size={14} />}
           value={folder}
           selectedLabel={folder ? folderName(folder) : copy.home.selectRepo}
@@ -61,7 +61,7 @@ function RepositoryRow({ folder, folders }: { folder: string; folders: string[] 
           onSelect={(path) => (reviewRepoFolder.value = path)}
         />
         {renderSurface() !== 'web' && (
-          <Button variant="outline" class="h-9 rounded-lg px-3.5 text-[13px]" onClick={() => void browse()}>
+          <Button variant="outline" className="h-9 rounded-lg px-3.5 text-[13px]" onClick={() => void browse()}>
             <FolderOpen size={13} />
             {copy.git.browse}
           </Button>
@@ -89,9 +89,9 @@ function RevisionRow({
   const suggested: ComboGroup[] = [{ heading: copy.home.suggested, items: [{ value: WORKING_TREE_REF, label: copy.git.uncommitted }] }];
 
   return (
-    <div class="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
-      <div class="space-y-1.5">
-        <div class="text-xs font-medium text-muted-foreground">{copy.git.base}</div>
+    <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
+      <div className="space-y-1.5">
+        <div className="text-xs font-medium text-muted-foreground">{copy.git.base}</div>
         <ComboPicker
           icon={<GitBranch size={14} />}
           value={baseRef}
@@ -100,13 +100,13 @@ function RevisionRow({
           searchPlaceholder={copy.home.searchRefs}
           emptyText={copy.home.noMatch}
           onSelect={onBase}
-          class="h-9 w-full"
+          className="h-9 w-full"
         />
       </div>
       <Button
         variant="outline"
         size="icon"
-        class="size-9 rounded-lg"
+        className="size-9 rounded-lg"
         title={copy.git.swap}
         aria-label={copy.git.swap}
         disabled={headRef === WORKING_TREE_REF}
@@ -118,12 +118,12 @@ function RevisionRow({
       >
         <ArrowLeftRight
           size={13}
-          class={cn('transition-transform duration-200 ease-[var(--ease-spring)]')}
+          className={cn('transition-transform duration-200 ease-[var(--ease-spring)]')}
           style={{ transform: `rotate(${swapCount * 180}deg)` }}
         />
       </Button>
-      <div class="space-y-1.5">
-        <div class="text-xs font-medium text-muted-foreground">{copy.git.compare}</div>
+      <div className="space-y-1.5">
+        <div className="text-xs font-medium text-muted-foreground">{copy.git.compare}</div>
         <ComboPicker
           icon={<GitBranch size={14} />}
           value={headRef}
@@ -132,7 +132,7 @@ function RevisionRow({
           searchPlaceholder={copy.home.searchRefs}
           emptyText={copy.home.noMatch}
           onSelect={onHead}
-          class="h-9 w-full"
+          className="h-9 w-full"
         />
       </div>
     </div>
@@ -186,17 +186,11 @@ export function LocalCompare() {
 
   const compare = (base: string, head: string) => {
     if (head === headRef && base === baseRef && matchedPull && matchedPull.matchKind !== 'branch_diverged') {
-      if (matchedPull.source === 'github') {
-        void openReview({ kind: 'github', slug: matchedPull.repoSlug, number: matchedPull.number });
-
-        return;
-      }
-
       void openReview({
-        kind: 'gitlab',
-        serverId: matchedPull.serverId ?? 'gitlab.com',
-        projectPath: matchedPull.repoSlug,
-        iid: matchedPull.number
+        kind: 'remote',
+        serverId: matchedPull.serverId,
+        slug: matchedPull.slug,
+        number: matchedPull.number
       });
 
       return;
@@ -220,49 +214,55 @@ export function LocalCompare() {
   }, [refs, folder, baseRef, headRef, matchedPull]);
 
   return (
-    <Card class="p-5">
+    <Card className="p-5">
       <RepositoryRow folder={folder} folders={folders} />
 
       <Collapse open={!folder && !error}>
-        <p class="pt-3 text-xs text-muted-foreground">{copy.home.pickGitFolder}</p>
+        <p className="pt-3 text-xs text-muted-foreground">{copy.home.pickGitFolder}</p>
       </Collapse>
 
       <Collapse open={Boolean(folder) && !refs && !error}>
-        <p class="flex items-center gap-1.5 pt-3 text-xs text-muted-foreground">
-          <Loader2 size={12} class="animate-spin" />
+        <p className="flex items-center gap-1.5 pt-3 text-xs text-muted-foreground">
+          <Loader2 size={12} className="animate-spin" />
           {copy.home.openingRepository}
         </p>
       </Collapse>
 
       <Collapse open={Boolean(error)}>
-        <div class="pt-4">{error && <Alert>{error}</Alert>}</div>
+        <div className="pt-4">{error && <Alert>{error}</Alert>}</div>
       </Collapse>
 
       <Collapse open={Boolean(refs)}>
         {refs && (
-          <div class="space-y-4 pt-4">
+          <div className="space-y-4 pt-4">
             <RevisionRow refs={refs} baseRef={baseRef} headRef={headRef} onBase={setBaseRef} onHead={setHeadRef} />
 
-            <div class="flex items-center gap-2 border-t pt-3">
+            <div className="flex items-center gap-2 border-t pt-3">
               {refs.hasUncommitted && (
                 <Button variant="ghost" size="sm" onClick={() => compare('HEAD', WORKING_TREE_REF)}>
                   {copy.home.reviewUncommitted}
                 </Button>
               )}
               {matchedPull && matchedPull.matchKind !== 'branch_diverged' && (
-                <Badge variant={matchedPull.state === 'merged' ? 'muted' : 'success'} class="gap-1 text-[11px] font-medium">
+                <Badge variant={matchedPull.state === 'merged' ? 'muted' : 'success'} className="gap-1 text-[11px] font-medium">
                   {matchedPull.state === 'merged' ? <GitMerge size={11} /> : <GitPullRequest size={11} />}
-                  {copy.diff.matchedPullChip(
-                    matchedPull.source === 'github' ? 'PR #' : 'MR !',
-                    matchedPull.number,
-                    matchedPull.state === 'merged' ? copy.diff.remoteStateMerged : copy.diff.remoteStateOpen
-                  )}
+                  {(() => {
+                    const server = reviewConfig.value?.servers.find((entry) => entry.server.id === matchedPull.serverId)?.server;
+                    const view = server ? gitProviderView(server.providerId) : undefined;
+                    const prefix = view?.changeRequest ? `${view.changeRequest.short} ` : '#';
+
+                    return copy.diff.matchedPullChip(
+                      prefix,
+                      matchedPull.number,
+                      matchedPull.state === 'merged' ? copy.diff.remoteStateMerged : copy.diff.remoteStateOpen
+                    );
+                  })()}
                 </Badge>
               )}
-              <span class="flex-1" />
+              <span className="flex-1" />
               <Button disabled={openingReviewKey.value !== null} onClick={() => compare(baseRef, headRef)}>
                 {copy.git.compareButton}
-                <Kbd class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
+                <Kbd className="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
               </Button>
             </div>
           </div>

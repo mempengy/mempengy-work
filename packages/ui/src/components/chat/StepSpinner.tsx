@@ -1,5 +1,5 @@
-import { Loader2 } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { Loader2 } from 'lucide-react';
+import { useState } from 'react';
 
 const TURN_MS = 1000; // as long as `animate-spin` takes
 
@@ -7,5 +7,5 @@ const TURN_MS = 1000; // as long as `animate-spin` takes
 export function StepSpinner() {
   const [offset] = useState(() => Date.now() % TURN_MS);
 
-  return <Loader2 size={13} class="shrink-0 animate-spin text-primary" style={{ animationDelay: `-${offset}ms` }} />;
+  return <Loader2 size={13} className="shrink-0 animate-spin text-primary" style={{ animationDelay: `-${offset}ms` }} />;
 }

@@ -1,4 +1,4 @@
-import { Users } from 'lucide-preact';
+import { Users } from 'lucide-react';
 
 import { stateOf } from '@/agent';
 import { findTask } from '@mempengy/shared/transcript';

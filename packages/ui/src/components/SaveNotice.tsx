@@ -8,8 +8,8 @@ export function SaveNotice({ session }: { session: ArtifactSession | null }) {
   const { theirs, error } = session?.state.value ?? {};
   if (theirs) {
     return (
-      <div class="flex shrink-0 items-center gap-2 border-b bg-notice/10 px-3 py-1.5 text-xs">
-        <span class="flex-1">{copy.editor.save.changed(actorName(theirs.actor))}</span>
+      <div className="flex shrink-0 items-center gap-2 border-b bg-notice/10 px-3 py-1.5 text-xs">
+        <span className="flex-1">{copy.editor.save.changed(actorName(theirs.actor))}</span>
         <Button size="sm" variant="outline" onClick={() => void session?.keepMine()}>
           {copy.editor.save.keepMine}
         </Button>
@@ -21,7 +21,7 @@ export function SaveNotice({ session }: { session: ArtifactSession | null }) {
   }
 
   if (error) {
-    return <div class="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive">{copy.editor.save.failed(error)}</div>;
+    return <div className="shrink-0 border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive">{copy.editor.save.failed(error)}</div>;
   }
 
   return null;

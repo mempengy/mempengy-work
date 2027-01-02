@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-preact';
+import { Lock } from 'lucide-react';
 import { personaName, Waiting } from '@mempengy/feature-api/renderer';
 import { Avatar } from '@mempengy/ui/components/ui/avatar';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -24,8 +24,8 @@ export function PrivateAiMessages({
   const liveText = streamingNoteDeltas.value;
 
   return (
-    <div class="mx-3 mb-3 space-y-3 rounded-lg bg-secondary/70 p-3">
-      <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <div className="mx-3 mb-3 space-y-3 rounded-lg bg-secondary/70 p-3">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Lock size={11} />
         {copy.thread.privateNotOn(remoteName)}
       </div>
@@ -34,21 +34,21 @@ export function PrivateAiMessages({
         const isAssistant = note.role === 'assistant';
 
         return (
-          <div key={note.id} class="flex items-start gap-2.5">
+          <div key={note.id} className="flex items-start gap-2.5">
             {isAssistant ? <PengyMarkAvatar size="sm" /> : <Avatar size="sm" name={copy.thread.you} tone="neutral" />}
-            <div class="min-w-0 flex-1">
-              <div class="text-[13px] font-semibold">{isAssistant ? personaName() : copy.thread.you}</div>
-              <div class="mt-0.5">
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-semibold">{isAssistant ? personaName() : copy.thread.you}</div>
+              <div className="mt-0.5">
                 {text ? (
                   <CollapsibleMarkdown text={text} isStreaming={isAssistant && liveText[note.id] !== undefined} collapsedHeight={160} />
                 ) : (
-                  <span class="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Waiting size={15} />
                     {copy.thread.thinking}
                   </span>
                 )}
               </div>
-              <div class="mt-1.5 flex items-center gap-1.5">
+              <div className="mt-1.5 flex items-center gap-1.5">
                 {isAssistant && text && (
                   <Button variant="outline" size="sm" onClick={() => onUseAsReply(note, text)}>
                     {copy.thread.useAsReply(remoteName)}

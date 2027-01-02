@@ -1,6 +1,5 @@
-import { Maximize2, Minimize2, PanelRight } from 'lucide-preact';
-import { useEffect } from 'preact/hooks';
-import { isTabOffered } from '@/chat-slots';
+import { Maximize2, Minimize2, PanelRight } from 'lucide-react';
+import { useEffect } from 'react';
 import { usePaneContext, usePaneId, usePaneThread, usePaneThreadId } from '@/pane-context';
 import { usePaneView } from './pane-view';
 import {
@@ -20,7 +19,7 @@ import {
 } from '@/layout';
 import { useDocSync } from '@/docs';
 import { closeTab, isContribTab, isTabOpenElsewhere, keyOf, layoutOf, reopenTab, type Tab } from '@/tabs';
-import { featureTab } from '@/contrib-host/registry';
+import { featureTab, isTabOffered } from '@/contrib-host/registry';
 import { Button } from './ui/button';
 import { ResizeHandle } from './ui/resize';
 import { Tip } from './ui/tooltip';
@@ -96,7 +95,7 @@ function FullWidthButton({ fullWidth, onToggle }: { fullWidth: boolean; onToggle
       <Button
         variant="ghost"
         size={fullWidth ? 'sm' : 'icon'}
-        class={cn(
+        className={cn(
           'no-drag relative shrink-0 transition-[padding,background-color,color] duration-200 ease-[var(--ease)] motion-reduce:transition-none',
           fullWidth && 'h-7 gap-1.5 bg-accent px-2 text-xs font-medium text-primary hover:bg-accent/80'
         )}
@@ -104,23 +103,23 @@ function FullWidthButton({ fullWidth, onToggle }: { fullWidth: boolean; onToggle
         aria-pressed={fullWidth}
         onClick={() => onToggle(!fullWidth)}
       >
-        <span class="relative flex size-3.5 shrink-0 items-center justify-center">
+        <span className="relative flex size-3.5 shrink-0 items-center justify-center">
           <Maximize2
             size={14}
-            class={cn(
+            className={cn(
               'absolute transition-[opacity,transform] duration-200 ease-[var(--ease)] motion-reduce:transition-none',
               fullWidth ? 'scale-75 rotate-45 opacity-0' : 'scale-100 rotate-0 opacity-100'
             )}
           />
           <Minimize2
             size={14}
-            class={cn(
+            className={cn(
               'absolute transition-[opacity,transform] duration-200 ease-[var(--ease)] motion-reduce:transition-none',
               fullWidth ? 'scale-100 rotate-0 opacity-100' : 'scale-75 -rotate-45 opacity-0'
             )}
           />
         </span>
-        {fullWidth && <span class="enter-soft whitespace-nowrap">{copy.app.restorePanel}</span>}
+        {fullWidth && <span className="enter-soft whitespace-nowrap">{copy.app.restorePanel}</span>}
       </Button>
     </Tip>
   );
@@ -145,10 +144,10 @@ function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, sta
   useStripShown(id);
 
   return (
-    <div class="flex h-12 shrink-0 items-center gap-1 border-b pr-3">
+    <div className="flex h-12 shrink-0 items-center gap-1 border-b pr-3">
       {/* Drag only the empty bits. A no-drag scroll strip lets its scrolled-away tabs punch holes in the middle pane's header. */}
       <div
-        class={cn(
+        className={cn(
           'h-full shrink-0',
           !dragging.value && !windowResizing.value && 'transition-[width] duration-[400ms] ease-[var(--ease)] motion-reduce:transition-none',
           open && 'drag'
@@ -163,13 +162,13 @@ function PaneHeader({ id, layout, active, width, open, fullWidth, isOverlay, sta
         onCloseOther={(tab) => closeOtherPaneTabs(id, layout, tab, paneId)}
       />
       {id && <OpenMenu id={id} activeTab={active ?? undefined} />}
-      <div class={cn('h-full min-w-2 flex-1', open && 'drag')} />
+      <div className={cn('h-full min-w-2 flex-1', open && 'drag')} />
       <PaneActions active={active} threadId={id} />
       {!isOverlay || fullWidth ? <FullWidthButton fullWidth={fullWidth} onToggle={onToggleFullWidth} /> : null}
       {onClosePane && (
         <Tip label={copy.app.panelTitle} side="bottom">
-          <Button variant="ghost" size="icon" class="no-drag shrink-0" aria-label={copy.app.panel} onClick={onClosePane}>
-            <PanelRight size={15} class="text-primary" />
+          <Button variant="ghost" size="icon" className="no-drag shrink-0" aria-label={copy.app.panel} onClick={onClosePane}>
+            <PanelRight size={15} className="text-primary" />
           </Button>
         </Tip>
       )}
@@ -212,7 +211,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   return (
     <div
       data-right-pane
-      class={paneClass(open, isOverlay)}
+      className={paneClass(open, isOverlay)}
       style={{ width: open ? width : 0, opacity: open ? 1 : 0, borderLeftWidth: open && !fullWidth ? 1 : 0 }}
     >
       {open && !fullWidth && (
@@ -226,9 +225,9 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
         />
       )}
       {/* Clip, not hidden: a hidden box can still be scrolled (by scrollIntoView or focus), sliding the native view over the border. */}
-      <div class="h-full overflow-clip">
+      <div className="h-full overflow-clip">
         {/* The border takes 1px of the pane's width when split. */}
-        <div class="flex h-full flex-col" style={{ width: fullWidth ? '100%' : width - 1 }}>
+        <div className="flex h-full flex-col" style={{ width: fullWidth ? '100%' : width - 1 }}>
           <PaneHeader
             id={id}
             layout={lay}
@@ -241,7 +240,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
             onToggleFullWidth={setFullWidth}
             onClosePane={pane ? () => pane.setRightPaneOpen(false) : undefined}
           />
-          <div class="min-h-0 flex-1">
+          <div className="min-h-0 flex-1">
             {active && <TabBody tab={active} threadId={id} open={open} dark={dark} />}
             {!active && id && <EmptyState id={id} />}
           </div>

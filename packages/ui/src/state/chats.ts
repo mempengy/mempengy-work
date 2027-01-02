@@ -1,4 +1,5 @@
 /** Changing chats, and turning the draft into one. */
+import { batch } from '@preact/signals-react';
 import type { PermissionMode } from '@mempengy/shared/events';
 import type { ThreadRow } from '@mempengy/shared/ipc';
 import { api, currentPlace, invokeAtPlace } from '../api';
@@ -6,6 +7,7 @@ import { pruneNavThread, replaceNav } from '../history';
 import { copy } from '@mempengy/themes/active';
 import {
   changeNewChat,
+  composerDraftOf,
   draftTarget,
   focusedNewChat,
   pruneComposerDrafts,
@@ -119,9 +121,8 @@ async function applyDraftModes(id: string, { isPlanned, modes }: NewChat) {
   }
 }
 
-/** Makes the focused split pane's new chat a real one. The user may go to another pane meanwhile, so it opens in the pane it was written in. */
 /** Makes the chat of the focused pane's new-chat page and opens it. `draft` stays in its box, for a message that is still to be taken. */
-export async function materializeDraftThread(draft = ''): Promise<ThreadRow | null> {
+export async function materializeDraftThread(draft = '', onBeforeActivate?: (threadId: string) => void): Promise<ThreadRow | null> {
   const paneId = focusedPaneId.value;
   const newChat = focusedNewChat();
   const { mode, folderPath: pendingFolder } = newChat;
@@ -139,24 +140,30 @@ export async function materializeDraftThread(draft = ''): Promise<ThreadRow | nu
 
   await applyDraftModes(created.id, newChat);
   await refreshThreads(place);
-  createdThreadIds.value = new Set([...createdThreadIds.peek(), created.id]);
-  replaceNav({ kind: 'thread', threadId: created.id, mode }, paneId);
-  // What was typed goes with the chat.
-  setComposerDraft(paneId ?? '', created.id, draft);
-  if (paneId === topLeftPaneId.peek()) {
-    setDraftText('', paneId ?? '');
-  } else {
-    setComposerDraft(paneId ?? '', null, '');
-  }
-
   const isStillFocused = focusedPaneId.value === paneId;
-  if (isStillFocused) {
-    setActiveThread(created.id);
-  } else {
-    setPaneThread(paneId, created.id);
-  }
+  batch(() => {
+    createdThreadIds.value = new Set([...createdThreadIds.peek(), created.id]);
+    replaceNav({ kind: 'thread', threadId: created.id, mode }, paneId);
+    // What was typed (including anything typed while the chat was being created) goes with the chat.
+    const carriedDraft = draft || composerDraftOf(paneId ?? '', null) || '';
+    setComposerDraft(paneId ?? '', created.id, carriedDraft);
+    if (paneId === topLeftPaneId.peek()) {
+      setDraftText('', paneId ?? '');
+    } else {
+      setComposerDraft(paneId ?? '', null, '');
+    }
 
-  resetNewChat(paneId);
+    onBeforeActivate?.(created.id);
+
+    if (isStillFocused) {
+      setActiveThread(created.id);
+    } else {
+      setPaneThread(paneId, created.id);
+    }
+
+    resetNewChat(paneId);
+  });
+
   if (isStillFocused) {
     await setOpenProject(projectId, workspaceTarget(place, created.workspaceId ?? wid));
   }

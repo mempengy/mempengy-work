@@ -1,7 +1,7 @@
 import { places } from '../../state/library';
 import { canLendKeyTo } from '../../state/key-sharing';
-import { KeyRound, Plug, Plus, ShieldCheck } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { KeyRound, Plug, Plus, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { ProviderMeta } from '@mempengy/shared/ipc';
 import type { settings } from '@/state';
 import { useSettingsScope } from '../../state/settings-scope';
@@ -24,20 +24,20 @@ function providerStatusLine(isConnected: boolean, status: { needsReauth?: boolea
   }
 
   if (status?.needsReauth) {
-    return <span class="truncate text-warning">{copy.settings.providers.expired}</span>;
+    return <span className="truncate text-warning">{copy.settings.providers.expired}</span>;
   }
 
   return (
     <>
       {status?.account && (
         <>
-          <span class="min-w-0 truncate" title={status.account}>
+          <span className="min-w-0 truncate" title={status.account}>
             {status.account}
           </span>
-          <span class="shrink-0">·</span>
+          <span className="shrink-0">·</span>
         </>
       )}
-      <span class="shrink-0">{copy.settings.providers.models(modelCount)}</span>
+      <span className="shrink-0">{copy.settings.providers.models(modelCount)}</span>
     </>
   );
 }
@@ -81,7 +81,7 @@ type AuthStatus = NonNullable<typeof settings.value>['authStatus'][string] | und
 
 function ProviderStatus({ isConnected, status, modelCount }: { isConnected: boolean; status: AuthStatus; modelCount: number }) {
   return (
-    <span class="flex min-w-0 items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-1.5">
       {providerStatusLine(isConnected, status, modelCount)}
       {isConnected && status?.method === 'oauth' && <Badge variant={status.needsReauth ? 'warning' : 'muted'}>{copy.settings.providers.oauth}</Badge>}
       {isConnected && status?.method === 'apiKey' && <Badge variant="muted">{copy.settings.providers.method.key}</Badge>}
@@ -95,7 +95,7 @@ function ProviderDetails({ provider, isOpen, hasUsage, onClose }: { provider: Pr
   const loading = !!usageLoading.value[provider.id] || !!usageLoading.value['__all__'];
 
   return (
-    <div class="grid gap-3">
+    <div className="grid gap-3">
       {isOpen && <ProviderAuthPicker provider={provider} autoFocusKey onConnected={onClose} onCancel={onClose} />}
       {isOpen && hasUsage && <Separator />}
       {hasUsage && (
@@ -171,15 +171,15 @@ function UrlForm({ provider, hasModels, onClose }: { provider: ProviderMeta; has
   const checkLabel = hasModels ? copy.common.refresh : copy.common.connect;
 
   return (
-    <div class="enter-soft flex gap-2">
+    <div className="enter-soft flex gap-2">
       <Input
         aria-label={field.label}
         value={url}
-        spellcheck={false}
-        onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
+        spellCheck={false}
+        onChange={(e) => setUrl((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => (e.key === 'Enter' ? connect() : escapeOnly(onClose)(e))}
       />
-      <Button variant="outline" class="h-9 shrink-0" disabled={!url.trim() || busy} onClick={connect}>
+      <Button variant="outline" className="h-9 shrink-0" disabled={!url.trim() || busy} onClick={connect}>
         {busy ? copy.common.checking : checkLabel}
       </Button>
     </div>
@@ -198,7 +198,7 @@ export function UrlProviderCard({ provider }: { provider: ProviderMeta }) {
       title={provider.label}
       on={count > 0}
       status={
-        <span class="flex items-center gap-1.5">
+        <span className="flex items-center gap-1.5">
           <span>{count ? copy.settings.providers.models(count) : copy.settings.providers.notConnected}</span>
           {count > 0 && <Badge variant="muted">{copy.settings.providers.local}</Badge>}
         </span>
@@ -229,14 +229,14 @@ export function CustomCard({ id }: { id: string }) {
       title={custom.name}
       on={!!current.keys[id] && count > 0}
       status={
-        <span class="flex items-center gap-1.5">
+        <span className="flex items-center gap-1.5">
           <span>{count ? copy.settings.providers.models(count) : emptyStatus}</span>
           {current.keys[id] && <Badge variant="muted">{copy.settings.providers.method.key}</Badge>}
         </span>
       }
       actions={<ConfirmRemove label={copy.settings.providers.remove(custom.name)} onConfirm={() => void removeCustomProvider(id)} />}
     >
-      <p class="font-mono text-[11px] text-muted-foreground">{custom.baseUrl}</p>
+      <p className="font-mono text-[11px] text-muted-foreground">{custom.baseUrl}</p>
     </Card>
   );
 }
@@ -265,7 +265,7 @@ export function AddCustomProvider() {
   return (
     <div>
       <button
-        class="flex w-full items-center gap-1.5 rounded-md px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="flex w-full items-center gap-1.5 rounded-md px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -273,32 +273,32 @@ export function AddCustomProvider() {
         {copy.settings.providers.add}
       </button>
       {open && (
-        <div class="enter-soft mt-1 grid gap-2 rounded-lg border bg-card p-3">
-          <p class="text-xs text-muted-foreground">{copy.settings.providers.customNote}</p>
+        <div className="enter-soft mt-1 grid gap-2 rounded-lg border bg-card p-3">
+          <p className="text-xs text-muted-foreground">{copy.settings.providers.customNote}</p>
           <Input
             placeholder={copy.settings.providers.nameExample}
             aria-label={copy.settings.providers.name}
             value={name}
-            onInput={(e) => setName((e.target as HTMLInputElement).value)}
+            onChange={(e) => setName((e.target as HTMLInputElement).value)}
           />
           <Input
             placeholder="https://api.example.com/v1"
             aria-label={copy.settings.providers.baseUrl}
             value={url}
-            spellcheck={false}
-            onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
+            spellCheck={false}
+            onChange={(e) => setUrl((e.target as HTMLInputElement).value)}
           />
           <Input
             type="password"
-            autocomplete="off"
-            spellcheck={false}
+            autoComplete="off"
+            spellCheck={false}
             placeholder={copy.settings.providers.method.key}
             aria-label={copy.settings.providers.method.key}
             value={key}
-            onInput={(e) => setKey((e.target as HTMLInputElement).value)}
+            onChange={(e) => setKey((e.target as HTMLInputElement).value)}
             onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))}
           />
-          <Button variant="outline" class="h-9 justify-self-end" disabled={!valid || busy} onClick={submit}>
+          <Button variant="outline" className="h-9 justify-self-end" disabled={!valid || busy} onClick={submit}>
             {busy ? copy.common.checking : copy.common.add}
           </Button>
         </div>
@@ -308,7 +308,7 @@ export function AddCustomProvider() {
 }
 
 function SectionHeading({ children }: { children: string }) {
-  return <h4 class="px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{children}</h4>;
+  return <h4 className="px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{children}</h4>;
 }
 
 export function Providers() {
@@ -336,9 +336,9 @@ export function Providers() {
     isUrlOnly(provider) ? <UrlProviderCard key={provider.id} provider={provider} /> : <ProviderCard key={provider.id} provider={provider} />;
 
   return (
-    <div class="grid min-w-0 gap-4">
+    <div className="grid min-w-0 gap-4">
       {managed.length > 0 && (
-        <section class="grid min-w-0 grid-cols-1 gap-2">
+        <section className="grid min-w-0 grid-cols-1 gap-2">
           <SectionHeading>{copy.model.providedBy(host?.name ?? copy.model.server)}</SectionHeading>
           {managed.map((provider) => {
             const modelCount = current.models.filter((model) => model.provider === provider.id).length;
@@ -357,30 +357,30 @@ export function Providers() {
         </section>
       )}
       {canLendKeyTo(places.value, placeId) && (
-        <div class="rounded-lg border bg-sidebar px-3.5 py-2.5 text-xs text-muted-foreground">{copy.model.useDesktopKeyHint}</div>
+        <div className="rounded-lg border bg-sidebar px-3.5 py-2.5 text-xs text-muted-foreground">{copy.model.useDesktopKeyHint}</div>
       )}
       {!current.encryptionAvailable && (
         <Alert>
-          <span class="flex items-center gap-1.5">
-            <KeyRound size={13} class="shrink-0" />
+          <span className="flex items-center gap-1.5">
+            <KeyRound size={13} className="shrink-0" />
             {copy.settings.providers.noStorage}
           </span>
         </Alert>
       )}
       {connected.length > 0 && (
-        <section class="grid min-w-0 grid-cols-1 gap-2">
+        <section className="grid min-w-0 grid-cols-1 gap-2">
           <SectionHeading>{copy.settings.providers.connected}</SectionHeading>
           {connected.map(renderCard)}
         </section>
       )}
       {available.length > 0 && (
-        <section class="grid min-w-0 grid-cols-1 gap-2">
+        <section className="grid min-w-0 grid-cols-1 gap-2">
           <SectionHeading>{copy.settings.providers.available}</SectionHeading>
           {available.map(renderCard)}
         </section>
       )}
       {!host && (
-        <section class="grid min-w-0 grid-cols-1 gap-2">
+        <section className="grid min-w-0 grid-cols-1 gap-2">
           <SectionHeading>{copy.settings.providers.custom}</SectionHeading>
           {current.customProviders.map((custom) => (
             <CustomCard key={custom.id} id={custom.id} />
@@ -389,8 +389,8 @@ export function Providers() {
         </section>
       )}
       {current.encryptionAvailable && (
-        <p class="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
-          <ShieldCheck size={12} class="shrink-0 text-success" />
+        <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
+          <ShieldCheck size={12} className="shrink-0 text-success" />
           {copy.settings.providers.keychain}
         </p>
       )}

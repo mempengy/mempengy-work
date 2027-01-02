@@ -11,7 +11,8 @@ import { appPaths } from '../../paths';
 import { setEventHub } from '../../push';
 import type { Sink } from '../../sessions';
 import { ISOLATION_VARIABLE } from '../../sandbox/container';
-import { FILE_PART_CHANNEL, PREPARE_CHAT_CHANNEL, type ChatNotice, type ControlFrame } from '../protocol';
+import { FILE_PART_CHANNEL, PREPARE_CHAT_CHANNEL, type ChatNotice, type ClientBridgeSnapshot, type ControlFrame } from '../protocol';
+import { ContainerClientBridge } from './client-bridge';
 import { watchActivity } from './activity';
 import type { Call } from '../../ipc/call';
 import { createWorkingHandlers } from '../../ipc/working';
@@ -155,6 +156,7 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
   let onStop: (reason: StopReason, deadlineAt: number) => void = () => undefined;
   let onStatusChange: () => void = () => undefined;
   let onTunnel: (directive: TunnelDirective) => void = () => undefined;
+  let clientBridge: ContainerClientBridge | undefined;
   const connection = new ControlConnection(session, workspaceRoot, {
     call: async (channel, senderId, args, { signal, lentModel }) => {
       const call = calls[channel];
@@ -169,6 +171,8 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
     notice: (topic, payload) => void runAsOwner(session.ownerId, () => hearOf(topic, payload)),
     stop: (reason, deadlineAt) => onStop(reason, deadlineAt),
     tunnel: (directive) => onTunnel(directive),
+    clientAnswer: (frame) => clientBridge?.receiveAnswer(frame),
+    disconnected: () => clientBridge?.failAll('The connection to the control plane dropped before the Desktop action completed.'),
     welcomed: async (isFirst) => {
       // Whatever was said while there was no connection is read again.
       if (!isFirst) {
@@ -177,10 +181,14 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
       }
     }
   });
+  clientBridge = new ContainerClientBridge({
+    sendClientCall: (call) => connection.sendClientCall(call),
+    sendClientCancel: (id) => connection.sendClientCancel(id)
+  });
   setEventHub(new ContainerHub((senderId, channel, payload) => connection.sendEvent(senderId, channel, payload)));
 
   const paths = appPaths(dataDir, join(dataDir, 'cache'));
-  const host = await openAgentHost({ session, clients, notices, paths, workspaceRoot, mainFeatures, builtinSkillsDir, providers });
+  const host = await openAgentHost({ session, clients, notices, paths, workspaceRoot, mainFeatures, builtinSkillsDir, providers, clientBridge });
   const environment = openCommandEnvironment(session, {
     dataDir,
     proxy: env.PENGY_OUTGOING_PROXY,
@@ -197,6 +205,8 @@ async function open(session: ControlSession, { env, mainFeatures, builtinSkillsD
         notices.tell(payload as ChatNotice as unknown as ChatChange);
       } else if (topic === 'setup') {
         await refresh();
+      } else if (topic === 'client') {
+        clientBridge?.applySnapshot(payload as ClientBridgeSnapshot | undefined);
       }
     } catch (error) {
       console.warn(`[container] Could not take up a change to ${topic}: ${(error as Error).message}`);

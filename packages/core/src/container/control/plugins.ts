@@ -2,7 +2,7 @@
 // files runs in the user's container; here a catalog is fetched, and what is installed is switched or removed.
 import { copy } from '@mempengy/themes/active';
 import type { PluginPreview, PluginsState } from '@mempengy/shared/ipc';
-import { parseMcpConfig, type McpServerConfig } from '../../agent/mcp';
+import { parseMcpConfig, type McpServerConfig } from '../../agent/mcp/mcp';
 import { writeArchive } from '../../archive-files';
 import type { PluginsAtRest } from '../../ipc/extensions';
 import { catalogPlugin, installedPlugin, marketplaceInfo, parseSourceInput, pluginFolderOf, validCatalog } from '../../plugins/catalog';

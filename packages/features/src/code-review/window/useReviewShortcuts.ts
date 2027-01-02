@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'react';
 import type { DiffFile, PrivateNote } from '@mempengy/shared/features/code-review/common/types';
 import { scrollToFile, scrollToFinding } from './scrollTargets';
 import { activeFilePath } from './state';

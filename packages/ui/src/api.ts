@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import type { HostCapability } from '@mempengy/shared/places';
 
 export const currentPlace = signal<string | null>(null);

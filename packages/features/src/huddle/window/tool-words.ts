@@ -2,7 +2,7 @@ import type { ChatSlots, ToolWords } from '@mempengy/feature-api/renderer';
 import { huddleCopy } from '@mempengy/shared/features/huddle/copy';
 
 /** How the transcript says each of the huddle's tool calls. */
-const HUDDLE_TOOL_WORDS: Record<string, ToolWords> = {
+export const HUDDLE_TOOL_WORDS: Record<string, ToolWords> = {
   huddle_start: [huddleCopy.tools.huddle_start.done, huddleCopy.tools.huddle_start.doing],
   huddle_add: [huddleCopy.tools.huddle_add.done, huddleCopy.tools.huddle_add.doing],
   huddle_remove: [huddleCopy.tools.huddle_remove.done, huddleCopy.tools.huddle_remove.doing, (arg) => arg('member') || huddleCopy.tools.huddle_remove.unnamed],
@@ -19,9 +19,8 @@ const HUDDLE_TOOL_WORDS: Record<string, ToolWords> = {
   huddle_experts: [huddleCopy.tools.huddle_experts.done, huddleCopy.tools.huddle_experts.doing]
 };
 
-/** What the huddle gives the chat slots for its tools: their words, the line that folds hatching, and the line while a plan is written. */
-export const HUDDLE_TOOL_SLOTS: Pick<ChatSlots, 'toolWords' | 'toolGroups' | 'draftLabels'> = {
-  toolWords: HUDDLE_TOOL_WORDS,
+/** What the huddle gives the chat slots for its tools: the line that folds hatching, and the line while a plan is written. */
+export const HUDDLE_TOOL_SLOTS: Pick<ChatSlots, 'toolGroups' | 'draftLabels'> = {
   toolGroups: [{ tools: ['huddle_hatch'], label: huddleCopy.hatchedGroup }],
   draftLabels: { huddle_start: huddleCopy.planDraft }
 };

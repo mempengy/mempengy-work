@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { McpManager } from '@mempengy/core/agent/mcp';
+import { McpManager } from '@mempengy/core/agent/mcp/mcp';
 import { AgentService } from '@mempengy/core/agent/service';
 import { PluginManager, resolveSource, type Net } from '@mempengy/core/plugins';
 import { SkillStore } from '@mempengy/core/skills';

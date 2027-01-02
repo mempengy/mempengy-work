@@ -1,7 +1,7 @@
 import { placeOf } from '@mempengy/shared/place-id';
 import type { Place, PlaceLibrary } from '@mempengy/shared/places';
 /** The chats and projects there are, and which of them is open. Most of the other files here build on this one; it needs only the settings. */
-import { batch, computed, signal } from '@preact/signals';
+import { batch, computed, signal } from '@preact/signals-react';
 import type { PermissionMode, ThreadMode } from '@mempengy/shared/events';
 import type { ThreadRow, WorkspaceTree } from '@mempengy/shared/ipc';
 import { api, currentPlace, hostCapabilities, invokeAtPlace } from '../api';
@@ -30,6 +30,22 @@ let revision = 0;
 
 export function capabilitiesForPlace(place: string | null) {
   return place ? (places.peek().find((host) => host.id === place)?.capabilities ?? []) : null;
+}
+
+/** Name and offline status of the cloud that owns `scopedId` (or the active place), for calm error reporting. */
+export function cloudErrorContext(scopedId?: string | null): { cloudName?: string; isCloudOffline: boolean } {
+  const placeId = scopedId ? placeOf(scopedId) : (currentPlace.peek() ?? placeFilter.peek());
+  if (!placeId) {
+    return { isCloudOffline: false };
+  }
+
+  const host = places.peek().find((place) => place.id === placeId);
+  const condition = cloudCondition(placeId);
+
+  return {
+    cloudName: host?.name,
+    isCloudOffline: condition === 'offline' || condition === 'sign-in-required'
+  };
 }
 
 export function workspaceForPlace(place: string | null) {

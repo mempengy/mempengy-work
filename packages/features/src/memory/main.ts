@@ -34,6 +34,7 @@ export const memoryMain: MainFeature = {
   }),
   setup: (context) => {
     const store = openStore(context.settings);
+    const stopWatching = context.settings.onChange?.(() => store.reload()) ?? (() => undefined);
 
     return {
       tools: () => memoryTools(store),
@@ -57,7 +58,8 @@ export const memoryMain: MainFeature = {
             }
           }
         }
-      }
+      },
+      onQuit: stopWatching
     };
   }
 };

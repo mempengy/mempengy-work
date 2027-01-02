@@ -9,11 +9,12 @@ import { openAppDatabase } from '../../domains';
 import { appPaths } from '../../paths';
 import { storageRegistry } from '../../storage';
 import type { StorageLimits } from '../../blob-quota';
-import { createPostgresControlBus } from './control-bus';
+import { createLocalControlBus, createPostgresControlBus } from './control-bus';
 
 export interface ServerStorageOptions {
   dataDir: string;
-  databaseUrl: string;
+  /** Database connection URL. Omitted (or SQLite/file URL) uses local SQLite in `dataDir` for single-replica servers. */
+  databaseUrl: string | undefined;
   features: MainFeature[];
   /** Where files are kept, when not in the data folder. */
   blobUrl: string | undefined;
@@ -39,11 +40,12 @@ export async function openServerStorage({ dataDir, databaseUrl, features, blobUr
   const blobs = await storageRegistry.openBlobStore(blobUrl, { defaultDir: paths.history });
   const stores = createBlobStores(paths, { appDb }, { blobs, limits: () => limits });
   const nodeId = named || randomUUID();
-  const notifications = backend.notifications!;
-  const bus = createPostgresControlBus(appDb, notifications, {
-    nodeId,
-    onFailure: (failure) => console.warn(`[cluster] ${failure.message}`)
-  });
+  const bus = backend.notifications
+    ? createPostgresControlBus(appDb, backend.notifications, {
+        nodeId,
+        onFailure: (failure) => console.warn(`[cluster] ${failure.message}`)
+      })
+    : createLocalControlBus(nodeId);
   registerFeatureStatics(features);
   const featureDatabases = createFeatureDatabases(backend.openFeature);
 

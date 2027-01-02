@@ -1,6 +1,6 @@
-import { ChevronLeft, ChevronRight, PanelRight, X } from 'lucide-preact';
-import type { RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { ChevronLeft, ChevronRight, PanelRight, X } from 'lucide-react';
+import type { RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Comment } from '@mempengy/shared/ipc';
 import { copy } from '@mempengy/themes/active';
 import { Button } from '../ui/button';
@@ -68,7 +68,7 @@ function CardExits({ onClose }: { onClose: () => void }) {
   const { showComments } = useCommentsStore();
 
   return (
-    <div class="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+    <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
       <Button
         variant="ghost"
         size="icon"
@@ -110,10 +110,10 @@ export function CommentPreview({ id, doc, root, wrap, isOff }: Props) {
   const shown = last.current;
 
   return (
-    <FloatingCard passage={thread && !commentsShown.value ? passage : null} wrap={wrap} card={card} isPinned={isPinned} class="w-80 p-2.5">
+    <FloatingCard passage={thread && !commentsShown.value ? passage : null} wrap={wrap} card={card} isPinned={isPinned} className="w-80 p-2.5">
       {() =>
         shown && (
-          <div class="max-h-[28rem] overflow-y-auto">
+          <div className="max-h-[28rem] overflow-y-auto">
             <CommentThread
               key={shown.id}
               id={id}

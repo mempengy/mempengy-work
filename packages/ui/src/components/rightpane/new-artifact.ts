@@ -1,5 +1,5 @@
-import type { FileText } from 'lucide-preact';
-import { FilePlus } from 'lucide-preact';
+import type { FileText } from 'lucide-react';
+import { FilePlus } from 'lucide-react';
 import { featureNewEntries } from '@/contrib-host/artifact-types';
 import { api } from '@/api';
 import { docsOf, markSeen } from '@/docs';

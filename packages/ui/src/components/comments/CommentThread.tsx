@@ -1,6 +1,6 @@
-import { Check, MoreHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-preact';
-import type { ComponentChildren } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { Check, MoreHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '@/api';
 import { cn } from '@/lib/utils';
 import type { Comment } from '@mempengy/shared/ipc';
@@ -29,24 +29,24 @@ function AuthorInline({ comment }: { comment: Comment }) {
   const name = actorName(comment.author);
 
   return (
-    <div class="flex min-w-0 items-center gap-1.5 text-[11px] leading-[14px] text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-1.5 text-[11px] leading-[14px] text-muted-foreground">
       {look && (
-        <ProfilePopover profile={profile} class="flex shrink-0 rounded-full">
+        <ProfilePopover profile={profile} className="flex shrink-0 rounded-full">
           <MemberAvatar initials={look.initials} color={look.color} size={18} avatar={look.avatar} />
         </ProfilePopover>
       )}
       <ProfilePopover
         profile={profile}
-        class={cn('flex min-w-0 items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
+        className={cn('flex min-w-0 items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
       >
-        <span class="flex min-w-0 items-center gap-1" style={look ? { color: look.color } : undefined}>
-          {comment.author === 'persona' && <Sparkles size={11} class="shrink-0" aria-hidden />}
-          <span class="truncate" title={name}>
+        <span className="flex min-w-0 items-center gap-1" style={look ? { color: look.color } : undefined}>
+          {comment.author === 'persona' && <Sparkles size={11} className="shrink-0" aria-hidden />}
+          <span className="truncate" title={name}>
             {name}
           </span>
         </span>
       </ProfilePopover>
-      <span class="shrink-0" title={when(comment.createdAt)}>
+      <span className="shrink-0" title={when(comment.createdAt)}>
         · {timeOnly(comment.createdAt)}
       </span>
     </div>
@@ -70,17 +70,17 @@ type EntryProps = {
 function ReplyActions({ onDelete }: { onDelete: () => Promise<void> }) {
   return (
     <div
-      class="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100"
+      className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100"
       onClick={(e) => e.stopPropagation()}
     >
       <Menu>
         <MenuTrigger asChild>
-          <Button variant="ghost" size="icon" class="size-5" title={copy.editor.comments.more} aria-label={copy.editor.comments.more}>
+          <Button variant="ghost" size="icon" className="size-5" title={copy.editor.comments.more} aria-label={copy.editor.comments.more}>
             <MoreHorizontal size={12} />
           </Button>
         </MenuTrigger>
-        <MenuContent align="end" class="min-w-36">
-          <MenuItem class="rounded-md" onSelect={() => void onDelete()}>
+        <MenuContent align="end" className="min-w-36">
+          <MenuItem className="rounded-md" onSelect={() => void onDelete()}>
             <Trash2 size={13} />
             {copy.editor.comments.deleteReply}
           </MenuItem>
@@ -98,7 +98,7 @@ function CommentEntry({ comment, names, onDelete, isUnderActions, hideHeader, is
 
   if (hideHeader) {
     return (
-      <div class="group mb-3">
+      <div className="group mb-3">
         <CommentBody body={comment.body} names={names} isMarkdown={comment.author !== 'user'} />
       </div>
     );
@@ -106,8 +106,8 @@ function CommentEntry({ comment, names, onDelete, isUnderActions, hideHeader, is
 
   if (isCardReply) {
     return (
-      <div class="group mb-3 border-t border-border/60 pt-2.5">
-        <div class="mb-1 flex items-center justify-between gap-2">
+      <div className="group mb-3 border-t border-border/60 pt-2.5">
+        <div className="mb-1 flex items-center justify-between gap-2">
           <AuthorInline comment={comment} />
           {onDelete && <ReplyActions onDelete={onDelete} />}
         </div>
@@ -117,26 +117,26 @@ function CommentEntry({ comment, names, onDelete, isUnderActions, hideHeader, is
   }
 
   return (
-    <div class="group mb-4">
-      <div class={cn('mb-1 flex items-center gap-2 text-[11px] leading-[14px] text-muted-foreground', isUnderActions && 'pr-14')}>
+    <div className="group mb-4">
+      <div className={cn('mb-1 flex items-center gap-2 text-[11px] leading-[14px] text-muted-foreground', isUnderActions && 'pr-14')}>
         {look && (
-          <ProfilePopover profile={profile} class="flex shrink-0 rounded-full">
+          <ProfilePopover profile={profile} className="flex shrink-0 rounded-full">
             <MemberAvatar initials={look.initials} color={look.color} size={24} avatar={look.avatar} />
           </ProfilePopover>
         )}
-        <div class="min-w-0 flex-1">
+        <div className="min-w-0 flex-1">
           <ProfilePopover
             profile={profile}
-            class={cn('flex max-w-full items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
+            className={cn('flex max-w-full items-center gap-1 font-medium', comment.author === 'persona' ? 'text-primary' : 'text-foreground')}
           >
-            <span class="flex min-w-0 items-center gap-1" style={look ? { color: look.color } : undefined}>
-              {comment.author === 'persona' && <Sparkles size={11} class="shrink-0" aria-hidden />}
-              <span class="truncate" title={name}>
+            <span className="flex min-w-0 items-center gap-1" style={look ? { color: look.color } : undefined}>
+              {comment.author === 'persona' && <Sparkles size={11} className="shrink-0" aria-hidden />}
+              <span className="truncate" title={name}>
                 {name}
               </span>
             </span>
           </ProfilePopover>
-          <div class="truncate">{when(comment.createdAt)}</div>
+          <div className="truncate">{when(comment.createdAt)}</div>
         </div>
         {onDelete && <ReplyActions onDelete={onDelete} />}
       </div>
@@ -190,7 +190,7 @@ function ReplyBox({ id, parent, onSent }: ReplyBoxProps) {
 /** The reply box of a thread, folded away while its card is compact. It is not removed, so a reply being written is kept. */
 function ThreadReply({ isTucked, ...props }: ReplyBoxProps & { isTucked: boolean }) {
   return (
-    <div class="unfold unfold-instant" data-state={isTucked ? 'closed' : 'open'}>
+    <div className="unfold unfold-instant" data-state={isTucked ? 'closed' : 'open'}>
       <div>
         <ReplyBox {...props} />
       </div>
@@ -204,7 +204,7 @@ function ThreadActions({ id, thread, isIconOnly, onDone }: { id: string | null; 
   const ResolveIcon = thread.resolved ? Undo2 : Check;
 
   return (
-    <div class="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+    <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
       <Button
         variant="ghost"
         size={isIconOnly ? 'icon' : 'sm'}
@@ -225,9 +225,9 @@ function ThreadActions({ id, thread, isIconOnly, onDone }: { id: string | null; 
             <MoreHorizontal size={14} />
           </Button>
         </MenuTrigger>
-        <MenuContent align="end" class="min-w-36">
+        <MenuContent align="end" className="min-w-36">
           <MenuItem
-            class="rounded-md"
+            className="rounded-md"
             onSelect={async () => {
               await api.comments.delete(id!, thread.id);
               await onDone();
@@ -253,7 +253,7 @@ type Props = {
   /** Shown in place of the quoted words. */
   label?: string;
   /** Given when the thread is all there is in a card beside its passage: no frame and no quote, and these go in its top row. */
-  card?: { lead: ComponentChildren; trail: ComponentChildren; hasPager?: boolean };
+  card?: { lead: ReactNode; trail: ReactNode; hasPager?: boolean };
   /** Given beside the text: no quote, and until selected only the first comment. */
   aligned?: { isSelected: boolean };
   onJump: (comment: Comment) => void;
@@ -266,21 +266,21 @@ type HeaderProps = Pick<Props, 'id' | 'thread' | 'isFound' | 'context' | 'label'
 function ThreadHeader({ id, thread, isFound, context, label, card, aligned, onChange }: HeaderProps) {
   const actions = <ThreadActions id={id} thread={thread} isIconOnly={!!aligned || !!card} onDone={onChange} />;
   if (aligned) {
-    return <div class="absolute right-2 top-2">{actions}</div>;
+    return <div className="absolute right-2 top-2">{actions}</div>;
   }
 
   if (card) {
     return (
-      <div class="mb-2 space-y-1.5">
+      <div className="mb-2 space-y-1.5">
         {card.hasPager && (
-          <div class="flex items-center justify-between gap-2 border-b border-border/60 pb-1.5 text-[11px] text-muted-foreground">
-            <div class="flex min-w-0 items-center gap-1">{card.lead}</div>
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-1.5 text-[11px] text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-1">{card.lead}</div>
             {card.trail}
           </div>
         )}
-        <div class="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <AuthorInline comment={thread} />
-          <div class="flex shrink-0 items-center gap-0.5">
+          <div className="flex shrink-0 items-center gap-0.5">
             {actions}
             {!card.hasPager && card.trail}
           </div>
@@ -290,15 +290,15 @@ function ThreadHeader({ id, thread, isFound, context, label, card, aligned, onCh
   }
 
   return (
-    <div class="mb-3 flex items-start gap-2">
+    <div className="mb-3 flex items-start gap-2">
       <div
-        class={cn(
+        className={cn(
           'mt-1 line-clamp-2 min-w-0 flex-1 border-l-2 pl-2 text-[11px] text-muted-foreground',
           isFound ? 'border-warning' : 'border-border line-through'
         )}
       >
         {context?.before}
-        <span class={cn(isFound && 'rounded-sm bg-warning/20 text-foreground')}>{label ?? thread.quote}</span>
+        <span className={cn(isFound && 'rounded-sm bg-warning/20 text-foreground')}>{label ?? thread.quote}</span>
         {context?.after}
       </div>
       {actions}
@@ -323,12 +323,12 @@ function ThreadEntries({ thread, replies, names, isCompact, isUnderActions, isCa
   return (
     <>
       <Clamp isClamped={isCompact}>
-        <div class={cn(isCompact && '[&>*]:mb-0')}>
+        <div className={cn(isCompact && '[&>*]:mb-0')}>
           <CommentEntry comment={thread} names={names} isUnderActions={isUnderActions} hideHeader={isCard} />
         </div>
       </Clamp>
-      {isCompact && replies.length > 0 && <div class="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.moreReplies(replies.length)}</div>}
-      <div class="unfold unfold-instant" data-state={isCompact ? 'closed' : 'open'}>
+      {isCompact && replies.length > 0 && <div className="mt-1 text-[11px] text-muted-foreground">{copy.editor.comments.moreReplies(replies.length)}</div>}
+      <div className="unfold unfold-instant" data-state={isCompact ? 'closed' : 'open'}>
         <div>
           {replies.map((reply) => (
             <CommentEntry key={reply.id} comment={reply} names={names} isCardReply={isCard} onDelete={() => onDelete(reply.id)} />
@@ -352,7 +352,7 @@ export function CommentThread({ id, thread, replies, isFound, context, label, ca
 
   return (
     <div
-      class={cn(
+      className={cn(
         !card && 'rounded-lg border bg-card p-3 transition-[border-color,box-shadow]',
         !card && focusedComment.value === thread.id && 'border-primary/60',
         aligned && 'relative cursor-pointer',
@@ -364,7 +364,7 @@ export function CommentThread({ id, thread, replies, isFound, context, label, ca
       onClick={() => onJump(thread)}
     >
       {/* One box for all of it, so that its height can be read while the card's own box is sliding. */}
-      <div data-card-body class="flow-root">
+      <div data-card-body className="flow-root">
         <ThreadHeader id={id} thread={thread} isFound={isFound} context={context} label={label} card={card} aligned={aligned} onChange={onChange} />
         <ThreadEntries
           thread={thread}

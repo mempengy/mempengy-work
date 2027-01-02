@@ -287,15 +287,23 @@ test('title generation falls back to the chat model if the quick helper model fa
   assert.equal((await threads.list()).find((thread) => thread.id === id)?.title, 'Fallback title');
 });
 
-test('switching models is noted in the chat before the message', async () => {
-  const { runs, sessions, id } = await setup(undefined, 'p:old');
+test('initial model selection is hidden, but later switches are noted before the message', async () => {
+  const { runs, sessions, id, settings, threads } = await setup(undefined, 'p:old');
   runs.start(id, 'hello', []);
+  await tick();
+  assert.deepEqual(
+    sessions.snapshot(id).state.blocks.map((block) => block.kind),
+    ['user', 'text']
+  );
+  assert.equal(threads.cached(id)?.model, 'p:m');
+  settings.activeModel = 'p:new';
+  runs.start(id, 'hello again', []);
   await tick();
   assert.deepEqual(
     sessions
       .snapshot(id)
       .state.blocks.map((block) => block.kind)
-      .slice(0, 2),
+      .slice(2, 4),
     ['model_change', 'user']
   );
 });

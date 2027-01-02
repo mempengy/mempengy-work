@@ -1,5 +1,5 @@
-import { ProvisionError } from '../errors';
-import type { Provisioner, SpawnRequest } from '../provisioner';
+import { ProvisionError } from '../errors.js';
+import type { Provisioner, SpawnRequest } from '../provisioner.js';
 
 /** A request with sensible defaults. `runtimeId` is unique per call unless given. */
 export function createSpawnRequest(overrides: Partial<SpawnRequest> = {}): SpawnRequest {

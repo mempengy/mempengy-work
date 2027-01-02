@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { COMMENTS_COLUMN_W } from './dock';
 import { useCommentsStore } from '@/components/pane-view';
 

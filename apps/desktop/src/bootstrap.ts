@@ -15,6 +15,7 @@ import { routeToUsers } from '@mempengy/core/boot/routing';
 import type { SessionStore } from '@mempengy/core/sessions';
 import { createSessions } from '@mempengy/core/boot/runs';
 import { createServices } from '@mempengy/core/boot/services';
+import { readDesktopGitConfig } from '@mempengy/core/git-hosting/admin-config';
 import { createAppFrames, createProcessStores } from '@mempengy/core/boot/stores';
 import { createUserContainer, openUserScope, type AppUserContainer, type ProcessScope } from '@mempengy/core/boot/user';
 import { CLOSE_USERS_TIMEOUT_MS, UserContainers } from '@mempengy/core/boot/user-containers';
@@ -86,8 +87,20 @@ function scheduleMaintenance({
 async function bootProcess(paths: AppPaths, library: Library, shutdown: Shutdown): Promise<ProcessScope> {
   const models = createProcessModels(paths, shutdown, library);
   const stores = createProcessStores(paths, models);
-  const extensions = createProcessExtensions(paths, models, shutdown);
-  const services = createServices(models, shutdown, { paths }, notifyWhenAway);
+  const extensions = createProcessExtensions(paths, shutdown);
+  // An administrator may list their company's git servers, and the OAuth apps registered on them, in `git.yaml` beside the settings.
+  const gitConfig = readDesktopGitConfig(join(paths.config, 'git.yaml'));
+  if (gitConfig.problem) {
+    console.warn('[git] git.yaml was not read:', gitConfig.problem);
+  }
+
+  const gitProviders = mainFeatures.flatMap((feature) => feature.gitProviders ?? []);
+  const services = createServices(
+    models,
+    shutdown,
+    { paths, providers: gitProviders, admin: gitConfig.config, configProblem: gitConfig.problem },
+    notifyWhenAway
+  );
   const agentState = await openAgentState({ models, stores, services, features: mainFeatures }, shutdown);
 
   return { paths, mainFeatures, models, stores, extensions, services, sessions: createSessions(models), agentState };

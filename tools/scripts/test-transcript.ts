@@ -107,14 +107,15 @@ assert.equal(replayed.status, 'stopped');
 assert.equal((replayed.blocks[1] as ToolBlock).state, 'stopped');
 ok('unfinished run reloads as stopped');
 const switchModel: AgentEvent = { type: 'model_change', from: 'anthropic:claude-sonnet', to: 'openai:gpt-5' };
-const switched = applyUser(applyEvent(emptyState(), switchModel), 'next question');
-assert.equal(kinds(switched), 'model_change,user');
+const switched = applyUser(applyEvent(applyUser(emptyState(), 'first question'), switchModel), 'next question');
+assert.equal(kinds(switched), 'user,model_change,user');
 const restored = fromItems([
+  { kind: 'user', text: 'first question', at: 1 },
   { kind: 'event', event: switchModel },
   { kind: 'user', text: 'next question', at: 2 }
 ]);
-assert.equal(kinds(restored), 'model_change,user');
-assert.deepEqual(restored.blocks[0], { id: 1, kind: 'model_change', from: 'anthropic:claude-sonnet', to: 'openai:gpt-5' });
+assert.equal(kinds(restored), 'user,model_change,user');
+assert.deepEqual(restored.blocks[1], { id: 2, kind: 'model_change', from: 'anthropic:claude-sonnet', to: 'openai:gpt-5' });
 ok('model-change marker precedes the message and survives transcript replay');
 
 const { db, threads: store, transcripts } = openStores();

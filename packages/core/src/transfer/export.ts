@@ -276,6 +276,7 @@ export async function exportAll(options: ExportOptions): Promise<{ path: string;
 
     return Number(row?.n ?? 0);
   };
+
   const schemaVersion = await schemaVersionOf(appDb);
   const chatsTotal = await countTable('threads');
   const dbBytes = (await options.estimateDatabaseBytes?.()) ?? 0;

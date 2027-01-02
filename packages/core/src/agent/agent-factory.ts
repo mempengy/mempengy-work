@@ -26,7 +26,7 @@ import { type Build, editDiagnostics, subagentsFor, withSuffix } from './helpers
 import { scopedInstructionsMiddleware } from './scoped-instructions';
 import type { DiagnosticsDeps } from './diagnostics-middleware';
 import type { SnapshotStore } from '../snapshots';
-import { verificationMiddleware } from './verification-middleware';
+import { verificationMiddleware } from './verification/verification-middleware';
 import { showEditedLines } from './edit-windows';
 import { steering, withSubagentSteering } from './steering';
 import { dedupeReads } from './read-dedup';
@@ -42,10 +42,8 @@ import { callGate } from './call-gate';
 import { toolImages, type ImageSupport } from './tool-images';
 import { toolResultOrder } from './tool-results';
 import type { AgentExtension } from './extension';
-import type { UnsavedWorkChecker } from '../unsaved-work';
 import type { OutputsPublisher } from '../outputs-sync';
 import { freshComputerGuard, outputsGuard } from './outputs-guard';
-import { unsavedWorkGuard } from './unsaved-work-guard';
 import { codeGuidanceMiddleware, codingPrompt, SKILL_SHELL_NOTE, systemPrompt, WRITE_TODOS_DESCRIPTION, WRITE_TODOS_PROMPT } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
 import { streamSummaries } from './summaries';
@@ -100,8 +98,6 @@ export interface AgentBlueprint {
   snapshots?: Pick<SnapshotStore, 'track' | 'diff'>;
   /** Whether a chat is in plan mode right now, read on every tool call. */
   isPlanning?: (threadId: string) => boolean;
-  /** Asks the computer of a chat that is temporary what it holds that is not saved; a model about to finish is sent back to save it. */
-  unsavedWork?: (threadId: string) => UnsavedWorkChecker | undefined;
   /** Stores the files a chat on a temporary computer leaves in its outputs folder; a model about to finish does it, and is told of any it could not keep. */
   outputs?: (threadId: string) => OutputsPublisher | undefined;
   /** Orchestrator's hold on the editing helpers, set when the builder is offered. */
@@ -205,6 +201,7 @@ function groupCatalogTools(blueprint: AgentBlueprint, mode: ThreadMode, tuning: 
   }
 
   const groupTool = toolGroupTools(groups)[0] as unknown as StructuredTool;
+
   return tools.map((tool) => (tool.name === 'use_tools' ? groupTool : tool));
 }
 
@@ -310,8 +307,6 @@ function featureGuards(blueprint: AgentBlueprint, mode: ThreadMode, toolNames: S
     ...(mode === 'code'
       ? [scopedInstructionsMiddleware(blueprint.isPlanning, blueprint.context), verificationMiddleware(blueprint.snapshots), showEditedLines(blueprint.files)]
       : []),
-    // A chat on a temporary computer is sent back to commit and push before it finishes.
-    ...(mode === 'code' && blueprint.unsavedWork ? [unsavedWorkGuard(blueprint.unsavedWork)] : []),
     ...(blueprint.outputs ? [freshComputerGuard(blueprint.outputs, mode === 'code'), outputsGuard(blueprint.outputs)] : [])
   ];
 }

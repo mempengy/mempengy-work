@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import type { DiffFile, DiffSide } from '@mempengy/shared/features/code-review/common/types';
 import { activeFilePath, requestFileReveal } from './state';
 

@@ -1,8 +1,6 @@
 import { test } from 'node:test';
-import { wrapTestDb } from '../support/db-fixture';
+import { wrapTestDb, createTestDb, migrateDatabase } from '../support/db-fixture';
 import assert from 'node:assert/strict';
-import { createTestDb } from '../support/db-fixture';
-import { migrateDatabase } from '../support/db-fixture';
 import { DatabaseComments } from '@mempengy/core/data/database/comments';
 import { ArtifactSession } from '@mempengy/core/agent/tools/artifact-session';
 import { artifactFlowTools } from '@mempengy/features/flow/server/tools';

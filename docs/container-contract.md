@@ -262,6 +262,14 @@ Desktop clients can reach a dev server running inside a user's container over lo
 - The container verifies `jobs.listeningPorts(threadId).has(port)`, connects to `127.0.0.1:<port>` (or `::1`), opens an outbound WebSocket to `<serverUrl>/api/container/tunnel/<id>` with its container credential, and pipes raw bytes bidirectionally.
 - The control plane verifies `(ownerId, containerId, epoch)` on `/api/container/tunnel/<id>` before bridging the two WebSockets.
 
+## Client device bridge
+
+When the user's Desktop app has opted in to bridge local capabilities to a cloud, Desktop maintains an authenticated WebSocket to `GET /api/client-bridge?clientId=<id>` and sends `{ type: 'register', capabilities, threadCapabilities }`.
+
+- `setup.read` includes the current `clientBridge` snapshot, and changes arrive as `{ type: 'notice', topic: 'client', payload }`.
+- A container feature calls `context.clientBridge.call(feature, method, threadId, args, signal)`, which sends `{ type: 'clientCall', id, feature, method, threadId, args }` (and `{ type: 'clientCancel', id }` on abort) over the container event socket and receives `{ type: 'clientAnswer', id, isOk, value | error }`.
+- `ClientBridgeBroker` routes to the Desktop `clientId` that last submitted or resumed `threadId` (falling back to the most recently active Desktop), relays across `Cluster` peers in multi-replica deployments, and enforces per-user socket (8), in-flight call (16), frame size (16 MB), and timeout (120 s) limits. Desktop enforces all local opt-in and safety checks itself.
+
 ## Stopping
 
 The control plane decides. It knows what people do in windows, and `status` tells it what runs. After 30 minutes (configurable) with no run, job, timer or action of the person it sends `stop`. The container finishes, saves and exits; calls that arrive meanwhile wait and get a new one. Its lease ends when it hangs up, or at the deadline. A window's call that is not answered within 10 minutes is cancelled.

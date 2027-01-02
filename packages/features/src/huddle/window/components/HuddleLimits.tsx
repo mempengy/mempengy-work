@@ -10,7 +10,7 @@ export function HuddleLimits() {
   const { placeId } = useSettingsScope();
 
   return (
-    <div class="space-y-3">
+    <div className="space-y-3">
       <HuddleBudget />
       <ParallelAgents />
       <NumberLimit
@@ -39,19 +39,19 @@ function HuddleBudget() {
   const choices = [...new Set([...BUDGET_CHOICES, ...(budget === UNLIMITED_BUDGET ? [] : [budget])])].sort((left, right) => left - right);
 
   return (
-    <div class="rounded-xl border bg-card p-4">
-      <div class="flex items-start gap-4">
-        <div class="min-w-0 flex-1">
-          <h4 class="text-[13px] font-medium">{huddleCopy.budget.title}</h4>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{huddleCopy.budget.detail}</p>
+    <div className="rounded-xl border bg-card p-4">
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h4 className="text-[13px] font-medium">{huddleCopy.budget.title}</h4>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{huddleCopy.budget.detail}</p>
         </div>
-        <div role="radiogroup" aria-label={huddleCopy.budget.label} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+        <div role="radiogroup" aria-label={huddleCopy.budget.label} className="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
           {choices.map((choice) => (
             <button
               key={choice}
               role="radio"
               aria-checked={budget === choice}
-              class={cn(
+              className={cn(
                 'h-7 min-w-11 rounded-md px-2.5 text-xs tabular-nums transition-[color,background-color,box-shadow]',
                 budget === choice
                   ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
@@ -65,7 +65,7 @@ function HuddleBudget() {
           <button
             role="radio"
             aria-checked={budget === UNLIMITED_BUDGET}
-            class={cn(
+            className={cn(
               'h-7 rounded-md px-2.5 text-xs transition-[color,background-color,box-shadow]',
               budget === UNLIMITED_BUDGET
                 ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
@@ -88,19 +88,19 @@ function ParallelAgents() {
   const choices = Array.from({ length: PARALLEL_AGENTS_RANGE.max - PARALLEL_AGENTS_RANGE.min + 1 }, (_, i) => PARALLEL_AGENTS_RANGE.min + i);
 
   return (
-    <div class="rounded-xl border bg-card p-4">
-      <div class="flex items-start gap-4">
-        <div class="min-w-0 flex-1">
-          <h4 class="text-[13px] font-medium">{huddleCopy.budget.parallel}</h4>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{huddleCopy.budget.parallelDetail}</p>
+    <div className="rounded-xl border bg-card p-4">
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h4 className="text-[13px] font-medium">{huddleCopy.budget.parallel}</h4>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{huddleCopy.budget.parallelDetail}</p>
         </div>
-        <div role="radiogroup" aria-label={huddleCopy.budget.parallel} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+        <div role="radiogroup" aria-label={huddleCopy.budget.parallel} className="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
           {choices.map((choice) => (
             <button
               key={choice}
               role="radio"
               aria-checked={current === choice}
-              class={cn(
+              className={cn(
                 'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-[color,background-color,box-shadow]',
                 current === choice
                   ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
@@ -130,19 +130,19 @@ function NumberLimit({ title, detail, current, choices, onChoose }: NumberLimitP
   const offered = [...new Set([...choices, current])].sort((left, right) => left - right);
 
   return (
-    <div class="rounded-xl border bg-card p-4">
-      <div class="flex items-start gap-4">
-        <div class="min-w-0 flex-1">
-          <h4 class="text-[13px] font-medium">{title}</h4>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{detail}</p>
+    <div className="rounded-xl border bg-card p-4">
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h4 className="text-[13px] font-medium">{title}</h4>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{detail}</p>
         </div>
-        <div role="radiogroup" aria-label={title} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+        <div role="radiogroup" aria-label={title} className="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
           {offered.map((choice) => (
             <button
               key={choice}
               role="radio"
               aria-checked={current === choice}
-              class={cn(
+              className={cn(
                 'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-[color,background-color,box-shadow]',
                 current === choice
                   ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
@@ -167,24 +167,24 @@ function HatchExperts() {
   const choices = [...new Set([...HATCH_LIMIT_CHOICES, limit])].sort((left, right) => left - right);
 
   return (
-    <div class="rounded-xl border bg-card p-4">
-      <div class="flex items-start gap-4">
-        <div class="min-w-0 flex-1">
-          <h4 class="text-[13px] font-medium">{huddleCopy.budget.hatch}</h4>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{huddleCopy.budget.hatchDetail}</p>
+    <div className="rounded-xl border bg-card p-4">
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h4 className="text-[13px] font-medium">{huddleCopy.budget.hatch}</h4>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{huddleCopy.budget.hatchDetail}</p>
         </div>
         <Switch on={current.canHatch} onChange={(canHatch) => void updateHuddleSettings({ canHatch }, placeId)} label={huddleCopy.budget.hatch} />
       </div>
       {current.canHatch && (
-        <div class="mt-3 flex items-center gap-4 border-t pt-3">
-          <p class="min-w-0 flex-1 text-xs text-muted-foreground">{huddleCopy.budget.mostHatched}</p>
-          <div role="radiogroup" aria-label={huddleCopy.budget.mostHatched} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
+        <div className="mt-3 flex items-center gap-4 border-t pt-3">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">{huddleCopy.budget.mostHatched}</p>
+          <div role="radiogroup" aria-label={huddleCopy.budget.mostHatched} className="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
             {choices.map((choice) => (
               <button
                 key={choice}
                 role="radio"
                 aria-checked={limit === choice}
-                class={cn(
+                className={cn(
                   'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-[color,background-color,box-shadow]',
                   limit === choice
                     ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'

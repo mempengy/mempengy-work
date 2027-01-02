@@ -1,5 +1,5 @@
-import { Monitor } from 'lucide-preact';
-import { useRef } from 'preact/hooks';
+import { Monitor } from 'lucide-react';
+import { useRef } from 'react';
 import { computerClient, computerSession } from './state';
 import { frameKey, lastFrames, PreviewCard, useLiveStream } from '@mempengy/feature-api/renderer';
 import type { ComputerWindow } from '@mempengy/shared/features/computer/common/rules';
@@ -40,6 +40,7 @@ function useStill(target: ComputerWindow, screenshot: string | undefined, hasFra
 function LiveCard({ threadId, target, doing, blocks }: { threadId: string; target: ComputerWindow; doing: string; blocks: Block[] }) {
   const card = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  // Computer use always runs on the user's local Desktop, so native window capture works for both local and bridged cloud chats.
   const hasFrame = useLiveStream(card, video, threadId, { kind: 'window', windowId: target.windowId });
   const still = useStill(target, findScreenshot(blocks, target.windowId), hasFrame, lastFrames.value[frameKey(threadId, target.windowId)]);
 
@@ -48,12 +49,12 @@ function LiveCard({ threadId, target, doing, blocks }: { threadId: string; targe
       cardRef={card}
       picture={
         <>
-          <video ref={video} muted playsInline aria-label={computerCopy.banner.preview(target.appName)} class="h-full w-full object-contain" />
-          {still && <img src={still} alt="" class="absolute inset-0 h-full w-full bg-muted object-contain" />}
-          {!still && !hasFrame && <Monitor size={24} class="absolute text-muted-foreground" />}
+          <video ref={video} muted playsInline aria-label={computerCopy.banner.preview(target.appName)} className="h-full w-full object-contain" />
+          {still && <img src={still} alt="" className="absolute inset-0 h-full w-full bg-muted object-contain" />}
+          {!still && !hasFrame && <Monitor size={24} className="absolute text-muted-foreground" />}
         </>
       }
-      icon={<Monitor size={16} class="shrink-0" />}
+      icon={<Monitor size={16} className="shrink-0" />}
       title={target.appName}
       detail={target.isOnScreen ? doing : computerCopy.banner.notOnScreen}
       open={{ label: computerCopy.banner.showApp, onClick: () => void computerClient.showApp() }}

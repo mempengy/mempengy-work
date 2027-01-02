@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gitExec } from '@mempengy/feature-api/main';
+import { gitExec, type GitCommandEnv } from '@mempengy/feature-api/main';
 import { assertSafeRef } from './git-provider';
 
 const DEFAULT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -27,7 +27,8 @@ export interface SnapshotRequest {
   cloneUrl: string;
   headSha: string;
   fallbackRef?: string;
-  authHeader?: { origin: string; value: string };
+  /** Supplies the proxy/egress environment for `git fetch`, released when the fetch finishes. */
+  gitEnv?: () => Promise<GitCommandEnv>;
   signal?: AbortSignal;
 }
 
@@ -45,18 +46,6 @@ export interface RepoCacheOptions {
 
 function hashRepoKey(repoKey: string): string {
   return createHash('sha256').update(repoKey).digest('hex').slice(0, 24);
-}
-
-function authEnv(authHeader?: { origin: string; value: string }): NodeJS.ProcessEnv | undefined {
-  if (!authHeader) {
-    return undefined;
-  }
-
-  return {
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: `http.${authHeader.origin}.extraHeader`,
-    GIT_CONFIG_VALUE_0: `Authorization: ${authHeader.value}`
-  };
 }
 
 async function dirSizeBytes(dir: string): Promise<number> {
@@ -221,42 +210,47 @@ export class RepoCacheManager {
       return { bareRepoPath, commitSha: request.headSha };
     }
 
-    const env = authEnv(request.authHeader);
-    const fetchOpts = { env, signal, timeoutMs: this.fetchTimeoutMs, acceptExitCodes: [0] as const };
-    const fetchBase = ['-c', 'protocol.ext.allow=never', 'fetch'];
-
-    // 1. Try direct shallow fetch by commit SHA (supported by GitHub and modern GitLab).
-    let fetched = false;
+    const leasedEnv = request.gitEnv ? await request.gitEnv() : undefined;
     try {
-      await gitExec(bareRepoPath, [...fetchBase, '--depth=1', '--no-tags', '--quiet', request.cloneUrl, request.headSha], fetchOpts);
-      fetched = await hasCommit(bareRepoPath, request.headSha);
-    } catch {
-      fetched = false;
-    }
+      const env = leasedEnv && Object.keys(leasedEnv.env).length > 0 ? leasedEnv.env : undefined;
+      const fetchOpts = { env, signal, timeoutMs: this.fetchTimeoutMs, acceptExitCodes: [0] as const };
+      const fetchBase = ['-c', 'protocol.ext.allow=never', 'fetch'];
 
-    // 2. Fallback to PR/MR ref (e.g. older GitLab servers rejecting direct-SHA fetch).
-    if (!fetched && request.fallbackRef) {
-      const safeFallback = assertSafeRef(request.fallbackRef);
+      // 1. Try direct shallow fetch by commit SHA.
+      let fetched = false;
       try {
-        await gitExec(bareRepoPath, [...fetchBase, '--depth=1', '--no-tags', '--quiet', request.cloneUrl, safeFallback], fetchOpts);
+        await gitExec(bareRepoPath, [...fetchBase, '--depth=1', '--no-tags', '--quiet', request.cloneUrl, request.headSha], fetchOpts);
         fetched = await hasCommit(bareRepoPath, request.headSha);
       } catch {
         fetched = false;
       }
 
-      // If a commit was pushed in between loading the diff and fetching, grab a few more commits to locate headSha.
-      if (!fetched) {
+      // 2. Fallback to change-request head ref (e.g. hosts rejecting direct-SHA fetch).
+      if (!fetched && request.fallbackRef) {
+        const safeFallback = assertSafeRef(request.fallbackRef);
         try {
-          await gitExec(bareRepoPath, [...fetchBase, '--depth=5', '--no-tags', '--quiet', request.cloneUrl, safeFallback], fetchOpts);
+          await gitExec(bareRepoPath, [...fetchBase, '--depth=1', '--no-tags', '--quiet', request.cloneUrl, safeFallback], fetchOpts);
           fetched = await hasCommit(bareRepoPath, request.headSha);
         } catch {
           fetched = false;
         }
-      }
-    }
 
-    if (!fetched) {
-      throw new Error(`Could not fetch commit ${request.headSha.slice(0, 12)} into bare repo cache.`);
+        // If a commit was pushed in between loading the diff and fetching, grab a few more commits to locate headSha.
+        if (!fetched) {
+          try {
+            await gitExec(bareRepoPath, [...fetchBase, '--depth=5', '--no-tags', '--quiet', request.cloneUrl, safeFallback], fetchOpts);
+            fetched = await hasCommit(bareRepoPath, request.headSha);
+          } catch {
+            fetched = false;
+          }
+        }
+      }
+
+      if (!fetched) {
+        throw new Error(`Could not fetch commit ${request.headSha.slice(0, 12)} into bare repo cache.`);
+      }
+    } finally {
+      leasedEnv?.release();
     }
 
     await this.touchEntry(request.repoKey, hash, bareRepoPath);

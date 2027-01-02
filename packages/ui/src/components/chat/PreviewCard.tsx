@@ -1,6 +1,6 @@
-import { ArrowUpRight, Maximize2, Minimize2 } from 'lucide-preact';
-import type { ComponentChildren, RefObject } from 'preact';
-import { useState } from 'preact/hooks';
+import { ArrowUpRight, Maximize2, Minimize2 } from 'lucide-react';
+import type { ReactNode, RefObject } from 'react';
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { copy } from '@mempengy/themes/active';
 import { Button } from '../ui/button';
@@ -11,7 +11,7 @@ interface IconButtonProps {
   label: string;
   onClick: () => void;
   isPressed?: boolean;
-  children: ComponentChildren;
+  children: ReactNode;
 }
 
 function IconButton({ label, onClick, isPressed, children }: IconButtonProps) {
@@ -24,8 +24,8 @@ function IconButton({ label, onClick, isPressed, children }: IconButtonProps) {
 
 interface PreviewCardProps {
   /** A video or an image. Left out, the card is one line. */
-  picture?: ComponentChildren;
-  icon: ComponentChildren;
+  picture?: ReactNode;
+  icon: ReactNode;
   title: string;
   detail: string;
   /** Goes to the real thing. */
@@ -38,19 +38,21 @@ export function PreviewCard({ picture, icon, title, detail, open, cardRef }: Pre
   const sizeLabel = isLarge ? copy.chat.preview.shrink : copy.chat.preview.enlarge;
 
   return (
-    <div ref={cardRef} class={cn('flex gap-3 rounded-xl border bg-card p-2.5', isLarge ? 'flex-col-reverse' : 'items-center')}>
+    <div ref={cardRef} className={cn('flex gap-3 rounded-xl border bg-card p-2.5', isLarge ? 'flex-col-reverse' : 'items-center')}>
       {picture && (
-        <div class={cn('relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted', isLarge ? 'h-96 w-full' : 'h-28 w-44')}>
+        <div
+          className={cn('relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted', isLarge ? 'h-96 w-full' : 'h-28 w-44')}
+        >
           {picture}
         </div>
       )}
-      <div class="flex min-w-0 flex-1 items-center gap-2">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2 text-[15px]">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 text-[15px]">
             {icon}
-            <span class="truncate">{title}</span>
+            <span className="truncate">{title}</span>
           </div>
-          <div class="truncate text-[13px] text-muted-foreground">{detail}</div>
+          <div className="truncate text-[13px] text-muted-foreground">{detail}</div>
         </div>
         {open && (
           <IconButton label={open.label} onClick={open.onClick}>

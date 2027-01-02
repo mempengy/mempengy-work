@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { BusEventHub, InMemoryEventBus } from '../../apps/server/src/state/event-bus';
-import { OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
+import { OAuthCallbackHub } from '@mempengy/core/agent/mcp/mcp-auth';
 import { PREPARE_CHAT_CHANNEL } from '@mempengy/core/container/protocol';
 import { runAsOwner, runUnscoped } from '@mempengy/core/ownership';
 import { containerWith, startTwoServers, type TestControlPlane } from '../support/control-plane';

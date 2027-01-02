@@ -1,6 +1,8 @@
-import { Cloud, LogOut, Plus, RefreshCw } from 'lucide-preact';
-import { useState } from 'preact/hooks';
+import { Cloud, LogOut, Plus, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { api } from '@/api';
+import { cloudBridgeOptions } from '@/contrib-host/registry';
+import { renderSurface } from '@/surface';
 import { notice } from '@/state';
 import { cloudCondition, places } from '../../state/library';
 import type { Place } from '@mempengy/shared/places';
@@ -8,6 +10,7 @@ import { copy } from '@mempengy/themes/active';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/dialog';
+import { Switch } from '../ui/switch';
 import { ConnectCloudDialog } from '../sidebar/PlacePicker';
 import { reconnectCloud } from '../sidebar/reconnect-cloud';
 import { Card } from './shared';
@@ -35,6 +38,17 @@ export function CloudsSettings() {
   const [isDisconnecting, setIsDisconnecting] = useState(false);
   const hosts = places.value;
   const words = copy.sidebar.footer;
+  const bridgeOptions = renderSurface() === 'electron' ? cloudBridgeOptions() : [];
+
+  const toggleBridgeCapability = async (place: Place, capability: string, isEnabled: boolean) => {
+    const current = place.bridgeCapabilities ?? [];
+    const next = isEnabled ? [...new Set([...current, capability])] : current.filter((item) => item !== capability);
+    try {
+      await api.places.setBridgeCapabilities(place.id, next);
+    } catch (error) {
+      notice.value = error instanceof Error ? error.message : String(error);
+    }
+  };
 
   const confirmRemove = async () => {
     if (!disconnectTarget || isDisconnecting) {
@@ -53,15 +67,15 @@ export function CloudsSettings() {
   };
 
   return (
-    <div class="grid min-w-0 gap-4">
+    <div className="grid min-w-0 gap-4">
       {hosts.length === 0 ? (
-        <div class="flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-10 text-center">
-          <div class="grid size-11 place-items-center rounded-xl border bg-sidebar text-primary">
+        <div className="flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-10 text-center">
+          <div className="grid size-11 place-items-center rounded-xl border bg-sidebar text-primary">
             <Cloud size={20} />
           </div>
-          <div class="space-y-1">
-            <div class="text-sm font-medium">{words.connectedClouds}</div>
-            <p class="max-w-sm text-xs text-muted-foreground">{words.cloudsBlurb}</p>
+          <div className="space-y-1">
+            <div className="text-sm font-medium">{words.connectedClouds}</div>
+            <p className="max-w-sm text-xs text-muted-foreground">{words.cloudsBlurb}</p>
           </div>
           <Button size="sm" onClick={() => setConnecting(true)}>
             <Plus size={14} />
@@ -70,32 +84,33 @@ export function CloudsSettings() {
         </div>
       ) : (
         <>
-          <div class="flex items-center justify-between gap-2">
-            <h4 class="px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{words.connectedClouds}</h4>
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{words.connectedClouds}</h4>
             <Button size="sm" variant="outline" onClick={() => setConnecting(true)}>
               <Plus size={14} />
               {words.addCloud}
             </Button>
           </div>
-          <div class="grid min-w-0 gap-2">
+          <div className="grid min-w-0 gap-2">
             {hosts.map((place) => {
               const condition = cloudCondition(place.id);
               const isExpired = condition === 'sign-in-required';
               const isOffline = condition === 'offline';
+              const canBridge = bridgeOptions.length > 0 && place.capabilities.includes('clientBridge');
 
               return (
                 <Card
                   key={place.id}
                   avatar={<Cloud size={15} />}
                   title={
-                    <span class="flex items-center gap-2">
-                      <span class="truncate">{place.name}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="truncate">{place.name}</span>
                       <Badge variant={BADGE_VARIANT[condition]}>{CONDITION_LABEL[condition]}</Badge>
                     </span>
                   }
                   on={condition === 'online'}
                   isFaulty={isOffline}
-                  status={<span class="truncate">{[place.displayName, formatCloudHost(place.url)].filter(Boolean).join(' · ')}</span>}
+                  status={<span className="truncate">{[place.displayName, formatCloudHost(place.url)].filter(Boolean).join(' · ')}</span>}
                   actions={
                     isExpired ? (
                       <Button size="sm" onClick={() => void reconnectCloud(place)}>
@@ -106,7 +121,7 @@ export function CloudsSettings() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        class="text-muted-foreground hover:bg-danger/10 hover:text-danger"
+                        className="text-muted-foreground hover:bg-danger/10 hover:text-danger"
                         onClick={() => setDisconnectTarget(place)}
                       >
                         <LogOut size={13} />
@@ -114,7 +129,29 @@ export function CloudsSettings() {
                       </Button>
                     )
                   }
-                />
+                >
+                  {canBridge && (
+                    <div className="divide-y border-t pt-1">
+                      {bridgeOptions.map((option) => {
+                        const isOn = (place.bridgeCapabilities ?? []).includes(option.capability);
+
+                        return (
+                          <div key={option.capability} className="flex items-center justify-between gap-3 py-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium">{option.label}</div>
+                              <div className="text-[11px] text-muted-foreground">{option.description}</div>
+                            </div>
+                            <Switch
+                              on={isOn}
+                              label={`${option.label} (${place.name})`}
+                              onChange={(next) => void toggleBridgeCapability(place, option.capability, next)}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Card>
               );
             })}
           </div>
@@ -131,7 +168,7 @@ export function CloudsSettings() {
         title={disconnectTarget ? words.disconnectConfirmTitle(disconnectTarget.name) : ''}
         description={words.disconnectConfirmDetail}
         footer={
-          <div class="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-2">
             <Button type="button" variant="ghost" onClick={() => setDisconnectTarget(null)}>
               {copy.common.cancel}
             </Button>

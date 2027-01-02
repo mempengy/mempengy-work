@@ -13,9 +13,12 @@ import { runAsOwner } from '@mempengy/core/ownership';
 import { repoMap } from '@mempengy/core/repo-map';
 import { browserMain, partitionOf } from '@mempengy/features/browser/main';
 import { codeReviewMain } from '@mempengy/features/code-review/main';
-import { GitAuthService, GITLAB_LOOPBACK_PORT } from '@mempengy/core/git-auth';
-import type { GitCredential, GitCredentials } from '@mempengy/core/git-credentials';
-import { DEFAULT_EGRESS_POLICY } from '@mempengy/core/git-egress/egress';
+import { GitAuthenticator, LOOPBACK_PORT } from '@mempengy/core/git-hosting/authenticator';
+import type { GitAccounts } from '@mempengy/core/git-hosting/accounts';
+import type { GitServerDirectory, ResolvedServer } from '@mempengy/core/git-hosting/directory';
+import { githubProvider } from '@mempengy/features/github/provider';
+import { gitlabProvider } from '@mempengy/features/gitlab/provider';
+import type { GitAccountInfo } from '@mempengy/shared/git-hosting/types';
 import { CodeGraphService, type GraphLib } from '@mempengy/features/codegraph/service';
 import type { ComputerDriver } from '@mempengy/features/computer/server/driver';
 import { createComputer } from '@mempengy/features/computer/server/feature';
@@ -393,27 +396,31 @@ function expiredSignIn(token: string) {
   let savedSecret = 'old';
   let answer!: () => void;
   const asked: string[] = [];
-  const credential: GitCredential = {
+  const ghResolved: ResolvedServer = {
+    provider: githubProvider,
+    server: { id: 'github', providerId: 'github', baseUrl: 'https://github.com', host: 'github.com', label: 'GitHub', origin: 'public' }
+  };
+  const glResolved: ResolvedServer = {
+    provider: gitlabProvider,
+    server: { id: 'gitlab', providerId: 'gitlab', baseUrl: 'https://gitlab.com', host: 'gitlab.com', label: 'GitLab', origin: 'public' }
+  };
+  const account: GitAccountInfo = {
     id: `gh-${token}`,
-    label: 'GitHub',
-    kind: 'github',
-    authMethod: 'oauth',
+    serverId: 'github',
+    providerId: 'github',
     host: 'github.com',
-    baseUrl: '',
-    pathPrefix: '',
+    label: 'GitHub',
+    method: 'oauth',
     username: '',
-    account: `@${token}`,
+    identity: `@${token}`,
     scopes: 'repo',
+    pathPrefix: '',
     isAutoApproved: false,
     needsSignIn: false,
     createdAt: 1
   };
-  const credentials = {
-    canStore: () => true,
-    setSecretResolver: () => {},
-    list: async () => [credential],
-    get: async () => credential,
-    getDecrypted: async () => ({ credential, secret: savedSecret, refreshToken: savedRefresh, expiresAt: 1 }),
+  const accounts = {
+    stored: async () => ({ account, resolved: ghResolved, secret: savedSecret, refreshToken: savedRefresh, expiresAt: 1, clientId: 'test-client' }),
     update: async (_ownerId: string, _id: string, patch: { secret?: string; refreshToken?: string }) => {
       if (patch.secret) {
         savedSecret = patch.secret;
@@ -423,18 +430,22 @@ function expiredSignIn(token: string) {
         savedRefresh = patch.refreshToken;
       }
 
-      return credential;
+      return account;
     },
-    markNeedsSignIn: async () => {},
-    find: async () => credential
-  } as unknown as GitCredentials;
+    markNeedsSignIn: async () => {}
+  } as unknown as GitAccounts;
+  const directory = {
+    get: async (_ownerId: string, id: string) => (id === 'gitlab' ? glResolved : ghResolved),
+    canOfferOAuth: () => true
+  } as unknown as GitServerDirectory;
 
-  const auth = new GitAuthService({
-    credentials,
-    policy: DEFAULT_EGRESS_POLICY,
+  const auth = new GitAuthenticator({
+    accounts,
+    directory,
+    redirect: { kind: 'loopback' },
+    appName: 'Pengy Test',
     openExternal: () => {},
     pushFlowEvent: () => {},
-    pushChanged: () => {},
     changed: async () => {},
     fetchFn: (async (url: string) => {
       asked.push(String(url));
@@ -450,8 +461,8 @@ function expiredSignIn(token: string) {
 test('git auth: two users renewing at once each get their own token, and closing waits for the renewal', async () => {
   const alice = expiredSignIn('alice');
   const bob = expiredSignIn('bob');
-  const alices = alice.auth.resolveSecret('alice', 'gh-alice');
-  const bobs = bob.auth.resolveSecret('bob', 'gh-bob');
+  const alices = alice.auth.secretOf('alice', 'gh-alice');
+  const bobs = bob.auth.secretOf('bob', 'gh-bob');
   await until(() => alice.asked.length === 1 && bob.asked.length === 1, 'both to ask for a new token');
 
   let isClosed = false;
@@ -469,19 +480,19 @@ test('git auth: two users renewing at once each get their own token, and closing
 
 test('git auth: a sign-in held off by another’s leaves nothing behind', async () => {
   const holder = createServer();
-  await new Promise<void>((resolve) => holder.listen(GITLAB_LOOPBACK_PORT, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => holder.listen(LOOPBACK_PORT, '127.0.0.1', resolve));
   const { auth } = expiredSignIn('carol');
   try {
-    await assert.rejects(auth.startOAuth('carol', { kind: 'gitlab', host: 'gitlab.com' }), /EADDRINUSE/);
+    await assert.rejects(auth.start('carol', { serverId: 'gitlab' }, null), /EADDRINUSE/);
   } finally {
     await new Promise((resolve) => holder.close(resolve));
   }
 
-  await auth.startOAuth('carol', { kind: 'gitlab', host: 'gitlab.com' });
+  await auth.start('carol', { serverId: 'gitlab' }, null);
   await auth.dispose();
-  await assert.rejects(auth.startOAuth('carol', { kind: 'gitlab', host: 'gitlab.com' }), /closed/);
+  await assert.rejects(auth.start('carol', { serverId: 'gitlab' }, null), /closed/);
   const taken = createServer();
-  await new Promise<void>((resolve, reject) => taken.once('error', reject).listen(GITLAB_LOOPBACK_PORT, '127.0.0.1', resolve));
+  await new Promise<void>((resolve, reject) => taken.once('error', reject).listen(LOOPBACK_PORT, '127.0.0.1', resolve));
   await new Promise((resolve) => taken.close(resolve));
 });
 

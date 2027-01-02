@@ -132,8 +132,10 @@ test('a repeated diagnosed failure warns once after two confirmed repairs', asyn
     history.push(new AIMessage({ content: '', tool_calls: [{ id: eventId, name: toolName, args: {} }] }));
     const output = await call(toolName, {}, { messages: history, events: [verificationEvent], toolCallId: eventId });
     history.push(new ToolMessage({ content: output, name: toolName, tool_call_id: eventId, additional_kwargs: { verificationEvents: [verificationEvent] } }));
+
     return output;
   };
+
   await add('edit_file', 'edit-1', event('edit-1', 0, 'changed', 'A'));
   await add('run_checks', 'check-1', event('check-1', 0, 'checked', 'A', 'src/a.test.ts:10'));
   await add('edit_file', 'edit-2', event('edit-2', 0, 'changed', 'B'));

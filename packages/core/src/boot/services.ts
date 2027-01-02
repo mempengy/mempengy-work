@@ -2,6 +2,9 @@ import { join } from 'node:path';
 import { currentAudience, runAsOwner } from '../ownership';
 import type { EgressPolicy } from '../git-egress/egress';
 import { GitServices } from '../git-egress/services';
+import type { GitServersConfig } from '../git-hosting/admin-config';
+import type { GitProvider } from '../git-hosting/contract';
+import { GitHosting } from '../git-hosting/hosting';
 import type { AppPaths } from '../paths';
 import { NetworkApprovals } from '../agent/network-approvals';
 import { tryElectron } from '../ipc/electron-ui';
@@ -9,7 +12,7 @@ import { JobManager } from '../jobs';
 import { broadcast } from '../push';
 import { SearchService } from '../search';
 import type { Shutdown } from '../shutdown';
-import { copy } from '@mempengy/themes/active';
+import { copy, theme } from '@mempengy/themes/active';
 import type { ProcessModels } from './models';
 
 function jobTitle(status: string): string {
@@ -36,7 +39,7 @@ function defaultNotifyWhenAway(title: () => string, body: string) {
 export function createServices(
   models: ProcessModels,
   shutdown: Shutdown,
-  git: { paths: AppPaths; policy?: EgressPolicy },
+  git: { paths: AppPaths; providers: readonly GitProvider[]; admin?: GitServersConfig; configProblem?: string; policy?: EgressPolicy },
   notify: (title: () => string, body: string) => void = defaultNotifyWhenAway
 ) {
   const { sandbox } = models;
@@ -57,12 +60,23 @@ export function createServices(
   shutdown.add('jobs', () => jobs.killAll());
   const search = new SearchService();
 
-  const gitServices = new GitServices({
+  const hosting = new GitHosting({
     db: models.appDb,
     cipher: models.cipher,
+    providers: git.providers,
+    admin: git.admin,
+    configProblem: git.configProblem,
+    policy: git.policy,
+    redirect: { kind: 'loopback' },
+    appName: theme.brand.appName,
+    // An app on someone's computer cannot keep a client secret from them: such servers are signed in to with a token.
+    canKeepClientSecrets: false
+  });
+  const gitServices = new GitServices({
+    hosting,
     authorityFolder: git.paths.private,
     bundleFolder: join(git.paths.shared, 'egress'),
-    policy: git.policy,
+    serviceEnv: (ownerId) => sandbox.serviceEnv(ownerId),
     ownerOfChat: (chatId) => models.threads.ownerOf(chatId),
     openExternal: (ownerId, url) => {
       const electron = tryElectron();
@@ -72,10 +86,10 @@ export function createServices(
         runAsOwner(ownerId, () => broadcast('app:openExternal', url));
       }
     },
-    pushFlowEvent: (ownerId, event) => runAsOwner(ownerId, () => broadcast('gitCredentials:authFlow', event)),
-    pushChanged: (ownerId) => runAsOwner(ownerId, () => broadcast('gitCredentials:changed', null))
+    pushFlowEvent: (ownerId, event) => runAsOwner(ownerId, () => broadcast('gitHosting:authFlow', event)),
+    pushChanged: (ownerId) => runAsOwner(ownerId, () => broadcast('gitHosting:changed', null))
   });
-  shutdown.add('git-auth', () => gitServices.auth.dispose());
+  shutdown.add('git-hosting', () => hosting.dispose());
   sandbox.useEgress(gitServices.localPort);
 
   const networkApprovals = new NetworkApprovals();

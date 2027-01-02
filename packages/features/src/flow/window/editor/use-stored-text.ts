@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect } from 'react';
 import type { Edge } from '@xyflow/react';
 import { parseFlow, type FlowData } from '@mempengy/shared/features/flow/common/flow';
 import { errorMessage } from '@mempengy/shared/feature-api/shared';

@@ -1,5 +1,5 @@
-import type { RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isOver, passageAt, type HoveredPassage } from './passage-at';
 import type { CommentsStore } from './store';
 import { useCommentsStore } from '@/components/pane-view';

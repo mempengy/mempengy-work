@@ -29,22 +29,10 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { SkillInfo } from '@mempengy/shared/ipc';
 import type { PrivilegedParts } from './privileged';
 import type { FeatureSecrets } from '../settings/secrets';
-import type { GitCredential } from '../git-credentials';
+import type { FeatureGitHosting } from '../git-hosting/feature-port';
+import type { GitProvider } from '../git-hosting/contract';
 
-export type { SandboxHandle };
-
-export interface FeatureGitAuth {
-  list(): Promise<GitCredential[]>;
-  tokenFor(host: string, path?: string): Promise<{ credential: GitCredential; token: string } | null>;
-  tokenById(credentialId: string): Promise<{ credential: GitCredential; token: string } | null>;
-  markNeedsSignIn(credentialId: string): Promise<void>;
-  /**
-   * Authenticated `fetch` for a git host's API.
-   * On Desktop and the control plane, resolves the user's token and attaches `Authorization: Bearer ...` (marking `needsSignIn` on 401).
-   * In containers, routes through the control-plane `git-account` gateway so tokens never leave the control plane.
-   */
-  fetchFor(host: string, baseFetch?: typeof fetch): typeof fetch;
-}
+export type { SandboxHandle, FeatureGitHosting, GitProvider };
 
 export interface FeatureSkills {
   list(workspace?: string | null): SkillInfo[];
@@ -95,11 +83,12 @@ export interface FeatureContext {
   settings: {
     read<Value extends object>(defaults: Value): Value;
     write(value: object): void;
+    onChange?(listener: () => void): () => void;
   };
   /** The feature's own keys, stored encrypted beside the app's and never sent to a window. "Clear data" leaves them. */
   secrets: FeatureSecrets;
-  /** Shared Git provider credentials (OAuth & PAT) managed by Core, with automatic OAuth token refresh. */
-  gitAuth?: FeatureGitAuth;
+  /** The person's git servers and accounts, and each server's review API signed in. Core keeps every secret. */
+  gitHosting?: FeatureGitHosting;
   /**
    * A folder for what belongs to chats; "Clear data" empties it with the history, and export and import carry its files.
    * A file may therefore come from someone else's export: validate what you read. Created when first asked for.
@@ -167,6 +156,21 @@ export interface FeatureContext {
   openExternal(url: string): void;
   /** The active persona name (may be renamed by the user or theme). */
   personaName(): string;
+  /** The kind of chat (e.g. `'chat'`, `'huddle'`, `'worker'`), or undefined when not owned or unknown. */
+  chatKind(threadId: string): string | undefined;
+  /** What a chat's pages may reach on this machine: its jobs' ports and its folders' files. */
+  localAccess?: LocalAccess;
+  /** Reverse RPC bridge from a user's container to their connected Desktop client(s), when running in a container. */
+  clientBridge?: FeatureClientBridge;
+  /** The app's sandboxed page scheme (`com.mempengy.work.frame://`), when available. */
+  frames?: FrameServer;
+  /** Whether any of the user's transcripts still mentions `id` (e.g. before pruning shared visual assets). */
+  mentionsInTranscripts(id: string): Promise<boolean>;
+  /** Host runtime facts so features do not sniff `process.versions` or parse directory paths. */
+  runtime: {
+    readonly isDesktop: boolean;
+    readonly partitionName?: string;
+  };
 }
 
 export type FeatureHandlers<Api> = {
@@ -198,9 +202,65 @@ export type FeatureHooks = Omit<
   options?: (threadId: string) => Pick<RunOverrides, 'model' | 'promptExtra' | 'permissionCap'> | undefined;
 };
 
+export interface FeatureClientBridgeCall {
+  feature: string;
+  method: string;
+  threadId: string;
+  args: unknown[];
+  signal?: AbortSignal;
+}
+
+export interface FeatureClientBridge {
+  /** Whether a connected Desktop client offers `capability` globally or for `threadId`. */
+  has(capability: string, threadId?: string): boolean;
+  /** Subscribes to changes in available Desktop bridge capabilities. */
+  onChange(listener: () => void): () => void;
+  /** Invokes a handler registered by `feature` on the user's connected Desktop client. */
+  call<Result = unknown>(request: FeatureClientBridgeCall): Promise<Result>;
+}
+
+export interface DesktopClientBridgeHost {
+  /** Opens (or reuses) a loopback tunnel to a container's listening job port for a scoped cloud chat. */
+  openTunnel(scopedThreadId: string, remotePort: number): Promise<{ localPort: number; url: string }>;
+  /** Stops a running cloud chat (used by global Stop shortcuts and overlays). */
+  stopRemoteRun(scopedThreadId: string): Promise<void>;
+  /** Whether a scoped cloud thread belongs to a connected cloud that has opted into `capability`. */
+  isAllowedForThread(scopedThreadId: string, capability: string): boolean;
+  /** Re-advertises bridge capabilities to all connected clouds (e.g. after a local setting changes). */
+  syncCapabilities(): void;
+}
+
+export interface DesktopClientBridgeContext {
+  scopedThreadId: string;
+  signal: AbortSignal;
+}
+
+export interface DesktopClientBridgeHandler {
+  /** Capability name advertised over the bridge. */
+  capability: string;
+  /** True when this capability is toggled per chat in addition to the per-cloud trust gate. */
+  isPerThread?: boolean;
+  /** Whether this Desktop machine can currently provide this capability. */
+  isAvailable?: () => boolean;
+  /** Additional capabilities to advertise while this handler is opted in and available (e.g. mode hints). */
+  extraCapabilities?: () => readonly string[];
+  /** Methods callable by the container over the client bridge. `scopedThreadId` is already scoped to its place. */
+  handlers: Record<string, (context: DesktopClientBridgeContext, ...args: unknown[]) => unknown | Promise<unknown>>;
+  /** Called when Desktop observes an `interrupt` event from a remote cloud chat. */
+  onRemoteInterrupt?: (scopedThreadId: string, requests: unknown[]) => void;
+  /** Called when Desktop sends `agent:resume` decisions for a remote cloud chat. */
+  onRemoteResume?: (scopedThreadId: string, decisions: unknown[]) => void;
+  /** Called when a cloud is disconnected, removed, or this capability is toggled off for that cloud. */
+  onPlaceDisabled?: (placeId: string) => void;
+  /** Called once when Desktop attaches its bridge host helpers. */
+  attachHost?: (host: DesktopClientBridgeHost) => void;
+}
+
 export interface FeatureRuntime extends Omit<PrivilegedParts, 'tools' | 'hooks' | 'describeChat'> {
   /** Read every time an agent is built. Each tool needs an entry in the manifest's `tools`. */
   tools?: () => StructuredToolInterface[];
+  /** Desktop-side reverse RPC handler exposed to connected cloud containers when the user opts in. */
+  clientBridge?: DesktopClientBridgeHandler;
   /** Told when an app window is made, navigates, is about to close, and when the last one has closed. A window that exists when the feature starts counts as made. */
   windows?: WindowObserver;
   hooks?: FeatureHooks;
@@ -273,7 +333,18 @@ export const implementPart = <Api, Events>(contract: Contract<Api, Events>, hand
  */
 export interface ControlContext extends Pick<
   FeatureContext,
-  'settings' | 'secrets' | 'gitAuth' | 'dataClient' | 'chat' | 'isOwnChat' | 'assertChat' | 'resourceIdOf' | 'skills' | 'openExternal' | 'personaName' | 'push'
+  | 'settings'
+  | 'secrets'
+  | 'gitHosting'
+  | 'dataClient'
+  | 'chat'
+  | 'isOwnChat'
+  | 'assertChat'
+  | 'resourceIdOf'
+  | 'skills'
+  | 'openExternal'
+  | 'personaName'
+  | 'push'
 > {
   /** Small files of the feature's own, kept with the user's documents. A name may not repeat one of another feature's. */
   files: TextFiles;
@@ -302,6 +373,8 @@ export interface MainFeature {
   controlPages?: (context: ControlContext) => void;
   /** Asked before anything else is made, because settings need to know every provider. */
   providers?: () => ModelProvider[];
+  /** The git hosts this feature brings: how each signs in, is reached, and reviews. See docs/write-a-git-provider.md. */
+  gitProviders?: GitProvider[];
   profiles?: readonly ModelProfile[];
   /** What to do with the files of the formats the feature owns, by format: see `FileEngine`. Code and no state, registered once per process. */
   fileEngines?: Record<string, FileEngine>;

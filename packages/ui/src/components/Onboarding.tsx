@@ -1,6 +1,5 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
-import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { PROFILE_LIMITS, type ProviderId, type PublicSettings } from '@mempengy/shared/ipc';
 import { apiAtPlace, currentPlace } from '@/api';
 import { places } from '@/state/library';
@@ -57,15 +56,15 @@ const featuredProviders = () => settings.value!.providers.filter((provider) => F
 
 function HelloStep({ inputRef, name, onName }: { inputRef: RefObject<HTMLInputElement | null>; name: string; onName: (name: string) => void }) {
   return (
-    <label class="mt-5 grid gap-1.5">
-      <span class="text-[13px] font-semibold">{copy.onboarding.callYou}</span>
+    <label className="mt-5 grid gap-1.5">
+      <span className="text-[13px] font-semibold">{copy.onboarding.callYou}</span>
       <Input
         ref={inputRef}
-        class="h-11 text-sm"
+        className="h-11 text-sm"
         maxLength={PROFILE_LIMITS.name}
         placeholder={copy.onboarding.callYouExample}
         value={name}
-        onInput={(e) => onName(e.currentTarget.value)}
+        onChange={(e) => onName(e.currentTarget.value)}
       />
     </label>
   );
@@ -86,15 +85,15 @@ function ModelStep({ provider, isBusy, onPick, onOthers, onConnected }: ModelSte
 
   return (
     <>
-      {!isStorable && <p class="mt-4 text-center text-xs text-danger">{copy.onboarding.noStorage}</p>}
-      <div class="mt-5 grid grid-cols-3 gap-2">
+      {!isStorable && <p className="mt-4 text-center text-xs text-danger">{copy.onboarding.noStorage}</p>}
+      <div className="mt-5 grid grid-cols-3 gap-2">
         {featured.map((entry) => (
           <button
             key={entry.id}
             type="button"
             aria-pressed={entry.id === provider}
             disabled={isBusy || !isStorable}
-            class={cn(
+            className={cn(
               'press h-12 rounded-lg border text-[13px] font-semibold transition-colors disabled:opacity-40',
               entry.id === provider ? 'border-primary! bg-primary/[0.07]' : 'bg-card hover:bg-accent'
             )}
@@ -103,12 +102,12 @@ function ModelStep({ provider, isBusy, onPick, onOthers, onConnected }: ModelSte
             {entry.label}
           </button>
         ))}
-        <button type="button" disabled={isBusy} class="press h-12 rounded-lg border bg-card text-[13px] font-semibold hover:bg-accent" onClick={onOthers}>
+        <button type="button" disabled={isBusy} className="press h-12 rounded-lg border bg-card text-[13px] font-semibold hover:bg-accent" onClick={onOthers}>
           {copy.onboarding.other}
         </button>
       </div>
       {chosen && (
-        <div class="mt-3 rounded-lg border bg-card p-3">
+        <div className="mt-3 rounded-lg border bg-card p-3">
           <ProviderAuthPicker provider={chosen} autoFocusKey onConnected={onConnected} />
         </div>
       )}
@@ -118,16 +117,16 @@ function ModelStep({ provider, isBusy, onPick, onOthers, onConnected }: ModelSte
 
 function ReadyStep({ onStart }: { onStart: (text: string) => void }) {
   return (
-    <div class="mt-5 grid gap-2">
+    <div className="mt-5 grid gap-2">
       {SUGGESTIONS[appMode.value].map((suggestion) => (
         <button
           key={suggestion.label}
           type="button"
-          class="press grid gap-0.5 rounded-lg border bg-card px-3.5 py-3 text-left hover:bg-accent"
+          className="press grid gap-0.5 rounded-lg border bg-card px-3.5 py-3 text-left hover:bg-accent"
           onClick={() => onStart(suggestion.text)}
         >
-          <span class="text-sm font-semibold">{suggestion.label}</span>
-          <span class="text-xs text-muted-foreground">{suggestion.hint}</span>
+          <span className="text-sm font-semibold">{suggestion.label}</span>
+          <span className="text-xs text-muted-foreground">{suggestion.hint}</span>
         </button>
       ))}
     </div>
@@ -146,7 +145,7 @@ interface FooterProps {
 function StepButtons({ step, isBusy, hasModel, hasChosen, onSkipName, onSkipModel }: FooterProps) {
   if (step === 'ready') {
     return (
-      <Button type="submit" class={PRIMARY} disabled={isBusy}>
+      <Button type="submit" className={PRIMARY} disabled={isBusy}>
         {copy.onboarding.finish}
       </Button>
     );
@@ -155,10 +154,10 @@ function StepButtons({ step, isBusy, hasModel, hasChosen, onSkipName, onSkipMode
   if (step === 'hello') {
     return (
       <>
-        <Button type="button" variant="ghost" class={QUIET} disabled={isBusy} onClick={onSkipName}>
+        <Button type="button" variant="ghost" className={QUIET} disabled={isBusy} onClick={onSkipName}>
           {copy.common.skip}
         </Button>
-        <Button type="submit" class={PRIMARY} disabled={isBusy}>
+        <Button type="submit" className={PRIMARY} disabled={isBusy}>
           {copy.common.continue}
         </Button>
       </>
@@ -168,12 +167,12 @@ function StepButtons({ step, isBusy, hasModel, hasChosen, onSkipName, onSkipMode
   return (
     <>
       {!(hasModel && !hasChosen) && (
-        <Button type="button" variant="ghost" class={QUIET} disabled={isBusy} onClick={onSkipModel}>
+        <Button type="button" variant="ghost" className={QUIET} disabled={isBusy} onClick={onSkipModel}>
           {hasModel ? copy.common.skip : copy.onboarding.later}
         </Button>
       )}
       {!hasChosen && (
-        <Button type="submit" class={PRIMARY} disabled={isBusy || !hasModel}>
+        <Button type="submit" className={PRIMARY} disabled={isBusy || !hasModel}>
           {isBusy ? copy.common.checking : copy.common.continue}
         </Button>
       )}
@@ -184,13 +183,13 @@ function StepButtons({ step, isBusy, hasModel, hasChosen, onSkipName, onSkipMode
 /** The progress dots and the step's buttons. */
 function Footer(props: FooterProps) {
   return (
-    <div class="mt-6 flex items-center justify-between">
-      <div role="img" aria-label={copy.onboarding.step(STEPS.indexOf(props.step) + 1, STEPS.length)} class="flex gap-1.5">
+    <div className="mt-6 flex items-center justify-between">
+      <div role="img" aria-label={copy.onboarding.step(STEPS.indexOf(props.step) + 1, STEPS.length)} className="flex gap-1.5">
         {STEPS.map((onboardingStep) => (
-          <span key={onboardingStep} class={cn('h-1.5 rounded-full', onboardingStep === props.step ? 'w-5 bg-primary' : 'w-1.5 bg-foreground/15')} />
+          <span key={onboardingStep} className={cn('h-1.5 rounded-full', onboardingStep === props.step ? 'w-5 bg-primary' : 'w-1.5 bg-foreground/15')} />
         ))}
       </div>
-      <div class="flex gap-1">
+      <div className="flex gap-1">
         <StepButtons {...props} />
       </div>
     </div>
@@ -278,13 +277,13 @@ function useOnboardingActions(name: string, onNamed: () => void) {
 }
 
 /** The part under the art: what this step says, then its controls. */
-function StepPanel({ heading, body, children }: { heading: string; body: string; children: ComponentChildren }) {
+function StepPanel({ heading, body, children }: { heading: string; body: string; children: ReactNode }) {
   return (
-    <div class="px-8 py-6">
-      <RadixDialog.Title style={{ fontFamily: 'var(--font-brand)' }} class="text-center text-[26px] font-medium leading-tight">
+    <div className="px-8 py-6">
+      <RadixDialog.Title style={{ fontFamily: 'var(--font-brand)' }} className="text-center text-[26px] font-medium leading-tight">
         {heading}
       </RadixDialog.Title>
-      <RadixDialog.Description class="mx-auto mt-2 max-w-sm text-center text-sm leading-relaxed text-muted-foreground">{body}</RadixDialog.Description>
+      <RadixDialog.Description className="mx-auto mt-2 max-w-sm text-center text-sm leading-relaxed text-muted-foreground">{body}</RadixDialog.Description>
       {children}
     </div>
   );
@@ -355,7 +354,7 @@ export function Onboarding() {
     setError('');
   };
 
-  const submit = (e: Event) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (step === 'hello') {
       void saveName();
@@ -372,8 +371,8 @@ export function Onboarding() {
         <Providers />
       </Modal>
       <RadixDialog.Root open={!others} onOpenChange={(open) => !open && void finish()}>
-        <DialogFrame class="w-[520px]" onInteractOutside={(e) => e.preventDefault()}>
-          <form class="flex min-h-0 flex-col overflow-y-auto" onSubmit={submit}>
+        <DialogFrame className="w-[520px]" onInteractOutside={(e) => e.preventDefault()}>
+          <form className="flex min-h-0 flex-col overflow-y-auto" onSubmit={submit}>
             <OnboardingArt step={step} name={persona} />
             <StepPanel heading={stepHeading(step, user)} body={stepBody(step, persona, hasModel)}>
               {step === 'hello' && <HelloStep inputRef={nameInput} name={name} onName={setName} />}

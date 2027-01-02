@@ -6,19 +6,22 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createHybridCodeLookup } from '@mempengy/features/code-review/server/code-lookup';
 import {
-  detectGitRemotes,
   findFilesInRepo,
   hasLocalCommit,
+  listGitRemoteUrls,
   readLocalFileLines,
   readLocalFileRange,
   resolveLocalCommitSha,
   searchLocalRepo,
   WORKING_TREE_REF
 } from '@mempengy/features/code-review/server/git-provider';
-import { GitHubProvider } from '@mempengy/features/code-review/server/github-provider';
-import { GitLabProvider } from '@mempengy/features/code-review/server/gitlab-provider';
+import type { GitServer } from '@mempengy/core/git-hosting/contract';
+import { githubReview } from '@mempengy/features/github/review';
+import { gitlabReview } from '@mempengy/features/gitlab/review';
 import { RepoCacheManager } from '@mempengy/features/code-review/server/repo-cache';
-import type { ReviewAuthManager } from '@mempengy/features/code-review/server/auth';
+
+const GH_SERVER: GitServer = { id: 'github', providerId: 'github', baseUrl: 'https://github.com', host: 'github.com', label: 'GitHub', origin: 'public' };
+const GL_SERVER: GitServer = { id: 'gitlab', providerId: 'gitlab', baseUrl: 'https://gitlab.com', host: 'gitlab.com', label: 'GitLab', origin: 'public' };
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, {
@@ -195,14 +198,8 @@ test('createHybridCodeLookup uses bare cache when headSha missing locally and ne
   }
 });
 
-test('GitHubProvider and GitLabProvider format blame like git blame --date=short', async () => {
-  const fakeAuth = {
-    fetchFor: (_host: string, baseFetch: typeof fetch = fetch) => baseFetch,
-    getGitLabServer: () => ({ id: 'gitlab.com', baseUrl: 'https://gitlab.com', label: 'gitlab.com' }),
-    markNeedsReauth: () => undefined
-  } as unknown as ReviewAuthManager;
-
-  const github = new GitHubProvider(fakeAuth, (async (url: string | URL | Request, init?: RequestInit) => {
+test('githubReview and gitlabReview format blame like git blame --date=short', async () => {
+  const ghHttp = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     if (u.includes('/contents/')) {
       assert.equal((init?.headers as Record<string, string>)?.Accept, 'application/vnd.github.raw+json');
@@ -226,12 +223,12 @@ test('GitHubProvider and GitLabProvider format blame like git blame --date=short
       }),
       { status: 200 }
     );
-  }) as typeof fetch);
+  }) as typeof fetch;
 
-  const ghBlame = await github.blameFile('org', 'repo', 'deadbeef', 'src/a.ts', 1, 2);
+  const ghBlame = await githubReview.blame!(ghHttp, GH_SERVER, { serverId: 'github', slug: 'org/repo' }, 'deadbeef', 'src/a.ts', { start: 1, end: 2 });
   assert.equal(ghBlame, 'deadbee (Ada 2026-12-01    1) const a = 1;\ndeadbee (Ada 2026-12-01    2) const b = 2;');
 
-  const gitlab = new GitLabProvider(fakeAuth, (async (url: string | URL | Request) => {
+  const glHttp = (async (url: string | URL | Request) => {
     const u = String(url);
     if (u.includes('/blame?')) {
       return new Response(
@@ -246,22 +243,20 @@ test('GitHubProvider and GitLabProvider format blame like git blame --date=short
     }
 
     return new Response('raw file content', { status: 200 });
-  }) as typeof fetch);
+  }) as typeof fetch;
 
-  const glBlame = await gitlab.blameFile('gitlab.com', 'org/repo', 'cafebabe', 'src/b.ts', 10, 11);
+  const glBlame = await gitlabReview.blame!(glHttp, GL_SERVER, { serverId: 'gitlab', slug: 'org/repo' }, 'cafebabe', 'src/b.ts', { start: 10, end: 11 });
   assert.equal(glBlame, 'cafebab (Grace 2026-12-02   10) let x = 1;\ncafebab (Grace 2026-12-02   11) let y = 2;');
 });
 
-test('detectGitRemotes reads origin and upstream and resolveLocalCommitSha resolves refs', async () => {
+test('listGitRemoteUrls reads origin and upstream and resolveLocalCommitSha resolves refs', async () => {
   const repo = makeTempRepo();
   try {
     git(repo.dir, 'remote', 'add', 'origin', 'git@github.com:fork-user/app.git');
     git(repo.dir, 'remote', 'add', 'upstream', 'https://github.com/acme/app.git');
 
-    const remotes = await detectGitRemotes(repo.dir);
-    assert.equal(remotes.length, 2);
-    assert.equal(remotes[0].repoSlug, 'fork-user/app');
-    assert.equal(remotes[1].repoSlug, 'acme/app');
+    const remotes = await listGitRemoteUrls(repo.dir);
+    assert.deepEqual(remotes, ['git@github.com:fork-user/app.git', 'https://github.com/acme/app.git']);
 
     const sha = await resolveLocalCommitSha(repo.dir, 'HEAD');
     assert.ok(sha && /^[0-9a-f]{40}$/.test(sha));
@@ -271,18 +266,13 @@ test('detectGitRemotes reads origin and upstream and resolveLocalCommitSha resol
   }
 });
 
-test('GitHubProvider.findPullRequestByCommit matches open, merged, and diverged PRs by commit SHA', async () => {
-  const fakeAuth = {
-    fetchFor: (_host: string, baseFetch: typeof fetch = fetch) => baseFetch,
-    markNeedsReauth: () => undefined
-  } as unknown as ReviewAuthManager;
-
+test('githubReview.findChangeRequestByCommit matches open, merged, and diverged PRs by commit SHA', async () => {
   const headSha = '1'.repeat(40);
   const mergeSha = '2'.repeat(40);
   const localUnpushedSha = '3'.repeat(40);
   const upstreamSha = '4'.repeat(40);
 
-  const github = new GitHubProvider(fakeAuth, (async (_url: string | URL | Request, init?: RequestInit) => {
+  const ghHttp = (async (_url: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}')) as { variables?: { oid?: string } };
     const oid = body.variables?.oid;
 
@@ -385,36 +375,30 @@ test('GitHubProvider.findPullRequestByCommit matches open, merged, and diverged 
     }
 
     return new Response(JSON.stringify({ data: { repository: { object: null } } }), { status: 200 });
-  }) as typeof fetch);
+  }) as typeof fetch;
 
-  const openMatch = await github.findPullRequestByCommit('o', 'r', headSha, { baseRef: 'main' });
+  const openMatch = await githubReview.findChangeRequestByCommit(ghHttp, GH_SERVER, { serverId: 'github', slug: 'o/r' }, headSha, { baseRef: 'main' });
   assert.equal(openMatch?.number, 12);
   assert.equal(openMatch?.state, 'open');
   assert.equal(openMatch?.matchKind, 'exact');
 
-  const mergedMatch = await github.findPullRequestByCommit('o', 'r', mergeSha);
+  const mergedMatch = await githubReview.findChangeRequestByCommit(ghHttp, GH_SERVER, { serverId: 'github', slug: 'o/r' }, mergeSha, {});
   assert.equal(mergedMatch?.number, 8);
   assert.equal(mergedMatch?.state, 'merged');
   assert.equal(mergedMatch?.matchKind, 'merged_commit');
 
-  const divergedMatch = await github.findPullRequestByCommit('o', 'r', localUnpushedSha, { upstreamSha });
+  const divergedMatch = await githubReview.findChangeRequestByCommit(ghHttp, GH_SERVER, { serverId: 'github', slug: 'o/r' }, localUnpushedSha, { upstreamSha });
   assert.equal(divergedMatch?.number, 15);
   assert.equal(divergedMatch?.matchKind, 'branch_diverged');
 });
 
-test('GitLabProvider.findMergeRequestByCommit matches opened, squash-merged, and diverged MRs by commit SHA', async () => {
-  const fakeAuth = {
-    fetchFor: (_host: string, baseFetch: typeof fetch = fetch) => baseFetch,
-    getGitLabServer: () => ({ id: 'gitlab.com', baseUrl: 'https://gitlab.com', label: 'gitlab.com' }),
-    markNeedsReauth: () => undefined
-  } as unknown as ReviewAuthManager;
-
+test('gitlabReview.findChangeRequestByCommit matches opened, squash-merged, and diverged MRs by commit SHA', async () => {
   const headSha = 'a'.repeat(40);
   const squashSha = 'b'.repeat(40);
   const unpushedSha = 'c'.repeat(40);
   const upstreamSha = 'd'.repeat(40);
 
-  const gitlab = new GitLabProvider(fakeAuth, (async (url: string | URL | Request) => {
+  const glHttp = (async (url: string | URL | Request) => {
     const u = String(url);
     if (u.includes(`/commits/${headSha}/merge_requests`)) {
       return new Response(
@@ -486,19 +470,19 @@ test('GitLabProvider.findMergeRequestByCommit matches opened, squash-merged, and
     }
 
     return new Response(JSON.stringify([]), { status: 200 });
-  }) as typeof fetch);
+  }) as typeof fetch;
 
-  const openMatch = await gitlab.findMergeRequestByCommit('gitlab.com', 'g/p', headSha, { baseRef: 'main' });
+  const openMatch = await gitlabReview.findChangeRequestByCommit(glHttp, GL_SERVER, { serverId: 'gitlab', slug: 'g/p' }, headSha, { baseRef: 'main' });
   assert.equal(openMatch?.number, 32);
   assert.equal(openMatch?.state, 'open');
   assert.equal(openMatch?.matchKind, 'exact');
 
-  const mergedMatch = await gitlab.findMergeRequestByCommit('gitlab.com', 'g/p', squashSha);
+  const mergedMatch = await gitlabReview.findChangeRequestByCommit(glHttp, GL_SERVER, { serverId: 'gitlab', slug: 'g/p' }, squashSha, {});
   assert.equal(mergedMatch?.number, 29);
   assert.equal(mergedMatch?.state, 'merged');
   assert.equal(mergedMatch?.matchKind, 'merged_commit');
 
-  const divergedMatch = await gitlab.findMergeRequestByCommit('gitlab.com', 'g/p', unpushedSha, { upstreamSha });
+  const divergedMatch = await gitlabReview.findChangeRequestByCommit(glHttp, GL_SERVER, { serverId: 'gitlab', slug: 'g/p' }, unpushedSha, { upstreamSha });
   assert.equal(divergedMatch?.number, 40);
   assert.equal(divergedMatch?.matchKind, 'branch_diverged');
 });

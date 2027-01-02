@@ -119,14 +119,14 @@ export class RegistryProxy {
     return this.serveCommand(client, head, { grant, host, port, isRegistry });
   }
 
-  /** A command that proved which chat it is: the server serves the host if the person has a credential for it, else the command's own reach decides. */
+  /** A command that proved who it runs for: the server serves the host if the person has an account there, else the command's own reach decides. */
   private async serveCommand(
     client: Socket,
     head: Buffer,
     { grant, host, port, isRegistry }: { grant: NonNullable<ReturnType<ExecGrants['lookup']>>; host: string; port: number; isRegistry: boolean }
   ): Promise<void> {
     client.on('error', () => client.destroy());
-    const served = await this.egress?.open({ chatId: grant.chatId, host, port }).catch(() => null);
+    const served = await this.egress?.open({ scope: grant.scope, host, port }).catch(() => null);
     if (served) {
       return this.bridge(client, served, head);
     }

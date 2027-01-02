@@ -1,6 +1,6 @@
 import { placeOf } from '../../state/library';
-import { RefreshCw, Upload } from 'lucide-preact';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { RefreshCw, Upload } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { notice, sourceName, sourceOf } from '@/state';
 import { filesTick } from '@/agent';
 import type { FileChange, FileNode } from '@mempengy/shared/ipc';
@@ -119,7 +119,7 @@ export function FilesTab() {
   return (
     <div
       ref={scrollRef}
-      class={cn('scroll-y h-full p-3', dropActive && 'ring-2 ring-inset ring-primary/50')}
+      className={cn('scroll-y h-full p-3', dropActive && 'ring-2 ring-inset ring-primary/50')}
       onDragOver={(event) => {
         if (!isWeb) {
           return;
@@ -148,16 +148,16 @@ export function FilesTab() {
         />
       )}
       {changes.length > 0 && <ChangeList title={copy.pane.files.changedHere} changes={changes} />}
-      <div class="flex items-center justify-between px-2 pb-1">
-        <span class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{treeHeading(proj)}</span>
-        <div class="flex items-center gap-0.5">
+      <div className="flex items-center justify-between px-2 pb-1">
+        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{treeHeading(proj)}</span>
+        <div className="flex items-center gap-0.5">
           {isWeb && (
             <>
               <input
                 ref={fileInputRef}
                 type="file"
                 multiple
-                class="hidden"
+                className="hidden"
                 onChange={(event) => {
                   const input = event.currentTarget as HTMLInputElement;
                   void uploadFiles(input.files);
@@ -176,7 +176,7 @@ export function FilesTab() {
             </>
           )}
           <Button variant="ghost" size="icon-xs" title={copy.pane.files.reload} aria-label={copy.pane.files.reload} onClick={refresh}>
-            <RefreshCw size={12} class={cn(refreshing && 'animate-spin')} />
+            <RefreshCw size={12} className={cn(refreshing && 'animate-spin')} />
           </Button>
         </div>
       </div>

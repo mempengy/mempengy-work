@@ -8,6 +8,8 @@ import { openAppDatabase, type AppDb } from '@mempengy/core/domains';
 import { NetworkApprovals } from '@mempengy/core/agent/network-approvals';
 import { gitTools } from '@mempengy/core/agent/tools/git-tools';
 import { GitServices } from '@mempengy/core/git-egress/services';
+import { GitHosting } from '@mempengy/core/git-hosting/hosting';
+import { mainFeatures } from '@mempengy/features/main';
 
 const cipher = { available: () => true, encrypt: (plain: string) => `enc:${plain}`, decrypt: (text: string) => text.slice(4) };
 
@@ -18,17 +20,25 @@ describe('the credential tool and the question it asks', () => {
 
   before(async () => {
     db = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
-    services = new GitServices({
+    const hosting = new GitHosting({
       db,
       cipher,
+      providers: mainFeatures.flatMap((feature) => feature.gitProviders ?? []),
+      redirect: { kind: 'loopback' },
+      appName: 'Pengy Test',
+      canKeepClientSecrets: false
+    });
+    services = new GitServices({
+      hosting,
       authorityFolder: mkdtempSync(join(tmpdir(), 'git-services-')),
       bundleFolder: mkdtempSync(join(tmpdir(), 'git-bundle-')),
       ownerOfChat: (chatId) => (chatId.startsWith('dana-') ? 'dana' : undefined)
     });
     services.attachTo(approvals);
-    await services.credentials.add('dana', { label: 'Work', kind: 'github', host: 'github.com', pathPrefix: 'acme', secret: 'ghp_x' });
+    await services.hosting.accounts.add('dana', { serverId: 'github', label: 'Work', method: 'token', pathPrefix: 'acme', secret: 'ghp_x' });
   });
   after(async () => {
+    await services.hosting.dispose();
     await db.destroy();
   });
 
@@ -58,8 +68,8 @@ describe('the credential tool and the question it asks', () => {
   });
 
   it('does not ask for a credential that is set to not ask, and needs a changed list after it is set', async () => {
-    const [stored] = await services.credentials.list('dana');
-    await services.credentials.setAutoApproved('dana', stored.id, true);
+    const [stored] = await services.hosting.list('dana');
+    await services.hosting.setAutoApproved('dana', stored.id, true);
     await services.changed('dana');
     await services.access().describe('dana-chat');
 

@@ -1,6 +1,6 @@
 import { editsArtifact } from '@mempengy/shared/tool-views';
-import { Check, CircleAlert, LoaderCircle, MessageSquare } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Check, CircleAlert, LoaderCircle, MessageSquare } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { stateOf } from '@/agent';
 import { api } from '@/api';
 import { docsOf } from '@/docs';
@@ -66,12 +66,12 @@ export function CommentAskRow({ messageId, commentId }: { messageId: number; com
   const Icon = isUnfinished ? CircleAlert : Check;
 
   return (
-    <div class="mt-4 flex items-center gap-2.5 rounded-lg border bg-card px-3 py-2 text-[13px]">
-      <MessageSquare size={14} class="shrink-0 text-muted-foreground" aria-hidden />
-      <div class="min-w-0 flex-1">
-        <div class="truncate">{copy.editor.comments.chatLabel(comment?.quote ?? '')}</div>
-        <div class="flex items-center gap-1 text-[11px] text-muted-foreground" aria-live="polite">
-          {isWorking ? <LoaderCircle size={11} class="animate-spin" aria-hidden /> : <Icon size={11} aria-hidden />}
+    <div className="mt-4 flex items-center gap-2.5 rounded-lg border bg-card px-3 py-2 text-[13px]">
+      <MessageSquare size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="truncate">{copy.editor.comments.chatLabel(comment?.quote ?? '')}</div>
+        <div className="flex items-center gap-1 text-[11px] text-muted-foreground" aria-live="polite">
+          {isWorking ? <LoaderCircle size={11} className="animate-spin" aria-hidden /> : <Icon size={11} aria-hidden />}
           {isWorking ? copy.editor.comments.chatWorking(name) : ended}
         </div>
       </div>

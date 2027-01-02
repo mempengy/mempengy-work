@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'react';
 import { claimsOn } from '../../actors/looks';
 import type { Claim } from '../../chat-slots';
 import { claimLockKey, createClaimLockPlugin, findLockedBlockIds } from '../doc-editor/claim-lock';

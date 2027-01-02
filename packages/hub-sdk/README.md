@@ -75,4 +75,4 @@ Depend on this SDK as a peer dependency and point `exports` at a built, ESM entr
 }
 ```
 
-Export the factory as `default` and declare `apiVersion`. The packages in this repository (`modules/*`) are source-only and private until the `@mempengy` scope and release process are decided; their `package.json` files are already complete.
+Export the factory as `default` and declare `apiVersion`. Install `@mempengy/hub-sdk` from npm (or `@mempengy/hub-sdk@snapshot` for pre-release builds from `dev`). The built-in modules in this repository (`modules/*`) remain bundled in the server and private.

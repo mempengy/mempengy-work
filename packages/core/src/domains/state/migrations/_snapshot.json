@@ -19,7 +19,9 @@
       "indexes": [
         {
           "name": "server_sessions_expiry",
-          "columns": ["expires_at"]
+          "columns": [
+            "expires_at"
+          ]
         }
       ]
     },
@@ -42,7 +44,9 @@
       "indexes": [
         {
           "name": "server_pairing_expiry",
-          "columns": ["expires_at"]
+          "columns": [
+            "expires_at"
+          ]
         }
       ]
     },
@@ -65,7 +69,59 @@
       "indexes": [
         {
           "name": "server_bus_overflow_created",
-          "columns": ["created_at"]
+          "columns": [
+            "created_at"
+          ]
+        }
+      ]
+    },
+    "server_login_states": {
+      "columns": {
+        "state_key": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "attempt": {
+          "type": "text",
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "server_login_states_expiry",
+          "columns": [
+            "expires_at"
+          ]
+        }
+      ]
+    },
+    "server_auth_cache": {
+      "columns": {
+        "cache_key": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "value": {
+          "type": "text",
+          "notNull": true
+        },
+        "expires_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "server_auth_cache_expiry",
+          "columns": [
+            "expires_at"
+          ]
         }
       ]
     }

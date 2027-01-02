@@ -110,19 +110,8 @@ const FEATURE_CALLS: Record<string, unknown[]> = {
   'code-review:listRecentSessions': [],
   'code-review:setFileViewed': [{ sessionId: 'git:/nowhere:a..b', filePath: 'a.ts', viewed: true }],
   'code-review:dismissPrivateNote': [{ sessionId: 'git:/nowhere:a..b', noteId: 'none' }],
-  'code-review:signInGitHubWithToken': ['github-token'],
-  'code-review:listGitHubRepos': [],
-  'code-review:listGitHubPrs': [{ filter: 'authored' }],
-  'code-review:startGitHubSignIn': [],
-  'code-review:cancelSignIn': ['no-flow'],
-  'code-review:signOutGitHub': [],
-  'code-review:saveGitLabServer': [{ id: 'lab', baseUrl: 'https://git.example', clientId: 'client' }],
-  'code-review:signInGitLabWithToken': [{ serverId: 'lab', token: 'gitlab-token' }],
-  'code-review:listGitLabProjects': ['lab'],
-  'code-review:listGitLabMrs': [{ serverId: 'lab', filter: 'authored' }],
-  'code-review:startGitLabSignIn': ['lab'],
-  'code-review:signOutGitLab': ['lab'],
-  'code-review:removeGitLabServer': ['lab'],
+  'code-review:listRepos': ['github'],
+  'code-review:listChangeRequests': [{ serverId: 'github', filter: 'authored' }],
   'huddle:settings': [],
   'huddle:updateSettings': [{}],
   'memory:list': [],
@@ -212,6 +201,7 @@ test('each feature’s data and sign-ins are answered without a container, by wh
 
   const outside = standIn();
   const plane = await startControlPlane('control_side', { fetch: outside.fetch });
+  await plane.git.accounts.add('alice', { serverId: 'github', label: 'Work', method: 'token', secret: 'github-token' });
   await chatNamed(plane, 'chat');
   const answers = new Map<string, unknown>();
   for (const [name, args] of Object.entries(FEATURE_CALLS)) {
@@ -220,10 +210,8 @@ test('each feature’s data and sign-ins are answered without a container, by wh
 
   assert.equal((answers.get('scratchpad:read') as string).trim(), 'a note');
   assert.equal(plane.started.length, 0);
-  const hosts = new Set(outside.asked.map((request) => request.url.hostname));
-  assert.ok(hosts.has('api.github.com') && hosts.has('git.example'), 'a sign-in went round the checked fetch');
   const stored = await storedOf(plane, 'alice');
-  for (const secret of ['github-token', 'gitlab-token', 'search-key']) {
+  for (const secret of ['github-token', 'search-key']) {
     assert.ok(!stored.text.includes(secret), `${secret} is kept unsealed`);
   }
 });
@@ -278,8 +266,20 @@ test('the container is told of each kind of change a window makes, and of none o
   await told('setup', () => ask(plane, 'alice', 'skills:create', 'notes', 'Keeps notes', 'Write them down.', 'user'));
   const renamed = await told('chat', () => ask(plane, 'alice', 'threads:rename', 'chat', 'Renamed'));
   assert.partialDeepStrictEqual(renamed, { id: 'chat', chat: { title: 'Renamed' } });
-  const credential = { label: 'Work', kind: 'github', host: 'git.example', secret: 'token' };
-  await told('setup', () => ask(plane, 'alice', 'gitCredentials:add', credential));
+  const server = await ask<{ id: string }>(plane, 'alice', 'gitHosting:addServer', {
+    providerId: 'plain-git',
+    baseUrl: 'https://git.example',
+    label: 'Example'
+  });
+  await told('setup', () =>
+    ask(plane, 'alice', 'gitHosting:addAccount', {
+      serverId: server.id,
+      method: 'password',
+      label: 'Work',
+      username: 'alice',
+      secret: 'token'
+    })
+  );
 
   const before = notices().length;
   await container.value('threads.setUsage', ['chat', { input: 1, limit: 2 }], randomUUID());

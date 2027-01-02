@@ -1,5 +1,5 @@
-import { useComputed } from '@preact/signals';
-import { useRef } from 'preact/hooks';
+import { useComputed } from '@preact/signals-react';
+import { useRef } from 'react';
 import { pendingDraftBoxes, type PendingDraftBox } from './state';
 
 const NO_DRAFTS: PendingDraftBox[] = [];

@@ -2,7 +2,8 @@ import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import { storageRegistry } from '@mempengy/core/storage';
 import { EventHub } from '@mempengy/core/platform';
-import { RemoteTransport } from '@mempengy/core/remote/transport';
+import { isRetryableChannel, RemoteTransport } from '@mempengy/core/remote/transport';
+import { createServer } from 'node:http';
 import { startHttpServer } from '@mempengy/server/http-server';
 import { RemoteManager } from '@mempengy/core/remote/manager';
 import { RemoteHosts } from '@mempengy/core/remote/hosts';
@@ -159,5 +160,46 @@ it('refreshes the saved capabilities when asked, so a server that turned BYOK of
     manager.close();
     await server.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('retries transient 503 responses for read channels but not mutating channels', async () => {
+  assert.equal(isRetryableChannel('threads:list'), true);
+  assert.equal(isRetryableChannel('plugins:state'), true);
+  assert.equal(isRetryableChannel('chat:submit'), false);
+  assert.equal(isRetryableChannel('threads:delete'), false);
+
+  const hits = new Map<string, number>();
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.on('end', () => {
+      const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { channel: string };
+      const count = (hits.get(payload.channel) ?? 0) + 1;
+      hits.set(payload.channel, count);
+      if (count === 1) {
+        response.writeHead(503, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: 'restarting' }));
+
+        return;
+      }
+
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ ok: true, result: { recovered: true } }));
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const transport = new RemoteTransport(`http://127.0.0.1:${address.port}`, () => 'token').configure({ retryDelaysMs: [10, 20] });
+  try {
+    assert.deepEqual(await transport.invoke('threads:list'), { recovered: true });
+    assert.equal(hits.get('threads:list'), 2);
+    await assert.rejects(transport.invoke('chat:submit'), /503/);
+    assert.equal(hits.get('chat:submit'), 1);
+  } finally {
+    transport.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

@@ -1,5 +1,4 @@
-import { PlaceSwitch } from './sidebar/PlacePicker';
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useState } from 'react';
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '@mempengy/shared/ipc';
 import { activeWorkspaceId, threads, workspaceTree } from '@/state';
 import { loadNextPage, placeFilter, placeOf, threadWorkspace } from '../state/library';
@@ -70,7 +69,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
   const chatList = { projects: wsProjects, workspaces, wsIds, allThreads };
 
   return (
-    <div class={sidebarClass(open)} style={{ width: open ? effSidebarW() : 0, opacity: open ? 1 : 0, borderRightWidth: open ? 1 : 0 }}>
+    <div className={sidebarClass(open)} style={{ width: open ? effSidebarW() : 0, opacity: open ? 1 : 0, borderRightWidth: open ? 1 : 0 }}>
       {open && (
         <ResizeHandle
           edge="right"
@@ -78,10 +77,9 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
           onReset={() => (sidebarW.value = SIDEBAR.def)}
         />
       )}
-      <div class="h-full overflow-hidden">
-        <aside class="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
-          <div class={cn('mb-2.5 h-12 shrink-0 border-b', open && 'drag')} />
-          <PlaceSwitch />
+      <div className="h-full overflow-hidden">
+        <aside className="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
+          <div className={cn('mb-2.5 h-12 shrink-0 border-b', open && 'drag')} />
           <SidebarNav />
           <WorkspaceMenu
             workspaces={workspaces}
@@ -92,7 +90,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
           <ProjectsHeader canCreate={!!activeWs} onCreate={() => setProjDialog({ open: true, proj: null })} />
 
           <nav
-            class="scroll-y mt-1 flex-1 space-y-2 px-2 pb-2"
+            className="scroll-y mt-1 flex-1 space-y-2 px-2 pb-2"
             onScroll={({ currentTarget }) => {
               if (currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 200) {
                 void loadNextPage();

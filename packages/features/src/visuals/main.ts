@@ -14,22 +14,21 @@ export const visualsMain: MainFeature = {
     context.frames.serve((url) => store.respond(url));
   },
   async setup(context) {
-    const core = context.core!;
     const store = new ShownStore(context.dataClient(visualsData.operations));
     let isClosed = false;
-    // The frame server cannot be asked to forget a handler, so a closed set-up's answers that it has nothing.
-    core.frames.serve((url) => (isClosed ? new Response('Not found', { status: 404 }) : store.respond(url)));
+    const unserve = context.frames?.serve((url) => (isClosed ? new Response('Not found', { status: 404 }) : store.respond(url)));
 
     return {
       tools: () => showTools(store),
       onQuit: () => {
         isClosed = true;
+        unserve?.();
       },
       // A fork or a side chat may still show what the deleted chat showed: its transcript names the item's id.
       onThreadDeleted: () =>
         store.prune(
           (threadId) => !!context.chat(threadId),
-          (id) => core.transcripts.mentions(id)
+          (id) => context.mentionsInTranscripts(id)
         )
     };
   }

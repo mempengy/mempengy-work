@@ -1,4 +1,4 @@
-import { AlertCircle, ChevronDown, ExternalLink, LogOut } from 'lucide-preact';
+import { AlertCircle, ChevronDown, ExternalLink, LogOut } from 'lucide-react';
 import { type McpServerInfo } from '@mempengy/shared/ipc';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
@@ -9,7 +9,7 @@ import { copy } from '@mempengy/themes/active';
 
 function connectionStatus(server: McpServerInfo, isWaiting: boolean, authLabel: string) {
   if (isWaiting) {
-    return <span class="animate-pulse">{copy.settings.connectors.status.waiting}</span>;
+    return <span className="animate-pulse">{copy.settings.connectors.status.waiting}</span>;
   }
 
   if (server.ok) {
@@ -17,9 +17,9 @@ function connectionStatus(server: McpServerInfo, isWaiting: boolean, authLabel: 
   }
 
   return server.needsSignIn ? (
-    <span class="text-warning">{copy.settings.connectors.status.needsSignIn}</span>
+    <span className="text-warning">{copy.settings.connectors.status.needsSignIn}</span>
   ) : (
-    <span class="text-danger">{copy.settings.connectors.status.failed}</span>
+    <span className="text-danger">{copy.settings.connectors.status.failed}</span>
   );
 }
 
@@ -67,14 +67,14 @@ function signInAction({ server, isWaiting, isBusy, isSigningIn, onSignIn, onSign
 function ConnectorTools({ tools, isOpen, onToggle }: { tools: string[]; isOpen: boolean; onToggle: () => void }) {
   return (
     <>
-      <button class="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={isOpen} onClick={onToggle}>
-        <ChevronDown size={12} class={cn('transition-transform', !isOpen && '-rotate-90')} />
+      <button className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={isOpen} onClick={onToggle}>
+        <ChevronDown size={12} className={cn('transition-transform', !isOpen && '-rotate-90')} />
         {copy.settings.connectors.tools}
       </button>
       {isOpen && (
-        <div class="enter-soft flex flex-wrap gap-1">
+        <div className="enter-soft flex flex-wrap gap-1">
           {tools.map((tool) => (
-            <code class="rounded-sm bg-muted px-1.5 py-0.5 text-[11px]">{tool}</code>
+            <code className="rounded-sm bg-muted px-1.5 py-0.5 text-[11px]">{tool}</code>
           ))}
         </div>
       )}
@@ -123,16 +123,18 @@ export function ConnectorCard({ server, authLabel, signing, isBusy, isToolsOpen,
         </>
       }
     >
-      <div class="grid gap-1.5">
-        <div class="truncate font-mono text-xs text-muted-foreground" title={server.target}>
+      <div className="grid gap-1.5">
+        <div className="truncate font-mono text-xs text-muted-foreground" title={server.target}>
           {server.target}
         </div>
-        {server.secretNames.length > 0 && <div class="text-xs text-muted-foreground">{copy.settings.connectors.secretsSet(server.secretNames.join(', '))}</div>}
-        {server.needsSignIn && !isWaiting && <div class="text-xs text-muted-foreground">{copy.settings.connectors.signInHint}</div>}
+        {server.secretNames.length > 0 && (
+          <div className="text-xs text-muted-foreground">{copy.settings.connectors.secretsSet(server.secretNames.join(', '))}</div>
+        )}
+        {server.needsSignIn && !isWaiting && <div className="text-xs text-muted-foreground">{copy.settings.connectors.signInHint}</div>}
         {server.error && (
-          <div class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2 py-1.5 text-xs text-danger">
-            <AlertCircle size={13} class="mt-px shrink-0" />
-            <span class="select-text break-words">{server.error}</span>
+          <div className="flex items-start gap-1.5 rounded-md bg-danger/10 px-2 py-1.5 text-xs text-danger">
+            <AlertCircle size={13} className="mt-px shrink-0" />
+            <span className="select-text break-words">{server.error}</span>
           </div>
         )}
         {server.tools.length > 0 && <ConnectorTools tools={server.tools} isOpen={isToolsOpen} onToggle={onToggleTools} />}

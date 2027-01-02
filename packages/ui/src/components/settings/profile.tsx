@@ -1,5 +1,5 @@
-import { Check } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Check } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { DEFAULT_PERSONA, PROFILE_LIMITS } from '@mempengy/shared/ipc';
 import { restartOnboarding, type settings } from '@/state';
 import { useSettingsScope } from '../../state/settings-scope';
@@ -17,42 +17,42 @@ type Profile = NonNullable<typeof settings.value>['profile'];
 interface ProfileFields {
   draft: Profile;
   setDraft: (draft: Profile) => void;
-  set: (key: keyof Profile) => (e: Event) => void;
-  onKeyDown: (e: KeyboardEvent) => void;
+  set: (key: keyof Profile) => (e: FormEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+  onKeyDown: (e: ReactKeyboardEvent) => void;
 }
 
 function PersonaSection({ draft, setDraft, set, onKeyDown }: ProfileFields) {
   return (
-    <section class="grid gap-4">
-      <h4 class="text-[13px] font-medium">{copy.settings.profile.persona}</h4>
-      <label class="grid gap-1.5">
-        <span class="text-xs text-muted-foreground">{copy.common.name}</span>
+    <section className="grid gap-4">
+      <h4 className="text-[13px] font-medium">{copy.settings.profile.persona}</h4>
+      <label className="grid gap-1.5">
+        <span className="text-xs text-muted-foreground">{copy.common.name}</span>
         <Input
           aria-label={copy.settings.profile.personaName}
           maxLength={PROFILE_LIMITS.name}
           placeholder={DEFAULT_PERSONA}
           value={draft.personaName}
-          onInput={set('personaName')}
+          onChange={set('personaName')}
           onKeyDown={onKeyDown}
         />
       </label>
-      <label class="grid gap-1.5">
-        <span class="text-xs text-muted-foreground">{copy.settings.profile.tone}</span>
+      <label className="grid gap-1.5">
+        <span className="text-xs text-muted-foreground">{copy.settings.profile.tone}</span>
         <Textarea
-          class="h-20"
+          className="h-20"
           aria-label={copy.settings.profile.tone}
           maxLength={PROFILE_LIMITS.tone}
           placeholder={copy.settings.profile.toneExample}
           value={draft.tone}
-          onInput={set('tone')}
+          onChange={set('tone')}
           onKeyDown={onKeyDown}
         />
-        <div class="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {TONES.map((tone) => (
             <button
               key={tone}
               type="button"
-              class="rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               onClick={() => setDraft({ ...draft, tone })}
             >
               {tone}
@@ -68,16 +68,16 @@ function AboutSection({ draft, set, onKeyDown, isDirty, isBusy }: ProfileFields 
   const { placeId } = useSettingsScope();
 
   return (
-    <section class="grid gap-4">
-      <h4 class="text-[13px] font-medium">{copy.settings.profile.about}</h4>
-      <label class="grid gap-1.5">
-        <span class="text-xs text-muted-foreground">{copy.common.name}</span>
+    <section className="grid gap-4">
+      <h4 className="text-[13px] font-medium">{copy.settings.profile.about}</h4>
+      <label className="grid gap-1.5">
+        <span className="text-xs text-muted-foreground">{copy.common.name}</span>
         <Input
           aria-label={copy.settings.profile.yourName}
           maxLength={PROFILE_LIMITS.name}
           placeholder={copy.settings.profile.callYou}
           value={draft.userName}
-          onInput={set('userName')}
+          onChange={set('userName')}
           onKeyDown={onKeyDown}
         />
       </label>
@@ -87,14 +87,14 @@ function AboutSection({ draft, set, onKeyDown, isDirty, isBusy }: ProfileFields 
           <Button
             size="sm"
             variant="outline"
-            class="justify-self-start"
+            className="justify-self-start"
             disabled={isDirty || isBusy}
             title={isDirty ? copy.settings.profile.saveFirst : undefined}
             onClick={() => void restartOnboarding()}
           >
             {copy.settings.profile.setupAgain}
           </Button>
-          <p class="-mt-2.5 text-xs text-muted-foreground">{copy.settings.profile.setupDetail}</p>
+          <p className="-mt-2.5 text-xs text-muted-foreground">{copy.settings.profile.setupDetail}</p>
         </>
       )}
     </section>
@@ -111,10 +111,10 @@ interface ProfileSaveRowProps {
 
 function ProfileSaveRow({ isFlashing, isDirty, isBusy, onSave, onDiscard }: ProfileSaveRowProps) {
   return (
-    <div class="flex h-7 items-center gap-2">
+    <div className="flex h-7 items-center gap-2">
       {isFlashing ? (
-        <span class="flex items-center gap-1 text-xs text-success">
-          <Check size={13} class="pop" />
+        <span className="flex items-center gap-1 text-xs text-success">
+          <Check size={13} className="pop" />
           {copy.common.saved}
         </span>
       ) : (
@@ -127,7 +127,7 @@ function ProfileSaveRow({ isFlashing, isDirty, isBusy, onSave, onDiscard }: Prof
               {copy.common.discard}
             </Button>
           )}
-          {isDirty && <span class="text-xs text-muted-foreground">{copy.common.saveKeys}</span>}
+          {isDirty && <span className="text-xs text-muted-foreground">{copy.common.saveKeys}</span>}
         </>
       )}
     </div>
@@ -151,7 +151,7 @@ export function ProfileTab() {
     }
     // oxlint-disable-next-line react/exhaustive-deps -- only a change from outside matters; typing here must not re-run it
   }, [current.profile]);
-  const set = (key: keyof typeof draft) => (e: Event) => setDraft({ ...draft, [key]: (e.target as HTMLInputElement).value });
+  const set = (key: keyof typeof draft) => (e: FormEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft({ ...draft, [key]: e.currentTarget.value });
   const save = async () => {
     setBusy(true);
     setErr('');
@@ -172,17 +172,17 @@ export function ProfileTab() {
     }
   };
 
-  const submitKey = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && (e.preventDefault(), void save());
+  const submitKey = (e: ReactKeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && (e.preventDefault(), void save());
 
   const fields = { draft, setDraft, set, onKeyDown: submitKey };
 
   return (
-    <div class="grid gap-7">
+    <div className="grid gap-7">
       {err && <Alert>{err}</Alert>}
       <PersonaSection {...fields} />
       <AboutSection {...fields} isDirty={dirty} isBusy={busy} />
       <ProfileSaveRow isFlashing={flash} isDirty={dirty} isBusy={busy} onSave={save} onDiscard={() => setDraft(saved)} />
-      <p class="text-xs text-muted-foreground">{copy.settings.profile.toneNote}</p>
+      <p className="text-xs text-muted-foreground">{copy.settings.profile.toneNote}</p>
     </div>
   );
 }

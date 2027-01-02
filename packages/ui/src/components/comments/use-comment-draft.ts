@@ -1,5 +1,5 @@
-import type { RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { addComment } from './add-comment';
 import { anchorOfRange } from './ranges';
 import { useCommentHighlights } from './use-comment-highlights';

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { settings, threadById } from '@/state';
 import { api } from '@/api';
 import { copy } from '@mempengy/themes/active';
@@ -29,17 +29,17 @@ export function ChatTokens({ threadId }: { threadId: string }) {
   }
 
   return (
-    <div class="border-t px-4 py-3 text-xs">
-      <div class="mb-1.5 font-medium">{copy.chat.context.spent}</div>
+    <div className="border-t px-4 py-3 text-xs">
+      <div className="mb-1.5 font-medium">{copy.chat.context.spent}</div>
       {models.map((row) => {
         const ref = formatModelRef({ provider: row.provider, id: row.model });
         const role = isOrchestrated ? roleOf(orchestrator, ref) : undefined;
 
         return (
-          <div key={ref} class="flex items-baseline gap-2 py-0.5 text-muted-foreground">
-            {role && <span class="shrink-0 text-foreground">{role}</span>}
-            <span class="min-w-0 flex-1 truncate">{modelLabel(settings.value?.models ?? [], ref)}</span>
-            <span class="shrink-0 tabular-nums">{short(row.input + row.cached + row.output)}</span>
+          <div key={ref} className="flex items-baseline gap-2 py-0.5 text-muted-foreground">
+            {role && <span className="shrink-0 text-foreground">{role}</span>}
+            <span className="min-w-0 flex-1 truncate">{modelLabel(settings.value?.models ?? [], ref)}</span>
+            <span className="shrink-0 tabular-nums">{short(row.input + row.cached + row.output)}</span>
           </div>
         );
       })}

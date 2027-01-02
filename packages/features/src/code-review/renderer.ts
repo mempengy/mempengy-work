@@ -1,4 +1,4 @@
-import { GitPullRequest } from 'lucide-preact';
+import { GitPullRequest } from 'lucide-react';
 import type { RendererFeature } from '@mempengy/feature-api/renderer';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import { codeReview } from '@mempengy/shared/features/code-review/shared';
@@ -22,10 +22,7 @@ export const codeReviewRenderer: RendererFeature = {
       showPrivateNotes: true,
       reviewModel: null,
       reviewSkillIds: [],
-      githubAuth: { isConnected: false },
-      gitlabServers: [{ id: 'gitlab.com', baseUrl: 'https://gitlab.com', label: 'gitlab.com', auth: { isConnected: false } }],
-      gitlabRedirectUri: 'http://127.0.0.1:43821/callback',
-      isKeychainAvailable: true
+      servers: []
     }),
     listSkills: () => [],
     listRecentSessions: () => []

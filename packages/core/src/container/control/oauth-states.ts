@@ -2,7 +2,7 @@
 // (`oauth_pending_states`) so any control-plane replica can complete, poll, or cancel a sign-in even if the replica that started it died.
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
-import { OAuthStore, PengyOAuthProvider, type McpAuth } from '../../agent/mcp-auth';
+import { OAuthStore, PengyOAuthProvider, type McpAuth } from '../../agent/mcp/mcp-auth';
 import { auth, type OAuthDiscoveryState } from '@modelcontextprotocol/client';
 import { createBuiltinProviders, ProviderRegistry } from '../../agent/providers';
 import { DeviceAuthError, pollDeviceTokenOnce, startDeviceAuth, type DeviceCodeFlowConfig } from '../../agent/providers/auth/device-code';

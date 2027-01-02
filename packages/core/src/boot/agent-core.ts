@@ -4,10 +4,10 @@ import type { BrowserWindow, WebContents } from 'electron';
 import { join } from 'node:path';
 import { CONTRIB_EVENT, type ContribEvent } from '@mempengy/shared/contrib';
 import { theme } from '@mempengy/themes/active';
-import type { ThreadCheckpointer } from '../agent/checkpointer';
+import type { ThreadCheckpointer } from '../agent/checkpoints/checkpointer';
 import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
-import type { FeatureGitAuth, MainFeature } from '../contrib-host/types';
+import type { FeatureClientBridge, FeatureGitHosting, MainFeature } from '../contrib-host/types';
 import { coreTools } from '../core-tools';
 import type { Status } from '@mempengy/shared/transcript';
 import { tryElectron } from '../ipc/electron-ui';
@@ -24,12 +24,10 @@ import type { Stores } from './stores';
 import { scrubbedEnv } from '../sandbox';
 import type { TextFiles } from '../json-file';
 import type { OutputsPublisher } from '../outputs-sync';
-import type { UnsavedWorkChecker } from '../unsaved-work';
 import type { Workspace } from '../workspace';
 import { ownerDirectory } from '../owned-stores';
 import { threadSandbox } from '../thread-sandbox';
 import { createFilesHereGuard, toolsThatNeedFilesHere } from '../agent/tools/files-here';
-import type { ProvisionAccess } from '../agent/tools/provision-tools';
 import type { RunLeases } from '../run-leases';
 
 export type AgentModels = Pick<Models, 'threads' | 'transcripts' | 'settings' | 'providers' | 'sandbox'> & {
@@ -40,7 +38,7 @@ export type AgentModels = Pick<Models, 'threads' | 'transcripts' | 'settings' | 
 export type AgentServices = Pick<Services, 'jobs' | 'search' | 'networkApprovals'> & {
   git: {
     access(): ReturnType<Services['git']['access']> | undefined;
-    featureAuth?: (ownerId: string) => FeatureGitAuth;
+    featurePort?: (ownerId: string) => FeatureGitHosting;
   };
 };
 
@@ -54,13 +52,7 @@ export interface AgentState {
 
 /** What is different about the machine the chats' files are on. */
 export interface AgentComputers {
-  /** Told once how to ask about a folder, before any chat is served. */
-  wire(): void;
-  /** Starting another computer, where the server can. */
-  provisionAccess?: ProvisionAccess;
-  /** Finds work that goes with the computer, for a chat on one whose files go when it stops. */
-  unsavedWork(chatId: string): UnsavedWorkChecker | undefined;
-  /** Stores what a chat leaves in its outputs folder, for the same chats. */
+  /** Stores what a chat leaves in its outputs folder, for chats running in disposable containers. */
   outputs(chatId: string): OutputsPublisher | undefined;
 }
 
@@ -89,6 +81,8 @@ export interface AgentCoreParts {
   featureFiles?: TextFiles;
   /** How a feature's working half reaches its data half when that is not in this process. */
   featureData?: HostDeps['dataClientOf'];
+  /** Reverse RPC bridge from a user's container to their connected Desktop client(s). */
+  clientBridge?: FeatureClientBridge;
   /** The run coordinator is made after the agent service; these are only called during a run. */
   startRun: (threadId: string, text: string) => void;
   stopRun: (threadId: string) => void;
@@ -162,7 +156,8 @@ async function createFeatures(parts: AgentCoreParts, invalidateAgents: () => voi
     settingsDir: join(paths.config, 'contrib'),
     settingsFiles: parts.featureFiles,
     secretsOf: (feature) => settings.featureSecrets(feature),
-    gitAuth: services.git.featureAuth?.(parts.ownerId),
+    gitHosting: services.git.featurePort?.(parts.ownerId),
+    clientBridge: parts.clientBridge,
     core: {
       appData: { ...models.appData, ...stores.files },
       threads,
@@ -233,7 +228,6 @@ async function createTools(parts: AgentCoreParts, workspace: Workspace, invalida
   }
 
   stores.projects.worktreeOf = features.privileged.workspaceOf;
-  parts.computers.wire();
   parts.shutdown.add('features', () => features.dispose());
   const appTools = coreTools({
     settings,
@@ -250,7 +244,6 @@ async function createTools(parts: AgentCoreParts, workspace: Workspace, invalida
     stopRun: parts.stopRun,
     canWake: parts.canWake,
     git: services.git.access(),
-    provisioning: parts.computers.provisionAccess,
     extensions: { skills: extensions.skills, plugins: extensions.plugins, mcp: extensions.mcp }
   });
 
@@ -261,7 +254,7 @@ async function createTools(parts: AgentCoreParts, workspace: Workspace, invalida
 function isFolderHereFor({ stores: { projects }, models: { threads } }: Pick<AgentCoreParts, 'stores' | 'models'>) {
   return (folder: string, chatId: string | undefined) =>
     projects.isHere(folder, (chatId && threads.cached(chatId)?.workspaceId) || '') ||
-    (!!chatId && projects.computer.canFilesBeHere && projects.worktreeOf(threads.cachedResourceThreadId(chatId)) === folder);
+    (!!chatId && projects.worktreeOf(threads.cachedResourceThreadId(chatId)) === folder);
 }
 
 export async function createAgent(parts: AgentCoreParts) {
@@ -314,7 +307,6 @@ export async function createAgent(parts: AgentCoreParts) {
     networkApprovals: parts.services.networkApprovals,
     allowedCommands,
     isPlanning: (id) => !!threads.cached(id)?.plan,
-    unsavedWork: (id) => parts.computers.unsavedWork(id),
     outputs: (id) => parts.computers.outputs(id),
     snapshots: stores.snapshots,
     files: workspace.files,

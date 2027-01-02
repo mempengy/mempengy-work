@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { storageRegistry } from '@mempengy/core/storage';
-import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp-auth';
+import { connectorCallbackUrl, OAuthCallbackHub } from '@mempengy/core/agent/mcp/mcp-auth';
 import { createHeadlessFrameServer } from '@mempengy/core/frame-scheme';
 import { EventHub } from '@mempengy/core/platform';
 import { startHttpServer } from '@mempengy/server/http-server';
@@ -179,7 +179,7 @@ describe('HTTP + WebSocket transport server', () => {
       assert.deepEqual(await pendingOAuth.result, { code: 'auth-code-99', iss: 'https://idp.example' });
 
       // WebSocket event stream
-      const wsUrl = running.url.replace(/^http:/, 'ws:') + `/api/events?token=${token}&clientId=ws-1`;
+      const wsUrl = `${running.url.replace(/^http:/, 'ws:')}/api/events?token=${token}&clientId=ws-1`;
       const received = await new Promise<EventFrame>((resolveEvent, rejectEvent) => {
         const ws = new WebSocket(wsUrl);
         ws.on('open', () => {

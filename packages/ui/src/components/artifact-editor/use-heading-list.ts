@@ -1,5 +1,5 @@
-import { useRef, useState } from 'preact/hooks';
-import type { RefObject } from 'preact';
+import { useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import type { Heading } from '../DocOutline';
 import { findHeadings } from '../doc-editor/positions';
 import { fitsSideColumns } from '../comments/dock';

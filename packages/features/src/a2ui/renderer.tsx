@@ -1,4 +1,4 @@
-import { LayoutGrid } from 'lucide-preact';
+import { LayoutGrid } from 'lucide-react';
 import { fillChatSlots, type RendererFeature } from '@mempengy/feature-api/renderer';
 
 import { copy as toolCopy } from '@mempengy/shared/features/a2ui/copy';

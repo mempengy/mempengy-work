@@ -1,6 +1,5 @@
-import { createContext } from 'preact';
-import { useCallback, useContext } from 'preact/hooks';
-import { signal, type Signal } from '@preact/signals';
+import { createContext, useCallback, useContext } from 'react';
+import { signal, type Signal } from '@preact/signals-react';
 import { keepPerPane } from '@/state/pane-workspace';
 import { createCommentsStore } from './comments/store';
 

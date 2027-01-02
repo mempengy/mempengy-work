@@ -1,4 +1,4 @@
-import { FileDiff, GitCompareArrows, FileText, Files, LayoutGrid, ListTodo } from 'lucide-preact';
+import { FileDiff, GitCompareArrows, FileText, Files, LayoutGrid, ListTodo } from 'lucide-react';
 import { stateOf } from '@/agent';
 import { docsOf } from '@/docs';
 import { runningBackground } from '@/background';

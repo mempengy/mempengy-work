@@ -1,4 +1,4 @@
-import { computed, effect, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals-react';
 import type { ThreadMode } from '@mempengy/shared/events';
 import { windowStore } from '@/lib/store';
 import { focusedPaneId, keepPerPane, openPanes } from './state/pane-workspace';

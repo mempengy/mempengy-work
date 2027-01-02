@@ -1,6 +1,6 @@
-import { AuthenticationError } from '../errors';
-import type { AuthCallbackRequest, AuthResult, Authenticator, AuthField } from '../authenticator';
-import type { Json } from '../json';
+import { AuthenticationError } from '../errors.js';
+import type { AuthCallbackRequest, AuthResult, Authenticator, AuthField } from '../authenticator.js';
+import type { Json } from '../json.js';
 
 /** What an author supplies so the kit can drive their module. Everything is optional; a missing fixture skips its checks. */
 export interface AuthenticatorFixtures {

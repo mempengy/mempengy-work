@@ -1,12 +1,12 @@
 import { renderSurface } from './surface';
-import type { ComponentType } from 'preact';
-import { lazy, Suspense } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { featurePageById } from './contrib-host/registry';
 import type { FeaturePage } from './contrib-host/types';
 import { Sidebar } from './components/Sidebar';
 import { TitleBarControls } from './components/TitleBarControls';
 import { Toast } from './components/ui/toast';
+import { LoadingSpinner } from './components/ui/loading';
 import { PaneWorkspace } from './components/PaneWorkspace';
 import { api, currentPlace } from './api';
 import { focusPane, overlayMode, paneFullWidth, paneOpen, setPane, setPaneFullWidth, setSidebarOpen, sidebarOpen } from './layout';
@@ -24,13 +24,14 @@ import {
   initState,
   newThread,
   notice,
+  notifyError,
   searchOpen,
   settings,
   settingsOpen
 } from './state';
 import { closeFocusedPane, currentWindowId, focusAdjacentPane, getBootOptions } from './state/pane-workspace';
 import { connectAgent, ensureLoaded } from './agent';
-import { ipcErrorMessage } from './lib/errors';
+import { cloudErrorContext } from './state/library';
 import { cn } from './lib/utils';
 import { whenQuiet } from './lib/idle';
 import { finishSplash, splashUp } from './splash';
@@ -194,7 +195,7 @@ function useAppConnections() {
     let disposed = false;
     const uncover = () => finishSplash(() => composerFocusTick.value++);
     const started = initState(uncover)
-      .catch((e) => (notice.value = ipcErrorMessage(e)))
+      .catch((e) => notifyError(e, { isPassive: true, ...cloudErrorContext() }))
       .finally(() => {
         uncover();
         if (!disposed) {
@@ -246,8 +247,13 @@ export function App() {
   const isOverlayPage = isOnPlugins || Boolean(activeFeaturePage);
 
   useEffect(() => {
-    if (activeId.value) {
-      ensureLoaded(activeId.value).catch((e) => (notice.value = ipcErrorMessage(e)));
+    const threadId = activeId.value;
+    if (threadId) {
+      const load = () => {
+        ensureLoaded(threadId).catch((e) => notifyError(e, { isPassive: true, ...cloudErrorContext(threadId), retry: load }));
+      };
+
+      load();
     }
     // `activeId.value` is a signal read, listed so the chat is loaded when it changes.
     // oxlint-disable-next-line react/exhaustive-deps
@@ -262,23 +268,23 @@ export function App() {
   }
 
   return (
-    <div class="flex h-full overflow-hidden">
-      {narrow && sidebarOpen.value && <div class="enter-soft fixed inset-0 z-30 bg-scrim/30" onClick={() => setSidebarOpen(false)} />}
+    <div className="flex h-full overflow-hidden">
+      {narrow && sidebarOpen.value && <div className="enter-soft fixed inset-0 z-30 bg-scrim/30" onClick={() => setSidebarOpen(false)} />}
       <Sidebar dark={dark} open={sidebarOpen.value} onToggleTheme={() => setDark((isDark) => !isDark)} />
-      <div class="relative flex min-w-0 flex-1">
+      <div className="relative flex min-w-0 flex-1">
         {/* The chats stay in place behind full-page overlays: taking them down would lose how the window is split. */}
-        <div class={cn('flex min-w-0 flex-1', isOverlayPage && 'opacity-0')} inert={isOverlayPage}>
+        <div className={cn('flex min-w-0 flex-1', isOverlayPage && 'opacity-0')} inert={isOverlayPage}>
           <PaneWorkspace dark={dark} narrow={narrow} />
         </div>
         {isOnPlugins && (
-          <div class="absolute inset-0 flex">
-            <Suspense fallback={copy.common.loading}>
+          <div className="absolute inset-0 flex">
+            <Suspense fallback={<PageLoadingShell label={copy.settings.plugins.loading} />}>
               <PluginsWorkspace />
             </Suspense>
           </div>
         )}
         {activeFeaturePage && (
-          <div class="absolute inset-0 flex">
+          <div className="absolute inset-0 flex">
             <FeaturePageHost page={activeFeaturePage} dark={dark} />
           </div>
         )}
@@ -287,7 +293,13 @@ export function App() {
       <DeferredDialog open={settingsOpen.value} Dialog={SettingsDialog} />
       <DeferredDialog open={searchOpen.value} Dialog={SearchDialog} />
       {settings.value && !settings.value.onboarded && (
-        <Suspense fallback={<div class="fixed inset-0 z-50 grid place-items-center bg-background">{copy.common.loading}</div>}>
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 grid place-items-center bg-background">
+              <LoadingSpinner label={copy.common.loading} />
+            </div>
+          }
+        >
           <Onboarding key={currentPlace.value ?? 'local'} />
         </Suspense>
       )}
@@ -296,22 +308,43 @@ export function App() {
   );
 }
 
+function PageLoadingShell({ label }: { label: string }) {
+  return (
+    <main className="flex min-w-0 flex-1 flex-col bg-background">
+      <div className="drag h-12 shrink-0" />
+      <div className="grid min-h-0 flex-1 place-items-center">
+        <LoadingSpinner label={label} />
+      </div>
+    </main>
+  );
+}
+
+const loadedFeaturePages = new Map<string, ComponentType<{ dark: boolean }>>();
+
 function FeaturePageHost({ page, dark }: { page: FeaturePage; dark: boolean }) {
-  const [Loaded, setLoaded] = useState<ComponentType<{ dark: boolean }> | null>(null);
+  const [Loaded, setLoaded] = useState<ComponentType<{ dark: boolean }> | null>(() => loadedFeaturePages.get(page.id) ?? null);
 
   useEffect(() => {
+    const cached = loadedFeaturePages.get(page.id);
+    if (cached) {
+      setLoaded(() => cached);
+
+      return;
+    }
+
     let active = true;
     setLoaded(null);
     void page
       .load()
       .then((module) => {
+        loadedFeaturePages.set(page.id, module.default);
         if (active) {
           setLoaded(() => module.default);
         }
       })
       .catch((e) => {
         if (active) {
-          notice.value = ipcErrorMessage(e);
+          notifyError(e, cloudErrorContext());
         }
       });
 
@@ -321,12 +354,7 @@ function FeaturePageHost({ page, dark }: { page: FeaturePage; dark: boolean }) {
   }, [page]);
 
   if (!Loaded) {
-    return (
-      <main class="flex min-w-0 flex-1 flex-col bg-background">
-        <div class="drag h-12 shrink-0" />
-        <div class="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">{copy.common.loading}</div>
-      </main>
-    );
+    return <PageLoadingShell label={copy.common.loading} />;
   }
 
   return <Loaded dark={dark} />;

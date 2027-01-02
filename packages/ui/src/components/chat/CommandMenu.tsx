@@ -1,5 +1,4 @@
-import { Fragment } from 'preact';
-import { useRef } from 'preact/hooks';
+import { Fragment, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { useAnimatedPresence } from '../ui/motion';
 import type { Command } from './commands';
@@ -33,12 +32,12 @@ export function CommandMenu({
       data-state={presence.state}
       data-side="top"
       onAnimationEnd={presence.onAnimationEnd}
-      class="popover-motion absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover"
+      className="popover-motion absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover"
     >
       {shown.map((command, i) => (
         <Fragment key={command.name}>
           {command.group !== shown[i - 1]?.group && (
-            <div role="presentation" class="px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div role="presentation" className="px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               {command.group}
             </div>
           )}
@@ -46,7 +45,7 @@ export function CommandMenu({
             ref={i === pick ? (el: HTMLButtonElement | null) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
             role="option"
             aria-selected={i === pick}
-            class={cn(
+            className={cn(
               'flex w-full scroll-mt-7 items-baseline gap-3 rounded-sm px-3 py-2 text-left text-[13px] transition-colors',
               i === pick ? 'bg-accent' : 'hover:bg-accent/60'
             )}
@@ -56,8 +55,8 @@ export function CommandMenu({
               onRun(command);
             }}
           >
-            <span class="shrink-0 font-medium">{command.name}</span>
-            <span class="min-w-0 truncate text-muted-foreground">{command.hint}</span>
+            <span className="shrink-0 font-medium">{command.name}</span>
+            <span className="min-w-0 truncate text-muted-foreground">{command.hint}</span>
           </button>
         </Fragment>
       ))}

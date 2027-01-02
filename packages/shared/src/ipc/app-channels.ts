@@ -28,6 +28,14 @@ export interface AppIpc {
   /** Forwards a core or feature call to a cloud. Callers go through `invokeAtPlace` or `invokeFeature`, which type the arguments and result. */
   'places:invoke': (id: string, channel: Channel | ContribChannel, args: unknown[]) => unknown;
   'places:remove': (id: string) => void;
+  /** Reads which local Desktop capabilities the user opted to bridge to a cloud. */
+  'places:getBridgeCapabilities': (id: string) => string[];
+  /** Updates which local Desktop capabilities the user opts to bridge to a cloud. */
+  'places:setBridgeCapabilities': (id: string, capabilities: string[]) => string[];
+  /** Reads per-chat Desktop bridge capabilities enabled for a scoped cloud chat. */
+  'places:getThreadBridgeCapabilities': (scopedThreadId: string) => string[];
+  /** Updates per-chat Desktop bridge capabilities for a scoped cloud chat. */
+  'places:setThreadBridgeCapabilities': (scopedThreadId: string, capabilities: string[]) => string[];
   /** Opens (or returns an existing) loopback tunnel to a running job's port on a cloud, optionally opening it in the system browser. */
   'tunnels:open': (threadId: string, remotePort: number, shouldOpenBrowser?: boolean) => TunnelInfo;
   /** Closes an active loopback tunnel for a cloud job's port. */

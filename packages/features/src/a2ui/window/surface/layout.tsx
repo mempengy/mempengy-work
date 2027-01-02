@@ -78,7 +78,7 @@ export function renderColumn({ component, props, children }: NodeContext) {
   const gap = gapClass(props.gap);
 
   return (
-    <div key={component.id} class={cn('flex flex-col', gap)}>
+    <div key={component.id} className={cn('flex flex-col', gap)}>
       {children}
     </div>
   );
@@ -90,7 +90,7 @@ export function renderRow({ component, props, children }: NodeContext) {
   const justify = justifyClass(props.justify);
 
   return (
-    <div key={component.id} class={cn('flex flex-wrap', gap, align, justify)}>
+    <div key={component.id} className={cn('flex flex-wrap', gap, align, justify)}>
       {children}
     </div>
   );
@@ -102,7 +102,7 @@ export function renderGrid({ component, props, children }: NodeContext) {
   const gap = gapClass(props.gap);
 
   return (
-    <div key={component.id} class={cn('grid', colsCls, gap)}>
+    <div key={component.id} className={cn('grid', colsCls, gap)}>
       {children}
     </div>
   );
@@ -113,14 +113,14 @@ export function renderCard({ component, props, children, surfaceData }: NodeCont
   const subtitle = asStr(resolveBinding(props.subtitle ?? props.description, surfaceData));
 
   return (
-    <div key={component.id} class="min-w-0 rounded-lg border bg-card p-4 text-card-foreground shadow-sm">
+    <div key={component.id} className="min-w-0 rounded-lg border bg-card p-4 text-card-foreground shadow-sm">
       {(title || subtitle) && (
-        <div class="mb-3">
-          {title && <div class="text-sm font-semibold leading-snug">{title}</div>}
-          {subtitle && <div class="mt-0.5 text-xs text-muted-foreground">{subtitle}</div>}
+        <div className="mb-3">
+          {title && <div className="text-sm font-semibold leading-snug">{title}</div>}
+          {subtitle && <div className="mt-0.5 text-xs text-muted-foreground">{subtitle}</div>}
         </div>
       )}
-      <div class="flex flex-col gap-3">{children}</div>
+      <div className="flex flex-col gap-3">{children}</div>
     </div>
   );
 }
@@ -131,7 +131,7 @@ export function renderHeading({ component, props, surfaceData }: NodeContext) {
   const cls = headingClass(level);
 
   return (
-    <div key={component.id} class={cls}>
+    <div key={component.id} className={cls}>
       {text}
     </div>
   );
@@ -143,7 +143,7 @@ export function renderText({ component, props, surfaceData }: NodeContext) {
   const small = props.size === 'sm' || props.variant === 'caption';
 
   return (
-    <p key={component.id} class={cn('m-0 leading-relaxed', small ? 'text-xs' : 'text-sm', muted ? 'text-muted-foreground' : 'text-foreground')}>
+    <p key={component.id} className={cn('m-0 leading-relaxed', small ? 'text-xs' : 'text-sm', muted ? 'text-muted-foreground' : 'text-foreground')}>
       {text}
     </p>
   );
@@ -155,18 +155,18 @@ export function renderBadge({ component, props, surfaceData }: NodeContext) {
   const variant = (['success', 'warning', 'danger', 'primary'] as const).find((known) => known === variantProp) ?? 'muted';
 
   return (
-    <Badge key={component.id} variant={variant} shape="pill" class="border border-current/30">
+    <Badge key={component.id} variant={variant} shape="pill" className="border border-current/30">
       {text}
     </Badge>
   );
 }
 
 export function renderDivider({ component }: NodeContext) {
-  return <Separator key={component.id} class="my-1" />;
+  return <Separator key={component.id} className="my-1" />;
 }
 
 export function renderSpacer({ component, props }: NodeContext) {
-  return <div key={component.id} class={spacerClass(props.size)} />;
+  return <div key={component.id} className={spacerClass(props.size)} />;
 }
 
 export function renderTabs({ component, props, tabState, setTabState, depth, renderNode }: NodeContext) {
@@ -177,14 +177,14 @@ export function renderTabs({ component, props, tabState, setTabState, depth, ren
   const childId = component.children?.[activeIdx];
 
   return (
-    <div key={component.id} class="w-full">
-      <div class="mb-3 flex gap-1 border-b">
+    <div key={component.id} className="w-full">
+      <div className="mb-3 flex gap-1 border-b">
         {labels.map((lbl, i) => (
           <button
             key={`${lbl}_${i}`}
             type="button"
             onClick={() => setTabState((prev) => ({ ...prev, [component.id]: i }))}
-            class={cn(
+            className={cn(
               'cursor-pointer border-b-2 px-3 py-1.5 text-xs font-medium transition-colors',
               i === activeIdx ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
             )}

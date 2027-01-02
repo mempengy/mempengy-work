@@ -1,10 +1,9 @@
 import { usePaneId } from '@/pane-context';
-import type { RefObject } from 'preact';
-import { memo } from 'preact/compat';
-import { Info } from 'lucide-preact';
+import type { RefObject } from 'react';
+import { memo, useMemo, useRef } from 'react';
+import { Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEnter } from './enter';
-import { useMemo, useRef } from 'preact/hooks';
 import { isGroupable, isItemLive } from '@/groups';
 import { isSameRow, prepareRows, type PreparedRow, type TurnEnd, type Worked } from './block-rows';
 import { isPlanApproval, type Block, type Status, type TState } from '@mempengy/shared/transcript';
@@ -30,6 +29,7 @@ import { ErrorCard } from './ErrorCard';
 import { ChangesCard } from './ChangesCard';
 import { CardedShots } from './carded-shots';
 import { createSideChat, forkThread } from '@/agent';
+import { isSettledBlock } from '@/session-progress';
 import type { ResponseActions } from './TextBlock';
 import { copy } from '@mempengy/themes/active';
 
@@ -86,9 +86,9 @@ function ChatView({ feature, payload }: { feature: string; payload: string }) {
 /** What the app has to tell the person about their files, such as work that could not be saved. */
 function Notice({ b }: { b: Extract<Block, { kind: 'notice' }> }) {
   return (
-    <div class={cn(useEnter(b.id, 'enter-soft'), 'flex items-start gap-2 py-1 text-xs text-muted-foreground')} role="note">
-      <Info size={13} class="mt-0.5 shrink-0" />
-      <span class="min-w-0 whitespace-pre-line break-words">{b.message}</span>
+    <div className={cn(useEnter(b.id, 'enter-soft'), 'flex items-start gap-2 py-1 text-xs text-muted-foreground')} role="note">
+      <Info size={13} className="mt-0.5 shrink-0" />
+      <span className="min-w-0 whitespace-pre-line break-words">{b.message}</span>
     </div>
   );
 }
@@ -171,6 +171,7 @@ function UserRow({ block, userIdx, context }: { block: Extract<Block, { kind: 'u
       replyTo={block.replyTo}
       busy={isBusy(context.status)}
       sideChatIndex={userIdx}
+      isSettled={isSettledBlock(context.threadId ?? context.actionsFor, block.id)}
       onRewind={onRewind ? () => onRewind(userIdx) : undefined}
       onFork={onFork ? () => onFork(userIdx, block.text) : undefined}
     />
@@ -353,7 +354,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
         row.it.kind === 'block' && row.it.b.kind === 'user' ? (
           renderRow(row)
         ) : (
-          <div key={row.key} class="contents" data-side-chat-index={row.sideChatIndex} data-side-chat-label={row.sideChatLabel}>
+          <div key={row.key} className="contents" data-side-chat-index={row.sideChatIndex} data-side-chat-label={row.sideChatLabel}>
             {renderRow(row)}
           </div>
         )

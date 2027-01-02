@@ -1,6 +1,6 @@
 import { createModuleContext, createRedactingLogger, type ModuleLogger } from '@mempengy/hub-sdk/context';
 import { ModuleLoadError } from '@mempengy/hub-sdk/errors';
-import type { Authenticator, AuthenticatorContext } from '@mempengy/hub-sdk/authenticator';
+import type { Authenticator, AuthenticatorContext, SharedCache } from '@mempengy/hub-sdk/authenticator';
 import type { ServerAuth } from '../auth';
 import { bundledModules } from '../modules/bundled';
 import { loadModule, type BundledModules } from '../modules/loader';
@@ -22,8 +22,10 @@ export interface CreateHubAuthOptions {
   config: HubConfig;
   auth: ServerAuth;
   /** Encrypts session secrets. Without one a random key is made, so sessions end at restart, which suits a single replica. */
-  sessionKey?: string;
+  sessionKey?: string | Buffer;
   loginState?: LoginStateStore;
+  /** Optional shared TTL cache factory (scoped per authenticator ID) for multi-replica deployments. */
+  cacheFor?: (authenticatorId: string) => SharedCache;
   throttle?: LoginThrottle;
   bundled?: BundledModules;
   logger?: ModuleLogger;
@@ -67,7 +69,8 @@ export async function createHubAuth(options: CreateHubAuthOptions): Promise<HubA
       });
       const context: AuthenticatorContext = {
         ...createModuleContext({ configDir: config.configDir, logger }),
-        callbackUrl: callbackUrlFor(config.publicUrl, entry.id)
+        callbackUrl: callbackUrlFor(config.publicUrl, entry.id),
+        ...(options.cacheFor ? { cache: options.cacheFor(entry.id) } : {})
       };
       const instance = await loaded.instantiate<Authenticator>(resolveEnvironmentReferences(entry.options, options.env), context);
       checkShape(entry.id, instance);

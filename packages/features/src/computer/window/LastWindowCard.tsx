@@ -1,4 +1,4 @@
-import { Monitor } from 'lucide-preact';
+import { Monitor } from 'lucide-react';
 import { frameKey, lastFrames, PreviewCard } from '@mempengy/feature-api/renderer';
 
 import { copy as computerCopy } from '@mempengy/shared/features/computer/copy';
@@ -9,8 +9,8 @@ export function LastWindowCard({ threadId, appName, windowId, image }: { threadI
 
   return (
     <PreviewCard
-      picture={still && <img src={still} alt={computerCopy.banner.preview(appName)} class="h-full w-full object-contain" />}
-      icon={<Monitor size={16} class="shrink-0" />}
+      picture={still && <img src={still} alt={computerCopy.banner.preview(appName)} className="h-full w-full object-contain" />}
+      icon={<Monitor size={16} className="shrink-0" />}
       title={appName}
       detail={computerCopy.lastView}
     />

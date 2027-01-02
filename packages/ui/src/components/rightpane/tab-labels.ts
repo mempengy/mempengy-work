@@ -1,4 +1,4 @@
-import { Puzzle } from 'lucide-preact';
+import { Puzzle } from 'lucide-react';
 import { isContribTab, type ContribTab, type CoreTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
 import { coreTabInfo } from './core-tab-info';

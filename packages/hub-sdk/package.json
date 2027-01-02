@@ -1,27 +1,68 @@
 {
   "name": "@mempengy/hub-sdk",
   "version": "0.1.0",
-  "private": true,
   "description": "Contract types, helpers and conformance checks for Mempengy server modules: authenticators, provisioners and model authorizers.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mempengy/mempengy-work.git",
+    "directory": "packages/hub-sdk"
+  },
+  "homepage": "https://github.com/mempengy/mempengy-work/tree/main/packages/hub-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/mempengy/mempengy-work/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
-    "./authenticator": "./src/authenticator.ts",
-    "./provisioner": "./src/provisioner.ts",
-    "./model-authorizer": "./src/model-authorizer.ts",
-    "./context": "./src/context.ts",
-    "./errors": "./src/errors.ts",
-    "./json": "./src/json.ts",
-    "./version": "./src/version.ts",
-    "./testing": "./src/testing/index.ts",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./authenticator": {
+      "types": "./dist/authenticator.d.ts",
+      "import": "./dist/authenticator.js"
+    },
+    "./provisioner": {
+      "types": "./dist/provisioner.d.ts",
+      "import": "./dist/provisioner.js"
+    },
+    "./model-authorizer": {
+      "types": "./dist/model-authorizer.d.ts",
+      "import": "./dist/model-authorizer.js"
+    },
+    "./context": {
+      "types": "./dist/context.d.ts",
+      "import": "./dist/context.js"
+    },
+    "./errors": {
+      "types": "./dist/errors.d.ts",
+      "import": "./dist/errors.js"
+    },
+    "./json": {
+      "types": "./dist/json.d.ts",
+      "import": "./dist/json.js"
+    },
+    "./version": {
+      "types": "./dist/version.d.ts",
+      "import": "./dist/version.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
-    "src",
+    "dist",
     "README.md"
   ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22"
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ipcErrorMessage, notice } from '@mempengy/feature-api/renderer';
 import type { CommentThread, LoadedReview, PrivateNote } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
@@ -139,7 +139,7 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
   const latestRun = review.latestRun;
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <WorkspaceHeader
         review={review}
         totals={totals}
@@ -151,7 +151,7 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
         onReview={() => setIsConfirmOpen(true)}
       />
 
-      <div class="flex min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <FileTreePanel
           files={review.files}
           viewedPaths={viewedPaths}
@@ -164,7 +164,7 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
           onDismissAllFindings={handleDismissAllFindings}
         />
 
-        <div class="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           <DiffFindBar files={orderedFiles} />
           {/* No padding on top: a file header sticks to the top edge, and padding would leave a gap above it. */}
           <div
@@ -172,13 +172,13 @@ export function DiffWorkspace({ review }: { review: LoadedReview }) {
               scrollAreaRef.current = element;
               diffScrollRoot.value = element;
             }}
-            class="scroll-y min-w-0 flex-1 px-4 pb-4"
+            className="scroll-y min-w-0 flex-1 px-4 pb-4"
           >
-            <div class="space-y-4 pt-4">
+            <div className="space-y-4 pt-4">
               {showPrivateNotes && latestRun && <AiSummaryCard key={latestRun.id} run={latestRun} findings={findings} onSelectFinding={scrollToFinding} />}
 
               {review.files.length === 0 ? (
-                <div class="rounded-xl border border-dashed bg-card py-12 text-center text-xs text-muted-foreground">{copy.diff.emptyDiff}</div>
+                <div className="rounded-xl border border-dashed bg-card py-12 text-center text-xs text-muted-foreground">{copy.diff.emptyDiff}</div>
               ) : (
                 orderedFiles.map((file, index) => (
                   <DiffFileCard

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'react';
 
 /** A short message in the toolbar that goes away by itself. */
 export function useNotice() {

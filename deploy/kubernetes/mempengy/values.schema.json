@@ -44,6 +44,12 @@
           "type": "integer",
           "minimum": 1
         },
+        "allowedPorts": {
+          "type": "array",
+          "items": {
+            "type": ["integer", "string"]
+          }
+        },
         "preset": {
           "enum": [
             "kubernetes"
@@ -126,9 +132,10 @@
                 "provisioner": {
                   "enum": [
                     "none",
-                    "kubernetes"
+                    "kubernetes",
+                    "module"
                   ],
-                  "description": "In a cluster: none (computers join) or kubernetes. docker and process need hub.rawConfig."
+                  "description": "In a cluster: none (computers join), kubernetes, or module (custom hub-sdk provisioner). docker and process need hub.rawConfig."
                 },
                 "agentMayProvision": {
                   "enum": [
@@ -267,6 +274,12 @@
         "replicaCount": {
           "type": "integer",
           "minimum": 1
+        },
+        "allowedPorts": {
+          "type": "array",
+          "items": {
+            "type": ["integer", "string"]
+          }
         }
       }
     },

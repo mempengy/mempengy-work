@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import type { WebBootstrap } from '@mempengy/shared/transport';
 
 /** Non-null only when running inside a web browser served by `mempengy-server` / Hub. */

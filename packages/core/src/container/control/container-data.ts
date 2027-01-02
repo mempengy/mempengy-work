@@ -4,7 +4,8 @@ import type { ProjectData } from '../../data/types';
 import { isRemoteGitUrl, withoutRemoteSignIn } from '../../git-remote';
 import { currentOwnerId } from '../../ownership';
 import type { Cipher } from '../../settings';
-import type { ContainerData, ContainerGitCredential, NewConnector } from '../protocol';
+import type { GitServerInfo } from '@mempengy/shared/git-hosting/types';
+import type { ClientBridgeSnapshot, ContainerData, ContainerGitAccount, NewConnector } from '../protocol';
 import type { UserArchives } from './archives';
 import { readDocumentText, readObjectRows, type Rows, type UserDocuments } from './documents';
 import { applyDocumentChanges } from './document-changes';
@@ -72,7 +73,10 @@ export interface ContainerDataParts {
   managedProviders?: readonly ManagedProvider[];
   /** The hosts git in the user's container is pointed at. */
   gitHosts: (ownerId: string) => Promise<string[]>;
-  gitCredentials: (ownerId: string) => Promise<ContainerGitCredential[]>;
+  gitServers: (ownerId: string) => Promise<GitServerInfo[]>;
+  gitAccounts: (ownerId: string) => Promise<ContainerGitAccount[]>;
+  /** What the user's connected Desktop client(s) currently bridge to their container. */
+  clientBridgeSnapshot?: (ownerId: string) => ClientBridgeSnapshot;
 }
 
 type AgentChanges = 'changeDocument' | 'setSkillEnabled' | 'setPluginEnabled' | 'addConnector' | 'removeConnector';
@@ -114,7 +118,9 @@ export function createContainerData({
   providers,
   managedProviders,
   gitHosts,
-  gitCredentials
+  gitServers,
+  gitAccounts,
+  clientBridgeSnapshot
 }: ContainerDataParts): ContainerData {
   return {
     setup: {
@@ -126,13 +132,15 @@ export function createContainerData({
 
         return {
           gitHosts: await gitHosts(currentOwnerId()),
-          gitCredentials: await gitCredentials(currentOwnerId()),
+          gitServers: await gitServers(currentOwnerId()),
+          gitAccounts: await gitAccounts(currentOwnerId()),
           addedBuiltins: addedBuiltins.filter((repo): repo is string => typeof repo === 'string'),
           settings: containerSettings(rows),
           providers: containerProviders(settings, providers, managedProviders),
           connectors: containerConnectors(rows),
           archives: await archives.list(),
-          documents: featureDocuments(rows)
+          documents: featureDocuments(rows),
+          ...(clientBridgeSnapshot ? { clientBridge: clientBridgeSnapshot(currentOwnerId()) } : {})
         };
       },
       putSkill: (name, bytes) => archives.put(currentOwnerId(), 'skill', name, bytes),

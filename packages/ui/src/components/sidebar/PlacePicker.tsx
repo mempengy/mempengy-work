@@ -1,10 +1,9 @@
-import { Check, ChevronDown, CircleAlert, Cloud, Loader2, Monitor, Plus } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { Check, ChevronDown, Cloud, Loader2, Monitor, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { api } from '@/api';
 import { settingsOpen, settingsTab } from '@/state';
-import { cloudCondition, places, placeFilter } from '../../state/library';
+import { cloudCondition, places } from '../../state/library';
 import type { CloudCondition } from '../../state/place-status';
-import { switchPlace } from '../../state/navigation';
 import { reconnectCloud } from './reconnect-cloud';
 import { copy } from '@mempengy/themes/active';
 import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from '../ui/command';
@@ -29,94 +28,41 @@ export function normalizeCloudUrl(raw: string): string {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
-const SUBTITLE_TONE: Record<CloudCondition, string> = {
-  online: 'text-muted-foreground',
-  checking: 'text-muted-foreground',
-  offline: 'text-danger',
-  'sign-in-required': 'text-warning'
-};
-
-function placeSubtitle(isLocalSelected: boolean, condition: CloudCondition): string {
-  const words = copy.sidebar.footer;
-  if (isLocalSelected) {
-    return words.localWorkspaceSub;
-  }
-
-  const subtitles: Record<CloudCondition, string> = {
-    online: words.connectedCloudSub,
-    checking: words.checking,
-    offline: words.offline,
-    'sign-in-required': words.signInRequired
-  };
-
-  return subtitles[condition];
-}
-
 function PlaceTrigger({
-  header,
   managing,
   isLocalSelected,
   condition,
   activeLabel,
-  class: cls,
   className,
   ...triggerProps
 }: {
-  header?: boolean;
   managing?: boolean;
   isLocalSelected: boolean;
   condition: CloudCondition;
   activeLabel: string;
-  class?: string;
   className?: string;
   [key: string]: unknown;
 }) {
   const words = copy.sidebar.footer;
-
-  if (header) {
-    return (
-      <button
-        type="button"
-        {...triggerProps}
-        class={cn(
-          'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent/70 data-[state=open]:bg-accent',
-          cls,
-          className
-        )}
-      >
-        <div class="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-          {isLocalSelected ? <Monitor size={15} /> : <Cloud size={15} />}
-        </div>
-        <div class="min-w-0 flex-1">
-          <div class="truncate text-[13px] font-semibold leading-tight text-foreground">{activeLabel}</div>
-          <div class={cn('truncate text-[11px] leading-tight', isLocalSelected ? 'text-muted-foreground' : SUBTITLE_TONE[condition])}>
-            {placeSubtitle(isLocalSelected, condition)}
-          </div>
-        </div>
-        <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
-      </button>
-    );
-  }
 
   return (
     <Button
       variant="outline"
       size="sm"
       {...triggerProps}
-      class={cn(
+      className={cn(
         'h-8 max-w-full justify-start gap-2 rounded-md border bg-card px-2.5 text-xs font-medium text-foreground shadow-none hover:bg-accent',
         !managing && 'w-full',
-        cls,
         className
       )}
     >
-      {isLocalSelected ? <Monitor size={14} class="shrink-0 text-primary" /> : <Cloud size={14} class="shrink-0 text-primary" />}
-      <span class="min-w-0 flex-1 truncate text-left">{activeLabel}</span>
+      {isLocalSelected ? <Monitor size={14} className="shrink-0 text-primary" /> : <Cloud size={14} className="shrink-0 text-primary" />}
+      <span className="min-w-0 flex-1 truncate text-left">{activeLabel}</span>
       {!managing && !isLocalSelected && condition === 'sign-in-required' && (
-        <span class="size-2 shrink-0 rounded-full bg-warning" title={words.signInRequired} />
+        <span className="size-2 shrink-0 rounded-full bg-warning" title={words.signInRequired} />
       )}
-      {!managing && !isLocalSelected && condition === 'offline' && <span class="size-2 shrink-0 rounded-full bg-danger" title={words.offline} />}
-      <ChevronDown size={12} class="shrink-0 text-muted-foreground" />
+      {!managing && !isLocalSelected && condition === 'offline' && <span className="size-2 shrink-0 rounded-full bg-danger" title={words.offline} />}
+      <ChevronDown size={12} className="shrink-0 text-muted-foreground" />
     </Button>
   );
 }
@@ -145,16 +91,16 @@ function PlaceOptionRow({
 
   return (
     <CommandItem value={`${name} ${id}`} onSelect={onSelect}>
-      {id === '' ? <Monitor size={13} class="shrink-0 text-muted-foreground" /> : <Cloud size={13} class="shrink-0 text-muted-foreground" />}
-      <div class="min-w-0 flex-1">
-        <div class="truncate">{name}</div>
-        {condition === 'sign-in-required' && <div class="truncate text-[11px] text-warning">{words.signInRequired}</div>}
-        {condition === 'offline' && <div class="truncate text-[11px] text-danger">{words.offline}</div>}
+      {id === '' ? <Monitor size={13} className="shrink-0 text-muted-foreground" /> : <Cloud size={13} className="shrink-0 text-muted-foreground" />}
+      <div className="min-w-0 flex-1">
+        <div className="truncate">{name}</div>
+        {condition === 'sign-in-required' && <div className="truncate text-[11px] text-warning">{words.signInRequired}</div>}
+        {condition === 'offline' && <div className="truncate text-[11px] text-danger">{words.offline}</div>}
       </div>
       {showReconnect ? (
         <Button
           size="xs"
-          class="h-6 shrink-0 px-2 text-[11px] font-medium"
+          className="h-6 shrink-0 px-2 text-[11px] font-medium"
           onClick={(event) => {
             event.stopPropagation();
             onReconnect();
@@ -164,9 +110,9 @@ function PlaceOptionRow({
         </Button>
       ) : (
         <>
-          {showHealthyDot && <span class="size-1.5 shrink-0 rounded-full bg-success" />}
-          {showOfflineDot && <span class="size-1.5 shrink-0 rounded-full bg-danger" />}
-          {isSelected && <Check size={14} class="shrink-0 text-primary" />}
+          {showHealthyDot && <span className="size-1.5 shrink-0 rounded-full bg-success" />}
+          {showOfflineDot && <span className="size-1.5 shrink-0 rounded-full bg-danger" />}
+          {isSelected && <Check size={14} className="shrink-0 text-primary" />}
         </>
       )}
     </CommandItem>
@@ -175,16 +121,14 @@ function PlaceOptionRow({
 
 export function PlacePicker({
   managing,
-  header,
   selected,
   onPick,
-  class: cls
+  className: cls
 }: {
   managing?: boolean;
-  header?: boolean;
   selected: string | null;
   onPick: (id: string | null) => void;
-  class?: string;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -205,19 +149,12 @@ export function PlacePicker({
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <PlaceTrigger
-            header={header}
-            managing={managing}
-            isLocalSelected={isLocalSelected}
-            condition={currentCondition}
-            activeLabel={activeLabel}
-            class={cls}
-          />
+          <PlaceTrigger managing={managing} isLocalSelected={isLocalSelected} condition={currentCondition} activeLabel={activeLabel} className={cls} />
         </PopoverTrigger>
-        <PopoverContent align={managing ? 'end' : 'start'} class="w-64 p-1">
+        <PopoverContent align={managing ? 'end' : 'start'} className="w-64 p-1">
           <Command>
             {showSearch && <CommandInput placeholder={words.searchPlaces} />}
-            <CommandList class="max-h-64">
+            <CommandList className="max-h-64">
               <CommandEmpty>{words.noPlaces}</CommandEmpty>
               {options.map(({ id, name }) => (
                 <PlaceOptionRow
@@ -243,23 +180,23 @@ export function PlacePicker({
             </CommandList>
           </Command>
           {!managing && (
-            <div class="mt-1 flex items-center gap-1 border-t pt-1">
+            <div className="mt-1 flex items-center gap-1 border-t pt-1">
               <Button
                 variant="ghost"
                 size="sm"
-                class="min-w-0 flex-1 justify-start px-2 text-xs font-medium text-foreground"
+                className="min-w-0 flex-1 justify-start px-2 text-xs font-medium text-foreground"
                 onClick={() => {
                   setOpen(false);
                   setConnecting(true);
                 }}
               >
-                <Plus size={14} class="shrink-0 text-primary" />
-                <span class="truncate">{words.connectAnotherCloud}</span>
+                <Plus size={14} className="shrink-0 text-primary" />
+                <span className="truncate">{words.connectAnotherCloud}</span>
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
-                class="shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground"
+                className="shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground"
                 onClick={() => {
                   setOpen(false);
                   settingsTab.value = 'clouds';
@@ -277,16 +214,16 @@ export function PlacePicker({
   );
 }
 
-export function ConnectCloud({ class: cls }: { class?: string }) {
+export function ConnectCloud({ className: cls }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const words = copy.sidebar.footer;
   const label = places.value.length > 0 ? words.connectAnotherCloud : words.connectCloud;
 
   return (
     <>
-      <Button variant="outline" size="sm" class={cn('w-full justify-start gap-2 bg-card text-xs font-medium', cls)} onClick={() => setOpen(true)}>
-        <Plus size={14} class="shrink-0 text-primary" />
-        <span class="truncate">{label}</span>
+      <Button variant="outline" size="sm" className={cn('w-full justify-start gap-2 bg-card text-xs font-medium', cls)} onClick={() => setOpen(true)}>
+        <Plus size={14} className="shrink-0 text-primary" />
+        <span className="truncate">{label}</span>
       </Button>
       <ConnectCloudDialog open={open} setOpen={setOpen} />
     </>
@@ -352,19 +289,24 @@ export function ConnectCloudDialog({ open, setOpen }: { open: boolean; setOpen: 
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               {copy.common.cancel}
             </Button>
-            <Button type="button" variant="outline" class="ml-auto" onClick={() => void api.places.connect(undefined, normalizedUrl).catch(() => undefined)}>
+            <Button
+              type="button"
+              variant="outline"
+              className="ml-auto"
+              onClick={() => void api.places.connect(undefined, normalizedUrl).catch(() => undefined)}
+            >
               {words.reopenBrowser}
             </Button>
           </>
         ) : (
-          <div class="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               {copy.common.cancel}
             </Button>
             <Button type="submit" form="connect-cloud-form" disabled={isSubmitting || !url.trim()}>
               {isSubmitting ? (
                 <>
-                  <Loader2 size={14} class="animate-spin" />
+                  <Loader2 size={14} className="animate-spin" />
                   {words.connectingCloud}
                 </>
               ) : phase === 'error' ? (
@@ -378,22 +320,22 @@ export function ConnectCloudDialog({ open, setOpen }: { open: boolean; setOpen: 
       }
     >
       {phase === 'waiting' ? (
-        <div class="enter flex flex-col items-center gap-3 py-4 text-center">
-          <div class="grid size-12 place-items-center rounded-full border bg-secondary text-primary">
-            <Loader2 size={20} class="animate-spin" />
+        <div className="enter flex flex-col items-center gap-3 py-4 text-center">
+          <div className="grid size-12 place-items-center rounded-full border bg-secondary text-primary">
+            <Loader2 size={20} className="animate-spin" />
           </div>
-          <div class="space-y-1">
-            <div class="flex items-center justify-center gap-2 text-[13px] font-medium">
-              <span class="size-2 rounded-full bg-primary" />
+          <div className="space-y-1">
+            <div className="flex items-center justify-center gap-2 text-[13px] font-medium">
+              <span className="size-2 rounded-full bg-primary" />
               {words.waitingForBrowser}
             </div>
-            <p class="text-xs text-muted-foreground">{words.waitingForBrowserHint(parsedHost)}</p>
+            <p className="text-xs text-muted-foreground">{words.waitingForBrowserHint(parsedHost)}</p>
           </div>
         </div>
       ) : (
         <form
           id="connect-cloud-form"
-          class="space-y-2"
+          className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
             void startConnect();
@@ -406,9 +348,9 @@ export function ConnectCloudDialog({ open, setOpen }: { open: boolean; setOpen: 
             inputMode="url"
             required
             value={url}
-            class={cn(phase === 'error' && 'border-danger/60 focus-visible:ring-danger')}
+            className={cn(phase === 'error' && 'border-danger/60 focus-visible:ring-danger')}
             placeholder={words.cloudAddress}
-            onInput={(event) => {
+            onChange={(event) => {
               setUrl(event.currentTarget.value);
               if (phase === 'error') {
                 setPhase('idle');
@@ -419,43 +361,10 @@ export function ConnectCloudDialog({ open, setOpen }: { open: boolean; setOpen: 
           {phase === 'error' && connectError ? (
             <ConnectCloudErrorCallout error={connectError} />
           ) : (
-            <p class="text-xs text-muted-foreground">{words.cloudAddressHint}</p>
+            <p className="text-xs text-muted-foreground">{words.cloudAddressHint}</p>
           )}
         </form>
       )}
     </Modal>
-  );
-}
-
-export function PlaceSwitch() {
-  const words = copy.sidebar.footer;
-  const hosts = places.value;
-  if (!hosts.length) {
-    return null;
-  }
-
-  const activeHost = placeFilter.value ? hosts.find(({ id }) => id === placeFilter.value) : null;
-  const activeCondition = activeHost ? cloudCondition(activeHost.id) : 'online';
-  const isActiveExpired = activeCondition === 'sign-in-required';
-
-  return (
-    <div class="mb-2 px-2">
-      <PlacePicker header selected={placeFilter.value} onPick={(id) => void switchPlace(id)} />
-      {activeCondition === 'offline' && activeHost && (
-        <div role="status" class="enter mt-1.5 flex items-start gap-2 rounded-md border border-danger/30 bg-danger/[0.07] px-2.5 py-1.5 text-xs">
-          <CircleAlert size={13} class="mt-0.5 shrink-0 text-danger" />
-          <span class="min-w-0 flex-1 leading-snug text-muted-foreground">{words.offlineBanner(activeHost.name)}</span>
-        </div>
-      )}
-      {isActiveExpired && activeHost && (
-        <div class="enter mt-1.5 flex items-center gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs">
-          <CircleAlert size={13} class="shrink-0 text-warning" />
-          <span class="min-w-0 flex-1 truncate text-muted-foreground">{words.signInRequired}</span>
-          <button type="button" class="shrink-0 font-medium text-primary hover:underline" onClick={() => void reconnectCloud(activeHost)}>
-            {words.reconnect}
-          </button>
-        </div>
-      )}
-    </div>
   );
 }

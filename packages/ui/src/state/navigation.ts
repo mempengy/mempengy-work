@@ -1,5 +1,5 @@
 /** Moving between chats, new-chat drafts, modes and pages, with back and forward. */
-import { signal } from '@preact/signals';
+import { signal } from '@preact/signals-react';
 import type { ThreadMode } from '@mempengy/shared/events';
 import type { OpenRequest } from '@mempengy/shared/ipc';
 import { featurePageById } from '../contrib-host/registry';

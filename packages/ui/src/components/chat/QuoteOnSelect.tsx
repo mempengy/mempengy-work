@@ -1,5 +1,5 @@
-import { MessageSquarePlus, Quote as QuoteIcon } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { MessageSquarePlus, Quote as QuoteIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { addQuote } from '@/quotes';
 import { createSideChat, statusOf } from '@/agent';
 
@@ -128,7 +128,7 @@ function QuoteButtons({ selected, onQuote, onSide }: { selected: Selected; onQuo
   return (
     <>
       <button
-        class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent"
+        className="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent"
         onClick={() => {
           addQuote(composerKey, selected.text);
           done();
@@ -138,11 +138,11 @@ function QuoteButtons({ selected, onQuote, onSide }: { selected: Selected; onQuo
         <QuoteIcon size={13} />
         {copy.chat.quote.quote}
       </button>
-      <span class="mx-0.5 h-4 w-px bg-border" />
+      <span className="mx-0.5 h-4 w-px bg-border" />
       <button
         disabled={isParentBusy}
         title={isParentBusy ? copy.chat.quote.waitFirst : copy.chat.quote.sideTitle}
-        class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent disabled:opacity-40"
+        className="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent disabled:opacity-40"
         onClick={() => {
           askInSideChat(id, selected);
           done();
@@ -175,7 +175,7 @@ export function QuoteOnSelect({ root, onAdd }: { root: Root; onAdd: () => void }
   return (
     <div
       data-quote-popover
-      class="fixed z-40"
+      className="fixed z-40"
       style={{ left: shownPos.x, top: shownPos.y, transform: 'translateX(-50%)' }}
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -183,7 +183,7 @@ export function QuoteOnSelect({ root, onAdd }: { root: Root; onAdd: () => void }
         data-state={posPresence.state}
         data-side="bottom"
         onAnimationEnd={posPresence.onAnimationEnd}
-        class="popover-motion flex items-center gap-1 rounded-lg border bg-popover p-1.5 text-xs font-medium shadow-popover"
+        className="popover-motion flex items-center gap-1 rounded-lg border bg-popover p-1.5 text-xs font-medium shadow-popover"
       >
         <QuoteButtons
           selected={shownPos}

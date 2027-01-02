@@ -38,7 +38,7 @@ test('reserving part of a document names the part when it has a name the user kn
 
 test('every tool has words of its own, so none shows its raw name', () => {
   assert.deepEqual(
-    Object.keys(TOOLS).filter((name) => !WORDS[name] && !HUDDLE_TOOL_SLOTS.toolWords?.[name] && !featureToolWords(name)),
+    Object.keys(TOOLS).filter((name) => !WORDS[name] && !featureToolWords(name)),
     []
   );
 });

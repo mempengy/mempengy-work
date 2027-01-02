@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
-import { Check, CircleCheck, CircleStop, CircleX, Copy, ExternalLink, Loader2, Square, Unlink } from 'lucide-preact';
+import { useEffect, useState } from 'react';
+import { Check, CircleCheck, CircleStop, CircleX, Copy, ExternalLink, Loader2, Square, Unlink } from 'lucide-react';
 import { killJob } from '@/jobs';
 import { openTab } from '@/tabs';
 import { tabForAddress } from '@/contrib-host/registry';
@@ -30,14 +30,18 @@ function canTunnelJob(threadId: string): boolean {
 
 export function JobIcon({ status }: { status: JobInfo['status'] }) {
   if (status === 'running') {
-    return <Loader2 size={14} class="shrink-0 animate-spin text-primary motion-reduce:animate-none" />;
+    return <Loader2 size={14} className="shrink-0 animate-spin text-primary motion-reduce:animate-none" />;
   }
 
   if (status === 'exited') {
-    return <CircleCheck size={14} class="shrink-0 text-success" />;
+    return <CircleCheck size={14} className="shrink-0 text-success" />;
   }
 
-  return status === 'killed' ? <CircleStop size={14} class="shrink-0 text-muted-foreground" /> : <CircleX size={14} class="shrink-0 text-destructive" />;
+  return status === 'killed' ? (
+    <CircleStop size={14} className="shrink-0 text-muted-foreground" />
+  ) : (
+    <CircleX size={14} className="shrink-0 text-destructive" />
+  );
 }
 
 export function statusText(job: JobInfo): string {

@@ -3,20 +3,14 @@ import { refreshConfig, reviewConfig } from './state';
 import { forgetAsyncLists } from './useAsyncList';
 
 export interface AuthDialogProps {
-  mode: null | { kind: 'github' } | { kind: 'gitlab'; serverId?: string; isAddingServer?: boolean };
+  mode: null | { serverId?: string };
   onClose: () => void;
 }
 
 /** Thin wrapper around Core's shared `GitAuthModal` so Code Review and Cloud Code share one credential store and sign-in flow. */
 export function AuthDialog({ mode, onClose }: AuthDialogProps) {
   const config = reviewConfig.value;
-  const existingServer = mode?.kind === 'gitlab' && mode.serverId ? config?.gitlabServers.find((server) => server.id === mode.serverId) : undefined;
-  const initialHost =
-    mode?.kind === 'gitlab'
-      ? mode.isAddingServer
-        ? ''
-        : existingServer?.baseUrl?.replace(/^https?:\/\//i, '').replace(/\/.*$/, '') || 'gitlab.com'
-      : 'github.com';
+  const providerIds = config ? [...new Set(config.servers.map((entry) => entry.server.providerId))] : undefined;
 
   return (
     <GitAuthModal
@@ -27,10 +21,8 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
         }
       }}
       placeId={currentPlace.value}
-      initialKind={mode?.kind === 'gitlab' ? 'gitlab' : 'github'}
-      initialHost={initialHost}
-      isProviderLocked
-      gitlabRedirectUri={config?.gitlabRedirectUri}
+      serverId={mode?.serverId}
+      providerIds={providerIds?.length ? providerIds : undefined}
       onConnected={() => {
         forgetAsyncLists();
         void refreshConfig();

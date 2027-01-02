@@ -6,7 +6,7 @@ import { refuseOtherChats } from './chat-ownership';
 import { dataDataHandlers } from './data';
 import { extensionsDataHandlers, extensionsLiveHandlers, type ExtensionsAtRest } from './extensions';
 import { commentFirstHalves, commentRestHandlers, documentDataHandlers } from './files';
-import { gitCredentialHandlers, type GitCredentialAccess } from './git-credentials';
+import { gitHostingHandlers, type GitHostingAccess } from './git-hosting';
 import { settingsDataHandlers } from './settings';
 import type { SettingsMutator } from '../provider-connections';
 import type { DataTransfer } from '../transfer/service';
@@ -37,7 +37,7 @@ export type ControlDeps = Pick<
 > &
   ExtensionsAtRest & {
     mutateSettings?: SettingsMutator;
-    gitCredentials: GitCredentialAccess;
+    gitHosting: GitHostingAccess;
     transfer: Pick<DataTransfer, 'usage' | 'status'>;
   };
 
@@ -58,7 +58,7 @@ export function controlDataHandlers(deps: ControlDeps & Pick<Deps, 'rootIfAny'>)
     ...settingsDataHandlers(deps),
     ...extensionsDataHandlers(deps),
     ...dataDataHandlers(deps),
-    ...gitCredentialHandlers(deps),
+    ...gitHostingHandlers(deps),
     ...environmentHandlers()
   } satisfies Partial<Handlers>;
 }

@@ -18,12 +18,40 @@ export interface BusChannel {
  */
 export interface ControlBus {
   readonly nodeId: string;
-  readonly cluster: Cluster;
+  readonly cluster: Cluster | undefined;
   readonly windowEvents: BusChannel;
   close(): Promise<void>;
 }
 
 const WINDOW_BUS_CHANNEL = 'pengy_bus';
+
+/** Single-replica in-process `ControlBus` for SQLite deployments without PostgreSQL LISTEN/NOTIFY. */
+export function createLocalControlBus(nodeId: string): ControlBus {
+  const listeners = new Set<(text: string) => void>();
+  const windowEvents: BusChannel = {
+    publish(text) {
+      for (const listener of listeners) {
+        listener(text);
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+
+      return () => {
+        listeners.delete(listener);
+      };
+    }
+  };
+
+  return {
+    nodeId,
+    cluster: undefined,
+    windowEvents,
+    async close() {
+      listeners.clear();
+    }
+  };
+}
 
 /** Creates a PostgreSQL-backed `ControlBus` over one shared `AppDb` pool and one `Notifications` listener. */
 export function createPostgresControlBus(appDb: AppDb, notifications: Notifications, options: ClusterOptions): ControlBus {

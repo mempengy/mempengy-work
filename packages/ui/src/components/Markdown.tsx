@@ -1,9 +1,8 @@
 import type commonHighlighter from 'highlight.js/lib/common';
-import { signal } from '@preact/signals';
-import { Check, Copy } from 'lucide-preact';
-import type { ComponentChildren, ComponentProps, JSX } from 'preact';
-import { memo } from 'preact/compat';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals-react';
+import { Check, Copy } from 'lucide-react';
+import type { ReactNode, ComponentProps, JSX } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { remarkArtifactLinks } from '@mempengy/shared/inline-artifact-links';
@@ -75,7 +74,7 @@ function useHljs(): Hljs | null {
   return hljsLoaded.value;
 }
 
-function PreBlock({ code, lang, children, ...preProps }: JSX.IntrinsicElements['pre'] & { code: string; lang?: string; children?: ComponentChildren }) {
+function PreBlock({ code, lang, children, ...preProps }: JSX.IntrinsicElements['pre'] & { code: string; lang?: string; children?: ReactNode }) {
   const [copied, setCopied] = useState(false);
   const hljs = useHljs();
   const highlighted = useMemo(() => {
@@ -97,38 +96,38 @@ function PreBlock({ code, lang, children, ...preProps }: JSX.IntrinsicElements['
 
   if (lang) {
     return (
-      <div class="my-3 overflow-hidden rounded-md border bg-muted/50">
-        <div class="flex items-center justify-between border-b border-border/70 bg-muted/60 px-3 py-1.5 text-[11px] text-muted-foreground">
-          <span class="font-mono">{lang}</span>
+      <div className="my-3 overflow-hidden rounded-md border bg-muted/50">
+        <div className="flex items-center justify-between border-b border-border/70 bg-muted/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+          <span className="font-mono">{lang}</span>
           <button
             type="button"
             aria-label={copied ? catalog.common.copied : catalog.editor.code.copy}
             onClick={copy}
-            class="press flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="press flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
-            {copied ? <Check size={11} class="text-success" /> : <Copy size={11} />}
+            {copied ? <Check size={11} className="text-success" /> : <Copy size={11} />}
             <span>{copied ? catalog.common.copied : catalog.common.copy}</span>
           </button>
         </div>
-        <pre {...preProps} class="!m-0 !rounded-none !border-0 !bg-transparent">
-          {highlighted ? <code class="hljs" dangerouslySetInnerHTML={{ __html: highlighted }} /> : children}
+        <pre {...preProps} className="!m-0 !rounded-none !border-0 !bg-transparent">
+          {highlighted ? <code className="hljs" dangerouslySetInnerHTML={{ __html: highlighted }} /> : children}
         </pre>
       </div>
     );
   }
 
   return (
-    <div class="group/code relative my-3">
-      <pre {...preProps} class="!my-0 pr-10">
+    <div className="group/code relative my-3">
+      <pre {...preProps} className="!my-0 pr-10">
         {children}
       </pre>
       <button
         type="button"
         aria-label={copied ? catalog.common.copied : catalog.editor.code.copy}
         onClick={copy}
-        class="press absolute right-2 top-2 grid size-6 place-items-center rounded-sm border bg-card/90 text-muted-foreground opacity-0 shadow-card transition-[opacity,background-color,color,transform] hover:bg-accent hover:text-foreground group-hover/code:opacity-100 focus-visible:opacity-100"
+        className="press absolute right-2 top-2 grid size-6 place-items-center rounded-sm border bg-card/90 text-muted-foreground opacity-0 shadow-card transition-[opacity,background-color,color,transform] hover:bg-accent hover:text-foreground group-hover/code:opacity-100 focus-visible:opacity-100"
       >
-        {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
+        {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
       </button>
     </div>
   );
@@ -175,7 +174,7 @@ const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, 
   },
   // Wide tables scroll instead of stretching the chat.
   table: ({ node: _n, ...tableProps }: ComponentProps<'table'> & { node?: unknown }) => (
-    <div class="md-table">
+    <div className="md-table">
       <table {...tableProps} />
     </div>
   ),
@@ -192,11 +191,11 @@ const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, 
       }
 
       return (
-        <div class="my-3 overflow-hidden rounded-md border bg-card">
-          <div class="border-b bg-muted/40 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <div className="my-3 overflow-hidden rounded-md border bg-card">
+          <div className="border-b bg-muted/40 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             {catalog.editor.mermaid.drawing}
           </div>
-          <pre class="!m-0 !rounded-none !border-0">
+          <pre className="!m-0 !rounded-none !border-0">
             <code>{raw}</code>
           </pre>
         </div>
@@ -353,7 +352,7 @@ export const Markdown = memo(function Markdown({
   const lastIndex = pieces.length - 1;
 
   return (
-    <div class={`md select-text${live ? ' live' : ''}`}>
+    <div className={`md select-text${live ? ' live' : ''}`}>
       {pieces.map((piece, i) => {
         // The piece before the last is still live too, so its newest words finish fading in when the next piece begins.
         const isLivePiece = live && i >= lastIndex - 1;
@@ -383,7 +382,7 @@ export function FadeText({ text, streaming }: { text: string; streaming: boolean
     <>
       {settled}
       {words.map((word) => (
-        <span key={word.offset} class="tw">
+        <span key={word.offset} className="tw">
           {word.text}
         </span>
       ))}

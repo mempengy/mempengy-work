@@ -1,6 +1,6 @@
 import { usePaneThreadId } from '@/pane-context';
-import { CircleAlert, Clock, Lock } from 'lucide-preact';
-import type { ComponentChildren } from 'preact';
+import { CircleAlert, Clock, Lock } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { api } from '@/api';
 import { copy } from '@mempengy/themes/active';
 import { ReplyingRow } from '../../actors/ReplyingRow';
@@ -16,9 +16,9 @@ const lookFor = (name: string, threadId: string | null): Look | undefined =>
   name === personaName() ? personaLook() : chatSlots.agents?.lookNamed(name, threadId);
 
 /** One line about a request that is not being answered just now. */
-function Note({ children }: { children: ComponentChildren }) {
+function Note({ children }: { children: ReactNode }) {
   return (
-    <div class="mb-1.5 flex items-center gap-2 px-2 text-[11px] text-muted-foreground" aria-live="polite">
+    <div className="mb-1.5 flex items-center gap-2 px-2 text-[11px] text-muted-foreground" aria-live="polite">
       {children}
     </div>
   );
@@ -35,7 +35,7 @@ function WithProfile({ text, name }: { text: string; name: string }) {
   return (
     <>
       {text.slice(0, index)}
-      <ProfilePopover profile={profile} class="font-medium text-foreground">
+      <ProfilePopover profile={profile} className="font-medium text-foreground">
         {name}
       </ProfilePopover>
       {text.slice(index + name.length)}
@@ -66,7 +66,7 @@ export function ThreadActivity({ threadId, commentId, statuses }: { threadId: st
       {waiting.length > 0 && (
         <Note>
           <Lock size={11} aria-hidden />
-          <span class="min-w-0 flex-1">
+          <span className="min-w-0 flex-1">
             <WithProfile text={copy.editor.comments.waitingPermission(waiting[0])} name={waiting[0]} />
           </span>
           {/* The card to answer is in the chat, under the pane. */}
@@ -78,7 +78,7 @@ export function ThreadActivity({ threadId, commentId, statuses }: { threadId: st
       {stopped.length > 0 && (
         <Note>
           <CircleAlert size={11} aria-hidden />
-          <span class="min-w-0 flex-1">
+          <span className="min-w-0 flex-1">
             <WithProfile text={copy.editor.comments.unfinished(stopped[0])} name={stopped[0]} />
           </span>
           <Button variant="ghost" size="sm" onClick={retry}>

@@ -17,6 +17,9 @@ import { meetingRenderer } from './meeting/renderer';
 import { workerRenderer } from './worker/renderer';
 import { scratchpadRenderer } from './scratchpad/renderer';
 import { codeReviewRenderer } from './code-review/renderer';
+import { githubRenderer } from './github/renderer';
+import { gitlabRenderer } from './gitlab/renderer';
+import { plainGitRenderer } from './plain-git/renderer';
 
 export const rendererFeatures: RendererFeature[] = [
   scratchpadRenderer,
@@ -35,5 +38,8 @@ export const rendererFeatures: RendererFeature[] = [
   webRenderer,
   visualsRenderer,
   memoryRenderer,
-  codeReviewRenderer
+  codeReviewRenderer,
+  githubRenderer,
+  gitlabRenderer,
+  plainGitRenderer
 ];

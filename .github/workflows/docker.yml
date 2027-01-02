@@ -2,7 +2,7 @@ name: Docker
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -91,12 +91,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish the multi-architecture `latest` tag
+      - name: Publish the multi-architecture image tags
         working-directory: ${{ runner.temp }}/digests
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
         run: |
-          docker buildx imagetools create \
-            --tag "${IMAGE}:latest" \
-            $(printf "${IMAGE}@sha256:%s " *)
-
-      - name: Inspect the result
-        run: docker buildx imagetools inspect "${IMAGE}:latest"
+          digests=$(printf "${IMAGE}@sha256:%s " *)
+          if [ "$REF_NAME" = "main" ]; then
+            docker buildx imagetools create \
+              --tag "${IMAGE}:latest" \
+              $digests
+            docker buildx imagetools inspect "${IMAGE}:latest"
+          else
+            short_sha="${SHORT_SHA:0:7}"
+            docker buildx imagetools create \
+              --tag "${IMAGE}:snapshot" \
+              --tag "${IMAGE}:snapshot-${short_sha}" \
+              $digests
+            docker buildx imagetools inspect "${IMAGE}:snapshot"
+          fi

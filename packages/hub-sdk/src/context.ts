@@ -1,4 +1,4 @@
-import { TemplateError } from './errors';
+import { TemplateError } from './errors.js';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type LogFields = Record<string, unknown>;
@@ -15,6 +15,7 @@ export interface TemplateScope {
   user?: { attributes?: Readonly<Record<string, string | number | undefined>> };
   identity?: Readonly<Record<string, string | number | undefined>>;
   projectId?: string;
+  workspaceId?: string;
 }
 
 /** Given to every module factory as its second argument. Older modules that ignore it keep working. */
@@ -91,6 +92,8 @@ export function renderTemplate(template: string, scope: TemplateScope): string {
     let value: string | number | undefined;
     if (name === 'projectId') {
       value = scope.projectId;
+    } else if (name === 'workspaceId') {
+      value = scope.workspaceId;
     } else if (name.startsWith('identity.') && name.length > 'identity.'.length) {
       value = values[name.slice('identity.'.length)];
     } else {

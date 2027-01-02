@@ -5,20 +5,22 @@
  */
 
 // Describing a feature.
-export type {
-  FeatureArtifactType,
-  FeaturePage,
-  FeatureSettings,
-  FeatureTab,
-  FeatureToggle,
-  RendererFeature,
-  ToolView,
-  ToolViewProps,
-  ToolWords
+export {
+  previewFor,
+  type FeatureArtifactType,
+  type FeaturePage,
+  type FeatureSettings,
+  type FeatureTab,
+  type FeatureToggle,
+  type GitProviderView,
+  type RendererFeature,
+  type ToolView,
+  type ToolViewProps,
+  type ToolWords
 } from '@mempengy/ui/contrib-host/types';
 
 // Talking to the main half.
-export { contribClient, onContribEvent, featureSettings } from '@mempengy/ui/contrib-host/client';
+export { contribClient, localContribClient, onContribEvent, featureSettings } from '@mempengy/ui/contrib-host/client';
 
 // Tabs.
 export type { BodyProps, RunInfo, TabInfo } from '@mempengy/ui/components/rightpane/tab-def';
@@ -33,6 +35,7 @@ export { submitMessage } from '@mempengy/ui/agent';
 export { placeOf, scopeIdForOwner } from '@mempengy/shared/place-id';
 export { useSettingsScope } from '@mempengy/ui/state/settings-scope';
 export { api, currentPlace, invokeAtPlace } from '@mempengy/ui/api';
+export { places } from '@mempengy/ui/state/library';
 export { fillChatSlots } from '@mempengy/ui/chat-slots';
 export type { WorkedView } from '@mempengy/ui/chat-slots';
 export { PreviewCard } from '@mempengy/ui/components/chat/PreviewCard';
@@ -69,8 +72,10 @@ export type { RequestWords } from '@mempengy/ui/components/chat/approval-words';
 
 // What code review uses.
 export { activeProject, hasRepositoryProjects, openPlugins, pickProjectFolder, pluginSection, sourceName, sourceOf, workspaceTree } from '@mempengy/ui/state';
-export { GitAuthModal, type GitAuthModalProps, type GitProviderKind } from '@mempengy/ui/components/git/GitAuthModal';
-export { onGitCredentialEvent } from '@mempengy/ui/components/git/git-events';
+export { GitAuthModal, type GitAuthModalProps } from '@mempengy/ui/components/git/GitAuthModal';
+export { GitServerIcon } from '@mempengy/ui/components/git/GitServerIcon';
+export { onGitHostingEvent } from '@mempengy/ui/components/git/git-events';
+export { gitProviderView } from '@mempengy/ui/contrib-host/registry';
 export { Mark, Waiting } from '@mempengy/themes/active-visuals';
 
 // What the a2ui uses.

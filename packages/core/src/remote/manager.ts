@@ -2,11 +2,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { EventChannel, IpcEvents, ThreadRow, TunnelInfo, WorkspaceTree } from '@mempengy/shared/ipc';
 import type { HostDiscovery } from '@mempengy/shared/transport';
 import type { Place, PlaceLibrary } from '@mempengy/shared/places';
+import type { AccountIdentity } from '@mempengy/shared/account-identity';
 import { decodePlaceId } from '@mempengy/shared/place-id';
 import { scopeThread, scopeWorkspaceTree } from '@mempengy/shared/place-library';
 import type { RemoteHosts } from './hosts';
 import { RemoteTransport } from './transport';
 import { PortTunnelManager } from './tunnels';
+import { RemoteClientBridge, type RegisteredBridgeFeature } from './client-bridge';
+import type { DesktopClientBridgeHost } from '../contrib-host/types';
 import { routingOf } from '@mempengy/shared/place-rpc';
 import { discoverRemoteHost } from './pair';
 import { remoteArguments, remoteResult, scopeRemoteEvent } from './scoped-rpc';
@@ -26,9 +29,14 @@ const SETTINGS_CHANNELS: ReadonlySet<string> = new Set([
 /** Owns remote connections in the main process, keeping credentials out of windows. */
 export class RemoteManager {
   private readonly connections = new Map<string, RemoteTransport>();
+  private readonly bridges = new Map<string, RemoteClientBridge>();
+  private readonly identities = new Map<string, AccountIdentity>();
+  private readonly pendingIdentities = new Set<string>();
+  private bridgeHandlers: readonly RegisteredBridgeFeature[] = [];
   private readonly keyLender: KeyLender;
   private readonly tunnels: PortTunnelManager;
   private onTunnelsChanged: (tunnels: TunnelInfo[]) => void = () => undefined;
+  private onPlacesChanged: () => void = () => undefined;
   private localKeys: (providerId: string) => LocalKey | undefined = () => undefined;
 
   constructor(
@@ -44,9 +52,154 @@ export class RemoteManager {
     });
   }
 
+  /** Registers Desktop-side feature handlers exposed over `/api/client-bridge` for opted-in clouds. */
+  registerBridgeHandlers(handlers: readonly RegisteredBridgeFeature[]): void {
+    this.bridgeHandlers = handlers;
+    const host: DesktopClientBridgeHost = {
+      openTunnel: async (scopedThreadId, remotePort) => {
+        const info = await this.openTunnel(scopedThreadId, remotePort);
+
+        return { localPort: info.localPort, url: info.url };
+      },
+      stopRemoteRun: async (scopedThreadId) => {
+        const parsed = decodePlaceId(scopedThreadId);
+        if (!parsed) {
+          return;
+        }
+
+        await this.invokeScoped(parsed.placeId, 'agent:stop', [scopedThreadId]);
+      },
+      isAllowedForThread: (scopedThreadId, capability) => this.isBridgeAllowedForThread(scopedThreadId, capability),
+      syncCapabilities: () => {
+        for (const place of this.hosts.list()) {
+          this.syncBridgeForPlace(place.id);
+        }
+      }
+    };
+    for (const entry of handlers) {
+      entry.bridge.attachHost?.(host);
+    }
+
+    for (const place of this.hosts.list()) {
+      this.syncBridgeForPlace(place.id);
+    }
+  }
+
+  getBridgeCapabilities(placeId: string): string[] {
+    const host = this.hosts.list().find((candidate) => candidate.id === placeId);
+
+    return host?.bridgeCapabilities ? [...host.bridgeCapabilities] : [];
+  }
+
+  setBridgeCapabilities(placeId: string, capabilities: string[]): string[] {
+    const previous = new Set(this.getBridgeCapabilities(placeId));
+    const next = this.hosts.setBridgeCapabilities(placeId, capabilities);
+    const nextSet = new Set(next);
+    for (const entry of this.bridgeHandlers) {
+      if (previous.has(entry.bridge.capability) && !nextSet.has(entry.bridge.capability)) {
+        entry.bridge.onPlaceDisabled?.(placeId);
+      }
+    }
+
+    this.syncBridgeForPlace(placeId);
+
+    return next;
+  }
+
+  getThreadBridgeCapabilities(scopedThreadId: string): string[] {
+    const parsed = decodePlaceId(scopedThreadId);
+    if (!parsed) {
+      return [];
+    }
+
+    return this.hosts.threadBridgeCapabilities(parsed.placeId)[parsed.id] ?? [];
+  }
+
+  setThreadBridgeCapabilities(scopedThreadId: string, capabilities: string[]): string[] {
+    const parsed = decodePlaceId(scopedThreadId);
+    if (!parsed) {
+      throw new Error('Thread bridge capabilities apply only to remote cloud chats.');
+    }
+
+    const next = this.hosts.setThreadBridgeCapabilities(parsed.placeId, parsed.id, capabilities);
+    this.syncBridgeForPlace(parsed.placeId);
+
+    return next;
+  }
+
+  isBridgeAllowedForThread(scopedThreadId: string, capability: string): boolean {
+    const parsed = decodePlaceId(scopedThreadId);
+    if (!parsed) {
+      return false;
+    }
+
+    const host = this.hosts.list().find((candidate) => candidate.id === parsed.placeId);
+    if (!host || !host.capabilities.includes('clientBridge')) {
+      return false;
+    }
+
+    if (!(host.bridgeCapabilities ?? []).includes(capability)) {
+      return false;
+    }
+
+    const entry = this.bridgeHandlers.find((candidate) => candidate.bridge.capability === capability);
+    if (entry?.bridge.isPerThread) {
+      return (this.hosts.threadBridgeCapabilities(parsed.placeId)[parsed.id] ?? []).includes(capability);
+    }
+
+    return true;
+  }
+
+  private notifyRemoteInterrupt(scopedPayload: unknown): void {
+    const delta = scopedPayload as { threadId?: string; item?: { kind?: string; event?: { type?: string; requests?: unknown[] } } } | undefined;
+    if (!delta?.threadId || delta.item?.kind !== 'event' || delta.item.event?.type !== 'interrupt' || !Array.isArray(delta.item.event.requests)) {
+      return;
+    }
+
+    for (const entry of this.bridgeHandlers) {
+      entry.bridge.onRemoteInterrupt?.(delta.threadId, delta.item.event.requests);
+    }
+  }
+
+  private syncBridgeForPlace(placeId: string): void {
+    const host = this.hosts.list().find((candidate) => candidate.id === placeId);
+    const opted = host?.bridgeCapabilities ?? [];
+    const shouldConnect = Boolean(host && host.capabilities.includes('clientBridge') && opted.length > 0 && this.bridgeHandlers.length > 0);
+    const existing = this.bridges.get(placeId);
+    if (!shouldConnect) {
+      if (existing) {
+        existing.close();
+        this.bridges.delete(placeId);
+      }
+
+      return;
+    }
+
+    if (existing) {
+      existing.syncCapabilities();
+
+      return;
+    }
+
+    const bridge = new RemoteClientBridge({
+      placeId,
+      openSocket: () => this.ensureConnection(placeId).openClientBridgeSocket(),
+      handlers: () => this.bridgeHandlers,
+      optedCapabilities: () => this.getBridgeCapabilities(placeId),
+      optedThreadCapabilities: () => this.hosts.threadBridgeCapabilities(placeId)
+    });
+    this.bridges.set(placeId, bridge);
+    bridge.start();
+  }
+
   /** Receives updates whenever Desktop loopback tunnels are opened or closed. */
   setOnTunnelsChanged(listener: (tunnels: TunnelInfo[]) => void): void {
     this.onTunnelsChanged = listener;
+  }
+
+  /** Receives updates whenever a cloud's in-memory account identity changes. */
+  setOnPlacesChanged(listener: () => void): void {
+    this.onPlacesChanged = listener;
   }
 
   listTunnels(): TunnelInfo[] {
@@ -88,22 +241,53 @@ export class RemoteManager {
     return this.hosts.list();
   }
 
-  /** Public account identity is fetched with each list so credentials and old account names are never persisted together. */
+  /**
+   * Returns configured clouds immediately with any in-memory account identity, refreshing missing identities in the background
+   * so an unreachable cloud never blocks the desktop UI from listing clouds or working locally.
+   */
   async listWithIdentity(): Promise<Place[]> {
-    return Promise.all(
-      this.list().map(async (place) => {
-        try {
-          const connection = this.ensureConnection(place.id);
-          const account = await connection.account();
+    return this.list().map((place) => {
+      this.ensureConnection(place.id);
+      const identity = this.identities.get(place.id);
+      if (!identity) {
+        this.refreshIdentity(place.id);
+      }
 
-          const current = this.connections.get(place.id) === connection ? account : undefined;
+      return { ...place, displayName: identity?.name, account: identity };
+    });
+  }
 
-          return { ...place, displayName: current?.name, account: current };
-        } catch {
-          return { ...place, displayName: undefined, account: undefined };
+  private refreshIdentity(id: string): void {
+    if (this.pendingIdentities.has(id)) {
+      return;
+    }
+
+    const connection = this.ensureConnection(id);
+    this.pendingIdentities.add(id);
+    void connection
+      .account()
+      .then((account) => {
+        if (this.connections.get(id) !== connection) {
+          return;
+        }
+
+        const previous = this.identities.get(id);
+        const hasChanged =
+          previous?.name !== account?.name || previous?.email !== account?.email || previous?.username !== account?.username || previous?.id !== account?.id;
+        if (account) {
+          this.identities.set(id, account);
+        } else {
+          this.identities.delete(id);
+        }
+
+        if (hasChanged) {
+          this.onPlacesChanged();
         }
       })
-    );
+      .catch(() => undefined)
+      .finally(() => {
+        this.pendingIdentities.delete(id);
+      });
   }
 
   /** Asks the server what it can do now and saves it, since an admin can turn a capability (BYOK, say) off after pairing. True when it changed; a server that is down keeps the saved list. */
@@ -115,8 +299,12 @@ export class RemoteManager {
 
     try {
       const discovery = await discover(host.url);
+      const isChanged = this.hosts.setCapabilities(id, discovery.capabilities);
+      if (isChanged) {
+        this.syncBridgeForPlace(id);
+      }
 
-      return this.hosts.setCapabilities(id, discovery.capabilities);
+      return isChanged;
     } catch {
       return false;
     }
@@ -136,6 +324,7 @@ export class RemoteManager {
     const added = this.list().find((place) => place.url === url);
     if (added) {
       this.ensureConnection(added.id);
+      this.syncBridgeForPlace(added.id);
     }
 
     return added;
@@ -155,6 +344,12 @@ export class RemoteManager {
         (status) => {
           if (status === 'sign-in-required') {
             this.tunnels.closeForPlace(id);
+            this.bridges.get(id)?.close();
+            this.bridges.delete(id);
+            this.identities.delete(id);
+          } else if (status === 'connected') {
+            this.syncBridgeForPlace(id);
+            this.refreshIdentity(id);
           }
 
           this.onStatus(id, status);
@@ -176,7 +371,12 @@ export class RemoteManager {
             }
           }
 
-          this.onEvent(id, event, scopeRemoteEvent(id, event, payload));
+          const scopedPayload = scopeRemoteEvent(id, event, payload);
+          if (event === 'chat:delta') {
+            this.notifyRemoteInterrupt(scopedPayload);
+          }
+
+          this.onEvent(id, event, scopedPayload);
         }
       );
       this.connections.set(id, connection);
@@ -233,6 +433,12 @@ export class RemoteManager {
     const lend = routing.usesModel ? this.keyLender.lendFor(id) : undefined;
     if (channel === 'mcp:signin' || channel === 'providers:startDeviceAuth') {
       await this.ensureConnection(id).ensureSession();
+    }
+
+    if (channel === 'agent:resume' && typeof args[0] === 'string' && Array.isArray(args[1])) {
+      for (const entry of this.bridgeHandlers) {
+        entry.bridge.onRemoteResume?.(args[0], args[1]);
+      }
     }
 
     const result = await this.invoke(id, channel, argumentsForHost, lend);
@@ -292,27 +498,47 @@ export class RemoteManager {
 
   async remove(id: string): Promise<void> {
     this.tunnels.closeForPlace(id);
+    this.bridges.get(id)?.close();
+    this.bridges.delete(id);
+    for (const entry of this.bridgeHandlers) {
+      entry.bridge.onPlaceDisabled?.(id);
+    }
+
     const host = this.hosts.list().find((candidate) => candidate.id === id);
     const connection = this.connections.get(id) ?? (host ? new RemoteTransport(host.url, () => this.hosts.credential(id)) : undefined);
     await connection?.signOut().catch(() => undefined);
     connection?.close();
     this.connections.delete(id);
+    this.identities.delete(id);
+    this.pendingIdentities.delete(id);
     this.keyLender.forget(id);
     this.hosts.remove(id);
   }
 
   reconnect(id: string): void {
     this.tunnels.closeForPlace(id);
+    this.bridges.get(id)?.close();
+    this.bridges.delete(id);
     this.connections.get(id)?.close();
     this.connections.delete(id);
+    this.identities.delete(id);
+    this.pendingIdentities.delete(id);
+    this.syncBridgeForPlace(id);
   }
 
   close(): void {
     this.tunnels.closeAll();
+    for (const bridge of this.bridges.values()) {
+      bridge.close();
+    }
+
+    this.bridges.clear();
     for (const connection of this.connections.values()) {
       connection.close();
     }
 
     this.connections.clear();
+    this.identities.clear();
+    this.pendingIdentities.clear();
   }
 }

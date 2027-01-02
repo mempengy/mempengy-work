@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 
 /**
  * Chrome for the editors: no title or menu bar, just a small rail that floats over the top of the page.
@@ -11,7 +11,7 @@ export function Floating({
   bottom = false,
   plain = false
 }: {
-  children: ComponentChildren;
+  children: ReactNode;
   align?: 'center' | 'end';
   bottom?: boolean | number;
   plain?: boolean;
@@ -36,7 +36,7 @@ export function Floating({
         <style>{`.pengy-float div { background: transparent !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; }`}</style>
       )}
       <div
-        class="pengy-float"
+        className="pengy-float"
         style={{
           pointerEvents: 'auto',
           maxWidth: 'calc(100% - 24px)',

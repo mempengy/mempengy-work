@@ -1,5 +1,5 @@
-import type { RefObject } from 'preact';
-import { useEffect } from 'preact/hooks';
+import type { RefObject } from 'react';
+import { useEffect } from 'react';
 import { restingHeight } from './card-height';
 
 /** How long a card takes to change size, the same as the `duration-200` its neighbours move with. */

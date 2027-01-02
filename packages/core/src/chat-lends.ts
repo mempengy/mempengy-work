@@ -6,7 +6,7 @@ import { currentAudience, currentOwnerId, LOCAL_OWNER_ID } from './ownership';
 import type { ModelLend } from '@mempengy/shared/model-lend';
 
 /** What of a lend says which model a chat runs on. A container is told this much, and carries the key only as a `token` it cannot read. */
-export type LentModel = Pick<ModelLend, 'model' | 'variant'> & { providerId?: string; token?: string };
+export type LentModel = Pick<ModelLend, 'model' | 'variant' | 'modalities' | 'contextWindow'> & { providerId?: string; token?: string };
 
 /** Said when a turn would need a key nobody sent with it, such as work that woke itself while the person was away. */
 export const NO_LENT_KEY =

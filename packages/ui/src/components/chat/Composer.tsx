@@ -1,5 +1,5 @@
 import { isPreparingSession, pendingQueueIdsOf } from '@/session-progress';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { addFiles, pendingOf } from '@/attachments';
 import { queueOf } from '@/agent';
 import { runningJobs } from '@/jobs';
@@ -12,7 +12,6 @@ import { api, currentPlace, hostCapabilities } from '@/api';
 import { chatSlots, type MentionEntry } from '@/chat-slots';
 import { copy } from '@mempengy/themes/active';
 import type { TState } from '@mempengy/shared/transcript';
-import type { RefObject } from 'preact';
 import { CommandMenu } from './CommandMenu';
 import { commands, skillCommands, type Command } from './commands';
 import { ComposerAttachments } from './ComposerAttachments';
@@ -139,6 +138,7 @@ interface SubmitOptions {
   id: string | null;
   composerKey: string;
   draft: string;
+  setDraft: (text: string) => void;
   clearSentDraft: (threadId: string | null, submitted: string) => void;
   input: Input;
   /** Whether the user is still in this split pane. */
@@ -157,6 +157,7 @@ function createSubmit({
   id,
   composerKey,
   draft,
+  setDraft,
   clearSentDraft,
   input,
   isInUse,
@@ -190,6 +191,20 @@ function createSubmit({
 
     isSubmitting.current = true;
     const submittedDraft = draft;
+    const onImmediateClear = () => {
+      clearSentDraft(null, submittedDraft);
+      if (isInUse()) {
+        focusFitted(input);
+      }
+    };
+
+    const onRestoreDraft = () => {
+      setDraft(submittedDraft);
+      if (isInUse()) {
+        focusFitted(input);
+      }
+    };
+
     const onHandedOff = (threadId: string) => {
       isSubmitting.current = false;
       clearSentDraft(threadId, submittedDraft);
@@ -198,7 +213,7 @@ function createSubmit({
       }
     };
 
-    void submitDraft(id, composerKey, submittedDraft, onHandedOff).finally(() => {
+    void submitDraft(id, composerKey, submittedDraft, { onImmediateClear, onRestoreDraft, onHandedOff }).finally(() => {
       isSubmitting.current = false;
     });
   };
@@ -236,7 +251,7 @@ interface MessageBoxProps {
   setDraft: (text: string) => void;
   placeholder: string;
   setPick: (pick: number) => void;
-  onKeyDown: (e: KeyboardEvent) => void;
+  onKeyDown: (e: ReactKeyboardEvent) => void;
 }
 
 function MessageBox({ input, draft, setDraft, placeholder, setPick, onKeyDown }: MessageBoxProps) {
@@ -272,7 +287,7 @@ function MessageBox({ input, draft, setDraft, placeholder, setPick, onKeyDown }:
       rows={1}
       value={draft}
       placeholder={placeholder}
-      class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 caret-primary outline-none placeholder:text-muted-foreground"
+      className="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 caret-primary outline-none placeholder:text-muted-foreground"
       onPaste={(e) => {
         const files = [...(e.clipboardData?.files ?? [])];
         if (!files.length) {
@@ -282,7 +297,7 @@ function MessageBox({ input, draft, setDraft, placeholder, setPick, onKeyDown }:
         e.preventDefault();
         void addFiles(composerKey, files);
       }}
-      onInput={(e) => {
+      onChange={(e) => {
         const textarea = e.target as HTMLTextAreaElement;
         setDraft(textarea.value);
         setPick(0);
@@ -298,7 +313,7 @@ function createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentio
     setPick(0);
   };
 
-  const onKeyDown = (e: KeyboardEvent) => {
+  const onKeyDown = (e: ReactKeyboardEvent) => {
     const mentionKeys = {
       count: mentionList.length,
       setPick,
@@ -319,7 +334,7 @@ function createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentio
       return;
     }
 
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       submit();
     }
@@ -349,9 +364,9 @@ function useModelSetup() {
   };
 
   const modelPrompt = currentSettings && needsModel && (
-    <div class="enter flex items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
+    <div className="enter flex items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
       <span>{canPickModel ? copy.chat.composer.chooseModelPrompt : copy.chat.composer.connectProviderPrompt}</span>
-      <button type="button" class="shrink-0 font-medium text-primary hover:underline" onClick={openModelSetup}>
+      <button type="button" className="shrink-0 font-medium text-primary hover:underline" onClick={openModelSetup}>
         {canPickModel ? copy.chat.composer.chooseModelAction : copy.chat.composer.connectProviderAction}
       </button>
     </div>
@@ -393,6 +408,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, clearSentDraf
     id,
     composerKey,
     draft,
+    setDraft,
     clearSentDraft,
     input,
     isInUse,
@@ -411,7 +427,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, clearSentDraf
   return (
     <div
       data-attach-zone
-      class={cn(
+      className={cn(
         '@container relative mx-auto w-full rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-foreground/20 focus-within:shadow-composer-focus dark:focus-within:border-highlight/20',
         empty ? 'max-w-2xl' : 'max-w-3xl',
         isOver && 'border-primary ring-2 ring-primary/30'
@@ -419,7 +435,7 @@ export function Composer({ id, thread, st, empty, draft, setDraft, clearSentDraf
       {...dropHandlers}
     >
       {isOver && (
-        <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl bg-card/90 text-[13px] font-medium text-primary">
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl bg-card/90 text-[13px] font-medium text-primary">
           {copy.chat.composer.dropFiles}
         </div>
       )}

@@ -1,8 +1,9 @@
 // The git address of the control plane (docs/container-contract.md): git's own requests for a host, passed on with the user's
-// credential, under the same rules for hosts, pushes and approvals, and in the same audit, as the intercepting proxy of the old design.
+// account, under the same rules for hosts, pushes and approvals, and in the same audit, as the intercepting proxy of the old design.
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
-import type { GitCredential, GitCredentials } from '../../git-credentials';
-import { authorizationFor, DEFAULT_EGRESS_POLICY, type EgressPolicy, type GitUse } from '../../git-egress/egress';
+import type { GitAccountInfo } from '@mempengy/shared/git-hosting/types';
+import { DEFAULT_EGRESS_POLICY, type EgressPolicy, type GitUse } from '../../git-egress/egress';
+import type { GitHosting } from '../../git-hosting/hosting';
 import { pushRefusal, readPushCommands } from '../../git-egress/push-refs';
 import { readPushCapabilities, refusedPushReport } from '../../git-egress/refusal-report';
 import { CHAT_HEADER, CONTAINER_PATHS } from '../protocol';
@@ -30,7 +31,7 @@ const PASSED_HEADERS = ['accept', 'content-type', 'content-length', 'content-enc
 const MAX_BATCH_BYTES = 8 * 1024 * 1024;
 
 export interface GitAddressParts {
-  credentials: Pick<GitCredentials, 'find' | 'use' | 'markNeedsSignIn' | 'recordUse'>;
+  accounts: Pick<GitHosting, 'find' | 'use' | 'authorizationFor' | 'markNeedsSignIn' | 'recordUse'>;
   policy?: EgressPolicy;
   addresses: AddressPolicy;
   /** Where containers reach this server, for the addresses that answers send them back to. */
@@ -66,8 +67,8 @@ interface GitRequest {
   path: string;
   query: string;
   namedChatId: string | null;
-  credential: GitCredential | null;
-  /** The running chat the credential is used for. */
+  account: GitAccountInfo | null;
+  /** The running chat the account is used for. */
   chatId: string | undefined;
 }
 
@@ -106,7 +107,7 @@ class GitAddress {
     await this.forward(incoming, response, request, buffered);
   }
 
-  /** What is asked, of which host and with whose credential, once the rules for hosts and rate allow it. */
+  /** What is asked, of which host and with whose account, once the rules for hosts and rate allow it. */
   private async read(incoming: IncomingMessage, identity: ContainerIdentity): Promise<GitRequest> {
     const { ownerId } = identity;
     const method = incoming.method ?? 'GET';
@@ -117,14 +118,14 @@ class GitAddress {
     }
 
     if (this.isOverLimit(ownerId)) {
-      this.record({ ownerId, method, host, path, query, namedChatId, credential: null, chatId: undefined }, 'rate-limited', 429);
+      this.record({ ownerId, method, host, path, query, namedChatId, account: null, chatId: undefined }, 'rate-limited', 429);
       throw new ContainerRefusal('over_limit', 'Too many git requests. Wait a minute.');
     }
 
-    const credential = this.policy.allowUserCredentials ? await this.parts.credentials.find(ownerId, host, path) : null;
+    const account = await this.parts.accounts.find(ownerId, host, path);
     const chatId = namedChatId ?? '';
 
-    return { ownerId, method, host, path, query, namedChatId, credential, chatId };
+    return { ownerId, method, host, path, query, namedChatId, account, chatId };
   }
 
   private isOverLimit(ownerId: string): boolean {
@@ -136,9 +137,8 @@ class GitAddress {
     return times.length > REQUESTS_PER_MINUTE;
   }
 
-  private record({ ownerId, credential, chatId, namedChatId, host, method, path }: GitRequest, outcome: GitUse['outcome'], status: number | null): void {
-    const credentialId = credential?.id ?? null;
-    void this.parts.credentials.recordUse({ ownerId, credentialId, chatId: chatId ?? namedChatId ?? '', host, method, path, outcome, status });
+  private record({ ownerId, account, chatId, namedChatId, host, method, path }: GitRequest, outcome: GitUse['outcome'], status: number | null): void {
+    void this.parts.accounts.recordUse({ ownerId, accountId: account?.id ?? null, chatId: chatId || namedChatId || null, host, method, path, outcome, status });
   }
 
   private stop(
@@ -153,25 +153,25 @@ class GitAddress {
     incoming.resume();
   }
 
-  private async headersFor(incoming: IncomingMessage, { ownerId, credential, path }: GitRequest): Promise<OutgoingHttpHeaders> {
+  private async headersFor(incoming: IncomingMessage, { ownerId, account, path }: GitRequest): Promise<OutgoingHttpHeaders> {
     const headers: OutgoingHttpHeaders = Object.fromEntries(
       PASSED_HEADERS.flatMap((name) => (incoming.headers[name] === undefined ? [] : [[name, incoming.headers[name]]]))
     );
-    const secret = credential ? await this.parts.credentials.use(ownerId, credential.id) : null;
-    if (credential && secret) {
-      headers.authorization = authorizationFor(credential.kind, path, secret);
+    const secret = account ? await this.parts.accounts.use(ownerId, account.id) : null;
+    if (account && secret) {
+      headers.authorization = this.parts.accounts.authorizationFor(account, path, secret);
     }
 
     return headers;
   }
 
   private takeStatus(request: GitRequest, status: number | undefined): void {
-    const { ownerId, credential } = request;
-    if (credential && status === 401) {
-      void this.parts.credentials.markNeedsSignIn(ownerId, credential.id);
+    const { ownerId, account } = request;
+    if (account && status === 401) {
+      void this.parts.accounts.markNeedsSignIn(ownerId, account.id);
       this.record(request, 'rejected', 401);
     } else {
-      this.record(request, credential ? 'sent' : 'anonymous', status ?? null);
+      this.record(request, account ? 'sent' : 'anonymous', status ?? null);
     }
   }
 
@@ -218,7 +218,7 @@ class GitAddress {
   }
 
   /**
-   * An address on the host that was asked, as the container reaches it: followed directly it would go without the credential. Nothing
+   * An address on the host that was asked, as the container reaches it: followed directly it would go without the account. Nothing
    * for an address elsewhere.
    */
   private gitAddressOf(host: string, address: string): string | undefined {

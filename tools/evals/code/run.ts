@@ -26,7 +26,7 @@ import { SandboxManager, scrubbedEnv } from '@mempengy/core/sandbox';
 import { SearchService } from '@mempengy/core/search';
 import { localSearch } from '@mempengy/core/workspace';
 import type { AgentEvent } from '@mempengy/shared/events';
-import type { VerificationObservation } from '@mempengy/core/agent/verification';
+import type { VerificationObservation } from '@mempengy/core/agent/verification/verification';
 import { HELPER_ROLES, type HelperModels } from '@mempengy/shared/ipc/settings';
 import { Meter, sumUsage, type ModelUsage } from './meter';
 import type { EvalTask } from './tasks';

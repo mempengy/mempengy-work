@@ -1,5 +1,4 @@
-import { useMemo, useRef } from 'preact/hooks';
-import { useSyncExternalStore } from 'preact/compat';
+import { useMemo, useRef, useSyncExternalStore } from 'react';
 import { defineXlsxPlugin, XlsxEditor, type XlsxPluginGeometry } from '@betteroffice/xlsx-react';
 import type { OfficeLiveChange } from '@mempengy/shared/features/office/common/live';
 import { XlsxSheetControls, XlsxSnackbar } from './xlsx-sheets';

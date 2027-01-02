@@ -57,6 +57,34 @@ test('scopes attachments on input, snapshots and live messages', () => {
   assert.equal(convertedEvent.item.attachments[0].id, scoped.id);
 });
 
+test('scopes feature chat identities in live events, snapshots and resets', () => {
+  const member = encodePlaceId({ placeId: 'cloud', id: 'member' });
+  const post = { type: 'feature', feature: 'huddle', name: 'post', body: { from: 'agent:member', text: 'member' } };
+  const block = { id: 1, kind: 'feature', feature: 'huddle', name: 'post', body: post.body };
+  const state = { blocks: [block], subs: { sub: { blocks: [block] } } };
+  const event = { threadId: 'thread', item: { kind: 'event', event: post } };
+  const converted = scopeRemoteEvent('cloud', 'chat:delta', event) as typeof event;
+  assert.equal(converted.item.event.body.from, `agent:${member}`);
+  assert.equal(converted.item.event.body.text, 'member');
+  const history = remoteResult('cloud', 'threads:load', [{ kind: 'event', event: post }]) as { event: typeof post }[];
+  assert.equal(history[0].event.body.from, `agent:${member}`);
+  const draft = { ...post, name: 'draft' };
+  const convertedDraft = scopeRemoteEvent('cloud', 'chat:delta', { ...event, item: { kind: 'event', event: draft } }) as typeof event;
+  assert.equal(convertedDraft.item.event.body.from, `agent:${member}`);
+  const unrelated = { ...post, feature: 'unknown' };
+  const convertedUnrelated = scopeRemoteEvent('cloud', 'chat:delta', { ...event, item: { kind: 'event', event: unrelated } }) as typeof event;
+  assert.deepEqual(convertedUnrelated.item.event, unrelated);
+  const snapshot = remoteResult('cloud', 'chat:snapshot', { state }) as { state: typeof state };
+  assert.equal(snapshot.state.blocks[0].body.from, `agent:${member}`);
+  assert.equal(snapshot.state.subs.sub.blocks[0].body.from, `agent:${member}`);
+  const reset = scopeRemoteEvent('cloud', 'chat:delta', { threadId: 'thread', item: { kind: 'reset', state } }) as { item: { state: typeof state } };
+  assert.equal(reset.item.state.blocks[0].body.from, `agent:${member}`);
+  const live = { ...post, name: 'state', body: { huddle: { members: [{ threadId: 'member' }], questions: [], claims: [] } } };
+  const scopedLive = scopeRemoteEvent('cloud', 'chat:delta', { threadId: 'thread', item: { kind: 'event', event: live } }) as typeof event;
+  assert.equal((scopedLive.item.event.body as unknown as { huddle: { members: { threadId: string }[] } }).huddle.members[0].threadId, member);
+  assert.equal(post.body.from, 'agent:member');
+});
+
 test('remote library results scope workspace identities without altering names', () => {
   const tree = { workspaces: [{ id: 'w', name: 'w', createdAt: 1 }], projects: [] };
   const result = remoteResult('cloud', 'workspaces:list', tree) as typeof tree;
@@ -200,7 +228,18 @@ test('every event says whether a window hears it from a cloud, and scoping leave
       .filter(([, routing]) => routing.relayFromCloud)
       .map(([channel]) => channel)
       .sort(),
-    ['artifact:saved', 'chat:delta', 'contrib:event', 'jobs:event', 'library:changed', 'mcp:waiting', 'plugins:marketplacesAdded', 'settings:changed']
+    [
+      'artifact:saved',
+      'chat:delta',
+      'contrib:event',
+      'gitHosting:authFlow',
+      'gitHosting:changed',
+      'jobs:event',
+      'library:changed',
+      'mcp:waiting',
+      'plugins:marketplacesAdded',
+      'settings:changed'
+    ]
   );
   assert.equal(scopeRemoteEvent('cloud', 'library:changed', null), null);
   const waiting = scopeRemoteEvent('cloud', 'mcp:waiting', { threadId: 'thread', name: 'n', waiting: true }) as { threadId: string };

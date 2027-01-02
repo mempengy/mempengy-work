@@ -1,6 +1,6 @@
-import type { ComponentChildren } from 'preact';
+import type { ReactNode } from 'react';
 import type { CoreTab, Tab } from '@/tabs';
-import type { LucideIcon } from 'lucide-preact';
+import type { LucideIcon } from 'lucide-react';
 
 /** The tab of one kind. */
 export type TabOf<Kind extends CoreTab['kind']> = Extract<CoreTab, { kind: Kind }>;
@@ -29,7 +29,7 @@ export interface BodyProps<Kind extends Tab> {
   open: boolean;
   dark: boolean;
 }
-export type TabBodyDef<Kind extends Tab> = (props: BodyProps<Kind>) => ComponentChildren;
+export type TabBodyDef<Kind extends Tab> = (props: BodyProps<Kind>) => ReactNode;
 
 /**
  * A feature (huddle, side chats, sub-agents) owns the tabs it adds: it exports a slice of these maps for its kinds.

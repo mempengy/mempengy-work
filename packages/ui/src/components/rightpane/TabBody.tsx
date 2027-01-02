@@ -1,5 +1,5 @@
-import type { ComponentType } from 'preact';
-import { Suspense, lazy } from 'preact/compat';
+import type { ComponentType } from 'react';
+import { Suspense, lazy } from 'react';
 import { artifactKinds, type ArtifactKind } from '@mempengy/shared/artifact-kinds';
 import type { ArtifactTab, ContribTab, CoreTab, Tab } from '@/tabs';
 import { isContribTab, keyOf } from '@/tabs';
@@ -11,6 +11,7 @@ import { JobsTab } from './JobsTab';
 import { ArtifactsTab } from './ArtifactsTab';
 import { sideChatTabBodies } from '@/side-chats/tab-bodies';
 import { subagentTabBodies } from '@/subagents/tab-bodies';
+import { LoadingSpinner } from '../ui/loading';
 import type { BodyProps, TabBodyDef, TabBodyMap, TabBodySlice } from './tab-def';
 
 // The heavy bodies (rich text, flow canvas, file and diff viewers) are fetched when a tab of that kind first opens, not at start-up.
@@ -18,7 +19,13 @@ const lazyBody = <Props extends object>(load: () => Promise<{ default: Component
   const Body = lazy(load);
 
   return (props: Props) => (
-    <Suspense fallback={<div class="h-full" />}>
+    <Suspense
+      fallback={
+        <div className="grid h-full place-items-center">
+          <LoadingSpinner />
+        </div>
+      }
+    >
       <Body {...props} />
     </Suspense>
   );

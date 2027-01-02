@@ -1,5 +1,5 @@
-import { ArrowDown, ArrowUp, GitBranch, GitFork } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { ArrowDown, ArrowUp, GitBranch, GitFork } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { api } from '@/api';
 import { filesTick } from '@/agent';
 import { setPane } from '@/layout';
@@ -73,26 +73,28 @@ export function GitBadge({ threadId }: { threadId: string }) {
           openTab(threadId, { kind: 'changes' });
           setPane(threadId, true);
         }}
-        class="flex h-6 max-w-56 min-w-0 shrink items-center gap-1.5 overflow-hidden rounded-full border border-border/60 bg-muted/80 px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="flex h-6 max-w-56 min-w-0 shrink items-center gap-1.5 overflow-hidden rounded-full border border-border/60 bg-muted/80 px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
-        {state.worktree ? <GitFork size={11} class="shrink-0" aria-label={copy.chat.git.worktreeTitle} /> : <GitBranch size={11} class="shrink-0" />}
-        <span class="truncate font-mono @max-[500px]:hidden">{label}</span>
-        {state.worktree && <span class="shrink-0 rounded-full bg-background/70 px-1.5 py-px text-[10px] @max-[720px]:hidden">{copy.chat.git.worktree}</span>}
+        {state.worktree ? <GitFork size={11} className="shrink-0" aria-label={copy.chat.git.worktreeTitle} /> : <GitBranch size={11} className="shrink-0" />}
+        <span className="truncate font-mono @max-[500px]:hidden">{label}</span>
+        {state.worktree && (
+          <span className="shrink-0 rounded-full bg-background/70 px-1.5 py-px text-[10px] @max-[720px]:hidden">{copy.chat.git.worktree}</span>
+        )}
         {state.ahead > 0 && (
-          <span class="flex shrink-0 items-center tabular-nums">
+          <span className="flex shrink-0 items-center tabular-nums">
             <ArrowUp size={9} />
             {state.ahead}
           </span>
         )}
         {state.behind > 0 && (
-          <span class="flex shrink-0 items-center tabular-nums">
+          <span className="flex shrink-0 items-center tabular-nums">
             <ArrowDown size={9} />
             {state.behind}
           </span>
         )}
         {count > 0 && (
-          <span class="flex shrink-0 items-center gap-1 font-medium tabular-nums text-warning">
-            <span class="size-1.5 rounded-full bg-warning" />
+          <span className="flex shrink-0 items-center gap-1 font-medium tabular-nums text-warning">
+            <span className="size-1.5 rounded-full bg-warning" />
             {count}
           </span>
         )}

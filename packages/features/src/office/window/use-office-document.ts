@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'react';
 import { api, onDocSaved, onFlushEditors, tellDocSaved, usePaneDom } from '@mempengy/feature-api/renderer';
 import { onOfficeRequest } from './answerers';
 import { canTakeEdit, dropIncoming, receiveFile, showIncoming, type FileSlots } from './file-slots';

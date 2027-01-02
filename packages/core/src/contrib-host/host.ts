@@ -22,7 +22,16 @@ import { grantedParts } from './privileged';
 import type { BrowserWindow } from 'electron';
 import { registerFileEngine } from '../file-engine';
 import { registerPartRules } from '../agent/tools/claim-rules';
-import type { CoreAccess, FeatureContext, FeatureIpc, FeatureRuntime, FeatureSkills, MainFeature } from './types';
+import type {
+  CoreAccess,
+  DesktopClientBridgeHandler,
+  FeatureClientBridge,
+  FeatureContext,
+  FeatureIpc,
+  FeatureRuntime,
+  FeatureSkills,
+  MainFeature
+} from './types';
 
 export { createFeatureDatabases, type FeatureDatabases } from './feature-databases';
 
@@ -46,7 +55,7 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   settingsFiles?: TextFiles;
   /** The feature's encrypted keys, by feature id. Left out (in tests), keys are kept in memory only. */
   secretsOf?: (feature: string) => FeatureContext['secrets'];
-  gitAuth?: FeatureContext['gitAuth'];
+  gitHosting?: FeatureContext['gitHosting'];
   dataDir: string;
   /** User-private OS cache root for disposable feature data, outside exports and OS backups. Defaults next to `dataDir` in tests. */
   cacheDir?: string;
@@ -75,6 +84,8 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   openExternal?: (url: string) => void;
   /** Returns the current persona display name. */
   personaName?: () => string;
+  /** Reverse RPC bridge from a user's container to their connected Desktop client(s). */
+  clientBridge?: FeatureClientBridge;
 }
 
 /** Throws the error a chat that is not there gives, so that another user's chat cannot be told from one that never existed. */
@@ -115,9 +126,13 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores
   return {
     senderWindow: () => run(() => deps.windowOfSender(host.sender.current)),
     ...(hasCoreStores && deps.core ? { core: deps.core } : {}),
-    settings: { read: (defaults) => settingsFile.read(defaults), write: (value) => settingsFile.write(value) },
+    settings: {
+      read: (defaults) => settingsFile.read(defaults),
+      write: (value) => settingsFile.write(value),
+      onChange: (listener) => settingsFile.onChange?.(listener) ?? (() => undefined)
+    },
     secrets: deps.secretsOf ? secretsOfOwner(run, id, deps.secretsOf) : secretsInMemory(),
-    gitAuth: deps.gitAuth,
+    gitHosting: deps.gitHosting,
     keptFiles: deps.settingsFiles,
     dataDir: () => ownDirectory(deps.dataDir),
     cacheDir: () => ownDirectory(deps.cacheDir ?? join(deps.dataDir, '.cache'), 0o700),
@@ -157,7 +172,16 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores
         })
     ),
     openExternal: boundTo(run, deps.openExternal ?? (() => undefined)),
-    personaName: boundTo(run, deps.personaName ?? (() => theme.brand.persona))
+    personaName: boundTo(run, deps.personaName ?? (() => theme.brand.persona)),
+    chatKind: boundTo(run, (threadId: string) => (canSee(threadId) ? (deps.core?.threads.cached(threadId)?.kind ?? undefined) : undefined)),
+    ...(deps.core?.localAccess ? { localAccess: deps.core.localAccess } : {}),
+    ...(deps.clientBridge ? { clientBridge: deps.clientBridge } : {}),
+    ...(deps.core?.frames ? { frames: deps.core.frames } : {}),
+    mentionsInTranscripts: boundTo(run, (itemId: string) => deps.core?.transcripts.mentions(itemId) ?? Promise.resolve(false)),
+    runtime: {
+      isDesktop: Boolean(process.versions['electron']),
+      ...(ownerId !== 'local' ? { partitionName: `persist:pengy-browser-${ownerId}` } : {})
+    }
   };
 }
 
@@ -271,6 +295,7 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
         flush: _flush,
         isBusy: _h,
         windows: _i,
+        clientBridge: _j,
         ...parts
       } = runtime;
       const { granted, refused } = grantedParts(features[i].manifest.capabilities ?? [], { ...parts, ...(fullHooks ? { hooks: fullHooks } : {}) });
@@ -303,6 +328,9 @@ export async function createFeatureHost(features: readonly MainFeature[], deps: 
     privileged,
     /** What the features want to know about the app's windows. A disposed host hears nothing more. */
     windowObservers: running.flatMap((feature) => (feature.windows ? [withBoundMethods(runUnlessDisposed, feature.windows)] : [])),
+    /** Desktop-side reverse RPC handlers contributed by features, keyed by feature id. */
+    clientBridgeHandlers: (): { feature: string; bridge: DesktopClientBridgeHandler }[] =>
+      running.flatMap((feature) => (feature.clientBridge ? [{ feature: feature.id, bridge: feature.clientBridge }] : [])),
     /** Whether any feature has work under way. One that cannot say counts as busy, so nothing of its is cut off. */
     isBusy: (): boolean => running.some((feature) => ask(feature.id, 'isBusy', () => feature.isBusy?.() ?? false, true)),
     tools: () => running.flatMap((feature) => ask(feature.id, 'tools', () => feature.tools?.() ?? [], [])),

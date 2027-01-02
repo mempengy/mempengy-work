@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState } from 'react';
 import { usePaneDom } from '@mempengy/feature-api/renderer';
 
 export const TABS = "[role='tablist'][aria-label='Sheets']";

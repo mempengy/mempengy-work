@@ -1,5 +1,5 @@
-import type { RefObject } from 'preact';
-import { useEffect } from 'preact/hooks';
+import type { RefObject } from 'react';
+import { useEffect } from 'react';
 import type { DiffFile } from '@mempengy/shared/features/code-review/common/types';
 import { activeFilePath } from './state';
 

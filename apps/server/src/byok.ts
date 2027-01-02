@@ -19,7 +19,14 @@ export class DesktopKeys {
     private readonly turnKeys: TurnKeys,
     private readonly send: typeof fetch = fetch
   ) {
-    const providers = createDesktopProviders((sourceId, { callbacks }) => ({ fetch: this.turnFetch(sourceId), callbacks }));
+    const providers = createDesktopProviders(
+      (sourceId, { callbacks }) => ({ fetch: this.turnFetch(sourceId), callbacks }),
+      (fullModelId) => {
+        const lend = this.turnKeys.lendOf(getCurrentThreadId());
+
+        return lend?.model === fullModelId ? lend : undefined;
+      }
+    );
     this.adapters = new Map(providers.map(({ sourceId, provider }) => [sourceId, provider]));
   }
 

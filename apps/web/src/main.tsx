@@ -1,4 +1,5 @@
-import { render } from 'preact';
+import { createRoot, type Root } from 'react-dom/client';
+import type { ReactNode } from 'react';
 import '@mempengy/ui/index.css';
 import { App } from '@mempengy/ui/App';
 import { WebLoginGate } from '@mempengy/ui/components/WebLoginGate';
@@ -9,6 +10,13 @@ import type { WebBootstrap } from '@mempengy/shared/transport';
 import { loginWithToken, setWebSession } from '@mempengy/ui/transport/web-session';
 import { announceLostConnection, announceRestoredConnection } from '@mempengy/ui/transport/connection-changes';
 import { createWebTransport } from '@mempengy/ui/transport/web-transport';
+
+let appRoot: Root | undefined;
+
+function renderApp(element: ReactNode) {
+  appRoot ??= createRoot(document.getElementById('app')!);
+  appRoot.render(element);
+}
 
 function stripQueryToken() {
   const clean = new URL(window.location.href);
@@ -41,7 +49,7 @@ function mountApp(boot?: WebBootstrap) {
   }
 
   startFeatures(rendererFeatures);
-  render(<App />, document.getElementById('app')!);
+  renderApp(<App />);
 }
 
 /** Signs in with a `?token=` in the address, if there is one, and removes it from the address either way. */
@@ -84,14 +92,13 @@ async function bootstrap() {
 
         if (!boot.authenticated) {
           setWebSession(boot);
-          render(
+          renderApp(
             <WebLoginGate
               host={boot.host}
               onAuthenticated={() => {
                 mountApp({ ...boot, authenticated: true });
               }}
-            />,
-            document.getElementById('app')!
+            />
           );
           finishSplash(() => {});
 
