@@ -27,6 +27,8 @@ export interface GitAuthModalProps {
   providerIds?: readonly string[];
   /** An account to sign in again or give a new secret, in place. */
   reconnectAccount?: GitAccountInfo | null;
+  /** Open directly to the add-server form. */
+  initialAddServer?: boolean;
   onConnected?: (account?: GitAccountInfo) => void;
 }
 
@@ -318,18 +320,46 @@ function SignInForm({ server, view, placeId, reconnectAccount, onFlow, onSaved }
 
       {!isOAuth && (
         <div className="space-y-3.5">
-          {tokenReason && <div className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{tokenReason}</div>}
+          {tokenReason && (
+            <div className="space-y-1.5 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              <p>{tokenReason}</p>
+              {server.appRegistrationUrl && (
+                <p className="flex flex-wrap items-center gap-1.5">
+                  <a
+                    href={server.appRegistrationUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                  >
+                    {server.appRegistrationUrl}
+                    <ExternalLink size={11} />
+                  </a>
+                </p>
+              )}
+              {view.oauthRedirectUri && <p className="break-all font-mono text-[11px]">{view.oauthRedirectUri}</p>}
+            </div>
+          )}
           {method === 'password' && (
             <div className="space-y-1.5">
               <Label>{text().username}</Label>
-              <Input value={username} placeholder={text().username} className="h-9 text-xs" onChange={(e) => setUsername((e.target as HTMLInputElement).value)} />
+              <Input
+                value={username}
+                placeholder={text().username}
+                className="h-9 text-xs"
+                onChange={(e) => setUsername((e.target as HTMLInputElement).value)}
+              />
             </div>
           )}
           <div className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <Label>{text().secret[method]}</Label>
               {method === 'token' && server.tokenUrl && (
-                <a href={server.tokenUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                <a
+                  href={server.tokenUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
                   {text().createTokenLink}
                   <ExternalLink size={11} />
                 </a>
@@ -347,7 +377,12 @@ function SignInForm({ server, view, placeId, reconnectAccount, onFlow, onSaved }
           </div>
           <div className="space-y-1.5">
             <Label>{text().label}</Label>
-            <Input value={label} placeholder={text().labelPlaceholder} className="h-9 text-xs" onChange={(e) => setLabel((e.target as HTMLInputElement).value)} />
+            <Input
+              value={label}
+              placeholder={text().labelPlaceholder}
+              className="h-9 text-xs"
+              onChange={(e) => setLabel((e.target as HTMLInputElement).value)}
+            />
           </div>
         </div>
       )}
@@ -431,7 +466,7 @@ function FlowPanel({ flow }: { flow: GitOAuthFlowStart }) {
 /** Which step the dialog is on: picking a server, adding one, or signing in to one. */
 type Step = { kind: 'pick' } | { kind: 'add' } | { kind: 'sign-in'; serverId: string };
 
-export function GitAuthModal({ open, onOpenChange, placeId, serverId, providerIds, reconnectAccount, onConnected }: GitAuthModalProps) {
+export function GitAuthModal({ open, onOpenChange, placeId, serverId, providerIds, reconnectAccount, initialAddServer, onConnected }: GitAuthModalProps) {
   const scopedApi = apiAtPlace(placeId);
   const [view, setView] = useState<GitHostingView | null>(null);
   const [step, setStep] = useState<Step>({ kind: 'pick' });
@@ -450,12 +485,12 @@ export function GitAuthModal({ open, onOpenChange, placeId, serverId, providerId
 
     setFlow(null);
     setErrorText(null);
-    setStep(fixedServerId ? { kind: 'sign-in', serverId: fixedServerId } : { kind: 'pick' });
+    setStep(fixedServerId ? { kind: 'sign-in', serverId: fixedServerId } : initialAddServer ? { kind: 'add' } : { kind: 'pick' });
     void scopedApi.gitHosting
       .view()
       .then(setView)
       .catch((e: unknown) => setErrorText(errorMessage(e)));
-  }, [open, fixedServerId, scopedApi]);
+  }, [open, fixedServerId, initialAddServer, scopedApi]);
 
   useEffect(() => {
     if (!open || !flow?.flowId) {
@@ -528,7 +563,12 @@ export function GitAuthModal({ open, onOpenChange, placeId, serverId, providerId
             </div>
           )}
           {view && !flow && step.kind === 'pick' && (
-            <ServerPicker servers={servers} canAdd={canAddServers} onPick={(id) => setStep({ kind: 'sign-in', serverId: id })} onAdd={() => setStep({ kind: 'add' })} />
+            <ServerPicker
+              servers={servers}
+              canAdd={canAddServers}
+              onPick={(id) => setStep({ kind: 'sign-in', serverId: id })}
+              onAdd={() => setStep({ kind: 'add' })}
+            />
           )}
           {view && !flow && step.kind === 'add' && (
             <AddServerForm

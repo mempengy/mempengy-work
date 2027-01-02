@@ -1,7 +1,6 @@
 // GitLab as a git provider: gitlab.com, and self-managed servers at their own address. People sign in in the browser (PKCE), where the
 // server has an OAuth app for this app or lets one be registered, or paste a token.
-import { defineGitProvider } from '@mempengy/feature-api/main';
-import type { GitRemoteRepo } from '@mempengy/shared/git-hosting/types';
+import { defineGitProvider, type GitRemoteRepo } from '@mempengy/feature-api/main';
 import { gitlabReview } from './review';
 
 /** The OAuth app registered on gitlab.com for this app. A build may bring its own. */
@@ -44,7 +43,8 @@ export const gitlabProvider = defineGitProvider({
   transport: {
     cloneUsername: 'oauth2',
     apiOrigins: (server) => [server.baseUrl],
-    isApiPath: (path) => /(^|\/)api\/v4\//.test(path) || path.startsWith('/api/')
+    isApiPath: (path) => /(^|\/)api\/v4\//.test(path) || path.startsWith('/api/'),
+    cliEnv: { GITLAB_TOKEN: 'proxy-injected' }
   },
   remotes: {
     recognizesHost: (host) => host === 'gitlab.com' || host.startsWith('gitlab.'),
@@ -59,7 +59,9 @@ export const gitlabProvider = defineGitProvider({
   async identify(http, server) {
     const response = await http(`${server.baseUrl}/api/v4/user`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
     if (!response.ok) {
-      throw new Error(response.status === 401 || response.status === 403 ? `${server.label} did not take this token.` : `${server.label} answered HTTP ${response.status}.`);
+      throw new Error(
+        response.status === 401 || response.status === 403 ? `${server.label} did not take this token.` : `${server.label} answered HTTP ${response.status}.`
+      );
     }
 
     const body = (await response.json()) as { username?: string };

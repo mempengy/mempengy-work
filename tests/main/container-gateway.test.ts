@@ -195,9 +195,9 @@ test('git pushes and fetches through the control plane, and a refused push says 
   }
 });
 
-test('a search key and a code review account go to their own service and no other', async () => {
+test('a search key and a git account go to their own service and no other', async () => {
   const plane = await startControlPlane('gateway');
-  const kept: Record<string, string> = { brave: 'b-key', 'github:oauth': JSON.stringify({ accessToken: 'gh-token' }) };
+  const kept: Record<string, string> = { brave: 'b-key' };
   const store = { secret: (name: string) => kept[name], file: () => undefined };
   const find = (kind: string, id: string, target: string) => {
     return mainFeatures.find((feature) => feature.gatewaySecrets?.kind === kind)?.gatewaySecrets?.find({ id, target: new URL(target) }, store);
@@ -206,10 +206,13 @@ test('a search key and a code review account go to their own service and no othe
   assert.deepEqual(find('feature', 'search', 'https://api.search.brave.com/res')?.headers, { 'x-subscription-token': 'b-key' });
   assert.equal(find('feature', 'search', 'https://api.exa.ai/search'), undefined);
   assert.equal(find('feature', 'search', 'https://evil.example/'), undefined);
-  assert.deepEqual(find('git-account', 'github.com', 'https://api.github.com/user')?.origins, ['https://api.github.com', 'https://uploads.github.com']);
-  assert.equal(find('git-account', 'evil.example', 'https://evil.example/'), undefined);
 
   const alice = await joinContainer(plane, 'alice');
   const address = new URL(gatewayUrl(plane.url, 'git-account', 'github.com', 'https://api.github.com/user')).pathname;
   assert.equal(await statusOf(alice.request(address)), 403, 'no account was signed in to');
+
+  const account = await plane.git.accounts.add('alice', { serverId: 'github', label: 'Work', method: 'token', secret: 'ghp_test' });
+  assert.deepEqual(await plane.git.apiOriginsOf('alice', account), ['https://github.com', 'https://api.github.com', 'https://uploads.github.com']);
+  const evilAddress = new URL(gatewayUrl(plane.url, 'git-account', 'github.com', 'https://evil.example/user')).pathname;
+  assert.equal(await statusOf(alice.request(evilAddress)), 403, 'never sent to another origin');
 });

@@ -199,8 +199,7 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
     return onGitHostingEvent(placeId, { onChanged: () => void loadGitView() });
   }, [isRepository, placeId, loadGitView]);
 
-  const browsableCred =
-    gitView?.accounts.find((account) => !account.needsSignIn && account.method !== 'password') ?? null;
+  const browsableCred = gitView?.accounts.find((account) => !account.needsSignIn && account.method !== 'password') ?? null;
 
   useEffect(() => {
     if (!isPickerOpen || !browsableCred) {
@@ -305,11 +304,7 @@ function CloudSource({ placeId, source, isRepository, onSource, onPickRepo, onBr
         ) : match.expiredMatch ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
             <span className="text-warning">{words.repoAuthExpired(match.expiredMatch.label)}</span>
-            <Button
-              type="button"
-              size="xs"
-              onClick={() => setAuthModal({ open: true, reconnect: match.expiredMatch })}
-            >
+            <Button type="button" size="xs" onClick={() => setAuthModal({ open: true, reconnect: match.expiredMatch })}>
               {words.reconnect}
             </Button>
           </div>

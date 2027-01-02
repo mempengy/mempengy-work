@@ -187,7 +187,8 @@ export default {
       copied: 'Copied',
       openBrowser: 'Open browser',
       clientIdLabel: 'OAuth Application ID',
-      clientIdHint: 'Register an OAuth application on the server with the redirect URI below and paste its Application ID. Leave it empty to sign in with a token.',
+      clientIdHint:
+        'Register an OAuth application on the server with the redirect URI below and paste its Application ID. Leave it empty to sign in with a token.',
       redirectUriLabel: 'Redirect URI',
       copyUrl: 'Copy',
       verifyAndSave: 'Verify & save',

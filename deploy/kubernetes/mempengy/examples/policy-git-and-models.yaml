@@ -18,11 +18,19 @@ hub:
       maxUpload: 500MB
     git:
       allowUserCredentials: true
+      allowUserServers: false
       allowedHosts:
         - github.com
         - git.example.org
       requireApproval: true
       pushBranchPrefix: pengy/
+      servers:
+        - id: corp-gitlab
+          provider: gitlab
+          baseUrl: https://git.example.org
+          label: Example GitLab
+          oauth:
+            clientId: example-public-pkce-client-id
     compute:
       provisioner: kubernetes
       agentMayProvision: ask

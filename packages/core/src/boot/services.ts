@@ -39,7 +39,7 @@ function defaultNotifyWhenAway(title: () => string, body: string) {
 export function createServices(
   models: ProcessModels,
   shutdown: Shutdown,
-  git: { paths: AppPaths; providers: readonly GitProvider[]; admin?: GitServersConfig; policy?: EgressPolicy },
+  git: { paths: AppPaths; providers: readonly GitProvider[]; admin?: GitServersConfig; configProblem?: string; policy?: EgressPolicy },
   notify: (title: () => string, body: string) => void = defaultNotifyWhenAway
 ) {
   const { sandbox } = models;
@@ -65,6 +65,7 @@ export function createServices(
     cipher: models.cipher,
     providers: git.providers,
     admin: git.admin,
+    configProblem: git.configProblem,
     policy: git.policy,
     redirect: { kind: 'loopback' },
     appName: theme.brand.appName,

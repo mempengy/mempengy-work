@@ -17,7 +17,7 @@ import type { AppDb } from '../domains';
 import type { Cipher } from '../settings/secrets';
 import { DEFAULT_EGRESS_POLICY, type EgressPolicy } from '../git-egress/egress';
 import { GitAccounts, type GitUse } from './accounts';
-import { GitAuthenticator, type GitRedirect, type GitSecret } from './authenticator';
+import { GitAuthenticator, type GitOAuthPendingStore, type GitRedirect, type GitRenewalLock, type GitSecret } from './authenticator';
 import { NO_ADMIN_SERVERS, type GitServersConfig } from './admin-config';
 import type { GitProvider } from './contract';
 import { GitServerDirectory, type ResolvedServer } from './directory';
@@ -35,6 +35,10 @@ export interface GitHostingOptions {
   canKeepClientSecrets: boolean;
   /** Whether a wrong administrator entry stops the start, rather than being shown on the server it names. */
   isStrict?: boolean;
+  /** Set when the local `git.yaml` file could not be read; surfaced in settings. */
+  configProblem?: string;
+  renewals?: GitRenewalLock;
+  pendingStore?: GitOAuthPendingStore;
   fetchFn?: typeof fetch;
 }
 
@@ -55,10 +59,12 @@ export class GitHosting {
   readonly directory: GitServerDirectory;
   readonly accounts: GitAccounts;
   readonly authenticator: GitAuthenticator;
+  private readonly configProblem?: string;
   private events: GitHostingEvents = NO_EVENTS;
 
   constructor(options: GitHostingOptions) {
     this.policy = options.policy ?? DEFAULT_EGRESS_POLICY;
+    this.configProblem = options.configProblem;
     this.directory = new GitServerDirectory(options.db, {
       providers: options.providers,
       admin: options.admin ?? NO_ADMIN_SERVERS,
@@ -74,6 +80,8 @@ export class GitHosting {
       openExternal: (ownerId, url) => this.events.openExternal(ownerId, url),
       pushFlowEvent: (ownerId, event) => this.events.flowEvent(ownerId, event),
       changed: async (ownerId) => this.events.changed(ownerId),
+      renewals: options.renewals,
+      pendingStore: options.pendingStore,
       fetchFn: options.fetchFn
     });
   }
@@ -99,6 +107,7 @@ export class GitHosting {
       accounts: await this.list(ownerId),
       canAdd: allowUserCredentials && canStore,
       reason: !allowUserCredentials ? TURNED_OFF : canStore ? '' : NO_KEY,
+      ...(this.configProblem ? { configProblem: this.configProblem } : {}),
       canAddServers: allowUserCredentials && this.directory.allowsUserServers,
       allowedHosts,
       pushBranchPrefix: pushBranchPrefix ?? '',
@@ -112,6 +121,14 @@ export class GitHosting {
   infoOf(resolved: ResolvedServer): GitServerInfo {
     const { server, provider, problem } = resolved;
     const canOAuth = this.directory.canOfferOAuth(resolved);
+    let help = { tokenUrl: '', appRegistrationUrl: '' };
+    if (!problem) {
+      try {
+        help = provider.auth.setupHelp(server);
+      } catch {
+        // leave empty when server URL cannot be formatted
+      }
+    }
 
     return {
       id: server.id,
@@ -122,7 +139,8 @@ export class GitHosting {
       origin: server.origin,
       methods: provider.auth.methods.filter((method) => method !== 'oauth' || canOAuth),
       canReview: !!provider.review,
-      tokenUrl: provider.auth.setupHelp(server).tokenUrl,
+      tokenUrl: help.tokenUrl,
+      appRegistrationUrl: help.appRegistrationUrl,
       ...(problem ? { problem } : {}),
       ...(server.origin === 'user' && server.oauthClient ? { clientId: server.oauthClient.clientId } : {})
     };
@@ -266,7 +284,8 @@ export class GitHosting {
     return this.authenticator.httpFor(
       resolved,
       async () => (await this.authenticator.secretOf(ownerId, account.id))?.secret ?? null,
-      () => this.markNeedsSignIn(ownerId, account.id)
+      () => this.markNeedsSignIn(ownerId, account.id),
+      account.method === 'oauth' ? async () => (await this.authenticator.secretOf(ownerId, account.id, true))?.secret ?? null : undefined
     );
   }
 
@@ -293,11 +312,16 @@ export class GitHosting {
   }
 
   async find(ownerId: string, host: string, requestPath: string): Promise<GitAccountInfo | null> {
-    if (!this.policy.allowUserCredentials || !this.isHostAllowed(host)) {
+    if (!this.policy.allowUserCredentials) {
       return null;
     }
 
-    return this.accounts.find(ownerId, host, requestPath);
+    const account = await this.accounts.find(ownerId, host, requestPath);
+    if (!account || !this.isHostAllowed(account.host)) {
+      return null;
+    }
+
+    return account;
   }
 
   /** The user name and a fresh secret of an account, for a request the core makes or passes on. */
@@ -305,14 +329,27 @@ export class GitHosting {
     return this.authenticator.secretOf(ownerId, accountId);
   }
 
-  /** The `Authorization` header for a request to an account's host: bearer for the host's API, Basic for git. */
-  authorizationFor(account: GitAccountInfo, path: string, secret: GitSecret): string {
+  /** The `Authorization` header for a request to an account's host or API origin: bearer for APIs, Basic for git. */
+  authorizationFor(account: GitAccountInfo, path: string, secret: GitSecret, requestHost?: string): string {
     const provider = this.directory.provider(account.providerId);
-    if (account.method !== 'password' && provider?.transport.isApiPath(path)) {
+    const isApiHost = Boolean(requestHost && requestHost.toLowerCase() !== account.host.toLowerCase());
+    if (account.method !== 'password' && (isApiHost || provider?.transport.isApiPath(path))) {
       return `Bearer ${secret.secret}`;
     }
 
     return `Basic ${Buffer.from(`${secret.username}:${secret.secret}`).toString('base64')}`;
+  }
+
+  /** Dummy CLI environment variables contributed by registered providers for egress-proxied commands. */
+  cliEnv(): Record<string, string> {
+    const combined: Record<string, string> = {};
+    for (const provider of this.directory.allProviders()) {
+      if (provider.transport.cliEnv) {
+        Object.assign(combined, provider.transport.cliEnv);
+      }
+    }
+
+    return combined;
   }
 
   /** Where an account's token may be sent for API calls: its server and the provider's API origins. */
@@ -332,7 +369,25 @@ export class GitHosting {
       return [];
     }
 
-    return (await this.accounts.hostsOf(ownerId)).filter((host) => this.isHostAllowed(host));
+    const [all, servers] = await Promise.all([this.list(ownerId), this.directory.list(ownerId)]);
+    const workingServerIds = new Set(all.filter((account) => !account.needsSignIn).map((account) => account.serverId));
+    const hosts = new Set<string>();
+    for (const resolved of servers) {
+      if (!workingServerIds.has(resolved.server.id)) {
+        continue;
+      }
+
+      hosts.add(resolved.server.host);
+      for (const origin of resolved.provider.transport.apiOrigins(resolved.server)) {
+        try {
+          hosts.add(new URL(origin).hostname.toLowerCase());
+        } catch {
+          // ignore malformed origin
+        }
+      }
+    }
+
+    return [...hosts];
   }
 
   /** The hosts git may reach for this owner: every server's, within what the administrator allows. */

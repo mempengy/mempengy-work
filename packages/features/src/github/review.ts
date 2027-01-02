@@ -1,14 +1,16 @@
 // GitHub's review API for code review: pull requests, their review threads, files at a commit and blame. Every call is given a client that
 // the core already signed in, for github.com or a GitHub Enterprise server.
-import type { GitHttp, GitReviewApi, GitServer } from '@mempengy/feature-api/main';
-import { parseSingleFilePatch } from '@mempengy/shared/git-hosting/diff-parser';
-import type {
-  ChangeRequestMatch,
-  ChangeRequestSummary,
-  CommentThread,
-  DiffFileStatus,
-  RepoRef
-} from '@mempengy/shared/git-hosting/review';
+import {
+  parseSingleFilePatch,
+  type ChangeRequestMatch,
+  type ChangeRequestSummary,
+  type CommentThread,
+  type DiffFileStatus,
+  type GitHttp,
+  type GitReviewApi,
+  type GitServer,
+  type RepoRef
+} from '@mempengy/feature-api/main';
 import { githubApiBase, githubGraphqlUrl } from './urls';
 
 interface GitHubFileDto {
@@ -338,7 +340,11 @@ async function blameOf(api: GitHubApi, repo: RepoRef, ref: string, filePath: str
       repository?: {
         object?: {
           blame?: {
-            ranges: { startingLine: number; endingLine: number; commit: { abbreviatedOid?: string; authoredDate?: string; author?: { name?: string } | null } }[];
+            ranges: {
+              startingLine: number;
+              endingLine: number;
+              commit: { abbreviatedOid?: string; authoredDate?: string; author?: { name?: string } | null };
+            }[];
           };
         };
       };
@@ -486,7 +492,13 @@ export const githubReview: GitReviewApi = {
         isResolved: false,
         isRemote: true,
         comments: [
-          { id: String(created.id), author: created.user?.login ?? 'you', body: created.body, createdAt: Date.parse(created.created_at) || Date.now(), isOwn: true }
+          {
+            id: String(created.id),
+            author: created.user?.login ?? 'you',
+            body: created.body,
+            createdAt: Date.parse(created.created_at) || Date.now(),
+            isOwn: true
+          }
         ]
       }
     );

@@ -17,7 +17,7 @@ test('the compute and git sections have safe defaults and refuse what they do no
   assert.equal(plain.compute.maxRuntimesPerUser, 3);
   assert.equal(plain.compute.readyTimeoutSec, 60);
   assert.equal(plain.compute.podNamePrefix, 'workspace-');
-  assert.deepEqual(plain.git, { allowUserCredentials: true, allowedHosts: [], requireApproval: true });
+  assert.deepEqual(plain.git, { allowUserCredentials: true, allowedHosts: [], requireApproval: true, servers: { servers: [], allowUserServers: true } });
 
   const set = parseHubConfig(
     `${BASE}compute: { provisioner: process, agentMayProvision: always, maxRuntimesPerUser: 5, readyTimeoutSec: 30 }\ngit: { allowedHosts: [GitHub.com], requireApproval: false }\n`,
@@ -27,7 +27,21 @@ test('the compute and git sections have safe defaults and refuse what they do no
     [set.compute.provisioner, set.compute.agentMayProvision, set.compute.maxRuntimesPerUser, set.compute.readyTimeoutSec],
     ['process', 'always', 5, 30]
   );
-  assert.deepEqual(set.git, { allowUserCredentials: true, allowedHosts: ['github.com'], requireApproval: false });
+  assert.deepEqual(set.git, {
+    allowUserCredentials: true,
+    allowedHosts: ['github.com'],
+    requireApproval: false,
+    servers: { servers: [], allowUserServers: true }
+  });
+
+  const withServers = parseHubConfig(
+    `${BASE}git:\n  allowUserServers: false\n  servers:\n    - id: corp-gitlab\n      provider: gitlab\n      baseUrl: https://gitlab.corp.internal\n      oauth:\n        clientId: cid-1\n        clientSecret: { env: PATH }\n`,
+    '/tmp'
+  );
+  assert.equal(withServers.git.servers.allowUserServers, false);
+  assert.equal(withServers.git.servers.servers.length, 1);
+  assert.equal(withServers.git.servers.servers[0].id, 'corp-gitlab');
+  assert.equal(withServers.git.servers.servers[0].oauth?.clientSecret, process.env.PATH);
 
   assert.equal(parseHubConfig(`${BASE}git: { pushBranchPrefix: 'team-x/' }\n`, '/tmp').git.pushBranchPrefix, 'team-x/');
   for (const bad of ['main', '/', 'a b/', '5']) {

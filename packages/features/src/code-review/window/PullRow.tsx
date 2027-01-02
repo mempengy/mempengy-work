@@ -1,4 +1,5 @@
 import { ChevronRight, GitPullRequest, GitPullRequestDraft, Loader2, MessageSquare } from 'lucide-react';
+import { gitProviderView } from '@mempengy/feature-api/renderer';
 import { Avatar } from '@mempengy/ui/components/ui/avatar';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { copy } from '@mempengy/shared/features/code-review/copy';
@@ -6,10 +7,11 @@ import { keyOfTarget, targetForItem, type InboxItem } from './openReview';
 import { relativeAge } from './relativeTime';
 import { openingReviewKey } from './state';
 
-/** One pull or merge request: what it is, who wrote it, how big it is, and how stale. The whole row opens it. */
+/** One change request: what it is, who wrote it, how big it is, and how stale. The whole row opens it. */
 export function PullRow({ item, showSource, onOpen }: { item: InboxItem; showSource: boolean; onOpen: (item: InboxItem) => void }) {
   const isOpening = openingReviewKey.value === keyOfTarget(targetForItem(item));
-  const prefix = item.source === 'github' ? '#' : '!';
+  const view = gitProviderView(item.providerId);
+  const numbered = view?.changeRequest?.numbered(item.number) ?? `#${item.number}`;
   const StateIcon = item.isDraft ? GitPullRequestDraft : GitPullRequest;
 
   return (
@@ -23,7 +25,7 @@ export function PullRow({ item, showSource, onOpen }: { item: InboxItem; showSou
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-2">
           <span className="truncate text-[13.5px] font-semibold">{item.title}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">{`${prefix}${item.number}`}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{numbered}</span>
           {item.isDraft && (
             <Badge variant="muted" shape="pill">
               {copy.home.draft}
@@ -31,7 +33,7 @@ export function PullRow({ item, showSource, onOpen }: { item: InboxItem; showSou
           )}
         </div>
         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {showSource && <Badge variant="muted">{item.source === 'github' ? copy.sources.github : copy.sources.gitlab}</Badge>}
+          {showSource && <Badge variant="muted">{item.serverLabel}</Badge>}
           <span className="truncate">{item.repoSlug}</span>
           <span>·</span>
           <Avatar size="sm" name={item.author} className="size-4 text-[9px]" />

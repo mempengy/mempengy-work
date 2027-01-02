@@ -12,15 +12,7 @@ import type {
   GitServerInfo,
   GitVerifyResult
 } from '../git-hosting/types';
-import type {
-  InstructionScope,
-  Profile,
-  ProjectInstructions,
-  ProviderId,
-  PublicSettings,
-  SettingsPatch,
-  UsageReport
-} from './settings';
+import type { InstructionScope, Profile, ProjectInstructions, ProviderId, PublicSettings, SettingsPatch, UsageReport } from './settings';
 
 export type InstructionsTarget = { kind: 'thread'; threadId: string } | { kind: 'project'; projectId: string };
 

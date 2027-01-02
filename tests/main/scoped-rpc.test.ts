@@ -228,7 +228,18 @@ test('every event says whether a window hears it from a cloud, and scoping leave
       .filter(([, routing]) => routing.relayFromCloud)
       .map(([channel]) => channel)
       .sort(),
-    ['artifact:saved', 'chat:delta', 'contrib:event', 'jobs:event', 'library:changed', 'mcp:waiting', 'plugins:marketplacesAdded', 'settings:changed']
+    [
+      'artifact:saved',
+      'chat:delta',
+      'contrib:event',
+      'gitHosting:authFlow',
+      'gitHosting:changed',
+      'jobs:event',
+      'library:changed',
+      'mcp:waiting',
+      'plugins:marketplacesAdded',
+      'settings:changed'
+    ]
   );
   assert.equal(scopeRemoteEvent('cloud', 'library:changed', null), null);
   const waiting = scopeRemoteEvent('cloud', 'mcp:waiting', { threadId: 'thread', name: 'n', waiting: true }) as { threadId: string };

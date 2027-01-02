@@ -346,7 +346,11 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
 
     // Public HTTPS OAuth callbacks: GET /oauth/connectors/callback for connectors, GET /oauth/git/callback for git servers
     const callback =
-      pathname === '/oauth/connectors/callback' ? options.handleOAuthCallback : pathname === GIT_OAUTH_CALLBACK_PATH ? options.handleGitOAuthCallback : undefined;
+      pathname === '/oauth/connectors/callback'
+        ? options.handleOAuthCallback
+        : pathname === GIT_OAUTH_CALLBACK_PATH
+          ? options.handleGitOAuthCallback
+          : undefined;
     if (request.method === 'GET' && callback) {
       const outcome = await callback(url);
       const body = Buffer.from(outcome.html, 'utf8');

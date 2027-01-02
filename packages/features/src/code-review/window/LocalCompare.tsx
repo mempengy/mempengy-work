@@ -1,6 +1,6 @@
 import { ArrowLeftRight, Folder, FolderOpen, GitBranch, GitMerge, GitPullRequest, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { cn, pickProjectFolder, renderSurface } from '@mempengy/feature-api/renderer';
+import { cn, gitProviderView, pickProjectFolder, renderSurface } from '@mempengy/feature-api/renderer';
 import { Alert } from '@mempengy/ui/components/ui/alert';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { Button } from '@mempengy/ui/components/ui/button';
@@ -12,7 +12,7 @@ import { copy } from '@mempengy/shared/features/code-review/copy';
 import { folderName, listCodeFolders } from './codeFolders';
 import { ComboPicker, type ComboGroup } from './ComboPicker';
 import { openReview } from './openReview';
-import { openingReviewKey, reviewApi, reviewRepoFolder } from './state';
+import { openingReviewKey, reviewApi, reviewConfig, reviewRepoFolder } from './state';
 import { useGitRefs } from './useGitRefs';
 
 export const WORKING_TREE_REF = '__WORKING_TREE__';
@@ -186,17 +186,11 @@ export function LocalCompare() {
 
   const compare = (base: string, head: string) => {
     if (head === headRef && base === baseRef && matchedPull && matchedPull.matchKind !== 'branch_diverged') {
-      if (matchedPull.source === 'github') {
-        void openReview({ kind: 'github', slug: matchedPull.repoSlug, number: matchedPull.number });
-
-        return;
-      }
-
       void openReview({
-        kind: 'gitlab',
-        serverId: matchedPull.serverId ?? 'gitlab.com',
-        projectPath: matchedPull.repoSlug,
-        iid: matchedPull.number
+        kind: 'remote',
+        serverId: matchedPull.serverId,
+        slug: matchedPull.slug,
+        number: matchedPull.number
       });
 
       return;
@@ -252,11 +246,17 @@ export function LocalCompare() {
               {matchedPull && matchedPull.matchKind !== 'branch_diverged' && (
                 <Badge variant={matchedPull.state === 'merged' ? 'muted' : 'success'} className="gap-1 text-[11px] font-medium">
                   {matchedPull.state === 'merged' ? <GitMerge size={11} /> : <GitPullRequest size={11} />}
-                  {copy.diff.matchedPullChip(
-                    matchedPull.source === 'github' ? 'PR #' : 'MR !',
-                    matchedPull.number,
-                    matchedPull.state === 'merged' ? copy.diff.remoteStateMerged : copy.diff.remoteStateOpen
-                  )}
+                  {(() => {
+                    const server = reviewConfig.value?.servers.find((entry) => entry.server.id === matchedPull.serverId)?.server;
+                    const view = server ? gitProviderView(server.providerId) : undefined;
+                    const prefix = view?.changeRequest ? `${view.changeRequest.short} ` : '#';
+
+                    return copy.diff.matchedPullChip(
+                      prefix,
+                      matchedPull.number,
+                      matchedPull.state === 'merged' ? copy.diff.remoteStateMerged : copy.diff.remoteStateOpen
+                    );
+                  })()}
                 </Badge>
               )}
               <span className="flex-1" />

@@ -1,4 +1,4 @@
-import { ChevronDown, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ChevronDown, Lock, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { GitAccountInfo, GitHostingView, GitServerInfo } from '@mempengy/shared/git-hosting/types';
 import { errorMessage } from '@mempengy/shared/errors';
@@ -14,6 +14,7 @@ import { Label } from '../ui/label';
 import { Collapse } from '../ui/motion';
 import { Switch } from '../ui/switch';
 import { Card, ConfirmRemove } from './shared';
+import { gitProviderView } from '@/contrib-host/registry';
 import { GitAuthModal } from '../git/GitAuthModal';
 import { GitServerIcon } from '../git/GitServerIcon';
 import { formatGitUseActivity, onGitHostingEvent } from '../git/git-events';
@@ -204,7 +205,10 @@ function ServerTile({ server, isBusy, onConnect, onRemove }: { server: GitServer
           <GitServerIcon providerId={server.providerId} size={15} />
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-xs font-medium text-foreground">{server.label}</span>
+          <span className="flex items-center gap-1 truncate text-xs font-medium text-foreground">
+            <span className="truncate">{server.label}</span>
+            {server.origin === 'admin' && <Lock size={11} className="shrink-0 text-muted-foreground" aria-label={text.adminServer} />}
+          </span>
           <span className={cn('block truncate text-xs', server.problem ? 'text-danger' : 'text-muted-foreground')}>
             {server.problem ? text.serverProblem : server.origin === 'admin' ? text.adminServer : server.host}
           </span>
@@ -222,7 +226,10 @@ export function GitHostingSection() {
   const isCloudScope = hasRepositoryProjects(placeId);
   const [view, setView] = useState<GitHostingView | null>(null);
   const [isBusy, setBusy] = useState(false);
-  const [modalState, setModalState] = useState<{ open: boolean; serverId?: string; reconnect?: GitAccountInfo | null }>({ open: false, reconnect: null });
+  const [modalState, setModalState] = useState<{ open: boolean; serverId?: string; reconnect?: GitAccountInfo | null; addServer?: boolean }>({
+    open: false,
+    reconnect: null
+  });
 
   const refresh = useCallback(async () => {
     setView(await scopedApi.gitHosting.view());
@@ -267,6 +274,8 @@ export function GitHostingSection() {
           </div>
         </div>
       )}
+
+      {view.configProblem && <div className="rounded-lg border border-danger/35 bg-danger/10 px-3.5 py-2.5 text-xs text-danger">{view.configProblem}</div>}
 
       {!view.canAdd && view.reason && <div className="rounded-lg border border-warning/35 bg-warning/10 px-3.5 py-2.5 text-xs text-warning">{view.reason}</div>}
 
@@ -324,24 +333,46 @@ export function GitHostingSection() {
       </section>
 
       {view.canAdd && view.servers.length > 0 && (
-        <section className="space-y-2">
-          <h4 className="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.servers}</h4>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {view.servers.map((server) => (
-              <ServerTile
-                key={server.id}
-                server={server}
-                isBusy={isBusy}
-                onConnect={() => setModalState({ open: true, serverId: server.id, reconnect: null })}
-                onRemove={() =>
-                  attempt(async () => {
-                    await scopedApi.gitHosting.removeServer(server.id);
-                    await refresh();
-                  })
-                }
-              />
-            ))}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="px-0.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text.servers}</h4>
+            {view.canAddServers && (
+              <Button size="sm" variant="outline" onClick={() => setModalState({ open: true, reconnect: null, addServer: true })}>
+                <Plus size={13} />
+                {text.addServer}
+              </Button>
+            )}
           </div>
+          {(() => {
+            const grouped = new Map<string, GitServerInfo[]>();
+            for (const server of view.servers) {
+              const bucket = grouped.get(server.providerId) ?? [];
+              bucket.push(server);
+              grouped.set(server.providerId, bucket);
+            }
+
+            return [...grouped.entries()].map(([providerId, providerServers]) => (
+              <div key={providerId} className="space-y-1.5">
+                <div className="px-0.5 text-xs font-medium text-muted-foreground">{gitProviderView(providerId)?.name ?? providerId}</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {providerServers.map((server) => (
+                    <ServerTile
+                      key={server.id}
+                      server={server}
+                      isBusy={isBusy}
+                      onConnect={() => setModalState({ open: true, serverId: server.id, reconnect: null })}
+                      onRemove={() =>
+                        attempt(async () => {
+                          await scopedApi.gitHosting.removeServer(server.id);
+                          await refresh();
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            ));
+          })()}
         </section>
       )}
 
@@ -349,10 +380,11 @@ export function GitHostingSection() {
 
       <GitAuthModal
         open={modalState.open}
-        onOpenChange={(open) => setModalState((prev) => ({ ...prev, open }))}
+        onOpenChange={(open) => setModalState((prev) => ({ ...prev, open, addServer: open ? prev.addServer : false }))}
         placeId={placeId}
         serverId={modalState.serverId}
         reconnectAccount={modalState.reconnect}
+        initialAddServer={modalState.addServer}
         onConnected={() => void refresh()}
       />
     </div>

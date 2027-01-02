@@ -1,18 +1,42 @@
 import { Link2, Loader2 } from 'lucide-react';
 import { useState } from 'react';
+import { gitProviderView } from '@mempengy/feature-api/renderer';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { Kbd } from '@mempengy/ui/components/ui/kbd';
-import { parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import { keyOfTarget, openReview } from './openReview';
-import { openingReviewKey } from './state';
+import { openingReviewKey, reviewConfig } from './state';
+
+function recognizedServerLabel(raw: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const matched = reviewConfig.value?.servers.find((entry) => entry.server.host === host);
+  if (!matched) {
+    return null;
+  }
+
+  const view = gitProviderView(matched.server.providerId);
+  const noun = view?.changeRequest?.one;
+
+  return noun ? `${matched.server.label} ${noun}` : matched.server.label;
+}
 
 /** The one field that opens a review from a link. It names what it recognized before Enter opens it. */
 export function ReviewOpener() {
   const [url, setUrl] = useState('');
   const trimmed = url.trim();
-  const detected = parseReviewUrl(trimmed);
+  const detectedLabel = recognizedServerLabel(trimmed);
   const isOpening = openingReviewKey.value === keyOfTarget({ kind: 'url', url: trimmed });
 
   const open = () => {
@@ -32,9 +56,9 @@ export function ReviewOpener() {
         placeholder={copy.home.openerPlaceholder}
         className="min-w-0 flex-1 bg-transparent py-1 text-[13px] focus:outline-none"
       />
-      {detected && (
-        <Badge key={detected.source} variant="primary" shape="pill" className="cr-chip-in">
-          {copy.home.detected[detected.source]}
+      {detectedLabel && (
+        <Badge key={detectedLabel} variant="primary" shape="pill" className="cr-chip-in">
+          {detectedLabel}
         </Badge>
       )}
       <Button size="sm" disabled={!trimmed || openingReviewKey.value !== null} onClick={open}>

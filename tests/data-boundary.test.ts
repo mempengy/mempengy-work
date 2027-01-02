@@ -37,8 +37,9 @@ const CONTROL_PLANE = [
   /^packages\/core\/src\/container\/control\//,
   // Messages and chat changes shared between servers.
   /^packages\/core\/src\/cluster\//,
-  // Who runs a chat, git credentials and what each user may store.
-  /^packages\/core\/src\/(?:run-leases|git-credentials|blob-quota)\.ts$/,
+  // Who runs a chat, git hosting and what each user may store.
+  /^packages\/core\/src\/(?:run-leases|blob-quota)\.ts$/,
+  /^packages\/core\/src\/git-hosting\//,
   // Moving a whole library, which only the side that has it can do.
   /^packages\/core\/src\/transfer\//,
   // The owner rule itself, and what tells whose a chat or a store is.

@@ -1,7 +1,6 @@
 // GitHub as a git provider: github.com, and GitHub Enterprise servers at their own address. People sign in with the device flow, or
 // paste a token. An administrator may register an OAuth app on an Enterprise server and name it in the configuration.
-import { defineGitProvider, type GitServer } from '@mempengy/feature-api/main';
-import type { GitRemoteRepo } from '@mempengy/shared/git-hosting/types';
+import { defineGitProvider, type GitRemoteRepo, type GitServer } from '@mempengy/feature-api/main';
 import { githubReview } from './review';
 import { githubApiBase, isPublicGitHub } from './urls';
 
@@ -49,7 +48,8 @@ export const githubProvider = defineGitProvider({
   transport: {
     cloneUsername: 'x-access-token',
     apiOrigins: (server) => (isPublicGitHub(server) ? ['https://api.github.com', 'https://uploads.github.com'] : [server.baseUrl]),
-    isApiPath: (path) => path.startsWith('/api/') || path.startsWith('/graphql')
+    isApiPath: (path) => path.startsWith('/api/') || path.startsWith('/graphql'),
+    cliEnv: { GH_TOKEN: 'proxy-injected' }
   },
   remotes: {
     recognizesHost: (host) => host === 'github.com' || host.startsWith('github.'),
@@ -64,7 +64,9 @@ export const githubProvider = defineGitProvider({
   async identify(http, server) {
     const response = await http(`${githubApiBase(server)}/user`, { headers: API_HEADERS, signal: AbortSignal.timeout(15_000) });
     if (!response.ok) {
-      throw new Error(response.status === 401 || response.status === 403 ? `${server.label} did not take this token.` : `${server.label} answered HTTP ${response.status}.`);
+      throw new Error(
+        response.status === 401 || response.status === 403 ? `${server.label} did not take this token.` : `${server.label} answered HTTP ${response.status}.`
+      );
     }
 
     const body = (await response.json()) as { login?: string };

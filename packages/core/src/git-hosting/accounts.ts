@@ -154,7 +154,8 @@ export class GitAccounts {
     const [rows, servers] = await Promise.all([this.rows(ownerId), this.directory.list(ownerId)]);
 
     return rows.flatMap((row) => {
-      const resolved = servers.find((candidate) => candidate.server.id === row.server_id);
+      const targetId = this.directory.canonicalId(row.server_id);
+      const resolved = servers.find((candidate) => candidate.server.id === targetId);
 
       return resolved ? [viewOf(row, resolved)] : [];
     });
@@ -310,14 +311,38 @@ export class GitAccounts {
 
   /** The account for a request to a host and path: the one with the longest matching prefix, not one that needs a new sign-in. */
   async find(ownerId: string, host: string, requestPath: string): Promise<GitAccountInfo | null> {
-    return bestMatch(await this.list(ownerId), host, requestPath);
+    const all = await this.list(ownerId);
+    const matched = await this.directory.forRequest(ownerId, host, requestPath);
+    if (matched) {
+      const onServer = all.filter((account) => account.serverId === matched.resolved.server.id);
+
+      return bestMatch(onServer, matched.resolved.server.host, matched.relativePath);
+    }
+
+    return bestMatch(all, host, requestPath);
   }
 
-  /** The hosts the person has a working account for: which hosts a computer routes through the server. */
+  /** The hosts the person has a working account for: server hosts plus their API origins, so egress intercepts both git and API CLI calls. */
   async hostsOf(ownerId: string): Promise<string[]> {
-    const all = await this.list(ownerId);
+    const [all, servers] = await Promise.all([this.list(ownerId), this.directory.list(ownerId)]);
+    const workingServerIds = new Set(all.filter((account) => !account.needsSignIn).map((account) => account.serverId));
+    const hosts = new Set<string>();
+    for (const resolved of servers) {
+      if (!workingServerIds.has(resolved.server.id)) {
+        continue;
+      }
 
-    return [...new Set(all.filter((account) => !account.needsSignIn).map((account) => account.host))];
+      hosts.add(resolved.server.host);
+      for (const origin of resolved.provider.transport.apiOrigins(resolved.server)) {
+        try {
+          hosts.add(new URL(origin).hostname.toLowerCase());
+        } catch {
+          // ignore malformed origin
+        }
+      }
+    }
+
+    return [...hosts];
   }
 
   /** Keeps a record of one use. A failure to write it never stops the request: the record is for the person, not for the host. */

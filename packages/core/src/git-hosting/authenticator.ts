@@ -33,6 +33,36 @@ export interface GitSecret {
 
 export type GitRedirect = { kind: 'loopback' } | { kind: 'hub'; publicUrl: string };
 
+/** Distributed renewal lock (e.g. `Renewals` on PostgreSQL) so multi-replica Hubs never race on rotating refresh tokens. */
+export interface GitRenewalLock {
+  run<Value>(
+    ownerId: string,
+    name: string,
+    renewal: {
+      read(): Promise<Value | undefined>;
+      isStale(value: Value): boolean;
+      renew(value: Value): Promise<Value | undefined>;
+    }
+  ): Promise<Value | undefined>;
+}
+
+/** Shared PKCE callback state (e.g. `oauth_pending_states` on PostgreSQL) so any Hub replica can complete a sign-in callback. */
+export interface GitPendingPkceRecord {
+  ownerId: string;
+  flowId: string;
+  serverId: string;
+  client: GitOAuthClient;
+  verifier: string;
+  callbackUrl: string;
+  request: GitOAuthStartRequest;
+}
+
+export interface GitOAuthPendingStore {
+  save(state: string, record: GitPendingPkceRecord, expiresAt: number): Promise<void>;
+  take(state: string): Promise<GitPendingPkceRecord | null>;
+  remove(state: string): Promise<void>;
+}
+
 export interface GitAuthenticatorParts {
   accounts: GitAccounts;
   directory: GitServerDirectory;
@@ -42,6 +72,8 @@ export interface GitAuthenticatorParts {
   pushFlowEvent: (ownerId: string, event: GitOAuthFlowEvent) => void;
   /** An account was added, renewed or refused. */
   changed: (ownerId: string) => Promise<void>;
+  renewals?: GitRenewalLock;
+  pendingStore?: GitOAuthPendingStore;
   fetchFn?: typeof fetch;
 }
 
@@ -72,8 +104,8 @@ export class GitAuthenticator {
     return this.parts.redirect.kind === 'hub' ? `${this.parts.redirect.publicUrl}${HUB_CALLBACK_PATH}` : `http://127.0.0.1:${LOOPBACK_PORT}${LOOPBACK_PATH}`;
   }
 
-  /** The user name and a fresh secret for an account, renewing an OAuth token that is about to expire. */
-  async secretOf(ownerId: string, accountId: string): Promise<GitSecret | null> {
+  /** The user name and a fresh secret for an account, renewing an OAuth token that is about to expire (or when `isForced` after a 401). */
+  async secretOf(ownerId: string, accountId: string, isForced = false): Promise<GitSecret | null> {
     const stored = await this.parts.accounts.stored(ownerId, accountId);
     if (!stored) {
       return null;
@@ -81,8 +113,33 @@ export class GitAuthenticator {
 
     const { account, resolved, secret, refreshToken, expiresAt } = stored;
     const username = account.method === 'password' ? account.username : resolved.provider.transport.cloneUsername;
-    if (account.method !== 'oauth' || !refreshToken || !expiresAt || Date.now() < expiresAt - 60_000) {
+    const isStale = Boolean(refreshToken) && (isForced || (expiresAt !== null && Date.now() >= expiresAt - 60_000));
+    if (account.method !== 'oauth' || !isStale) {
       return { username, secret };
+    }
+
+    if (this.parts.renewals) {
+      const renewed = await this.parts.renewals.run<GitSecret | null>(ownerId, `git:${accountId}`, {
+        read: async () => {
+          const latest = await this.parts.accounts.stored(ownerId, accountId);
+          if (!latest) {
+            return null;
+          }
+
+          return { username: latest.resolved.provider.transport.cloneUsername, secret: latest.secret };
+        },
+        isStale: (current) => {
+          if (!current) {
+            return false;
+          }
+
+          // If another replica already replaced the secret while we waited for the lock, use the new one.
+          return current.secret === secret;
+        },
+        renew: () => this.renew(ownerId, stored.account, stored.resolved, refreshToken, stored.clientId)
+      });
+
+      return renewed ?? null;
     }
 
     const key = `${ownerId}:${accountId}`;
@@ -97,8 +154,16 @@ export class GitAuthenticator {
     return renewal;
   }
 
-  /** A `fetch` signed in with a token, that reaches only the server's API origins and its own. A refusal calls `onRefused`. */
-  httpFor(resolved: ResolvedServer, token: () => Promise<string | null>, onRefused?: () => Promise<void>): typeof fetch {
+  /**
+   * A `fetch` signed in with a token, that reaches only the server's API origins and its own.
+   * On a 401, refreshes an OAuth token once and retries (when the body is replayable); calls `onRefused` if it still fails.
+   */
+  httpFor(
+    resolved: ResolvedServer,
+    token: () => Promise<string | null>,
+    onRefused?: () => Promise<void>,
+    refresh?: () => Promise<string | null>
+  ): typeof fetch {
     const { server, provider } = resolved;
     const origins = new Set([new URL(server.baseUrl).origin, ...provider.transport.apiOrigins(server).map((origin) => new URL(origin).origin)]);
 
@@ -113,9 +178,22 @@ export class GitAuthenticator {
         throw new Error(`Sign in to ${server.label} first.`);
       }
 
-      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-      headers.set('Authorization', `Bearer ${secret}`);
-      const response = await this.fetchFn(input, { ...init, headers });
+      const sendWith = (bearer: string) => {
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        headers.set('Authorization', `Bearer ${bearer}`);
+
+        return this.fetchFn(input, { ...init, headers });
+      };
+
+      let response = await sendWith(secret);
+      const isStreamBody = typeof ReadableStream !== 'undefined' && init?.body instanceof ReadableStream;
+      if (response.status === 401 && refresh && !isStreamBody && !(input instanceof Request)) {
+        const fresh = await refresh();
+        if (fresh && fresh !== secret) {
+          response = await sendWith(fresh);
+        }
+      }
+
       if (response.status === 401) {
         await onRefused?.();
       }
@@ -170,14 +248,61 @@ export class GitAuthenticator {
   async finishCallback(url: URL): Promise<{ status: number; html: string }> {
     const page = (status: number, title: string, body: string) => ({ status, html: renderOAuthPage(title, body, status < 400) });
     const state = url.searchParams.get('state') ?? '';
+    const code = url.searchParams.get('code');
+    const refusal = url.searchParams.get('error');
+
+    if (this.parts.pendingStore) {
+      const stored = await this.parts.pendingStore.take(state);
+      if (!stored) {
+        return page(400, 'Sign-in failed', 'This sign-in has expired. Start it again from the app.');
+      }
+
+      const resolved = await this.parts.directory.get(stored.ownerId, stored.serverId);
+      if (!resolved?.provider.auth.oauth) {
+        return page(400, 'Sign-in failed', 'That git server is no longer available.');
+      }
+
+      const flow: SignInFlow = { ownerId: stored.ownerId, resolved, client: stored.client, request: stored.request };
+      if (!code) {
+        this.fail(
+          flow,
+          stored.flowId,
+          new AbortController().signal,
+          new Error(refusal ? `The host refused the sign-in: ${refusal}.` : 'The host sent no sign-in code.')
+        );
+
+        return page(400, 'Sign-in failed', 'The host did not sign you in. Go back to the app and try again.');
+      }
+
+      const oauth = resolved.provider.auth.oauth;
+      const endpoints = oauth.endpoints(resolved.server);
+      const config: PkceFlowConfig = {
+        authorizeUrl: endpoints.authorize ?? '',
+        tokenUrl: endpoints.token,
+        clientId: stored.client.clientId,
+        scope: (stored.client.scopes ?? oauth.scopes).join(' '),
+        encoding: oauth.encoding ?? 'form',
+        callbackPath: LOOPBACK_PATH,
+        headers: () => this.tokenHeaders(stored.client, oauth.clientAuth),
+        extraAuthorizeParams: { response_type: 'code' },
+        extraTokenParams: this.tokenParams(stored.client, oauth.clientAuth)
+      };
+      try {
+        const tokens = await exchangePkceCode(config, code, stored.verifier, { callbackUrl: stored.callbackUrl, fetchFn: this.fetchFn });
+        await this.complete(flow, stored.flowId, new AbortController().signal, tokens);
+      } catch (error) {
+        this.fail(flow, stored.flowId, new AbortController().signal, error);
+      }
+
+      return page(200, 'Signed in', 'You can close this tab and go back to the app.');
+    }
+
     const pending = this.pendingCallbacks.get(state);
     this.pendingCallbacks.delete(state);
     if (!pending || pending.expiresAt < Date.now()) {
       return page(400, 'Sign-in failed', 'This sign-in has expired. Start it again from the app.');
     }
 
-    const code = url.searchParams.get('code');
-    const refusal = url.searchParams.get('error');
     if (!code) {
       pending.fail(new Error(refusal ? `The host refused the sign-in: ${refusal}.` : 'The host sent no sign-in code.'));
 
@@ -208,7 +333,9 @@ export class GitAuthenticator {
     const required = resolved.provider.auth.requiredScopes ?? [];
     const granted = new Set((identity.scopes ?? '').split(/[\s,]+/).filter(Boolean));
     if (identity.scopes && required.length && !required.some((set) => set.every((scope) => granted.has(scope)))) {
-      throw new Error(`This token is missing the scopes it needs (granted: ${identity.scopes}; needs one of: ${required.map((set) => set.join(' ')).join(' or ')}).`);
+      throw new Error(
+        `This token is missing the scopes it needs (granted: ${identity.scopes}; needs one of: ${required.map((set) => set.join(' ')).join(' or ')}).`
+      );
     }
 
     return identity;
@@ -270,8 +397,19 @@ export class GitAuthenticator {
     }
   }
 
-  private tokenParams(client: GitOAuthClient): Record<string, string> {
-    return client.clientSecret ? { client_secret: client.clientSecret } : {};
+  private tokenParams(client: GitOAuthClient, clientAuth?: 'body' | 'basic'): Record<string, string> {
+    return client.clientSecret && clientAuth !== 'basic' ? { client_secret: client.clientSecret } : {};
+  }
+
+  private tokenHeaders(client: GitOAuthClient, clientAuth?: 'body' | 'basic'): Record<string, string> {
+    if (client.clientSecret && clientAuth === 'basic') {
+      return {
+        Accept: 'application/json',
+        Authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString('base64')}`
+      };
+    }
+
+    return { Accept: 'application/json' };
   }
 
   private async startDevice(flow: SignInFlow): Promise<GitOAuthFlowStart> {
@@ -284,8 +422,8 @@ export class GitAuthenticator {
       clientId: client.clientId,
       scope: (client.scopes ?? oauth.scopes).join(' '),
       encoding: oauth.encoding ?? 'form',
-      headers: () => ({ Accept: 'application/json' }),
-      extraTokenParams: this.tokenParams(client)
+      headers: () => this.tokenHeaders(client, oauth.clientAuth),
+      extraTokenParams: this.tokenParams(client, oauth.clientAuth)
     };
     const authorization = await startDeviceAuth(config, this.fetchFn);
     const flowId = `git-${randomUUID()}`;
@@ -317,8 +455,9 @@ export class GitAuthenticator {
       scope: (client.scopes ?? oauth.scopes).join(' '),
       encoding: oauth.encoding ?? 'form',
       callbackPath: LOOPBACK_PATH,
+      headers: () => this.tokenHeaders(client, oauth.clientAuth),
       extraAuthorizeParams: { response_type: 'code' },
-      extraTokenParams: this.tokenParams(client)
+      extraTokenParams: this.tokenParams(client, oauth.clientAuth)
     };
     const pkce = generatePkcePair();
     const state = randomBytes(16).toString('base64url');
@@ -331,15 +470,26 @@ export class GitAuthenticator {
 
     if (this.parts.redirect.kind === 'hub') {
       const callbackUrl = this.redirectUri;
+      const expiresAt = Date.now() + FLOW_TIMEOUT_MS;
       this.activeFlows.set(flowId, controller);
-      this.pendingCallbacks.set(state, {
-        ownerId,
-        flowId,
-        expiresAt: Date.now() + FLOW_TIMEOUT_MS,
-        finish: (code) => exchange(code, callbackUrl).catch((error) => this.fail(flow, flowId, controller.signal, error)),
-        fail: (error) => this.fail(flow, flowId, controller.signal, error)
-      });
-      controller.signal.addEventListener('abort', () => this.pendingCallbacks.delete(state), { once: true });
+      if (this.parts.pendingStore) {
+        await this.parts.pendingStore.save(
+          state,
+          { ownerId, flowId, serverId: resolved.server.id, client, verifier: pkce.verifier, callbackUrl, request: flow.request },
+          expiresAt
+        );
+        controller.signal.addEventListener('abort', () => void this.parts.pendingStore?.remove(state), { once: true });
+      } else {
+        this.pendingCallbacks.set(state, {
+          ownerId,
+          flowId,
+          expiresAt,
+          finish: (code) => exchange(code, callbackUrl).catch((error) => this.fail(flow, flowId, controller.signal, error)),
+          fail: (error) => this.fail(flow, flowId, controller.signal, error)
+        });
+        controller.signal.addEventListener('abort', () => this.pendingCallbacks.delete(state), { once: true });
+      }
+
       const authorizeUrl = buildPkceAuthorizeUrl(config, callbackUrl, pkce.challenge, state);
       this.parts.openExternal(ownerId, authorizeUrl);
 
@@ -435,8 +585,8 @@ export class GitAuthenticator {
           tokenUrl: endpoints.token,
           clientId,
           encoding: oauth.encoding ?? 'form',
-          headers: () => ({ Accept: 'application/json' }),
-          extraTokenParams: this.tokenParams(client)
+          headers: () => this.tokenHeaders(client, oauth.clientAuth),
+          extraTokenParams: this.tokenParams(client, oauth.clientAuth)
         },
         refreshToken,
         this.fetchFn

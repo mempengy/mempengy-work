@@ -85,10 +85,6 @@ export class GitEgress {
       return 'This server does not let chats use personal git credentials.';
     }
 
-    if (this.policy.allowedHosts.length && !this.policy.allowedHosts.includes(request.host.toLowerCase())) {
-      return `This server does not let credentials be used with ${request.host}.`;
-    }
-
     if (request.chatId !== null && !(await this.options.ownsChat(request.chatId, request.ownerId))) {
       return 'That chat is not yours.';
     }
@@ -98,8 +94,15 @@ export class GitEgress {
     }
 
     const hosts = await this.options.accounts.hostsOf(request.ownerId);
+    if (!hosts.includes(request.host.toLowerCase())) {
+      if (this.policy.allowedHosts.length && !this.policy.allowedHosts.includes(request.host.toLowerCase())) {
+        return `This server does not let credentials be used with ${request.host}.`;
+      }
 
-    return hosts.includes(request.host.toLowerCase()) ? null : 'You have no account for that host.';
+      return 'You have no account for that host.';
+    }
+
+    return null;
   }
 
   /** Serves one connection a computer opened to `request.host`. Call after `refusal` returned null. */
@@ -158,7 +161,7 @@ export class GitEgress {
       const secret = account ? await this.options.accounts.use(tunnel.ownerId, account.id) : null;
       const headers = Object.fromEntries(Object.entries(incoming.headers).filter(([name]) => !HOP_BY_HOP.has(name)));
       if (account && secret) {
-        headers.authorization = this.options.accounts.authorizationFor(account, pathOnly, secret);
+        headers.authorization = this.options.accounts.authorizationFor(account, pathOnly, secret, tunnel.host);
       }
 
       const upstream = this.upstreamRequest(tunnel, { method, path, headers });

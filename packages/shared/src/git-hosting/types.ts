@@ -19,6 +19,8 @@ export interface GitServerInfo {
   canReview: boolean;
   /** Where a person makes a token on this server. */
   tokenUrl: string;
+  /** Where an administrator registers an OAuth app on this server. */
+  appRegistrationUrl: string;
   /** Set when the administrator's entry for this server is wrong: why, in words. Nobody can sign in until it is fixed. */
   problem?: string;
   /** For a server the person added: the OAuth client id they gave, if any. */
@@ -57,6 +59,8 @@ export interface GitHostingView {
   canAdd: boolean;
   /** Why not, in words. */
   reason: string;
+  /** Set when the local admin config file (`git.yaml`) could not be read: why, in words. */
+  configProblem?: string;
   /** Whether the person may add servers of their own (self-hosted ones). */
   canAddServers: boolean;
   /** When not empty, the only hosts that may be used. */

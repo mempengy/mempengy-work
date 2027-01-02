@@ -77,7 +77,8 @@ async function setUp(database: string, policy: Partial<EgressPolicy> = {}) {
     gitUpstreamOf: () => new URL(host.url),
     gitPolicy: { ...DEFAULT_EGRESS_POLICY, ...policy }
   });
-  const credential = await plane.gitCredentials.add('alice', { label: 'Work', kind: 'github', host: 'git.example', secret: TOKEN });
+  const server = await plane.git.addServer('alice', { providerId: 'github', baseUrl: 'https://git.example', label: 'Git Example' });
+  const credential = await plane.git.accounts.add('alice', { serverId: server.id, label: 'Work', method: 'token', secret: TOKEN });
   const chat = await newChat(plane, 'alice');
   const alice = await joinContainer(plane, 'alice');
   const carried = () => ({ [CHAT_HEADER]: chat.id });
@@ -122,7 +123,7 @@ test('a compressed push is refused when pushes are checked, as the old proxy doe
   assert.equal(answer.status, 403);
   assert.match(await answer.text(), /compressed/);
   // The audit is written behind the answer.
-  const read = () => runAsOwner('alice', () => plane.appDb.selectFrom('repo_credential_uses').selectAll().execute());
+  const read = () => runAsOwner('alice', () => plane.appDb.selectFrom('git_account_uses').selectAll().execute());
   let uses = await read();
   for (let tries = 0; !uses.length && tries < 200; tries++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -194,16 +195,27 @@ test('a host’s refusal of the credential does not say the credential back', as
   const answer = await fetchRefs();
   assert.equal(answer.status, 401);
   assert.doesNotMatch(await answer.text(), /eC1hY2Nlc3MtdG9rZW46/);
-  const [saved] = await plane.gitCredentials.list('alice');
+  const [saved] = await plane.git.list('alice');
   assert.equal(saved.needsSignIn, true);
 });
 
-test('a container is told which credentials it may ask for, without their secrets, and tracks approval in the loop', async () => {
+test('a container is told which accounts it may ask for, without their secrets, and tracks approval in the loop', async () => {
   const { alice, credential } = await setUp('git');
   const setup = await alice.value<ContainerSetup>('setup.read', []);
-  assert.deepEqual(setup.gitCredentials, [{ id: credential.id, label: 'Work', host: 'git.example', pathPrefix: '', isAsked: true }]);
+  assert.deepEqual(setup.gitAccounts, [
+    {
+      id: credential.id,
+      serverId: credential.serverId,
+      providerId: 'github',
+      method: 'token',
+      label: 'Work',
+      host: 'git.example',
+      pathPrefix: '',
+      isAsked: true
+    }
+  ]);
   const approvals = new NetworkApprovals();
-  const access = openGitAccess(() => setup.gitCredentials, approvals).access();
+  const access = openGitAccess(() => setup, approvals).access();
   assert.ok(approvals.needsGitApproval('chat', { host: 'Git.Example', path: 'repo.git' }));
   assert.ok(!approvals.needsGitApproval('chat', { host: 'other.example' }));
   assert.equal(await fieldOf(access.find('chat', 'git.example', '/repo.git'), 'id'), credential.id);

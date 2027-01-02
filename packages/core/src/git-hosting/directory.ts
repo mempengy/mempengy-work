@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { isSafeAuthUrl } from '../agent/providers/auth/device-code';
 import type { AppDb } from '../domains';
 import { runUnscoped } from '../ownership';
-import { hostOf, normalizeBaseUrl } from '@mempengy/shared/git-hosting/urls';
+import { hostOf, normalizeBaseUrl, pathUnder } from '@mempengy/shared/git-hosting/urls';
 import type { GitServerDraft } from '@mempengy/shared/git-hosting/types';
 import type { GitServersConfig } from './admin-config';
 import type { GitProvider, GitServer } from './contract';
@@ -25,9 +25,31 @@ export interface GitServerDirectoryOptions {
   isStrict: boolean;
 }
 
+/** The canonical location key for a server: host plus lowercase base path, so two servers on one host under different subpaths coexist. */
+function locationKey(baseUrl: string, fallbackHost: string): string {
+  try {
+    const parsed = new URL(baseUrl);
+    const basePath = parsed.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+
+    return `${parsed.hostname.toLowerCase()}/${basePath}`;
+  } catch {
+    return `${fallbackHost.toLowerCase()}/`;
+  }
+}
+
+function basePathLength(baseUrl: string): number {
+  try {
+    return new URL(baseUrl).pathname.replace(/^\/+|\/+$/g, '').length;
+  } catch {
+    return 0;
+  }
+}
+
 export class GitServerDirectory {
   private readonly providers = new Map<string, GitProvider>();
   private readonly fixed: ResolvedServer[] = [];
+  /** Maps a replaced public server's id to the admin server id at the same location, so existing accounts stay reachable. */
+  private readonly replacedPublicIds = new Map<string, string>();
 
   constructor(
     private readonly db: AppDb,
@@ -42,7 +64,7 @@ export class GitServerDirectory {
     }
 
     const admin = options.admin.servers.map((entry) => this.adminServer(entry));
-    const adminHosts = new Set(admin.map((resolved) => resolved.server.host));
+    const adminByLocation = new Map(admin.map((resolved) => [locationKey(resolved.server.baseUrl, resolved.server.host), resolved.server.id]));
     const publicServers = options.providers.flatMap((provider) =>
       provider.publicServers.map((entry): ResolvedServer => {
         const baseUrl = normalizeBaseUrl(entry.baseUrl);
@@ -50,7 +72,19 @@ export class GitServerDirectory {
         return { provider, server: { id: entry.id, providerId: provider.id, baseUrl, host: hostOf(baseUrl), label: entry.label, origin: 'public' } };
       })
     );
-    this.fixed = [...admin, ...publicServers.filter((resolved) => !adminHosts.has(resolved.server.host))];
+    const keptPublic: ResolvedServer[] = [];
+    for (const resolved of publicServers) {
+      const replacement = adminByLocation.get(locationKey(resolved.server.baseUrl, resolved.server.host));
+      if (replacement) {
+        if (replacement !== resolved.server.id) {
+          this.replacedPublicIds.set(resolved.server.id, replacement);
+        }
+      } else {
+        keptPublic.push(resolved);
+      }
+    }
+
+    this.fixed = [...admin, ...keptPublic];
   }
 
   provider(id: string): GitProvider | undefined {
@@ -80,11 +114,11 @@ export class GitServerDirectory {
   }
 
   async list(ownerId: string): Promise<ResolvedServer[]> {
-    const fixedHosts = new Set(this.fixed.map((resolved) => resolved.server.host));
+    const fixedLocations = new Set(this.fixed.map((resolved) => locationKey(resolved.server.baseUrl, resolved.server.host)));
     const rows = await runUnscoped(() => this.db.selectFrom('git_servers').selectAll().where('owner_id', '=', ownerId).orderBy('created_at').execute());
     const own = rows.flatMap((row): ResolvedServer[] => {
       const provider = this.providers.get(row.provider_id);
-      if (!provider || fixedHosts.has(row.host) || !this.options.admin.allowUserServers) {
+      if (!provider || fixedLocations.has(locationKey(row.base_url, row.host)) || !this.options.admin.allowUserServers) {
         return [];
       }
 
@@ -107,14 +141,55 @@ export class GitServerDirectory {
     return [...this.fixed, ...own];
   }
 
+  /** Resolves a stored server id, following any admin replacement of a public server so existing accounts stay attached. */
+  canonicalId(serverId: string): string {
+    return this.replacedPublicIds.get(serverId) ?? serverId;
+  }
+
   async get(ownerId: string, serverId: string): Promise<ResolvedServer | undefined> {
-    return (await this.list(ownerId)).find((resolved) => resolved.server.id === serverId);
+    const wanted = this.canonicalId(serverId);
+
+    return (await this.list(ownerId)).find((resolved) => resolved.server.id === wanted);
   }
 
   async forHost(ownerId: string, host: string): Promise<ResolvedServer | undefined> {
     const wanted = host.toLowerCase();
 
     return (await this.list(ownerId)).find((resolved) => resolved.server.host === wanted);
+  }
+
+  /** Finds the most specific server matching `host` and `requestPath` (longest base path first), or matching one of its `apiOrigins`. */
+  async forRequest(ownerId: string, host: string, requestPath: string): Promise<{ resolved: ResolvedServer; relativePath: string } | undefined> {
+    const wanted = host.toLowerCase();
+    const all = await this.list(ownerId);
+    const onHost = all
+      .filter((resolved) => !resolved.problem && resolved.server.host === wanted)
+      .sort((a, b) => basePathLength(b.server.baseUrl) - basePathLength(a.server.baseUrl));
+    for (const resolved of onHost) {
+      const relative = pathUnder(resolved.server.baseUrl, requestPath);
+      if (relative !== null) {
+        return { resolved, relativePath: `/${relative}` };
+      }
+    }
+
+    for (const resolved of all) {
+      if (resolved.problem) {
+        continue;
+      }
+
+      const matchesApi = resolved.provider.transport.apiOrigins(resolved.server).some((origin) => {
+        try {
+          return new URL(origin).hostname.toLowerCase() === wanted;
+        } catch {
+          return false;
+        }
+      });
+      if (matchesApi) {
+        return { resolved, relativePath: requestPath };
+      }
+    }
+
+    return undefined;
   }
 
   async add(ownerId: string, draft: GitServerDraft): Promise<GitServer> {
@@ -133,8 +208,10 @@ export class GitServerDirectory {
     }
 
     const host = hostOf(baseUrl);
-    if (await this.forHost(ownerId, host)) {
-      throw new Error(`${host} is already a server here.`);
+    const key = locationKey(baseUrl, host);
+    const existing = (await this.list(ownerId)).find((resolved) => locationKey(resolved.server.baseUrl, resolved.server.host) === key);
+    if (existing) {
+      throw new Error(`${baseUrl} is already a server here.`);
     }
 
     const row = {

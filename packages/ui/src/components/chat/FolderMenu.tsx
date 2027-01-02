@@ -62,7 +62,7 @@ export function FolderMenu({ threadId, folder, isRunning, rowClass }: FolderMenu
         {!isWeb && <MenuItem onSelect={() => void api.folder.reveal(threadId)}>{words.reveal}</MenuItem>}
         {url && (
           <MenuItem onSelect={() => (isWeb ? window.open(url, '_blank', 'noopener,noreferrer') : void api.folder.openRepository(threadId))}>
-            {new URL(url).hostname === 'github.com' ? words.openOnGitHub : words.openRepository}
+            {words.openRepository}
           </MenuItem>
         )}
         {(!isWeb || url) && <MenuSeparator />}

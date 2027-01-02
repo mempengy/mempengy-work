@@ -268,7 +268,11 @@ export class SandboxManager {
     settings: SandboxSettings,
     isUnsandboxed: boolean
   ): Run & { release: () => void } {
-    const token = this.grants.register({ scope: { kind: 'chat', chatId }, hasNetwork: run.policy.network || isUnsandboxed, hasRegistries: !!settings.registries });
+    const token = this.grants.register({
+      scope: { kind: 'chat', chatId },
+      hasNetwork: run.policy.network || isUnsandboxed,
+      hasRegistries: !!settings.registries
+    });
     const policy: SandboxPolicy = run.policy.network
       ? run.policy
       : { ...run.policy, registryPort: this.proxyPort, ...(this.proxy?.socketPath ? { registrySocket: this.proxy.socketPath } : {}) };
@@ -276,7 +280,10 @@ export class SandboxManager {
     return {
       ...run,
       policy,
-      request: { ...run.request, env: { ...run.request.env, ...egressEnv(this.proxyPort, token, this.egressPort?.caBundlePath()) } },
+      request: {
+        ...run.request,
+        env: { ...run.request.env, ...egressEnv(this.proxyPort, token, this.egressPort?.caBundlePath(), undefined, this.egressPort?.cliEnv?.()) }
+      },
       release: () => this.grants.release(token)
     };
   }
@@ -293,7 +300,10 @@ export class SandboxManager {
     await this.proxyReady;
     const token = this.grants.register({ scope: { kind: 'service', ownerId }, hasNetwork: true, hasRegistries: false });
 
-    return { env: egressEnv(this.proxyPort, token, this.egressPort.caBundlePath()), release: () => this.grants.release(token) };
+    return {
+      env: egressEnv(this.proxyPort, token, this.egressPort.caBundlePath(), undefined, this.egressPort.cliEnv?.()),
+      release: () => this.grants.release(token)
+    };
   }
 
   async dispose() {

@@ -235,17 +235,29 @@ You do not need to configure these; they explain what users will report.
 
 ## 10. Git
 
-Computers never hold a git token. A command that runs on a computer with git credentials routed gets `HTTPS_PROXY` pointing at a proxy on the computer, a CA bundle, and dummy `GH_TOKEN`/`GITLAB_TOKEN` values. The proxy carries the connection over the executor channel to the server, which ends TLS with a certificate from its own CA, adds the credential and forwards the request. Every use is audited (`repo_credential_uses`, 30 days; never the secret or query strings).
+Computers never hold a git token. On Desktop, commands run through a local egress proxy with a CA bundle; in containers, git points at the control plane's git address and API calls go through the gateway. Every use is audited (`git_account_uses`, 30 days; never the secret or query strings).
 
-People add a GitHub token, a GitLab token, or a username and password in **Settings > Advanced > Git credentials**, optionally for one path prefix. A chat asks to use one through the `credential_access` tool.
+People sign in to git servers (public, administrator-configured, or self-hosted) in **Settings > Connections > Git**, optionally scoped to a path prefix. A chat asks to use an account through the `credential_access` tool.
 
 ```yaml
 git:
   allowUserCredentials: true # default true; false hides adding and stops use
+  allowUserServers: true # default true; false restricts users to public and admin servers
   allowedHosts: [github.com, gitlab.example.org] # default []: no restriction
-  requireApproval: true # default true: a chat must be allowed per credential
+  requireApproval: true # default true: a chat must be allowed per account
   pushBranchPrefix: 'pengy/' # default unset; must match ^[A-Za-z0-9._-]+\/$
+  servers:
+    - id: acme-gitlab
+      provider: gitlab
+      baseUrl: https://gitlab.example.org
+      label: Acme GitLab
+      oauth:
+        clientId: 0b12e4 # public PKCE app; omit clientSecret when public
+        # clientSecret: { env: ACME_GITLAB_SECRET } # confidential apps only sign in on a Hub
+        # scopes: [api, read_user] # optional override
 ```
+
+The desktop app reads the same `git` section from `git.yaml` in its config folder (confidential `clientSecret` apps are not offered on standalone desktop; users sign in with a token instead). On a Hub, a misconfigured `git.servers` entry stops startup; on Desktop, the server is shown as misconfigured in Settings. The Hub OAuth callback URI is `{publicUrl}/oauth/git/callback`.
 
 `pushBranchPrefix` is enforced on the server: a push is answered with 403 unless every ref it changes is a branch under the prefix (tags, deleting other branches, or a body that cannot be read are refused). Reads are untouched. Limits: 1200 requests a minute per person; HTTP/1.1 only; no SSH; clients that ignore `HTTPS_PROXY` or pin certificates send no credential and fail (they are never given the secret); a chat's allowance is lost on a server restart. **Not verified** against real GitHub or GitLab.
 

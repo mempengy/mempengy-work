@@ -19,11 +19,13 @@ export interface ReviewConfirmDialogProps {
 }
 
 function remoteNameOf(review: LoadedReview): string | null {
-  if (review.session.source === 'github') {
-    return copy.sources.github;
+  if (review.session.source === 'git') {
+    return null;
   }
 
-  return review.session.source === 'gitlab' ? copy.sources.gitlab : null;
+  const server = review.session.hostId ? reviewConfig.value?.servers.find((entry) => entry.server.id === review.session.hostId)?.server : undefined;
+
+  return server?.label ?? copy.sources.remote;
 }
 
 /** Asks what to review with before a Pengy review starts: the model, the skills, a note, and a reminder that nothing leaves the computer. */

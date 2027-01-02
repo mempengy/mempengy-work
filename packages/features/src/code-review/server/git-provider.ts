@@ -1,9 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { AS_CONFIGURED_ENV, gitExec, gitRaw } from '@mempengy/feature-api/main';
-import { parseUnifiedDiff } from '@mempengy/shared/git-hosting/diff-parser';
-import { parseGitRemoteUrl } from '@mempengy/shared/features/code-review/common/remote-url';
-import type { DetectedRemote, DiffFile, GitRefsResult } from '@mempengy/shared/features/code-review/common/types';
+import { AS_CONFIGURED_ENV, gitExec, gitRaw, parseUnifiedDiff } from '@mempengy/feature-api/main';
+import type { DiffFile, GitRefsResult } from '@mempengy/shared/features/code-review/common/types';
 
 export const WORKING_TREE_REF = '__WORKING_TREE__';
 
@@ -66,42 +64,22 @@ export async function listGitRefs(repoPath: string): Promise<GitRefsResult> {
   return { repoPath: folder, currentBranch, branches, tags, hasUncommitted };
 }
 
-export async function detectGitRemotes(repoPath: string, knownGitLabHosts: readonly string[] = []): Promise<DetectedRemote[]> {
+/** The remote URLs configured on `origin` and `upstream`, deduplicated in order. */
+export async function listGitRemoteUrls(repoPath: string): Promise<string[]> {
   const folder = resolve(repoPath);
   const candidates = await Promise.all(
     ['origin', 'upstream'].map(async (name) => {
       try {
         const res = await gitExec(folder, ['remote', 'get-url', name], { acceptExitCodes: [0, 2, 128], env: AS_CONFIGURED_ENV });
-        const url = res.code === 0 ? res.stdout.trim() : '';
 
-        return url ? parseGitRemoteUrl(url, knownGitLabHosts) : null;
+        return res.code === 0 ? res.stdout.trim() : '';
       } catch {
-        return null;
+        return '';
       }
     })
   );
 
-  const seen = new Set<string>();
-  const remotes: DetectedRemote[] = [];
-  for (const remote of candidates) {
-    if (!remote) {
-      continue;
-    }
-
-    const key = `${remote.source}:${remote.host.toLowerCase()}:${remote.repoSlug.toLowerCase()}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      remotes.push(remote);
-    }
-  }
-
-  return remotes;
-}
-
-export async function detectGitRemote(repoPath: string, knownGitLabHosts: readonly string[] = []): Promise<DetectedRemote | null> {
-  const remotes = await detectGitRemotes(repoPath, knownGitLabHosts);
-
-  return remotes[0] ?? null;
+  return [...new Set(candidates.filter(Boolean))];
 }
 
 /** Resolves a local ref (branch, tag, HEAD~1, SHA) to its full 40-char commit SHA, or null if not resolvable. */

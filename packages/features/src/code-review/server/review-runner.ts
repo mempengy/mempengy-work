@@ -3,8 +3,7 @@ import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type BaseMessage }
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { tool, type StructuredToolInterface } from '@langchain/core/tools';
 import { z } from 'zod';
-import type { FeatureContext } from '@mempengy/feature-api/main';
-import { estimateDiffTokens, extractHunkContext, formatNumberedDiff, resolveDiffAnchor } from '@mempengy/shared/git-hosting/diff-parser';
+import { estimateDiffTokens, extractHunkContext, formatNumberedDiff, resolveDiffAnchor, type FeatureContext } from '@mempengy/feature-api/main';
 import type { CommentThread, DiffFile, DiffSide, FindingSeverity, LoadedReview, PrivateNote } from '@mempengy/shared/features/code-review/common/types';
 import { codeReviewContract } from '@mempengy/shared/features/code-review/shared';
 import type { CodeLookup } from './code-lookup';

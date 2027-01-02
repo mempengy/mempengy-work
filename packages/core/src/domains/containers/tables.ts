@@ -46,7 +46,7 @@ export interface ContainerSubmissionsTable {
 export interface OAuthPendingStatesTable {
   state: string;
   owner_id: string;
-  kind: 'connector' | 'provider';
+  kind: 'connector' | 'provider' | 'git';
   mode: 'redirect' | 'device';
   target_id: string;
   payload_encrypted: string;

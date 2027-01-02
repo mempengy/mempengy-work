@@ -10,7 +10,8 @@ const server: GitServerInfo = {
   origin: 'user',
   methods: ['password'],
   canReview: false,
-  tokenUrl: 'https://git.example.com'
+  tokenUrl: 'https://git.example.com',
+  appRegistrationUrl: 'https://git.example.com'
 };
 
 const account: GitAccountInfo = {
@@ -44,7 +45,13 @@ export const fakeGitHosting = {
     isApprovalRequired: true,
     uses: []
   }),
-  'gitHosting:addServer': async (draft) => ({ ...server, id: 'added', baseUrl: draft.baseUrl, host: new URL(draft.baseUrl).hostname, providerId: draft.providerId }),
+  'gitHosting:addServer': async (draft) => ({
+    ...server,
+    id: 'added',
+    baseUrl: draft.baseUrl,
+    host: new URL(draft.baseUrl).hostname,
+    providerId: draft.providerId
+  }),
   'gitHosting:removeServer': async () => true,
   'gitHosting:addAccount': async (draft) => ({ ...account, id: 'g2', serverId: draft.serverId, label: draft.label ?? account.label, method: draft.method }),
   'gitHosting:updateAccount': async (accountId, update) => ({ ...account, id: accountId, label: update.label ?? account.label }),

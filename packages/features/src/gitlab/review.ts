@@ -1,8 +1,15 @@
 // GitLab's review API for code review: merge requests, their discussions, files at a commit and blame. Every call is given a client that
 // the core already signed in, for gitlab.com or a self-managed server.
-import type { GitHttp, GitReviewApi, GitServer } from '@mempengy/feature-api/main';
-import { parseSingleFilePatch } from '@mempengy/shared/git-hosting/diff-parser';
-import type { ChangeRequestMatch, CommentThread, DiffFileStatus, RepoRef } from '@mempengy/shared/git-hosting/review';
+import {
+  parseSingleFilePatch,
+  type ChangeRequestMatch,
+  type CommentThread,
+  type DiffFileStatus,
+  type GitHttp,
+  type GitReviewApi,
+  type GitServer,
+  type RepoRef
+} from '@mempengy/feature-api/main';
 
 interface GitLabProjectDto {
   path_with_namespace: string;
@@ -194,7 +201,12 @@ class GitLabApi {
   }
 }
 
-async function findByCommit(api: GitLabApi, repo: RepoRef, headSha: string, options: { baseRef?: string; upstreamSha?: string }): Promise<ChangeRequestMatch | null> {
+async function findByCommit(
+  api: GitLabApi,
+  repo: RepoRef,
+  headSha: string,
+  options: { baseRef?: string; upstreamSha?: string }
+): Promise<ChangeRequestMatch | null> {
   const found = (request: GitLabMrDto, state: ChangeRequestMatch['state'], matchKind: ChangeRequestMatch['matchKind']): ChangeRequestMatch => ({
     ...repo,
     number: request.iid,

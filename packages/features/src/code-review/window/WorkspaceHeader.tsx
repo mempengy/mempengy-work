@@ -1,6 +1,6 @@
 import { folderName } from './codeFolders';
 import { ArrowLeft, ChevronRight, Columns2, GitMerge, GitPullRequest, PanelLeft, Rows2, Search, SlidersHorizontal } from 'lucide-react';
-import { cn, headerCollapsedPl, personaName, sidebarOpen } from '@mempengy/feature-api/renderer';
+import { cn, gitProviderView, headerCollapsedPl, personaName, sidebarOpen } from '@mempengy/feature-api/renderer';
 import { Badge } from '@mempengy/ui/components/ui/badge';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@mempengy/ui/components/ui/popover';
@@ -12,7 +12,7 @@ import { openDiffSearch } from './diffSearch';
 import { openReview } from './openReview';
 import { ProgressPill } from './ProgressPill';
 import { ReviewWithAiButton } from './ReviewWithAiButton';
-import { activeReview, updateReviewPreferences } from './state';
+import { activeReview, reviewConfig, updateReviewPreferences } from './state';
 
 function repositoryLabel(review: LoadedReview): string {
   if (review.session.repoSlug) {
@@ -125,15 +125,18 @@ export function WorkspaceHeader({
           className="no-drag shrink-0 gap-1"
           onClick={() => {
             const hint = review.linkedPullHint!;
-            if (hint.source === 'github') {
-              void openReview({ kind: 'github', slug: hint.repoSlug, number: hint.number });
-            } else {
-              void openReview({ kind: 'gitlab', serverId: hint.serverId ?? 'gitlab.com', projectPath: hint.repoSlug, iid: hint.number });
-            }
+            void openReview({ kind: 'remote', serverId: hint.serverId, slug: hint.slug, number: hint.number });
           }}
         >
           <GitPullRequest size={11} />
-          {copy.diff.unpushedPullHint(review.linkedPullHint.source === 'github' ? 'PR #' : 'MR !', review.linkedPullHint.number)}
+          {(() => {
+            const hint = review.linkedPullHint!;
+            const server = reviewConfig.value?.servers.find((entry) => entry.server.id === hint.serverId)?.server;
+            const view = server ? gitProviderView(server.providerId) : undefined;
+            const prefix = view?.changeRequest ? `${view.changeRequest.short} ` : '#';
+
+            return copy.diff.unpushedPullHint(prefix, hint.number);
+          })()}
         </Button>
       )}
       <span className="flex-1" />

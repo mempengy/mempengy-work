@@ -1,16 +1,11 @@
-import { implement, type MainFeature } from '@mempengy/feature-api/main';
-import { estimateDiffTokens } from '@mempengy/shared/git-hosting/diff-parser';
+import { estimateDiffTokens, implement, type MainFeature } from '@mempengy/feature-api/main';
 import { hasPersonaMention } from '@mempengy/shared/features/code-review/common/mention-guard';
-import { normalizeHost, parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
-import type { LoadedReview, MatchedRemotePull, ReviewSessionSummary } from '@mempengy/shared/features/code-review/common/types';
+import type { LoadedReview, MatchedRemotePull, RepoRef, ReviewSessionSummary } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
-import { gitAccountGatewaySecrets } from './server/gateway';
-import { ReviewAuthManager } from './server/auth';
 import { createHybridCodeLookup, createLocalCodeLookup } from './server/code-lookup';
 import {
-  detectGitRemote,
-  detectGitRemotes,
   listGitRefs,
+  listGitRemoteUrls,
   loadLocalGitDiff,
   readLocalFileLines,
   resolveLocalCommitSha,
@@ -18,8 +13,7 @@ import {
   splitFileLines,
   WORKING_TREE_REF
 } from './server/git-provider';
-import { GitHubProvider } from './server/github-provider';
-import { GitLabProvider } from './server/gitlab-provider';
+import { readPreferences } from './server/preferences';
 import { RepoCacheManager } from './server/repo-cache';
 import { ReviewRunner, type ActiveReviewContext } from './server/review-runner';
 import { settleWithin } from './server/settle';
@@ -35,14 +29,10 @@ interface LocalRepository {
 
 export const codeReviewMain: MainFeature = {
   manifest: codeReview,
-  gatewaySecrets: gitAccountGatewaySecrets,
   dataHalf: codeReviewData,
   controlSetup: codeReviewControl,
   async setup(context) {
     const kept = context.dataClient(codeReviewData.operations);
-    const auth = new ReviewAuthManager(context);
-    const github = new GitHubProvider(auth);
-    const gitlab = new GitLabProvider(auth);
     const runner = new ReviewRunner(context, kept);
     // The cache folder is the caller's own, so each user's clones are kept and served apart.
     const repoCaches = new Map<string, RepoCacheManager>();
@@ -66,24 +56,64 @@ export const codeReviewMain: MainFeature = {
 
     const activeContexts = new Map<string, ActiveReviewContext>();
 
-    const verifyLocalRepoForRemote = async (
-      localRepoPath: string | null | undefined,
-      expected: { source: 'github' | 'gitlab'; host: string; repoSlug: string }
-    ): Promise<LocalRepository | null> => {
+    const requireHosting = () => {
+      if (!context.gitHosting) {
+        throw new Error('Git hosting is not available here.');
+      }
+
+      return context.gitHosting;
+    };
+
+    const requireReviewApi = async (serverId: string) => {
+      const hosting = requireHosting();
+      const api = await hosting.review(serverId);
+      if (!api) {
+        throw new Error('Sign in to this server in Settings → Connections → Git first.');
+      }
+
+      return api;
+    };
+
+    const serverLabelOf = async (serverId: string): Promise<string> => {
+      const servers = (await context.gitHosting?.servers()) ?? [];
+
+      return servers.find((server) => server.id === serverId)?.label ?? serverId;
+    };
+
+    const matchedRemotesIn = async (folder: string): Promise<RepoRef[]> => {
+      const hosting = context.gitHosting;
+      if (!hosting) {
+        return [];
+      }
+
+      const urls = await listGitRemoteUrls(folder);
+      const matches = await Promise.all(urls.map((url) => hosting.matchRemote(url)));
+      const seen = new Set<string>();
+      const remotes: RepoRef[] = [];
+      for (const match of matches) {
+        if (!match) {
+          continue;
+        }
+
+        const key = `${match.serverId}:${match.slug.toLowerCase()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          remotes.push(match);
+        }
+      }
+
+      return remotes;
+    };
+
+    const verifyLocalRepoForRemote = async (localRepoPath: string | null | undefined, expected: RepoRef): Promise<LocalRepository | null> => {
       if (!localRepoPath) {
         return null;
       }
 
       try {
         const folder = await context.openFolder(localRepoPath);
-        const knownGitLabHosts = auth.readSettings().gitlabServers.map((server) => server.baseUrl);
-        const detected = await detectGitRemotes(folder, knownGitLabHosts);
-        const matched = detected.some(
-          (remote) =>
-            remote.source === expected.source &&
-            remote.repoSlug.toLowerCase() === expected.repoSlug.toLowerCase() &&
-            normalizeHost(remote.host) === normalizeHost(expected.host)
-        );
+        const detected = await matchedRemotesIn(folder);
+        const matched = detected.some((remote) => remote.serverId === expected.serverId && remote.slug.toLowerCase() === expected.slug.toLowerCase());
 
         return matched ? { source: localRepoPath, folder } : null;
       } catch {
@@ -92,18 +122,17 @@ export const codeReviewMain: MainFeature = {
     };
 
     const detectRemotePullForLocalDiff = async (input: { repoPath: string; baseRef: string; headRef: string }): Promise<MatchedRemotePull | null> => {
-      if (!input.repoPath || input.headRef === WORKING_TREE_REF) {
+      if (!input.repoPath || input.headRef === WORKING_TREE_REF || !context.gitHosting) {
         return null;
       }
 
       try {
         const folder = await context.openFolder(input.repoPath);
-        const knownGitLabHosts = auth.readSettings().gitlabServers.map((server) => server.baseUrl);
         const [headSha, baseSha, upstreamSha, remotes] = await Promise.all([
           resolveLocalCommitSha(folder, input.headRef),
           resolveLocalCommitSha(folder, input.baseRef),
           resolveLocalUpstreamSha(folder, input.headRef),
-          detectGitRemotes(folder, knownGitLabHosts)
+          matchedRemotesIn(folder)
         ]);
 
         if (!headSha || remotes.length === 0) {
@@ -111,47 +140,20 @@ export const codeReviewMain: MainFeature = {
         }
 
         for (const remote of remotes) {
-          if (remote.source === 'github') {
-            const cred = await auth.getGitHubCredential();
-            if (!cred || cred.needsSignIn) {
-              continue;
-            }
+          const api = await context.gitHosting.review(remote.serverId);
+          if (!api) {
+            continue;
+          }
 
-            const [owner, repo] = remote.repoSlug.split('/');
-            if (!owner || !repo) {
-              continue;
-            }
-
-            const match = await github
-              .findPullRequestByCommit(owner, repo, headSha, {
-                baseRef: input.baseRef,
-                baseSha: baseSha ?? undefined,
-                upstreamSha: upstreamSha ?? undefined
-              })
-              .catch(() => null);
-            if (match) {
-              return match;
-            }
-          } else {
-            const server = auth.findGitLabServerByHost(remote.host);
-            if (!server) {
-              continue;
-            }
-
-            const cred = await auth.getGitLabCredential(server.id);
-            if (!cred || cred.needsSignIn) {
-              continue;
-            }
-
-            const match = await gitlab
-              .findMergeRequestByCommit(server.id, remote.repoSlug, headSha, {
-                baseRef: input.baseRef,
-                upstreamSha: upstreamSha ?? undefined
-              })
-              .catch(() => null);
-            if (match) {
-              return match;
-            }
+          const match = await api
+            .findChangeRequestByCommit(remote, headSha, {
+              baseRef: input.baseRef,
+              baseSha: baseSha ?? undefined,
+              upstreamSha: upstreamSha ?? undefined
+            })
+            .catch(() => null);
+          if (match) {
+            return match;
           }
         }
 
@@ -167,9 +169,8 @@ export const codeReviewMain: MainFeature = {
       headSha: string;
       fallbackRef: string;
       localRepoPath: string | null;
-      resolveAuthHeader: () => Promise<{ origin: string; value: string } | undefined>;
       fetchRemoteFile: (filePath: string) => Promise<string>;
-      blameRemoteFile: (filePath: string, startLine: number, endLine: number) => Promise<string>;
+      blameRemoteFile?: (filePath: string, startLine: number, endLine: number) => Promise<string>;
     }) => {
       let readyBareRepo: string | null = null;
       let syncPromise: Promise<string | null> | null = null;
@@ -178,13 +179,13 @@ export const codeReviewMain: MainFeature = {
         if (!syncPromise) {
           syncPromise = (async () => {
             try {
-              const authHeader = await input.resolveAuthHeader();
+              const hosting = context.gitHosting;
               const result = await repoCache().ensureSnapshot({
                 repoKey: input.repoKey,
                 cloneUrl: input.cloneUrl,
                 headSha: input.headSha,
                 fallbackRef: input.fallbackRef,
-                authHeader
+                gitEnv: hosting ? () => hosting.gitEnv() : undefined
               });
               readyBareRepo = result.bareRepoPath;
 
@@ -198,7 +199,7 @@ export const codeReviewMain: MainFeature = {
         return syncPromise;
       };
 
-      // Kick off background warm-up immediately without blocking PR/MR open.
+      // Kick off background warm-up immediately without blocking change-request open.
       if (!input.localRepoPath) {
         void ensureBareRepo();
       } else {
@@ -254,7 +255,7 @@ export const codeReviewMain: MainFeature = {
 
     const openLocalDiff = async ({ repoPath, baseRef, headRef }: { repoPath: string; baseRef: string; headRef: string }): Promise<LoadedReview> => {
       const folder = await context.openFolder(repoPath);
-      const data = await loadLocalGitDiff(folder, baseRef, headRef);
+      const diff = await loadLocalGitDiff(folder, baseRef, headRef);
       const { session, localThreads, privateNotes, latestRun } = await kept.sessions.open({
         id: `git:${repoPath}:${baseRef}..${headRef}`,
         source: 'git',
@@ -268,113 +269,69 @@ export const codeReviewMain: MainFeature = {
       });
       const review: LoadedReview = {
         session,
-        description: data.description,
-        files: data.files,
+        description: diff.description,
+        files: diff.files,
         threads: localThreads,
         privateNotes,
         latestRun,
-        estimatedTokens: estimateDiffTokens(data.files)
+        estimatedTokens: estimateDiffTokens(diff.files)
       };
       activeContexts.set(session.id, { review, lookup: createLocalCodeLookup(folder, headRef), folder });
 
       return review;
     };
 
-    const loadGitHubPr = async (input: { owner: string; repo: string; number: number; localRepoPath?: string | null }): Promise<LoadedReview> => {
-      const slug = `${input.owner}/${input.repo}`;
-      const [data, verifiedLocalRepo] = await Promise.all([
-        github.loadPullRequest(input.owner, input.repo, input.number),
-        verifyLocalRepoForRemote(input.localRepoPath, { source: 'github', host: 'github.com', repoSlug: slug })
+    const loadChangeRequest = async (input: { serverId: string; slug: string; number: number; localRepoPath?: string | null }): Promise<LoadedReview> => {
+      const hosting = requireHosting();
+      const api = await requireReviewApi(input.serverId);
+      const ref = { serverId: input.serverId, slug: input.slug, number: input.number };
+      const repo: RepoRef = { serverId: input.serverId, slug: input.slug };
+      const [loaded, verifiedLocalRepo, cloneUrl] = await Promise.all([
+        api.loadChangeRequest(ref),
+        verifyLocalRepoForRemote(input.localRepoPath, repo),
+        hosting.cloneUrl(repo)
       ]);
       const { session, privateNotes, latestRun } = await kept.sessions.open({
-        id: `gh:${slug}#${input.number}`,
-        source: 'github',
-        title: data.title,
-        repoPath: verifiedLocalRepo?.source ?? null,
-        hostId: 'github.com',
-        repoSlug: slug,
-        externalId: String(input.number),
-        baseRef: data.baseRef,
-        headRef: data.headRef
-      });
-
-      const review: LoadedReview = {
-        session,
-        description: data.description,
-        url: data.url,
-        remoteState: data.remoteState,
-        diffRefs: data.diffRefs,
-        files: data.files,
-        threads: data.threads,
-        privateNotes,
-        latestRun,
-        estimatedTokens: estimateDiffTokens(data.files)
-      };
-
-      const fetchRemoteFile = (filePath: string) => github.fetchFileAtRef(input.owner, input.repo, filePath, data.diffRefs.headSha);
-      const lookup = createRemoteLookup({
-        repoKey: `github:github.com:${slug.toLowerCase()}`,
-        cloneUrl: `https://github.com/${slug}.git`,
-        headSha: data.diffRefs.headSha,
-        fallbackRef: `refs/pull/${input.number}/head`,
-        localRepoPath: verifiedLocalRepo?.folder ?? null,
-        resolveAuthHeader: () => auth.gitCloneAuthHeader('github'),
-        fetchRemoteFile,
-        blameRemoteFile: (filePath, startLine, endLine) => github.blameFile(input.owner, input.repo, data.diffRefs.headSha, filePath, startLine, endLine)
-      });
-
-      activeContexts.set(session.id, { review, lookup, fetchRemoteFile, folder: verifiedLocalRepo?.folder });
-
-      return review;
-    };
-
-    const loadGitLabMr = async (input: { serverId: string; projectPath: string; iid: number; localRepoPath?: string | null }): Promise<LoadedReview> => {
-      const server = auth.getGitLabServer(input.serverId);
-      const host = server ? normalizeHost(server.baseUrl) : input.serverId;
-      const [data, verifiedLocalRepo] = await Promise.all([
-        gitlab.loadMergeRequest(input.serverId, input.projectPath, input.iid),
-        verifyLocalRepoForRemote(input.localRepoPath, { source: 'gitlab', host, repoSlug: input.projectPath })
-      ]);
-      const { session, privateNotes, latestRun } = await kept.sessions.open({
-        id: `gl:${input.serverId}:${input.projectPath}!${input.iid}`,
-        source: 'gitlab',
-        title: data.title,
+        id: `remote:${input.serverId}:${input.slug}#${input.number}`,
+        source: 'remote',
+        title: loaded.title,
         repoPath: verifiedLocalRepo?.source ?? null,
         hostId: input.serverId,
-        repoSlug: input.projectPath,
-        externalId: String(input.iid),
-        baseRef: data.baseRef,
-        headRef: data.headRef
+        repoSlug: input.slug,
+        externalId: String(input.number),
+        baseRef: loaded.baseRef,
+        headRef: loaded.headRef
       });
 
       const review: LoadedReview = {
         session,
-        description: data.description,
-        url: data.url,
-        remoteState: data.remoteState,
-        diffRefs: data.diffRefs,
-        files: data.files,
-        threads: data.threads,
+        description: loaded.description,
+        url: loaded.url,
+        remoteState: loaded.state,
+        diffRefs: loaded.diffRefs,
+        files: loaded.files,
+        threads: loaded.threads,
         privateNotes,
         latestRun,
-        estimatedTokens: estimateDiffTokens(data.files)
+        estimatedTokens: estimateDiffTokens(loaded.files)
       };
 
-      const fetchRemoteFile = data.diffRefs
-        ? (filePath: string) => gitlab.fetchFileAtRef(input.serverId, input.projectPath, filePath, data.diffRefs!.headSha)
-        : undefined;
+      const headSha = loaded.diffRefs.headSha;
+      const fetchRemoteFile = headSha ? (filePath: string) => api.readFile(repo, filePath, headSha) : undefined;
+      const blameRemoteFile =
+        headSha && api.blame
+          ? (filePath: string, startLine: number, endLine: number) => api.blame!(repo, headSha, filePath, { start: startLine, end: endLine })
+          : undefined;
       const lookup =
-        data.diffRefs && server && fetchRemoteFile
+        headSha && cloneUrl && fetchRemoteFile
           ? createRemoteLookup({
-              repoKey: `gitlab:${host}:${input.projectPath.toLowerCase()}`,
-              cloneUrl: `${server.baseUrl}/${input.projectPath}.git`,
-              headSha: data.diffRefs.headSha,
-              fallbackRef: `refs/merge-requests/${input.iid}/head`,
+              repoKey: `${input.serverId}:${input.slug.toLowerCase()}`,
+              cloneUrl,
+              headSha,
+              fallbackRef: loaded.headFetchRef,
               localRepoPath: verifiedLocalRepo?.folder ?? null,
-              resolveAuthHeader: () => auth.gitCloneAuthHeader('gitlab', input.serverId),
               fetchRemoteFile,
-              blameRemoteFile: (filePath, startLine, endLine) =>
-                gitlab.blameFile(input.serverId, input.projectPath, data.diffRefs!.headSha, filePath, startLine, endLine)
+              blameRemoteFile
             })
           : undefined;
 
@@ -388,60 +345,37 @@ export const codeReviewMain: MainFeature = {
         if (repoPath) {
           await openLocalDiff({ repoPath, baseRef, headRef });
         }
-      } else if (source === 'github') {
-        const [owner, repo] = (repoSlug ?? '').split('/');
-        await loadGitHubPr({ owner, repo, number: Number(externalId), localRepoPath: repoPath });
-      } else {
-        await loadGitLabMr({ serverId: hostId ?? 'gitlab.com', projectPath: repoSlug ?? '', iid: Number(externalId), localRepoPath: repoPath });
+
+        return;
+      }
+
+      if (hostId && repoSlug && externalId) {
+        await loadChangeRequest({ serverId: hostId, slug: repoSlug, number: Number(externalId), localRepoPath: repoPath });
       }
     };
 
     return {
-      // Busy while a review or question is being answered, or a sign-in or token renewal is under way. An open diff is not counted: it
-      // is only held so that it can be acted on, and is opened again as after a restart.
-      isBusy: () => auth.isBusy() || runner.isBusy(),
+      isBusy: () => runner.isBusy(),
       ipc: implement(codeReviewContract, {
-        ...accountHandlers(auth, github, gitlab),
+        ...accountHandlers(context),
         ...recordHandlers(context.skills, kept),
 
         openUrl: async ({ url, localRepoPath }) => {
-          const parsed = parseReviewUrl(url);
+          const hosting = requireHosting();
+          const parsed = await hosting.parseChangeRequestUrl(url);
           if (!parsed) {
             throw new Error(copy.errors.invalidUrl);
           }
 
-          if (parsed.source === 'github') {
-            return loadGitHubPr({ owner: parsed.owner, repo: parsed.repo, number: parsed.number, localRepoPath });
-          }
-
-          let server = auth.findGitLabServerByHost(parsed.host);
-          if (!server) {
-            auth.saveGitLabServer({ baseUrl: parsed.baseUrl, label: parsed.host });
-            server = auth.findGitLabServerByHost(parsed.host);
-          }
-
-          if (!server) {
-            throw new Error(`Could not register GitLab server ${parsed.host}.`);
-          }
-
-          return loadGitLabMr({ serverId: server.id, projectPath: parsed.projectPath, iid: parsed.iid, localRepoPath });
+          return loadChangeRequest({ serverId: parsed.serverId, slug: parsed.slug, number: parsed.number, localRepoPath });
         },
 
         listGitRefs: async (repoPath) => listGitRefs(await context.openFolder(repoPath)),
         detectRemote: async (repoPath) => {
           const folder = await context.openFolder(repoPath);
-          const servers = auth.readSettings().gitlabServers;
-          const detected = await detectGitRemote(
-            folder,
-            servers.map((server) => server.baseUrl)
-          );
-          if (detected?.source === 'gitlab') {
-            const matched = auth.findGitLabServerByHost(detected.host);
+          const remotes = await matchedRemotesIn(folder);
 
-            return { ...detected, serverId: matched?.id };
-          }
-
-          return detected;
+          return remotes[0] ?? null;
         },
 
         detectLocalPull: (input) => detectRemotePullForLocalDiff(input),
@@ -451,8 +385,8 @@ export const codeReviewMain: MainFeature = {
           const { session } = review;
           const { repoPath, baseRef, headRef } = input;
 
-          // Non-blocking background detection: if the compared commit matches an active or merged PR/MR,
-          // auto-upgrade to the remote PR/MR session with the verified local repo attached.
+          // Non-blocking background detection: if the compared commit matches an active or merged change request,
+          // auto-upgrade to the remote session with the verified local repo attached.
           if (headRef !== WORKING_TREE_REF) {
             const upgrade = detectRemotePullForLocalDiff({ repoPath, baseRef, headRef })
               .then(async (match) => {
@@ -471,19 +405,12 @@ export const codeReviewMain: MainFeature = {
                   return;
                 }
 
-                let linked: LoadedReview;
-                if (match.source === 'github') {
-                  const [owner, repo] = match.repoSlug.split('/');
-                  linked = await loadGitHubPr({ owner, repo, number: match.number, localRepoPath: repoPath });
-                } else {
-                  linked = await loadGitLabMr({
-                    serverId: match.serverId ?? 'gitlab.com',
-                    projectPath: match.repoSlug,
-                    iid: match.number,
-                    localRepoPath: repoPath
-                  });
-                }
-
+                const linked = await loadChangeRequest({
+                  serverId: match.serverId,
+                  slug: match.slug,
+                  number: match.number,
+                  localRepoPath: repoPath
+                });
                 context.push(codeReviewContract, 'reviewLinked', { previousSessionId: session.id, review: linked });
               })
               .catch(() => {
@@ -496,8 +423,7 @@ export const codeReviewMain: MainFeature = {
           return review;
         },
 
-        loadGitHubPr,
-        loadGitLabMr,
+        loadChangeRequest,
 
         createComment: async (input) => {
           const active = await requireActive(input.sessionId);
@@ -515,43 +441,23 @@ export const codeReviewMain: MainFeature = {
             active.review.threads = await kept.threads.list(session.id);
 
             if (hasPersonaMention(input.body, context.personaName())) {
-              const modelRef = auth.readSettings().reviewModel;
+              const modelRef = readPreferences(context.settings).reviewModel;
               void runner.answerLocalMention({ active, thread, question: input.body, modelRef });
             }
 
             return thread;
           }
 
-          if (session.source === 'github') {
-            assertNoRemotePersonaMention(input.body, copy.sources.github);
-            const [owner, repo] = (session.repoSlug ?? '').split('/');
-            const number = Number(session.externalId);
-            const commitId = active.review.diffRefs?.headSha ?? '';
-            const created = await github.createReviewComment({
-              owner,
-              repo,
-              number,
-              commitId,
-              filePath: input.filePath,
-              side: input.side,
-              line: input.lineStart,
-              body: input.body
-            });
-            active.review.threads = [...active.review.threads, created];
-
-            return created;
-          }
-
-          assertNoRemotePersonaMention(input.body, copy.sources.gitlab);
+          const serverId = session.hostId ?? '';
+          assertNoRemotePersonaMention(input.body, await serverLabelOf(serverId));
           const diffRefs = active.review.diffRefs;
           if (!diffRefs) {
-            throw new Error('Missing GitLab diff SHAs for line comment.');
+            throw new Error('Missing diff commit SHAs for line comment.');
           }
 
-          const created = await gitlab.createDiscussion({
-            serverId: session.hostId ?? 'gitlab.com',
-            projectPath: session.repoSlug ?? '',
-            iid: Number(session.externalId),
+          const api = await requireReviewApi(serverId);
+          const created = await api.createThread({
+            request: { serverId, slug: session.repoSlug ?? '', number: Number(session.externalId) },
             diffRefs,
             filePath: input.filePath,
             side: input.side,
@@ -572,35 +478,22 @@ export const codeReviewMain: MainFeature = {
             active.review.threads = await kept.threads.list(session.id);
 
             if (hasPersonaMention(body, context.personaName())) {
-              const modelRef = auth.readSettings().reviewModel;
+              const modelRef = readPreferences(context.settings).reviewModel;
               void runner.answerLocalMention({ active, thread: updated, question: body, modelRef });
             }
 
             return updated;
           }
 
-          if (session.source === 'github') {
-            assertNoRemotePersonaMention(body, copy.sources.github);
-            const [owner, repo] = (session.repoSlug ?? '').split('/');
-            const number = Number(session.externalId);
-            const existing = active.review.threads.find((thread) => thread.id === threadId);
-            const rootCommentId = existing?.comments[0]?.id;
-            if (!rootCommentId) {
-              throw new Error('Could not find parent comment to reply to.');
-            }
-
-            const updated = await github.replyToComment({ owner, repo, number, rootCommentId, threadId, body });
-            active.review.threads = active.review.threads.map((thread) => (thread.id === threadId ? updated : thread));
-
-            return updated;
-          }
-
-          assertNoRemotePersonaMention(body, copy.sources.gitlab);
-          const updated = await gitlab.replyToDiscussion({
-            serverId: session.hostId ?? 'gitlab.com',
-            projectPath: session.repoSlug ?? '',
-            iid: Number(session.externalId),
-            discussionId: threadId,
+          const serverId = session.hostId ?? '';
+          assertNoRemotePersonaMention(body, await serverLabelOf(serverId));
+          const existing = active.review.threads.find((thread) => thread.id === threadId);
+          const rootCommentId = existing?.comments[0]?.id ?? '';
+          const api = await requireReviewApi(serverId);
+          const updated = await api.reply({
+            request: { serverId, slug: session.repoSlug ?? '', number: Number(session.externalId) },
+            threadId,
+            rootCommentId,
             body
           });
           active.review.threads = active.review.threads.map((thread) => (thread.id === threadId ? updated : thread));
@@ -619,20 +512,12 @@ export const codeReviewMain: MainFeature = {
             return updated;
           }
 
-          if (session.source === 'github') {
-            const isResolved = await github.setThreadResolved(threadId, resolved);
-            active.review.threads = active.review.threads.map((thread) => (thread.id === threadId ? { ...thread, isResolved } : thread));
-
-            return active.review.threads.find((thread) => thread.id === threadId)!;
-          }
-
-          const isResolved = await gitlab.setDiscussionResolved({
-            serverId: session.hostId ?? 'gitlab.com',
-            projectPath: session.repoSlug ?? '',
-            iid: Number(session.externalId),
-            discussionId: threadId,
-            isResolved: resolved
-          });
+          const serverId = session.hostId ?? '';
+          const api = await requireReviewApi(serverId);
+          const isResolved = await api.setResolved(
+            { request: { serverId, slug: session.repoSlug ?? '', number: Number(session.externalId) }, threadId },
+            resolved
+          );
           active.review.threads = active.review.threads.map((thread) => (thread.id === threadId ? { ...thread, isResolved } : thread));
 
           return active.review.threads.find((thread) => thread.id === threadId)!;
@@ -649,18 +534,13 @@ export const codeReviewMain: MainFeature = {
             return result;
           }
 
-          if (session.source === 'github') {
-            const [owner, repo] = (session.repoSlug ?? '').split('/');
-            await github.deleteComment(owner, repo, commentId);
-          } else {
-            await gitlab.deleteNote({
-              serverId: session.hostId ?? 'gitlab.com',
-              projectPath: session.repoSlug ?? '',
-              iid: Number(session.externalId),
-              discussionId: threadId,
-              noteId: commentId
-            });
-          }
+          const serverId = session.hostId ?? '';
+          const api = await requireReviewApi(serverId);
+          await api.deleteComment({
+            request: { serverId, slug: session.repoSlug ?? '', number: Number(session.externalId) },
+            threadId,
+            commentId
+          });
 
           let threadDeleted = false;
           active.review.threads = active.review.threads.flatMap((thread) => {
@@ -683,7 +563,7 @@ export const codeReviewMain: MainFeature = {
 
         askPrivateNote: async (input) => {
           const active = await requireActive(input.sessionId);
-          const modelRef = input.modelRef !== undefined ? input.modelRef : auth.readSettings().reviewModel;
+          const modelRef = input.modelRef !== undefined ? input.modelRef : readPreferences(context.settings).reviewModel;
 
           return runner.startPrivateQuestion({
             active,
@@ -715,7 +595,7 @@ export const codeReviewMain: MainFeature = {
 
         startFullDiffReview: async ({ sessionId, modelRef, skillIds, instructions }) => {
           const active = await requireActive(sessionId);
-          const currentSettings = auth.readSettings();
+          const currentSettings = readPreferences(context.settings);
           const chosenModel = modelRef !== undefined ? modelRef : currentSettings.reviewModel;
           const chosenSkills = skillIds ?? currentSettings.reviewSkillIds;
 
@@ -732,7 +612,7 @@ export const codeReviewMain: MainFeature = {
       exportData: () => kept.backup.export(),
       onQuit: async () => {
         isClosed = true;
-        await Promise.all([auth.dispose(), runner.dispose(), ...[...repoCaches.values()].map((cache) => cache.dispose())]);
+        await Promise.all([runner.dispose(), ...[...repoCaches.values()].map((cache) => cache.dispose())]);
         await settleWithin(background);
         activeContexts.clear();
       }

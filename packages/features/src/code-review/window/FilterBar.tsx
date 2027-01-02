@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { cn } from '@mempengy/feature-api/renderer';
 import { Button } from '@mempengy/ui/components/ui/button';
 import { copy } from '@mempengy/shared/features/code-review/copy';
-import type { PullFilter } from './remotePulls';
 import { SegmentedControl } from './SegmentedControl';
 
 export const FILTERS = [
@@ -15,14 +14,16 @@ export const FILTERS = [
 
 export function FilterBar({
   filter,
+  options,
   onFilter,
   onRefresh,
   searchQuery,
   onSearchQuery,
   children
 }: {
-  filter: PullFilter;
-  onFilter: (filter: PullFilter) => void;
+  filter: string;
+  options?: ReadonlyArray<{ value: string; label: string }>;
+  onFilter: (filter: string) => void;
   onRefresh: () => void;
   searchQuery: string;
   onSearchQuery: (query: string) => void;
@@ -39,7 +40,7 @@ export function FilterBar({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {children}
-      <SegmentedControl value={filter} options={FILTERS} onChange={onFilter} label={copy.home.filterLabel} />
+      <SegmentedControl value={filter} options={options ?? FILTERS} onChange={onFilter} label={copy.home.filterLabel} />
       <span className="flex-1" />
       <label className="flex h-8 w-52 min-w-0 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-[13px] text-muted-foreground transition-colors focus-within:border-foreground/25">
         <Search size={13} className="shrink-0" />

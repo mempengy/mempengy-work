@@ -11,7 +11,8 @@ import { createFeatureDatabases } from '@mempengy/core/contrib-host/host';
 import { createContainerControlPlane, type ControlPlaneParts } from '@mempengy/core/container/control/control-plane';
 import { CONTAINER_PATHS, CONTAINER_PROTOCOL_VERSION, type JoinAnswer } from '@mempengy/core/container/protocol';
 import { DATA_INTERFACE_VERSION, decodeMessage, encodeMessage, type DataResponse } from '@mempengy/core/data/wire';
-import { GitCredentials } from '@mempengy/core/git-credentials';
+import type { EgressPolicy } from '@mempengy/core/git-egress/egress';
+import { GitHosting } from '@mempengy/core/git-hosting/hosting';
 import type { ProvisionStart } from '@mempengy/core/provisioning/types';
 import type { Cipher } from '@mempengy/core/settings';
 import { scopeBlobsToOwner } from '@mempengy/core/owned-stores';
@@ -91,13 +92,27 @@ async function mountServer(shared: ServerParts, serverId: string, cluster?: Clus
   return { ...plane, url, started, sent, cluster, crash };
 }
 
-async function prepare(database: string, overrides: Partial<ControlPlaneParts>) {
+type ControlPlaneOverrides = Partial<ControlPlaneParts> & { gitPolicy?: EgressPolicy };
+
+async function prepare(database: string, overrides: ControlPlaneOverrides) {
   const { appDb, backend } = await openControlDatabase(database);
   const dir = mkdtempSync(join(tmpdir(), 'pengy-control-'));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   // Where a server keeps features' tables: on PostgreSQL in the same database as everything else, so a write's transaction covers them.
   const openFeature = databaseFor(database) ? backend.openFeature.bind(backend) : openFeatureDatabases(join(dir, 'databases'));
-  const gitCredentials = new GitCredentials(appDb, testCipher);
+  const { gitPolicy, ...planeOverrides } = overrides;
+  const git =
+    planeOverrides.git ??
+    new GitHosting({
+      db: appDb,
+      cipher: testCipher,
+      providers: mainFeatures.flatMap((feature) => feature.gitProviders ?? []),
+      policy: gitPolicy,
+      redirect: { kind: 'loopback' },
+      appName: 'Pengy Test',
+      canKeepClientSecrets: true,
+      fetchFn: planeOverrides.fetch
+    });
   const shared: ServerParts = {
     appDb,
     features: mainFeatures,
@@ -108,14 +123,14 @@ async function prepare(database: string, overrides: Partial<ControlPlaneParts>) 
     // Long enough for a word on another connection, and short for the tests of what is refused.
     runningWaitMs: 200,
     addresses: { allowedInternalHosts: ['127.0.0.1'] },
-    gitCredentials,
-    ...overrides
+    git,
+    ...planeOverrides
   };
 
-  return { shared, appDb, openFeature, featureDatabases: shared.featureDatabases, gitCredentials, notifications: backend.notifications };
+  return { shared, appDb, openFeature, featureDatabases: shared.featureDatabases, git, notifications: backend.notifications };
 }
 
-export async function startControlPlane(database: string, overrides: Partial<ControlPlaneParts> = {}) {
+export async function startControlPlane(database: string, overrides: ControlPlaneOverrides = {}) {
   const { shared, ...made } = await prepare(database, overrides);
 
   return { ...(await mountServer(shared, 'one', overrides.cluster)), ...made };

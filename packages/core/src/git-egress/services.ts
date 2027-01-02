@@ -1,9 +1,8 @@
-import type { GitOAuthFlowEvent } from '@mempengy/shared/git-hosting/types';
+import type { GitAccountInfo, GitOAuthFlowEvent } from '@mempengy/shared/git-hosting/types';
 import type { GitAccess } from '../agent/tools/git-tools';
 import type { NetworkApprovals } from '../agent/network-approvals';
 import { duplexPair } from 'node:stream';
 import { bestMatch } from '../git-match';
-import type { GitAccountInfo } from '@mempengy/shared/git-hosting/types';
 import { createFeatureGitHosting, type FeatureGitHosting, type GitCommandEnv } from '../git-hosting/feature-port';
 import type { GitHosting } from '../git-hosting/hosting';
 import { GitApprovals } from './approvals';
@@ -68,6 +67,7 @@ export class GitServices {
     this.localPort = {
       isActive: () => this.hasAny && this.hosting.policy.allowUserCredentials,
       caBundlePath: () => this.bundle,
+      cliEnv: () => this.hosting.cliEnv(),
       open: async ({ scope, host, port }) => {
         const ownerId = scope.kind === 'chat' ? options.ownerOfChat(scope.chatId) : scope.ownerId;
         const request = { ownerId: ownerId ?? '', chatId: scope.kind === 'chat' ? scope.chatId : null, host, port };

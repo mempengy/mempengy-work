@@ -8,12 +8,14 @@ import { duplexPair } from 'node:stream';
 import { connect } from 'node:tls';
 import { storageRegistry } from '@mempengy/core/storage';
 import { openAppDatabase, type AppDb } from '@mempengy/core/domains';
-import { GitCredentials } from '@mempengy/core/git-credentials';
+import { GitHosting } from '@mempengy/core/git-hosting/hosting';
 import { CertificateAuthority } from '@mempengy/core/git-egress/ca';
 import { GitApprovals } from '@mempengy/core/git-egress/approvals';
 import { GitEgress, type GitUse, type EgressPolicy, type TunnelRequest } from '@mempengy/core/git-egress/egress';
+import { mainFeatures } from '@mempengy/features/main';
 
 const cipher = { available: () => true, encrypt: (plain: string) => `enc:${plain}`, decrypt: (text: string) => text.slice(4) };
+const providers = mainFeatures.flatMap((feature) => feature.gitProviders ?? []);
 
 describe('the git egress', () => {
   let db: AppDb;
@@ -24,7 +26,16 @@ describe('the git egress', () => {
   let upstreamStatus = 200;
   let upstreamTrust = '';
   const uses: GitUse[] = [];
-  const credentials = () => new GitCredentials(db, cipher);
+  const hosting = (policy?: EgressPolicy) =>
+    new GitHosting({
+      db,
+      cipher,
+      providers,
+      policy,
+      redirect: { kind: 'loopback' },
+      appName: 'Pengy Test',
+      canKeepClientSecrets: false
+    });
 
   before(async () => {
     db = await openAppDatabase(await storageRegistry.openDatabase('sqlite::memory:'));
@@ -52,7 +63,7 @@ describe('the git egress', () => {
 
   const egressWith = (approvals: GitApprovals, policy?: EgressPolicy, extra: { isRunning?: boolean; requestsPerMinute?: number } = {}) =>
     new GitEgress({
-      credentials: credentials(),
+      accounts: hosting(policy),
       authority,
       approvals,
       policy,
@@ -95,8 +106,8 @@ describe('the git egress', () => {
     });
   }
 
-  it('adds the credential to a request the chat may make, and drops the one the computer put there', async () => {
-    const stored = await credentials().add('alice', { label: 'Work', kind: 'github', host: 'github.com', secret: 'ghp_realsecret' });
+  it('adds the account to a request the chat may make, drops the computer header, and intercepts apiOrigins hosts', async () => {
+    const stored = await hosting().accounts.add('alice', { serverId: 'github', label: 'Work', method: 'token', secret: 'ghp_realsecret' });
     const approvals = new GitApprovals();
     const egress = egressWith(approvals);
 
@@ -116,7 +127,9 @@ describe('the git egress', () => {
     assert.equal(seen.at(-1)?.custom, 'kept');
     assert.equal(seen.at(-1)?.path, '/acme/app.git/info/refs?service=git-upload-pack');
 
-    const api = await send(egress, tunnelFor('alice'), '/api/v3/user');
+    // API origin host (`api.github.com`) is also intercepted and sent with Bearer auth.
+    assert.equal(await egress.refusal(tunnelFor('alice', 'api.github.com')), null);
+    const api = await send(egress, tunnelFor('alice', 'api.github.com'), '/user');
     assert.equal(api.status, 200);
     assert.equal(seen.at(-1)?.authorization, 'Bearer ghp_realsecret');
     assert.equal(JSON.stringify(uses).includes('ghp_realsecret'), false, 'the audit record never holds the secret');
@@ -128,43 +141,62 @@ describe('the git egress', () => {
     );
   });
 
-  it('sends bodies through, sends no credential outside the credential’s paths, and asks no one when the person said not to', async () => {
-    await credentials().add('bob', { label: 'Acme', kind: 'password', host: 'git.example.com', username: 'bob', secret: 'pw', pathPrefix: 'acme' });
+  it('sends bodies through, sends no account outside its paths, and asks no one when auto-approved', async () => {
+    const server = await hosting().addServer('bob', { providerId: 'plain-git', baseUrl: 'https://git.example.com', label: 'Example' });
+    const account = await hosting().accounts.add('bob', {
+      serverId: server.id,
+      label: 'Acme',
+      method: 'password',
+      username: 'bob',
+      secret: 'pw',
+      pathPrefix: 'acme',
+      isAutoApproved: true
+    });
+    assert.equal(account.isAutoApproved, true);
     const egress = egressWith(new GitApprovals());
-    const [credential] = await credentials().list('bob');
-    await credentials().setAutoApproved('bob', credential.id, true);
 
     const pushed = await send(egress, tunnelFor('bob', 'git.example.com'), '/acme/app.git/git-receive-pack', { body: 'PACKDATA' });
     assert.equal(pushed.text, 'echo:PACKDATA');
     assert.equal(seen.at(-1)?.authorization, `Basic ${Buffer.from('bob:pw').toString('base64')}`);
 
     await send(egress, tunnelFor('bob', 'git.example.com'), '/other/app.git/info/refs');
-    assert.equal(seen.at(-1)?.authorization, undefined, 'a path the credential is not for goes out without it');
+    assert.equal(seen.at(-1)?.authorization, undefined, 'a path the account is not for goes out without it');
     assert.equal(uses.at(-1)?.outcome, 'anonymous');
   });
 
-  it('marks a credential the host rejects, and stops using it', async () => {
-    const added = await credentials().add('carol', { label: 'Old', kind: 'gitlab', host: 'gitlab.com', secret: 'expired' });
+  it('allows read-only service tunnels without chat approval and blocks writes', async () => {
+    await hosting().accounts.add('svc', { serverId: 'github', label: 'Work', method: 'token', secret: 'ghp_svc' });
+    const egress = egressWith(new GitApprovals());
+    const serviceTunnel: TunnelRequest = { ownerId: 'svc', chatId: null, host: 'github.com', port: 443 };
+
+    assert.equal(await egress.refusal(serviceTunnel), null);
+    const fetched = await send(egress, serviceTunnel, '/acme/app.git/info/refs?service=git-upload-pack');
+    assert.equal(fetched.status, 200);
+    const pushed = await send(egress, serviceTunnel, '/acme/app.git/git-receive-pack', { body: 'PACKDATA' });
+    assert.equal(pushed.status, 403);
+  });
+
+  it('marks an account the host rejects, and stops using it', async () => {
+    await hosting().accounts.add('carol', { serverId: 'gitlab', label: 'Old', method: 'token', secret: 'expired', isAutoApproved: true });
     const egress = egressWith(new GitApprovals(), undefined);
-    await credentials().setAutoApproved('carol', added.id, true);
     upstreamStatus = 401;
     const answer = await send(egress, tunnelFor('carol', 'gitlab.com'), '/x/y.git/info/refs');
     upstreamStatus = 200;
 
     assert.equal(answer.status, 401);
-    const [stored] = await credentials().list('carol');
+    const [stored] = await hosting().list('carol');
     assert.equal(stored.needsSignIn, true);
-    assert.equal(await egress.refusal(tunnelFor('carol', 'gitlab.com')), 'You have no credential for that host.');
+    assert.equal(await egress.refusal(tunnelFor('carol', 'gitlab.com')), 'You have no account for that host.');
   });
 
   it('refuses a tunnel the server should not serve, and says why', async () => {
-    await credentials().add('dave', { label: 'x', kind: 'github', host: 'github.com', secret: 's' });
+    await hosting().accounts.add('dave', { serverId: 'github', label: 'x', method: 'token', secret: 's' });
     const approvals = new GitApprovals();
 
     assert.equal(await egressWith(approvals).refusal(tunnelFor('dave')), null);
     assert.equal(await egressWith(approvals).refusal({ ...tunnelFor('dave'), chatId: 'erin-chat' }), 'That chat is not yours.');
     assert.equal(await egressWith(approvals, undefined, { isRunning: false }).refusal(tunnelFor('dave')), 'No run of that chat is going.');
-    assert.equal(await egressWith(approvals).refusal(tunnelFor('dave', 'gitlab.com')), 'You have no credential for that host.');
+    assert.equal(await egressWith(approvals).refusal(tunnelFor('dave', 'gitlab.com')), 'You have no account for that host.');
     assert.match(
       (await egressWith(approvals, { allowUserCredentials: false, allowedHosts: [], requireApproval: true }).refusal(tunnelFor('dave'))) ?? '',
       /does not let chats/
@@ -175,9 +207,8 @@ describe('the git egress', () => {
     );
   });
 
-  it('slows a chat that sends too many requests with a credential', async () => {
-    const added = await credentials().add('frank', { label: 'x', kind: 'github', host: 'github.com', secret: 's' });
-    await credentials().setAutoApproved('frank', added.id, true);
+  it('slows a chat that sends too many requests with an account', async () => {
+    await hosting().accounts.add('frank', { serverId: 'github', label: 'x', method: 'token', secret: 's', isAutoApproved: true });
     const egress = egressWith(new GitApprovals(), undefined, { requestsPerMinute: 2 });
     const statuses = [];
     for (let i = 0; i < 4; i++) {
@@ -196,15 +227,14 @@ describe('the git egress', () => {
     const policy: EgressPolicy = { allowUserCredentials: true, allowedHosts: [], requireApproval: false, pushBranchPrefix: 'pengy/' };
 
     const pushAs = async (owner: string, body: string, headers: Record<string, string> = {}) => {
-      const added = await credentials().add(owner, { label: 'x', kind: 'github', host: 'github.com', secret: 'ghp_push' });
-      await credentials().setAutoApproved(owner, added.id, true);
+      await hosting(policy).accounts.add(owner, { serverId: 'github', label: 'x', method: 'token', secret: 'ghp_push', isAutoApproved: true });
       const before = seen.length;
       const reply = await send(egressWith(new GitApprovals(), policy), tunnelFor(owner), '/acme/app.git/git-receive-pack', { body, headers });
 
       return { reply, wentUpstream: seen.length > before };
     };
 
-    it('lets a push to a branch under the prefix through, whole, with the credential', async () => {
+    it('lets a push to a branch under the prefix through, whole, with the account', async () => {
       const body = push('refs/heads/pengy/3f2a9c1e');
       const { reply, wentUpstream } = await pushAs('pushy1', body);
 
@@ -214,7 +244,7 @@ describe('the git egress', () => {
       assert.match(seen.at(-1)?.authorization ?? '', /^Basic /);
     });
 
-    it('stops a push to any other branch, a tag, or a deletion of one, before the credential is used', async () => {
+    it('stops a push to any other branch, a tag, or a deletion of one, before the account is used', async () => {
       for (const [owner, refs] of [
         ['pushy2', ['refs/heads/main']],
         ['pushy3', ['refs/tags/v1']],
@@ -248,8 +278,7 @@ describe('the git egress', () => {
     });
 
     it('does not touch reads: a fetch and the ref discovery go through', async () => {
-      const added = await credentials().add('pushy10', { label: 'x', kind: 'github', host: 'github.com', secret: 's' });
-      await credentials().setAutoApproved('pushy10', added.id, true);
+      await hosting(policy).accounts.add('pushy10', { serverId: 'github', label: 'x', method: 'token', secret: 's', isAutoApproved: true });
       const egress = egressWith(new GitApprovals(), policy);
 
       const discovery = await send(egress, tunnelFor('pushy10'), '/acme/app.git/info/refs?service=git-receive-pack');

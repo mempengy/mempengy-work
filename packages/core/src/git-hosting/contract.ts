@@ -72,6 +72,8 @@ export interface GitOAuthSpec {
   scopes: string[];
   /** `confidential`: the host needs a client secret. Those apps only sign in on a Hub, which keeps the secret. */
   clientType: 'public' | 'confidential';
+  /** How a confidential client sends its secret to the token endpoint. Default `body` (`client_secret` field); `basic` uses HTTP Basic auth. */
+  clientAuth?: 'body' | 'basic';
   /** How the token endpoint wants its body. Default `form`. */
   encoding?: 'form' | 'json';
   /** The app this project registered on a public server, if any. */
@@ -95,6 +97,8 @@ export interface GitTransport {
   apiOrigins(server: GitServer): string[];
   /** Whether a request path is the host's API, which takes a bearer token, or git, which takes Basic. */
   isApiPath(path: string): boolean;
+  /** Dummy CLI environment variables set when commands run through the egress proxy so CLIs start without a local login. */
+  cliEnv?: Record<string, string>;
 }
 
 export interface GitRemoteMatcher {

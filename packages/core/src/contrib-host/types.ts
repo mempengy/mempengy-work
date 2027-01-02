@@ -333,7 +333,18 @@ export const implementPart = <Api, Events>(contract: Contract<Api, Events>, hand
  */
 export interface ControlContext extends Pick<
   FeatureContext,
-  'settings' | 'secrets' | 'gitHosting' | 'dataClient' | 'chat' | 'isOwnChat' | 'assertChat' | 'resourceIdOf' | 'skills' | 'openExternal' | 'personaName' | 'push'
+  | 'settings'
+  | 'secrets'
+  | 'gitHosting'
+  | 'dataClient'
+  | 'chat'
+  | 'isOwnChat'
+  | 'assertChat'
+  | 'resourceIdOf'
+  | 'skills'
+  | 'openExternal'
+  | 'personaName'
+  | 'push'
 > {
   /** Small files of the feature's own, kept with the user's documents. A name may not repeat one of another feature's. */
   files: TextFiles;

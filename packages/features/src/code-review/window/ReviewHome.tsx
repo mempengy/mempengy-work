@@ -1,65 +1,64 @@
 import { GitBranch, GitPullRequest, Inbox } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { cn, currentPlace, hasRepositoryProjects } from '@mempengy/feature-api/renderer';
+import { cn, currentPlace, GitServerIcon, hasRepositoryProjects } from '@mempengy/feature-api/renderer';
+import type { ReviewServerView } from '@mempengy/shared/features/code-review/common/types';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import { AuthDialog, type AuthDialogProps } from './AuthDialog';
-import { GitHubPanel } from './GitHubPanel';
-import { GitLabPanel } from './GitLabPanel';
 import { InboxPanel } from './InboxPanel';
 import { LocalCompare } from './LocalCompare';
 import { RecentReviews } from './RecentReviews';
+import { RemotePanel } from './RemotePanel';
 import { ReviewOpener } from './ReviewOpener';
 import { reviewApi, reviewConfig, reviewRepoFolder, reviewSourceTab, type HomeTab } from './state';
 
-function GitHubIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="shrink-0">
-      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
-    </svg>
-  );
+export interface HomeTabItem {
+  value: HomeTab;
+  label: string;
+  providerId?: string;
 }
 
-function GitLabIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="shrink-0">
-      <path d="M15.97 9.058a.55.55 0 0 0-.2-.63l-1.92-1.39-1.45-4.46a.28.28 0 0 0-.53 0l-1.45 4.46H5.58L4.13 2.578a.28.28 0 0 0-.53 0l-1.45 4.46-1.92 1.39a.55.55 0 0 0-.2.63l7.65 5.56a.55.55 0 0 0 .64 0l7.65-5.56Z" />
-    </svg>
-  );
+export function visibleHomeTabs(isCloud: boolean, servers: readonly ReviewServerView[] = []): HomeTabItem[] {
+  const base: HomeTabItem[] = [
+    { value: 'inbox', label: copy.home.tabs.inbox },
+    ...(!isCloud ? [{ value: 'git' as HomeTab, label: copy.home.tabs.git }] : []),
+    ...servers.map((entry) => ({ value: entry.server.id as HomeTab, label: entry.server.label, providerId: entry.server.providerId }))
+  ];
+
+  return base;
 }
 
-const TABS: ReadonlyArray<{ value: HomeTab; label: string }> = [
-  { value: 'inbox', label: copy.home.tabs.inbox },
-  { value: 'git', label: copy.home.tabs.git },
-  { value: 'github', label: copy.home.tabs.github },
-  { value: 'gitlab', label: copy.home.tabs.gitlab }
-];
+export function effectiveHomeTab(tab: HomeTab, isCloud: boolean, servers: readonly ReviewServerView[] = []): HomeTab {
+  if (isCloud && tab === 'git') {
+    return 'inbox';
+  }
 
-export function visibleHomeTabs(isCloud: boolean): ReadonlyArray<{ value: HomeTab; label: string }> {
-  return isCloud ? TABS.filter((item) => item.value !== 'git') : TABS;
+  if (tab === 'inbox' || tab === 'git') {
+    return tab;
+  }
+
+  return servers.some((entry) => entry.server.id === tab) ? tab : 'inbox';
 }
 
-export function effectiveHomeTab(tab: HomeTab, isCloud: boolean): HomeTab {
-  return isCloud && tab === 'git' ? 'inbox' : tab;
-}
-
-function TabIcon({ value }: { value: HomeTab }) {
-  if (value === 'inbox') {
+function TabIcon({ item }: { item: HomeTabItem }) {
+  if (item.value === 'inbox') {
     return <Inbox size={13} className="shrink-0" />;
   }
 
-  if (value === 'git') {
+  if (item.value === 'git') {
     return <GitBranch size={13} className="shrink-0" />;
   }
 
-  return value === 'github' ? <GitHubIcon /> : <GitLabIcon />;
+  return <GitServerIcon providerId={item.providerId ?? ''} size={13} />;
 }
 
 /** Where a review starts: open a link, pick up what is waiting for you, or compare two revisions. */
 export function ReviewHome() {
   const config = reviewConfig.value;
+  const servers = config?.servers ?? [];
   const isCloud = hasRepositoryProjects(currentPlace.value);
-  const tabs = visibleHomeTabs(isCloud);
-  const tab = effectiveHomeTab(reviewSourceTab.value, isCloud);
+  const tabs = visibleHomeTabs(isCloud, servers);
+  const tab = effectiveHomeTab(reviewSourceTab.value, isCloud, servers);
+  const activeServer = servers.find((entry) => entry.server.id === tab) ?? null;
   const [authDialog, setAuthDialog] = useState<AuthDialogProps['mode']>(null);
 
   useEffect(() => {
@@ -115,7 +114,7 @@ export function ReviewHome() {
                   isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                 )}
               >
-                <TabIcon value={item.value} />
+                <TabIcon item={item} />
                 {item.label}
                 <span
                   aria-hidden="true"
@@ -132,8 +131,7 @@ export function ReviewHome() {
         <div key={tab} className="enter-soft space-y-5">
           {tab === 'inbox' && <InboxPanel config={config} onAuth={setAuthDialog} />}
           {!isCloud && tab === 'git' && <LocalCompare />}
-          {tab === 'github' && <GitHubPanel config={config} onAuth={setAuthDialog} />}
-          {tab === 'gitlab' && <GitLabPanel config={config} onAuth={setAuthDialog} />}
+          {activeServer && <RemotePanel entry={activeServer} onAuth={setAuthDialog} />}
 
           {(tab === 'inbox' || (!isCloud && tab === 'git')) && (
             <RecentReviews source={!isCloud && tab === 'git' ? 'git' : undefined} shouldHideLocal={isCloud} />

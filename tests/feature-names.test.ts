@@ -21,7 +21,7 @@ export const FEATURES: Record<string, RegExp> = {
   'code-review': /\bcode-review\b|\bcodeReview\b|\bCodeReview(?:Workspace|Tab|Panel|Store)\b|\bdiff_(?:review|finding)\b/,
   computer: /\bcomputer_[a-z]|\bcontrib:computer\b|\bcomputer(?:Access|Apps|Mode)\b|\bComputer(?:Mode|Banner|Card|Access)\b|desktop-control|'computer'/,
   flow: /\bflow_[a-z]|\bFlow(?:Editor|LinkCard)\b|@xyflow|reactflow/,
-  git: /\bgit_[a-z]+/,
+  git: /\bgit_(?!servers|accounts|account_uses)[a-z]+/,
   html: /\bhtml_[a-z]+|\bHtml(?:Preview|LinkCard)\b/,
   huddle: /huddle|\bexperts?\b|isReservedName|expertName|[Ff]acilitator/i,
   lsp: /\blsp_[a-z]+|\bLanguageServer/i,

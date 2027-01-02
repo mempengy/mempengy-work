@@ -68,3 +68,32 @@ export type { FinishedWork } from '../events';
 export type { ContentHit } from '../ipc/chats';
 export type { Orchestrator } from '../ipc/settings';
 export { HIT_END, HIT_START } from '../search';
+
+// Git hosting and code review.
+export { estimateDiffTokens, parseSingleFilePatch, parseUnifiedDiff } from '../git-hosting/diff-parser';
+export type {
+  ChangeRequest,
+  ChangeRequestMatch,
+  ChangeRequestQuery,
+  ChangeRequestRef,
+  ChangeRequestState,
+  ChangeRequestSummary,
+  CommentRef,
+  CommentThread,
+  CommitContext,
+  DiffFile,
+  DiffFileStatus,
+  DiffHunk,
+  DiffLine,
+  DiffRefs,
+  DiffSide,
+  LineRange,
+  NewThread,
+  RepoRef,
+  ReviewFilter,
+  ReviewRepo,
+  ThreadComment,
+  ThreadRef,
+  ThreadReply
+} from '../git-hosting/review';
+export type { GitAccountInfo, GitAuthMethod, GitRemoteRepo, GitServerInfo, GitServerOrigin } from '../git-hosting/types';

@@ -37,6 +37,40 @@ export type {
   PublicServer
 } from '@mempengy/core/git-hosting/contract';
 export type { BoundReviewApi, FeatureGitHosting, GitCommandEnv } from '@mempengy/core/git-hosting/feature-port';
+export {
+  estimateDiffTokens,
+  extractHunkContext,
+  formatNumberedDiff,
+  parseSingleFilePatch,
+  parseUnifiedDiff,
+  resolveDiffAnchor
+} from '@mempengy/shared/git-hosting/diff-parser';
+export type {
+  ChangeRequest,
+  ChangeRequestMatch,
+  ChangeRequestQuery,
+  ChangeRequestRef,
+  ChangeRequestState,
+  ChangeRequestSummary,
+  CommentRef,
+  CommentThread,
+  CommitContext,
+  DiffFile,
+  DiffFileStatus,
+  DiffHunk,
+  DiffLine,
+  DiffRefs,
+  DiffSide,
+  LineRange,
+  NewThread,
+  RepoRef,
+  ReviewFilter,
+  ReviewRepo,
+  ThreadComment,
+  ThreadRef,
+  ThreadReply
+} from '@mempengy/shared/git-hosting/review';
+export type { GitAccountInfo, GitAuthMethod, GitRemoteRepo, GitServerInfo, GitServerOrigin } from '@mempengy/shared/git-hosting/types';
 // By the files that declare them, not the storage layer's index: a feature's working half must not bring a database with it.
 export {
   col,

@@ -15,7 +15,9 @@ import { withWindowNotices } from '@mempengy/core/ipc/notices';
 import { setEventHub } from '@mempengy/core/push';
 import { PLACED_CHANNELS } from '@mempengy/core/container/placement';
 import { FILE_PART_CHANNEL, type FilePart } from '@mempengy/core/container/protocol';
+import { Renewals } from '@mempengy/core/container/control/renewals';
 import { GitHosting } from '@mempengy/core/git-hosting/hosting';
+import { createGitOAuthPendingStore } from '@mempengy/core/git-hosting/pending-store';
 import { DEFAULT_EGRESS_POLICY } from '@mempengy/core/git-egress/egress';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { currentOwnerId, runAsOwner, setMissingOwnerPolicy } from '@mempengy/core/ownership';
@@ -286,7 +288,9 @@ async function openPlane(
     appName: theme.brand.appName,
     canKeepClientSecrets: true,
     // A wrong entry in the Hub configuration stops the start, as any other mistake there does.
-    isStrict: true
+    isStrict: true,
+    renewals: new Renewals(storage.appDb),
+    pendingStore: createGitOAuthPendingStore(storage.appDb, platform.cipher)
   });
   const plane = createContainerControlPlane({
     appDb: storage.appDb,

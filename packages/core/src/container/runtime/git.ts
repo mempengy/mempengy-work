@@ -56,12 +56,14 @@ export function proxyEnvironment(proxy: string | undefined, serverUrl: string): 
 export function ghEnvironment(folder: string, socket: string, hosts: string[]): Record<string, string> {
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'config.yml'), `version: 1\nhttp_unix_socket: ${JSON.stringify(socket)}\n`);
-  const enterprise = hosts.some((host) => host !== 'github.com');
+  if (hosts.length === 0) {
+    return { GH_CONFIG_DIR: folder, GH_TOKEN: 'pengy-gateway' };
+  }
 
-  return { GH_CONFIG_DIR: folder, GH_TOKEN: 'pengy-gateway', ...(enterprise ? { GH_ENTERPRISE_TOKEN: 'pengy-gateway' } : {}) };
+  return { GH_CONFIG_DIR: folder, GH_TOKEN: 'pengy-gateway', GH_ENTERPRISE_TOKEN: 'pengy-gateway' };
 }
 
-/** `api.github.com` and `uploads.github.com` belong to `github.com`; any other host is its own. */
+/** An API subdomain (`api.<host>`, `uploads.<host>`) belongs to `<host>`; any other host is its own. */
 function accountHostOf(host: string, hosts: string[]): string | undefined {
   return hosts.find((served) => host === served || host === `api.${served}` || host === `uploads.${served}`);
 }

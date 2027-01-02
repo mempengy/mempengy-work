@@ -95,7 +95,12 @@ async function bootProcess(paths: AppPaths, library: Library, shutdown: Shutdown
   }
 
   const gitProviders = mainFeatures.flatMap((feature) => feature.gitProviders ?? []);
-  const services = createServices(models, shutdown, { paths, providers: gitProviders, admin: gitConfig.config }, notifyWhenAway);
+  const services = createServices(
+    models,
+    shutdown,
+    { paths, providers: gitProviders, admin: gitConfig.config, configProblem: gitConfig.problem },
+    notifyWhenAway
+  );
   const agentState = await openAgentState({ models, stores, services, features: mainFeatures }, shutdown);
 
   return { paths, mainFeatures, models, stores, extensions, services, sessions: createSessions(models), agentState };

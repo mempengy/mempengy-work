@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Mark } from '@mempengy/feature-api/renderer';
+import { gitProviderView, Mark } from '@mempengy/feature-api/renderer';
 import { Card } from '@mempengy/ui/components/ui/card';
 import { copy } from '@mempengy/shared/features/code-review/copy';
 import type { InboxItem } from './openReview';
@@ -22,7 +22,7 @@ function SkeletonRow() {
 }
 
 function matchesQuery(item: InboxItem, needle: string): boolean {
-  const numberLabel = `${item.source === 'github' ? '#' : '!'}${item.number}`;
+  const numberLabel = (gitProviderView(item.providerId)?.changeRequest?.numbered(item.number) ?? `#${item.number}`).toLowerCase();
 
   return (
     item.title.toLowerCase().includes(needle) ||
