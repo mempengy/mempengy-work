@@ -1,7 +1,7 @@
-import type { GitCredentialInfo, GitOAuthFlowEvent } from '@mempengy/shared/ipc/settings';
+import type { GitAccountInfo, GitOAuthFlowEvent } from '@mempengy/shared/git-hosting/types';
 
-/** Subscribes to a `gitCredentials:*` push event for either local (`placeId === null`) or a connected Cloud place. */
-export function onGitCredentialEvent(
+/** Subscribes to a `gitHosting:*` push event for either local (`placeId === null`) or a connected Cloud place. */
+export function onGitHostingEvent(
   placeId: string | null,
   handlers: {
     onFlow?: (event: GitOAuthFlowEvent) => void;
@@ -16,11 +16,11 @@ export function onGitCredentialEvent(
   const unsubscribers: Array<() => void> = [];
   if (!placeId) {
     if (handlers.onFlow) {
-      unsubscribers.push(bridge.on('gitCredentials:authFlow', handlers.onFlow));
+      unsubscribers.push(bridge.on('gitHosting:authFlow', handlers.onFlow));
     }
 
     if (handlers.onChanged) {
-      unsubscribers.push(bridge.on('gitCredentials:changed', () => handlers.onChanged?.()));
+      unsubscribers.push(bridge.on('gitHosting:changed', () => handlers.onChanged?.()));
     }
   } else {
     unsubscribers.push(
@@ -29,9 +29,9 @@ export function onGitCredentialEvent(
           return;
         }
 
-        if (wrapped.channel === 'gitCredentials:authFlow') {
+        if (wrapped.channel === 'gitHosting:authFlow') {
           handlers.onFlow?.(wrapped.payload as GitOAuthFlowEvent);
-        } else if (wrapped.channel === 'gitCredentials:changed') {
+        } else if (wrapped.channel === 'gitHosting:changed') {
           handlers.onChanged?.();
         }
       })
@@ -45,7 +45,7 @@ export function onGitCredentialEvent(
   };
 }
 
-/** Extracts normalized host and repository path from HTTPS, SSH, or `owner/repo` shorthand. */
+/** Extracts normalized host and repository path from HTTPS, SSH, or `host/owner/repo` shorthand. */
 export function parseGitSourceUrl(raw: string): { host: string; path: string } | null {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -89,18 +89,14 @@ export function parseGitSourceUrl(raw: string): { host: string; path: string } |
     return { host: parts[0].toLowerCase(), path: parts.slice(1).join('/').toLowerCase() };
   }
 
-  if (parts.length === 2 && !parts[0].includes('.')) {
-    return { host: 'github.com', path: parts.join('/').toLowerCase() };
-  }
-
   return null;
 }
 
-/** Mirrors Core's longest-prefix credential matching so ProjectDialog shows exact live auth status. */
-export function matchCredentialForSource(
-  credentials: readonly GitCredentialInfo[],
+/** Mirrors Core's longest-prefix account matching so ProjectDialog shows exact live auth status. */
+export function matchAccountForSource(
+  accounts: readonly GitAccountInfo[],
   source: { host: string; path: string }
-): { matched: GitCredentialInfo | null; expiredMatch: GitCredentialInfo | null } {
+): { matched: GitAccountInfo | null; expiredMatch: GitAccountInfo | null } {
   const matchesPath = (prefix: string) => {
     const cleanPrefix = prefix.replace(/^\/+/, '').replace(/\/+$/, '').toLowerCase();
     if (!cleanPrefix) {
@@ -110,12 +106,12 @@ export function matchCredentialForSource(
     return source.path === cleanPrefix || source.path.startsWith(`${cleanPrefix}/`);
   };
 
-  const candidates = credentials
-    .filter((credential) => credential.host.toLowerCase() === source.host && matchesPath(credential.pathPrefix))
+  const candidates = accounts
+    .filter((account) => account.host.toLowerCase() === source.host && matchesPath(account.pathPrefix))
     .sort((left, right) => right.pathPrefix.length - left.pathPrefix.length);
 
-  const healthy = candidates.find((credential) => !credential.needsSignIn) ?? null;
-  const expired = candidates.find((credential) => credential.needsSignIn) ?? null;
+  const healthy = candidates.find((account) => !account.needsSignIn) ?? null;
+  const expired = candidates.find((account) => account.needsSignIn) ?? null;
 
   return { matched: healthy, expiredMatch: healthy ? null : expired };
 }

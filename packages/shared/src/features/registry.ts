@@ -17,6 +17,9 @@ import { meeting } from './meeting/shared';
 import { worker } from './worker/shared';
 import { scratchpad } from './scratchpad/shared';
 import { codeReview } from './code-review/shared';
+import { github } from './github/shared';
+import { gitlab } from './gitlab/shared';
+import { plainGit } from './plain-git/shared';
 
 export const manifests: FeatureManifest[] = [
   scratchpad,
@@ -35,7 +38,10 @@ export const manifests: FeatureManifest[] = [
   web,
   visuals,
   memory,
-  codeReview
+  codeReview,
+  github,
+  gitlab,
+  plainGit
 ];
 
 /** Every feature's window calls, derived automatically from `manifests`. */

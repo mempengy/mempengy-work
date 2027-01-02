@@ -29,22 +29,10 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { SkillInfo } from '@mempengy/shared/ipc';
 import type { PrivilegedParts } from './privileged';
 import type { FeatureSecrets } from '../settings/secrets';
-import type { GitCredential } from '../git-credentials';
+import type { FeatureGitHosting } from '../git-hosting/feature-port';
+import type { GitProvider } from '../git-hosting/contract';
 
-export type { SandboxHandle };
-
-export interface FeatureGitAuth {
-  list(): Promise<GitCredential[]>;
-  tokenFor(host: string, path?: string): Promise<{ credential: GitCredential; token: string } | null>;
-  tokenById(credentialId: string): Promise<{ credential: GitCredential; token: string } | null>;
-  markNeedsSignIn(credentialId: string): Promise<void>;
-  /**
-   * Authenticated `fetch` for a git host's API.
-   * On Desktop and the control plane, resolves the user's token and attaches `Authorization: Bearer ...` (marking `needsSignIn` on 401).
-   * In containers, routes through the control-plane `git-account` gateway so tokens never leave the control plane.
-   */
-  fetchFor(host: string, baseFetch?: typeof fetch): typeof fetch;
-}
+export type { SandboxHandle, FeatureGitHosting, GitProvider };
 
 export interface FeatureSkills {
   list(workspace?: string | null): SkillInfo[];
@@ -99,8 +87,8 @@ export interface FeatureContext {
   };
   /** The feature's own keys, stored encrypted beside the app's and never sent to a window. "Clear data" leaves them. */
   secrets: FeatureSecrets;
-  /** Shared Git provider credentials (OAuth & PAT) managed by Core, with automatic OAuth token refresh. */
-  gitAuth?: FeatureGitAuth;
+  /** The person's git servers and accounts, and each server's review API signed in. Core keeps every secret. */
+  gitHosting?: FeatureGitHosting;
   /**
    * A folder for what belongs to chats; "Clear data" empties it with the history, and export and import carry its files.
    * A file may therefore come from someone else's export: validate what you read. Created when first asked for.
@@ -345,7 +333,7 @@ export const implementPart = <Api, Events>(contract: Contract<Api, Events>, hand
  */
 export interface ControlContext extends Pick<
   FeatureContext,
-  'settings' | 'secrets' | 'gitAuth' | 'dataClient' | 'chat' | 'isOwnChat' | 'assertChat' | 'resourceIdOf' | 'skills' | 'openExternal' | 'personaName' | 'push'
+  'settings' | 'secrets' | 'gitHosting' | 'dataClient' | 'chat' | 'isOwnChat' | 'assertChat' | 'resourceIdOf' | 'skills' | 'openExternal' | 'personaName' | 'push'
 > {
   /** Small files of the feature's own, kept with the user's documents. A name may not repeat one of another feature's. */
   files: TextFiles;
@@ -374,6 +362,8 @@ export interface MainFeature {
   controlPages?: (context: ControlContext) => void;
   /** Asked before anything else is made, because settings need to know every provider. */
   providers?: () => ModelProvider[];
+  /** The git hosts this feature brings: how each signs in, is reached, and reviews. See docs/write-a-git-provider.md. */
+  gitProviders?: GitProvider[];
   profiles?: readonly ModelProfile[];
   /** What to do with the files of the formats the feature owns, by format: see `FileEngine`. Code and no state, registered once per process. */
   fileEngines?: Record<string, FileEngine>;

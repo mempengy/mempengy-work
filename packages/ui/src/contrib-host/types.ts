@@ -33,6 +33,25 @@ export interface FeatureTab extends TabInfo<ContribTab> {
   nativeView?: { freeze: (tab: ContribTab) => Promise<void>; thaw: (tab: ContribTab) => void };
 }
 
+/** How a git provider looks and reads in the window: the sign-in dialog, settings, and code review take all their words from here. */
+export interface GitProviderView {
+  /** The provider's id, as its `gitProviders` entry on the main side. */
+  id: string;
+  /** What it is called: `GitHub`. */
+  name: string;
+  /** What a server of it at the company's own address is called, when that differs: `GitHub Enterprise`. */
+  selfHostedName?: string;
+  icon: ComponentType<{ size?: number; className?: string }>;
+  /** What its change requests are called, and how one is numbered: `pull request`, `PR`, `#12`. */
+  changeRequest?: { one: string; many: string; short: string; numbered: (number: number) => string };
+  /** What each of its review filters is called, by the filter's id. */
+  filterLabels?: Record<string, string>;
+  /** What a pasted token needs, in one line: `A classic token with the repo scope, or a fine-grained one with read access to code.` */
+  tokenHint?: string;
+  /** An example address of a server of it: `https://github.example.com`. */
+  baseUrlExample?: string;
+}
+
 /** How a claimed part of a feature's document reads: one part ("slide 3"), and how many of them ("2 slides"). */
 export interface ClaimPartWords {
   label: (name: string) => string;
@@ -138,6 +157,8 @@ export interface RendererFeature {
   approvalWords?: Record<string, ApprovalWords>;
   /** Components drawn in the chat under a tool's finished call. Each tool needs `view: true` in the manifest. */
   toolViews?: Record<string, ToolView>;
+  /** How the git providers this feature brings look in the window. */
+  gitProviders?: GitProviderView[];
   /** Runs once when the window loads. */
   start?: () => void;
   /** Stands in for the main process when the interface runs in a plain browser tab. */

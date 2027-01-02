@@ -14,14 +14,29 @@ export type {
   DesktopClientBridgeHost,
   FeatureClientBridge,
   FeatureContext,
-  FeatureGitAuth,
   FeatureHooks,
   FeatureIpc,
   FeatureRuntime,
   MainFeature,
   SandboxHandle
 } from '@mempengy/core/contrib-host/types';
-export type { GitCredential } from '@mempengy/core/git-credentials';
+
+// Bringing a git provider, and using the person's git hosting.
+export { defineGitProvider } from '@mempengy/core/git-hosting/contract';
+export type {
+  GitAuthSpec,
+  GitHttp,
+  GitIdentity,
+  GitOAuthEndpoints,
+  GitOAuthSpec,
+  GitProvider,
+  GitRemoteMatcher,
+  GitReviewApi,
+  GitServer,
+  GitTransport,
+  PublicServer
+} from '@mempengy/core/git-hosting/contract';
+export type { BoundReviewApi, FeatureGitHosting, GitCommandEnv } from '@mempengy/core/git-hosting/feature-port';
 // By the files that declare them, not the storage layer's index: a feature's working half must not bring a database with it.
 export {
   col,

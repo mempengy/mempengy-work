@@ -65,8 +65,12 @@ export const NOT_EXPORTED: readonly string[] = [
   'compute_join_tokens',
   // What the sign-in last said about each person (groups, uid): the server's own record of an identity provider, not user data.
   'compute_identities',
+  // Git accounts hold secrets sealed with this server's key, and their servers and uses go with them: a person signs in again elsewhere.
   'repo_credentials',
   'repo_credential_uses',
+  'git_servers',
+  'git_accounts',
+  'git_account_uses',
   'migrations_compute',
   'migrations_compute_lock',
   // Who is running each chat right now: a fact about this server and this moment, not data to move.

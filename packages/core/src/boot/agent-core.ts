@@ -7,7 +7,7 @@ import { theme } from '@mempengy/themes/active';
 import type { ThreadCheckpointer } from '../agent/checkpoints/checkpointer';
 import { modelInfo, profileFor } from '../agent/profiles';
 import { AgentService } from '../agent/service';
-import type { FeatureClientBridge, FeatureGitAuth, MainFeature } from '../contrib-host/types';
+import type { FeatureClientBridge, FeatureGitHosting, MainFeature } from '../contrib-host/types';
 import { coreTools } from '../core-tools';
 import type { Status } from '@mempengy/shared/transcript';
 import { tryElectron } from '../ipc/electron-ui';
@@ -38,7 +38,7 @@ export type AgentModels = Pick<Models, 'threads' | 'transcripts' | 'settings' | 
 export type AgentServices = Pick<Services, 'jobs' | 'search' | 'networkApprovals'> & {
   git: {
     access(): ReturnType<Services['git']['access']> | undefined;
-    featureAuth?: (ownerId: string) => FeatureGitAuth;
+    featurePort?: (ownerId: string) => FeatureGitHosting;
   };
 };
 
@@ -156,7 +156,7 @@ async function createFeatures(parts: AgentCoreParts, invalidateAgents: () => voi
     settingsDir: join(paths.config, 'contrib'),
     settingsFiles: parts.featureFiles,
     secretsOf: (feature) => settings.featureSecrets(feature),
-    gitAuth: services.git.featureAuth?.(parts.ownerId),
+    gitHosting: services.git.featurePort?.(parts.ownerId),
     clientBridge: parts.clientBridge,
     core: {
       appData: { ...models.appData, ...stores.files },

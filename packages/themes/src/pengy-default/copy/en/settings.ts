@@ -22,7 +22,7 @@ export default {
     git: {
       label: 'Git',
       blurbCloud: 'Connect Git accounts for cloud code sessions and code review. Tokens stay encrypted on the server and are never exposed to containers.',
-      blurbLocal: 'Connect GitHub and GitLab accounts for Code Review on this computer. Local code sessions use your system Git setup.'
+      blurbLocal: 'Connect Git accounts for code review on this computer. Local code sessions use your system Git setup.'
     },
     models: {
       label: 'Models',
@@ -144,50 +144,50 @@ export default {
       detail: 'Connect Git accounts for cloud code sessions and code review. Tokens stay encrypted on the server and are never exposed to containers.',
       connectedAccounts: 'Connected accounts',
       addConnection: 'Add connection',
-      connectAnother: 'Connect a provider',
-      host: 'Git host',
-      hostPlaceholder: 'github.com',
-      gitlabHostPlaceholder: 'gitlab.com or gitlab.company.com',
+      connectAnother: 'Connect a server',
+      servers: 'Servers',
+      addServer: 'Add a server',
+      addServerTitle: 'Add a Git server',
+      addServerDetail: 'A server at your company’s own address. You sign in to it next.',
+      provider: 'Kind of server',
+      baseUrl: 'Address',
+      serverLabel: 'Name (optional)',
+      removeServer: 'Remove server',
+      removeServerConfirm: 'Remove this server and the accounts on it?',
+      adminServer: 'Set up by your administrator',
+      serverProblem: 'This server is set up wrongly by your administrator:',
+      host: 'Server',
       clientIdPlaceholder: 'Application ID',
       label: 'Account name',
-      labelPlaceholder: 'Work GitHub',
+      labelPlaceholder: 'Work account',
       path: 'Limit to org or repo (optional)',
       pathPlaceholder: 'acme or acme/app',
       allRepos: 'All repositories',
-      kind: { github: 'GitHub', gitlab: 'GitLab', password: 'Other Git host' },
-      authMethod: { oauth: 'OAuth', pat: 'Token', password: 'Password' },
-      methodChoice: { oauth: 'Browser sign-in', pat: 'Access token', clientId: 'Use custom OAuth app' },
+      authMethod: { oauth: 'OAuth', token: 'Token', password: 'Password' } as Record<string, string>,
+      methodChoice: { oauth: 'Browser sign-in', token: 'Access token', password: 'Password' } as Record<string, string>,
       username: 'Username',
-      secret: { github: 'Personal access token', gitlab: 'Personal access token', password: 'Password or access token' },
-      secretPlaceholder: { github: 'github_pat_…', gitlab: 'glpat-…', password: 'Password or token' },
+      secret: { token: 'Personal access token', password: 'Password or access token' } as Record<string, string>,
+      secretPlaceholder: { token: 'Token', password: 'Password or token' } as Record<string, string>,
       createTokenLink: 'Generate token',
-      tokenHint: {
-        github: 'Needs Contents (Read & Write), plus Pull Requests for Code Review.',
-        gitlab: 'Needs api (or read_repository + write_repository) and read_user scopes.',
-        password: 'Used over HTTPS with your username.'
-      },
-      oauthIntro: {
-        github: 'Sign in with GitHub in your browser to enable cloud Git operations and pull request review.',
-        gitlab: 'Sign in with GitLab in your browser to enable cloud Git operations and merge request review.'
-      },
+      passwordHint: 'Used over HTTPS with your username.',
+      oauthIntro: (server: string) => `Sign in to ${server} in your browser to enable cloud Git operations and code review.`,
       whatThisConnects: 'What this connects',
       permissions: {
         cloudGit: 'Clone, fetch, and push repositories in cloud sessions',
-        review: 'Browse repositories and review pull requests',
+        review: 'Browse repositories and review changes',
         serverOnly: 'Tokens stay encrypted on the server, never in containers'
       },
       encryptedOnServer: 'Encrypted on server',
-      useCustomOAuthApp: 'Use custom OAuth app',
-      useAutomaticOAuth: 'Use automatic OAuth',
+      clientIdOptional: 'OAuth Application ID (optional)',
       continueBrowser: 'Continue in browser',
-      continueWith: (kind: 'github' | 'gitlab') => (kind === 'github' ? 'Continue with GitHub' : 'Continue with GitLab'),
+      continueWith: (server: string) => `Continue with ${server}`,
       waitingBrowser: 'Waiting for browser approval…',
       enterCode: 'Enter this code in your browser',
       copyCode: 'Copy code',
       copied: 'Copied',
       openBrowser: 'Open browser',
       clientIdLabel: 'OAuth Application ID',
-      clientIdHint: 'Register an OAuth application on your GitLab server with the redirect URI below and paste its Application ID.',
+      clientIdHint: 'Register an OAuth application on the server with the redirect URI below and paste its Application ID. Leave it empty to sign in with a token.',
       redirectUriLabel: 'Redirect URI',
       copyUrl: 'Copy',
       verifyAndSave: 'Verify & save',
@@ -200,46 +200,28 @@ export default {
       manage: 'Manage',
       disconnect: 'Disconnect',
       disconnectConfirm: 'Disconnect this Git account? Cloud sessions and Code Review will stop using it.',
-      add: 'Save credential',
+      add: 'Save account',
       remove: 'Remove',
       forPaths: (prefix: string) => `${prefix}/*`,
-      needsSignIn: 'The host refused this credential (401). Reconnect to resume.',
+      needsSignIn: 'The host refused this account (401). Reconnect to resume.',
       askFirst: 'Ask before a cloud chat uses this account',
       askFirstDetail: 'When off, cloud chats can clone, fetch, and push without asking first.',
-      approvalOffByAdmin: 'Your administrator lets chats use credentials without asking.',
+      approvalOffByAdmin: 'Your administrator lets chats use accounts without asking.',
       onlyHosts: (hosts: string) => `Allowed hosts: ${hosts}`,
       pushPrefix: (prefix: string) => `Push branch prefix: ${prefix}`,
       policyHeading: 'Organization Git policy',
       recent: 'Recent proxy activity',
-      noUses: 'Nothing has used a credential yet.',
+      noUses: 'Nothing has used an account yet.',
       outcome: {
         sent: 'Signed in',
-        anonymous: 'Sent without a credential',
+        anonymous: 'Sent without an account',
         'needs-approval': 'Waiting for your yes',
         'rate-limited': 'Slowed down',
         rejected: 'Refused by the host',
         failed: 'Could not reach the host'
       } as Record<string, string>,
       none: 'No Git accounts connected yet.',
-      providerBlurb: {
-        github: 'OAuth or token',
-        gitlab: 'gitlab.com or self-hosted',
-        password: 'Bitbucket, Gitea, HTTPS'
-      },
-      modalTitle: (kind: 'github' | 'gitlab' | 'password', isReconnect: boolean, isLocked?: boolean) =>
-        isReconnect
-          ? kind === 'github'
-            ? 'Reconnect GitHub'
-            : kind === 'gitlab'
-              ? 'Reconnect GitLab'
-              : 'Update Git credential'
-          : isLocked
-            ? kind === 'github'
-              ? 'Connect GitHub'
-              : kind === 'gitlab'
-                ? 'Connect GitLab'
-                : 'Connect Git server'
-            : 'Connect Git account',
+      modalTitle: (server: string, isReconnect: boolean) => (isReconnect ? `Reconnect ${server}` : `Connect ${server}`),
       modalDescription: 'Used for cloud code sessions and code review.',
       scopeDisclosure: 'Scope & approval options'
     },

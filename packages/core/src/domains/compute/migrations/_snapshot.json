@@ -269,6 +269,216 @@
         }
       ]
     },
+    "git_servers": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "provider_id": {
+          "type": "string",
+          "length": 64,
+          "notNull": true
+        },
+        "base_url": {
+          "type": "string",
+          "length": 500,
+          "notNull": true
+        },
+        "host": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "label": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "client_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "git_servers_owner",
+          "columns": [
+            "owner_id"
+          ]
+        }
+      ]
+    },
+    "git_accounts": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "server_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "label": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "method": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "username": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "secret": {
+          "type": "text",
+          "notNull": true
+        },
+        "refresh_token": {
+          "type": "text",
+          "notNull": true,
+          "default": ""
+        },
+        "expires_at": {
+          "type": "bigint"
+        },
+        "client_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "identity": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "scopes": {
+          "type": "string",
+          "length": 500,
+          "notNull": true,
+          "default": ""
+        },
+        "path_prefix": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "auto_approve": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "needs_sign_in": {
+          "type": "boolean",
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "git_accounts_owner",
+          "columns": [
+            "owner_id"
+          ]
+        }
+      ]
+    },
+    "git_account_uses": {
+      "columns": {
+        "id": {
+          "type": "string",
+          "length": 191,
+          "primaryKey": true
+        },
+        "owner_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": "local"
+        },
+        "account_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "chat_id": {
+          "type": "string",
+          "length": 191,
+          "notNull": true,
+          "default": ""
+        },
+        "host": {
+          "type": "string",
+          "length": 191,
+          "notNull": true
+        },
+        "method": {
+          "type": "string",
+          "length": 16,
+          "notNull": true
+        },
+        "path": {
+          "type": "string",
+          "length": 512,
+          "notNull": true
+        },
+        "outcome": {
+          "type": "string",
+          "length": 32,
+          "notNull": true
+        },
+        "status": {
+          "type": "integer"
+        },
+        "created_at": {
+          "type": "bigint",
+          "notNull": true
+        }
+      },
+      "indexes": [
+        {
+          "name": "git_account_uses_owner",
+          "columns": [
+            "owner_id",
+            "created_at"
+          ]
+        }
+      ]
+    },
     "compute_identities": {
       "columns": {
         "owner_id": {

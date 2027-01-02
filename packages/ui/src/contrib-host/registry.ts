@@ -16,6 +16,7 @@ import type {
   FeatureSettings,
   FeatureTab,
   FeatureToggle,
+  GitProviderView,
   RendererFeature,
   ToolView,
   ToolWords
@@ -85,6 +86,12 @@ export const settingsSections = (placeId = currentPlace.value, capabilities = ho
   );
 
 /** Desktop-to-cloud bridge capabilities offered by installed features (shown per connected cloud in Settings → Clouds). */
+/** Every git provider's view, in the order the features are listed. */
+export const gitProviderViews = (): GitProviderView[] => rendererFeatures.flatMap((feature) => feature.gitProviders ?? []);
+
+/** The view of one git provider, or undefined for one no feature here brings (a server of a provider only the host has). */
+export const gitProviderView = (providerId: string): GitProviderView | undefined => gitProviderViews().find((view) => view.id === providerId);
+
 export const cloudBridgeOptions = (): FeatureCloudBridgeOption[] => rendererFeatures.flatMap((feature) => (feature.cloudBridge ? [feature.cloudBridge] : []));
 
 /** The words for a claimed part with this prefix, from the feature whose documents have such parts. */

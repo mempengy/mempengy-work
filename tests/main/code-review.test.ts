@@ -12,7 +12,7 @@ import {
   parseSingleFilePatch,
   parseUnifiedDiff,
   resolveDiffAnchor
-} from '@mempengy/shared/features/code-review/common/diff-parser';
+} from '@mempengy/shared/git-hosting/diff-parser';
 import { hasPersonaMention, stripPersonaMention } from '@mempengy/shared/features/code-review/common/mention-guard';
 import { parseGitRemoteUrl, parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
 import { createFeatureGitAuth, GitAuthService } from '@mempengy/core/git-auth';

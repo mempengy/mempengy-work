@@ -55,7 +55,7 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   settingsFiles?: TextFiles;
   /** The feature's encrypted keys, by feature id. Left out (in tests), keys are kept in memory only. */
   secretsOf?: (feature: string) => FeatureContext['secrets'];
-  gitAuth?: FeatureContext['gitAuth'];
+  gitHosting?: FeatureContext['gitHosting'];
   dataDir: string;
   /** User-private OS cache root for disposable feature data, outside exports and OS backups. Defaults next to `dataDir` in tests. */
   cacheDir?: string;
@@ -132,7 +132,7 @@ function contextFor(id: string, deps: HostDeps, host: OwnerHost, { hasCoreStores
       onChange: (listener) => settingsFile.onChange?.(listener) ?? (() => undefined)
     },
     secrets: deps.secretsOf ? secretsOfOwner(run, id, deps.secretsOf) : secretsInMemory(),
-    gitAuth: deps.gitAuth,
+    gitHosting: deps.gitHosting,
     keptFiles: deps.settingsFiles,
     dataDir: () => ownDirectory(deps.dataDir),
     cacheDir: () => ownDirectory(deps.cacheDir ?? join(deps.dataDir, '.cache'), 0o700),

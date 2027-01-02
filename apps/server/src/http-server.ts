@@ -1,3 +1,4 @@
+import { HUB_CALLBACK_PATH as GIT_OAUTH_CALLBACK_PATH } from '@mempengy/core/git-hosting/authenticator';
 import { assertWithinLimits, type StorageLimits } from '@mempengy/core/blob-quota';
 import { debugKeySharing, shortId } from '@mempengy/core/debug-key-sharing';
 import { runAsUser } from './identity';
@@ -72,6 +73,8 @@ export interface HttpServerOptions {
   openClientBridge?: (socket: WebSocket, target: { ownerId: string; clientId: string }) => void;
   /** Optional HTTPS OAuth connector callback handler backing `GET /oauth/connectors/callback`. */
   handleOAuthCallback?: (url: URL) => { status: number; html: string } | Promise<{ status: number; html: string }>;
+  /** Where a browser comes back from a git server's sign-in page: `GET /oauth/git/callback`. */
+  handleGitOAuthCallback?: (url: URL) => Promise<{ status: number; html: string }>;
   desktopKeys?: DesktopKeys;
   /** Whether this process can take work now (its database answers). Without it `/readyz` is as `/healthz`. */
   isReady?: () => Promise<boolean>;
@@ -341,9 +344,11 @@ export async function startHttpServer(options: HttpServerOptions, port = 0, host
       return;
     }
 
-    // Public HTTPS OAuth connector callback: GET /oauth/connectors/callback
-    if (request.method === 'GET' && pathname === '/oauth/connectors/callback' && options.handleOAuthCallback) {
-      const outcome = await options.handleOAuthCallback(url);
+    // Public HTTPS OAuth callbacks: GET /oauth/connectors/callback for connectors, GET /oauth/git/callback for git servers
+    const callback =
+      pathname === '/oauth/connectors/callback' ? options.handleOAuthCallback : pathname === GIT_OAUTH_CALLBACK_PATH ? options.handleGitOAuthCallback : undefined;
+    if (request.method === 'GET' && callback) {
+      const outcome = await callback(url);
       const body = Buffer.from(outcome.html, 'utf8');
       response.writeHead(outcome.status, {
         'content-type': 'text/html; charset=utf-8',

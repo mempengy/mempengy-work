@@ -44,8 +44,8 @@ export interface Deps {
   threads: ThreadStore;
   transcripts: TranscriptStore;
   usage: UsageData;
-  /** The signed-in person's git credentials and how they are used. */
-  gitCredentials: GitServices;
+  /** The signed-in person's git servers and accounts, and how they are used. */
+  gitHosting: GitServices;
   artifacts: ArtifactStore;
   comments: CommentData;
   attachments: AttachmentStore;

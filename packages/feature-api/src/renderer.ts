@@ -12,6 +12,7 @@ export {
   type FeatureSettings,
   type FeatureTab,
   type FeatureToggle,
+  type GitProviderView,
   type RendererFeature,
   type ToolView,
   type ToolViewProps,
@@ -71,8 +72,10 @@ export type { RequestWords } from '@mempengy/ui/components/chat/approval-words';
 
 // What code review uses.
 export { activeProject, hasRepositoryProjects, openPlugins, pickProjectFolder, pluginSection, sourceName, sourceOf, workspaceTree } from '@mempengy/ui/state';
-export { GitAuthModal, type GitAuthModalProps, type GitProviderKind } from '@mempengy/ui/components/git/GitAuthModal';
-export { onGitCredentialEvent } from '@mempengy/ui/components/git/git-events';
+export { GitAuthModal, type GitAuthModalProps } from '@mempengy/ui/components/git/GitAuthModal';
+export { GitServerIcon } from '@mempengy/ui/components/git/GitServerIcon';
+export { onGitHostingEvent } from '@mempengy/ui/components/git/git-events';
+export { gitProviderView } from '@mempengy/ui/contrib-host/registry';
 export { Mark, Waiting } from '@mempengy/themes/active-visuals';
 
 // What the a2ui uses.

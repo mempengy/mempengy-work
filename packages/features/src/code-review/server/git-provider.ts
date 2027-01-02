@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { AS_CONFIGURED_ENV, gitExec, gitRaw } from '@mempengy/feature-api/main';
-import { parseUnifiedDiff } from '@mempengy/shared/features/code-review/common/diff-parser';
+import { parseUnifiedDiff } from '@mempengy/shared/git-hosting/diff-parser';
 import { parseGitRemoteUrl } from '@mempengy/shared/features/code-review/common/remote-url';
 import type { DetectedRemote, DiffFile, GitRefsResult } from '@mempengy/shared/features/code-review/common/types';
 

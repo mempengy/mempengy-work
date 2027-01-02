@@ -15,7 +15,8 @@ import { withWindowNotices } from '@mempengy/core/ipc/notices';
 import { setEventHub } from '@mempengy/core/push';
 import { PLACED_CHANNELS } from '@mempengy/core/container/placement';
 import { FILE_PART_CHANNEL, type FilePart } from '@mempengy/core/container/protocol';
-import { GitCredentials } from '@mempengy/core/git-credentials';
+import { GitHosting } from '@mempengy/core/git-hosting/hosting';
+import { DEFAULT_EGRESS_POLICY } from '@mempengy/core/git-egress/egress';
 import { createNodePlatform } from '@mempengy/core/platform';
 import { currentOwnerId, runAsOwner, setMissingOwnerPolicy } from '@mempengy/core/ownership';
 import { isDatabaseReady } from '@mempengy/core/storage';
@@ -273,7 +274,20 @@ async function openPlane(
   const managedProviders = providersFile ? await loadManagedModels(providersFile) : [];
   // Its keys go on a request in the gateway; this is only what a window may lend and see.
   const desktopKeys = process.env.PENGY_ALLOW_BYOK === 'true' ? new DesktopKeys(new TurnKeys()) : undefined;
-  const gitCredentials = new GitCredentials(storage.appDb, platform.cipher);
+  const { servers: gitServers, ...gitPolicy } = hubConfig?.git ?? { ...DEFAULT_EGRESS_POLICY, servers: undefined };
+  const git = new GitHosting({
+    db: storage.appDb,
+    cipher: platform.cipher,
+    providers: storage.features.flatMap((feature) => feature.gitProviders ?? []),
+    admin: gitServers,
+    policy: gitPolicy,
+    // A browser comes back from a server's sign-in page to the Hub, which keeps the OAuth app's secret if it has one.
+    redirect: { kind: 'hub', publicUrl: publicUrl ?? `http://127.0.0.1:${port}` },
+    appName: theme.brand.appName,
+    canKeepClientSecrets: true,
+    // A wrong entry in the Hub configuration stops the start, as any other mistake there does.
+    isStrict: true
+  });
   const plane = createContainerControlPlane({
     appDb: storage.appDb,
     features: storage.features,
@@ -296,8 +310,7 @@ async function openPlane(
       }),
     addresses,
     managedProviders,
-    gitCredentials,
-    gitPolicy: hubConfig?.git,
+    git,
     oauthCallback: publicUrl ? { url: connectorCallbackUrl(publicUrl)!, hub: oauthCallbackHub } : undefined,
     builtinSkillsDir: join(process.cwd(), 'skills'),
     usernameOf: usernameForOwner,
@@ -347,6 +360,7 @@ export async function runContainerControl({ deployment, hubConfig, argValue }: C
       handleFrameRequest: (pathname, search) => plane.frame(currentOwnerId(), pathname, search),
       openDownload: containerDownloads(plane),
       handleOAuthCallback: (url) => plane.finishSignIn(url),
+      handleGitOAuthCallback: (url) => plane.finishGitSignIn(url),
       containers: plane.routes,
       openTunnel: (socket, target) => plane.tunnels.openFromClient(socket, target),
       openClientBridge: (socket, target) => plane.clientBridge.attach(socket, target),

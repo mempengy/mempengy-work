@@ -93,7 +93,7 @@ async function buildIpcDeps(parts: HandlerParts) {
     providers,
     providerAuth,
     usage: models.appData.usage,
-    gitCredentials: parts.services.git,
+    gitHosting: parts.services.git,
     threads,
     transcripts,
     artifacts,

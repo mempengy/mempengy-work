@@ -241,7 +241,10 @@ export async function openAgentHost(options: HostOptions) {
   const { mcp } = extensions;
   const workspace = createLocalWorkspace({ sandbox, jobs, search, snapshots });
 
-  const git = openGitAccess(() => setup.gitCredentials, networkApprovals, session);
+  const git = openGitAccess(() => setup, networkApprovals, {
+    session,
+    providers: options.mainFeatures.flatMap((feature) => feature.gitProviders ?? [])
+  });
   const { agent, runs } = await openRuns({
     options,
     workspace,

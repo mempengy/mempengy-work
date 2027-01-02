@@ -268,7 +268,7 @@ export class SandboxManager {
     settings: SandboxSettings,
     isUnsandboxed: boolean
   ): Run & { release: () => void } {
-    const token = this.grants.register({ chatId, hasNetwork: run.policy.network || isUnsandboxed, hasRegistries: !!settings.registries });
+    const token = this.grants.register({ scope: { kind: 'chat', chatId }, hasNetwork: run.policy.network || isUnsandboxed, hasRegistries: !!settings.registries });
     const policy: SandboxPolicy = run.policy.network
       ? run.policy
       : { ...run.policy, registryPort: this.proxyPort, ...(this.proxy?.socketPath ? { registrySocket: this.proxy.socketPath } : {}) };
@@ -279,6 +279,21 @@ export class SandboxManager {
       request: { ...run.request, env: { ...run.request.env, ...egressEnv(this.proxyPort, token, this.egressPort?.caBundlePath()) } },
       release: () => this.grants.release(token)
     };
+  }
+
+  /**
+   * The environment for the core's own git commands for a person, outside any chat (a feature's cache of clones): git goes through the
+   * proxy, which adds the person's account and lets it only read. Nothing changes when nobody has an account. Release it when done.
+   */
+  async serviceEnv(ownerId: string): Promise<{ env: Record<string, string>; release: () => void }> {
+    if (!this.egressPort?.isActive()) {
+      return { env: {}, release: () => undefined };
+    }
+
+    await this.proxyReady;
+    const token = this.grants.register({ scope: { kind: 'service', ownerId }, hasNetwork: true, hasRegistries: false });
+
+    return { env: egressEnv(this.proxyPort, token, this.egressPort.caBundlePath()), release: () => this.grants.release(token) };
   }
 
   async dispose() {

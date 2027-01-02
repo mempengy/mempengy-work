@@ -1,39 +1,40 @@
-import type { GitOAuthFlowEvent } from '@mempengy/shared/ipc/settings';
+import type { GitOAuthFlowEvent } from '@mempengy/shared/git-hosting/types';
 import type { GitAccess } from '../agent/tools/git-tools';
 import type { NetworkApprovals } from '../agent/network-approvals';
 import { duplexPair } from 'node:stream';
-import { createFeatureGitAuth, GitAuthService } from '../git-auth';
-import { bestMatch, GitCredentials, normalizeGitHost, type GitCredential } from '../git-credentials';
-import type { Cipher } from '../settings/secrets';
+import { bestMatch } from '../git-match';
+import type { GitAccountInfo } from '@mempengy/shared/git-hosting/types';
+import { createFeatureGitHosting, type FeatureGitHosting, type GitCommandEnv } from '../git-hosting/feature-port';
+import type { GitHosting } from '../git-hosting/hosting';
 import { GitApprovals } from './approvals';
 import { CertificateAuthority } from './ca';
-import { DEFAULT_EGRESS_POLICY, GitEgress, type EgressPolicy } from './egress';
+import { GitEgress } from './egress';
 import { writeCaBundle, type EgressPort } from './port';
 
 export interface GitServicesOptions {
-  db: ConstructorParameters<typeof GitCredentials>[0];
-  cipher: Cipher;
+  hosting: GitHosting;
   /** Where the egress authority's key is kept: private to the server, never in a folder commands can read. */
   authorityFolder: string;
   /** Where commands on this machine find the CA bundle. */
   bundleFolder: string;
-  policy?: EgressPolicy;
   /** Whose chat this is, when known. */
   ownerOfChat(chatId: string): string | undefined;
+  /** The environment for the core's own git commands for a person, through the proxy. */
+  serviceEnv?(ownerId: string): Promise<GitCommandEnv>;
   openExternal?: (ownerId: string, url: string) => void;
   pushFlowEvent?: (ownerId: string, event: GitOAuthFlowEvent) => void;
   pushChanged?: (ownerId: string) => void;
 }
 
-/** What the server needs for a person's git credentials, in one piece: the credentials, which chat may use them, and the way they are used. */
+const NO_ENV: GitCommandEnv = { env: {}, release: () => undefined };
+
+/** What the server needs for a person's git accounts, in one piece: the accounts, which chat may use them, and the way they are used. */
 export class GitServices {
-  readonly credentials: GitCredentials;
-  readonly auth: GitAuthService;
+  readonly hosting: GitHosting;
   readonly approvals = new GitApprovals();
-  readonly policy: EgressPolicy;
   /** For commands that run on this machine, where there is no channel. */
   readonly localPort: EgressPort;
-  private readonly snapshots = new Map<string, GitCredential[]>();
+  private readonly snapshots = new Map<string, GitAccountInfo[]>();
   private isRunning: (chatId: string) => boolean = () => false;
   private hasAny = false;
   private authority?: Promise<CertificateAuthority>;
@@ -41,20 +42,16 @@ export class GitServices {
   private readonly egress: GitEgress;
 
   constructor(private readonly options: GitServicesOptions) {
-    this.policy = options.policy ?? DEFAULT_EGRESS_POLICY;
-    this.credentials = new GitCredentials(options.db, options.cipher);
-    this.auth = new GitAuthService({
-      credentials: this.credentials,
-      policy: this.policy,
-      openExternal: options.openExternal ?? (() => undefined),
-      pushFlowEvent: options.pushFlowEvent ?? (() => undefined),
-      pushChanged: options.pushChanged ?? (() => undefined),
+    this.hosting = options.hosting;
+    this.hosting.listen({
+      openExternal: (ownerId, url) => options.openExternal?.(ownerId, url),
+      flowEvent: (ownerId, event) => options.pushFlowEvent?.(ownerId, event),
       changed: (ownerId) => this.changed(ownerId)
     });
     const authority = () => this.authorityOnce();
     // The egress and the handler use the authority only when a connection arrives, so it is made when first needed.
     this.egress = new GitEgress({
-      credentials: this.credentials,
+      accounts: this.hosting,
       authority: {
         leafFor: async (host: string) => {
           const opened = await authority();
@@ -63,22 +60,23 @@ export class GitServices {
         }
       },
       approvals: this.approvals,
-      policy: this.policy,
+      policy: this.hosting.policy,
       ownsChat: (chatId, ownerId) => options.ownerOfChat(chatId) === ownerId,
       isRunning: (chatId) => this.isRunning(chatId),
-      record: (use) => void this.credentials.recordUse(use)
+      record: (use) => void this.hosting.recordUse(use)
     });
     this.localPort = {
-      isActive: () => this.hasAny && this.policy.allowUserCredentials,
+      isActive: () => this.hasAny && this.hosting.policy.allowUserCredentials,
       caBundlePath: () => this.bundle,
-      open: async ({ chatId, host, port }) => {
-        const ownerId = options.ownerOfChat(chatId);
-        if (!ownerId || (await this.egress.refusal({ ownerId, chatId, host, port }))) {
+      open: async ({ scope, host, port }) => {
+        const ownerId = scope.kind === 'chat' ? options.ownerOfChat(scope.chatId) : scope.ownerId;
+        const request = { ownerId: ownerId ?? '', chatId: scope.kind === 'chat' ? scope.chatId : null, host, port };
+        if (!ownerId || (await this.egress.refusal(request))) {
           return null;
         }
 
         const [mine, served] = duplexPair();
-        void this.egress.serve({ ownerId, chatId, host, port }, served);
+        void this.egress.serve(request, served);
 
         return mine;
       }
@@ -92,34 +90,35 @@ export class GitServices {
     return this.authority;
   }
 
-  /** A person's credentials changed: what was known about them is dropped, and whoever routes by them looks again. */
-  async changed(ownerId: string, onChange?: (ownerId: string) => void): Promise<void> {
+  /** A person's accounts changed: what was known about them is dropped, the windows are told, and whoever routes by them looks again. */
+  async changed(ownerId: string): Promise<void> {
     this.snapshots.delete(ownerId);
     await this.refresh();
-    (onChange ?? this.onChange)?.(ownerId);
+    this.options.pushChanged?.(ownerId);
+    this.onChange?.(ownerId);
   }
 
-  /** Told when a person's credentials change, so computers that route by them are told again. */
+  /** Told when a person's accounts change, so computers that route by them are told again. */
   onChange?: (ownerId: string) => void;
 
   /**
    * Whether the `credential_access` call would need the person's yes, as a plain answer, since the approval check cannot wait. Asks when it does
-   * not know yet; a call about a host with no credential asks nothing, since the tool will say there is none.
+   * not know yet; a call about a host with no account asks nothing, since the tool will say there is none.
    */
   needsApproval(chatId: string, args: { host?: string; path?: string }): boolean {
     const ownerId = this.options.ownerOfChat(chatId);
     const known = ownerId ? this.snapshots.get(ownerId) : undefined;
     if (!ownerId || !known) {
       if (ownerId) {
-        void this.credentials.list(ownerId).then((list) => this.snapshots.set(ownerId, list));
+        void this.hosting.list(ownerId).then((list) => this.snapshots.set(ownerId, list));
       }
 
       return true;
     }
 
-    const credential = args.host ? bestMatch(known, args.host, `/${args.path ?? ''}`) : null;
+    const account = args.host ? bestMatch(known, args.host, `/${args.path ?? ''}`) : null;
 
-    return !!credential && this.policy.requireApproval && !credential.isAutoApproved && !this.approvals.isAllowed(chatId, credential.id);
+    return !!account && this.hosting.policy.requireApproval && !account.isAutoApproved && !this.approvals.isAllowed(chatId, account.id);
   }
 
   /** What the `credential_access` tool uses, and what asks the person before it runs. */
@@ -132,21 +131,17 @@ export class GitServices {
 
       return ownerId;
     };
+    const listFor = async (chatId: string) => {
+      const list = await this.hosting.list(ownerOf(chatId));
+      this.snapshots.set(ownerOf(chatId), list);
+
+      return list;
+    };
 
     return {
-      describe: async (chatId) => {
-        const list = await this.credentials.list(ownerOf(chatId));
-        this.snapshots.set(ownerOf(chatId), list);
-
-        return list;
-      },
-      allow: (chatId, credentialId) => this.approvals.allow(chatId, credentialId),
-      find: async (chatId, host, path) => {
-        const list = await this.credentials.list(ownerOf(chatId));
-        this.snapshots.set(ownerOf(chatId), list);
-
-        return bestMatch(list, normalizeGitHost(host), path);
-      }
+      describe: (chatId) => listFor(chatId),
+      allow: (chatId, accountId) => this.approvals.allow(chatId, accountId),
+      find: async (chatId, host, path) => bestMatch(await listFor(chatId), host.toLowerCase(), path)
     };
   }
 
@@ -160,15 +155,15 @@ export class GitServices {
     this.isRunning = parts.isRunning;
   }
 
-  /** Owner-scoped git auth facade exposed to features via `FeatureContext.gitAuth`. */
-  featureAuth(ownerId: string) {
-    return createFeatureGitAuth(ownerId, this.credentials, this.auth, () => this.options.pushChanged?.(ownerId));
+  /** What a person's features are given of git hosting (`FeatureContext.gitHosting`). */
+  featurePort(ownerId: string): FeatureGitHosting {
+    return createFeatureGitHosting(this.hosting.sourceFor(ownerId, () => this.options.serviceEnv?.(ownerId) ?? Promise.resolve(NO_ENV)));
   }
 
-  /** Looks again at whether anyone has a credential, and makes the CA bundle commands on this machine trust. Call after any change. */
+  /** Looks again at whether anyone has an account, and makes the CA bundle commands on this machine trust. Call after any change. */
   async refresh(): Promise<void> {
     try {
-      this.hasAny = await this.credentials.hasAny();
+      this.hasAny = await this.hosting.hasAny();
       if (this.hasAny) {
         const authority = await this.authorityOnce();
         this.bundle = writeCaBundle(this.options.bundleFolder, authority.certificatePem);

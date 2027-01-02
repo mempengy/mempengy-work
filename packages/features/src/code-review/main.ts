@@ -1,5 +1,5 @@
 import { implement, type MainFeature } from '@mempengy/feature-api/main';
-import { estimateDiffTokens } from '@mempengy/shared/features/code-review/common/diff-parser';
+import { estimateDiffTokens } from '@mempengy/shared/git-hosting/diff-parser';
 import { hasPersonaMention } from '@mempengy/shared/features/code-review/common/mention-guard';
 import { normalizeHost, parseReviewUrl } from '@mempengy/shared/features/code-review/common/remote-url';
 import type { LoadedReview, MatchedRemotePull, ReviewSessionSummary } from '@mempengy/shared/features/code-review/common/types';

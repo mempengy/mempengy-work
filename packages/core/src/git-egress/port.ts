@@ -11,12 +11,18 @@ export interface EgressPort {
   /** A file with the CA bundle plus the egress authority, for tools to trust. Undefined until the server has sent its certificate. */
   caBundlePath(): string | undefined;
   /** A connection to `host`, answered by the server, or null when the server has nothing to do for that host. */
-  open(request: { chatId: string; host: string; port: number }): Promise<Duplex | null>;
+  open(request: { scope: GrantScope; host: string; port: number }): Promise<Duplex | null>;
 }
+
+/**
+ * Who a command runs for. A chat's command is checked against that chat: whose it is, whether it runs, whether it may use an account.
+ * A service command is the core's own, run for a person outside any chat (a feature's cache of clones): it may only read.
+ */
+export type GrantScope = { kind: 'chat'; chatId: string } | { kind: 'service'; ownerId: string };
 
 /** What a running command may do through the proxy, found by the token in its proxy address. */
 export interface ExecGrant {
-  chatId: string;
+  scope: GrantScope;
   /** The command has network access: a connection the server does not serve may go straight out. */
   hasNetwork: boolean;
   /** The command may reach package registries through the proxy. */

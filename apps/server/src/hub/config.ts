@@ -1,3 +1,4 @@
+import { parseGitServersConfig, type GitServersConfig } from '@mempengy/core/git-hosting/admin-config';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
@@ -84,7 +85,7 @@ export interface ComputeStartConfig {
   readyTimeoutSec: number;
 }
 
-/** The administrator's say over git credentials, as in the Hub config's `git` section. */
+/** The administrator's say over git accounts, as in the Hub config's `git` section. */
 export interface GitPolicy {
   /** False hides the feature: nobody can add a credential, and none is used. */
   allowUserCredentials: boolean;
@@ -94,6 +95,8 @@ export interface GitPolicy {
   requireApproval: boolean;
   /** When set, a push may only touch branches whose names start with this, such as `pengy/`. */
   pushBranchPrefix?: string;
+  /** The company's git servers, with the OAuth apps registered on them, and whether people may add their own. */
+  servers: GitServersConfig;
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -167,7 +170,8 @@ function parseGit(value: unknown): GitPolicy {
     allowUserCredentials: flag('allowUserCredentials', true),
     allowedHosts: (hosts as string[]).map((host) => host.trim().toLowerCase()),
     requireApproval: flag('requireApproval', true),
-    ...(pushBranchPrefix ? { pushBranchPrefix } : {})
+    ...(pushBranchPrefix ? { pushBranchPrefix } : {}),
+    servers: parseGitServersConfig(git)
   };
 }
 

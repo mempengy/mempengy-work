@@ -1,4 +1,4 @@
-import type { DiffFile, DiffFileStatus, DiffHunk, DiffLine, DiffSide } from './types';
+import type { DiffFile, DiffFileStatus, DiffHunk, DiffLine, DiffSide } from './review';
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
 

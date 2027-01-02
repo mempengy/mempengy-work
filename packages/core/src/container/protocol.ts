@@ -1,5 +1,6 @@
 // What the control plane and a user's container say to each other (docs/container-contract.md). Both sides import this file and nothing
 // else of each other. Everything a container sends is untrusted: the agent runs as the same user and can say whatever the loop can.
+import type { GitAuthMethod, GitServerInfo } from '@mempengy/shared/git-hosting/types';
 import type { LentModel } from '../chat-lends';
 import { z } from 'zod';
 
@@ -209,9 +210,12 @@ export interface ContainerArchive {
   isEnabled: boolean;
 }
 
-/** A git credential as a container knows it, so the agent can ask for one. Never its secret. */
-export interface ContainerGitCredential {
+/** A git account as a container knows it, so the agent can ask for one and features can call its server. Never its secret. */
+export interface ContainerGitAccount {
   id: string;
+  serverId: string;
+  providerId: string;
+  method: GitAuthMethod;
   label: string;
   host: string;
   pathPrefix: string;
@@ -227,7 +231,9 @@ export interface ContainerSetup {
   archives: ContainerArchive[];
   /** The hosts served at `<git>/<host>/`, such as `github.com`: git in the container is pointed at the control plane for these. */
   gitHosts: string[];
-  gitCredentials: ContainerGitCredential[];
+  /** The servers the person can use, for the features' providers to call. */
+  gitServers: GitServerInfo[];
+  gitAccounts: ContainerGitAccount[];
   /** The built-in marketplaces that were added once, so one that the user removed does not come back. */
   addedBuiltins: string[];
   /** Features' own small files by name: each one's settings (`<feature>.json`) and what a feature keeps beside them. */
